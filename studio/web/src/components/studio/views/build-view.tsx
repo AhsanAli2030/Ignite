@@ -75,7 +75,8 @@ function Head({ run, job, plan, turn, data, detail, project: p, onOpen }: { run:
   const from = plan ? plan.job.startedAt ?? plan.job.createdAt : start;   // the turn began at Approve, with its plan
   const pages = run?.pages.length || data?.nodes.length || 0, made = run?.pages.filter((x) => x.show === 'built').length ?? 0;
   const things = data?.records.length ?? 0, took = fmt(secsOf(start, job?.endedAt));
-  const cost = turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0;   // what the whole build cost, every run of it
+  // what the turn cost: every run of its build and the plan it was started from. Not the look, which is made while the brief is written, before Approve, and kept for every build of that brief
+  const cost = (turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0) + (plan?.job.costUsd ?? 0);
   const n = (x: number | string) => <span className="k-num">{x}</span>;
   const size = tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} {site ? 'forms' : 'tables'}</span></>
     : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} {site ? (things === 1 ? 'form' : 'forms') : 'kinds of things'}</span></>;
@@ -95,7 +96,7 @@ function Head({ run, job, plan, turn, data, detail, project: p, onOpen }: { run:
       <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc data-k-fade>
         {state === 'ready' ? ready
           : state !== 'done' ? <>{n(made)} of {n(pages)} {tech ? 'routes' : 'pages'}</>
-          : tech ? <>{size} · {n(took)}<span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
+          : tech ? <>{size}<span className="s-build-c-time"> · {n(took)}</span><span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
           : <>{size}<span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
       </span>
       <FollowSwitch />
@@ -179,15 +180,17 @@ export default function BuildView() {
   useEffect(() => {
     if (!pick || !spec.current) return;
     setPick(null);
-    if (spec.current.pick(pick)) splits.find((s) => s.key === 'tbuild')?.open('b', true);
-  }, [pick, specShown, splits]);
+    spec.current.pick(pick);
+  }, [pick, specShown]);
+  // the spec says when a press found a file: the pane goes to it then (and unfolds), and not before
+  const showSpec = useCallback(() => { setSide('spec'); splits.find((s) => s.key === 'tbuild')?.open('b', true); }, [splits]);
 
   const head = <Head run={run} job={shownBuild?.job ?? null} plan={planned} turn={ahead ? null : turn} data={data} detail={detail} project={project} onOpen={() => setView('app')} />;
   if (!project || !data) return <div className="k-briefpanel s-build-panel">{head}<PanelState thing="The build" read={plan.read} /></div>;
 
   const tech = detail === 'technical', specs = tech && !site;   // a website's plan has no spec files: its Technical pane is the checks and the log
   const onPick = (key: string) => {
-    if (tech) { if (specs) { setSide('spec'); setPick(key); } }
+    if (tech) { if (specs) { setSpecShown(true); setPick(key); } }
     else if (key.startsWith('node:')) setDrill({ id: key.slice(5), key: window.Kiln.byKey() });
   };
   const flow = <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} onPick={onPick} />;
@@ -219,7 +222,7 @@ export default function BuildView() {
               </header>
             )}
             <div className="s-build-checks"><BuildTechPanel run={run} site={site} /></div>
-            {specs && specShown && <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} />}
+            {specs && specShown && <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} onOpen={showSpec} />}
           </>,
         } : undefined}
       />

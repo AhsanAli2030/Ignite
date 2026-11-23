@@ -153,7 +153,7 @@ test.describe('a page of the plan, zoomed into', () => {
     await expect(steps(page).locator('b')).toHaveText(['Check in', 'Finish', 'Mark missed', 'Cancel']);
     await expect(page.locator('.s-flow__state')).toHaveText(['Checked in', 'Seen', 'Missed', 'Cancelled']);
     await expect(steps(page).filter({ hasText: 'Cancel' }).locator('em[data-rule]')).toHaveText('Cancel at least 24 hours before');
-    await expect(steps(page).filter({ hasText: 'Mark missed' }).locator('em')).toHaveText('Then texts the patient');
+    await expect(steps(page).filter({ hasText: 'Mark missed' }).locator('em')).toHaveText('Then tells the patient and the physio');   // `to` as a real plan writes it: a person of the record, and a role
     await expect(steps(page).filter({ hasText: 'Finish' }).locator('small')).toHaveText('Physio');   // someone else's step says whose
     // the steps out of the list: their states start on one line down the page
     const lefts = await page.locator('.s-pg__tree > .s-flow__outs > .s-flow__out > .s-flow__node > .s-flow__state').evaluateAll((ss) => ss.map((s) => Math.round(s.getBoundingClientRect().left)));

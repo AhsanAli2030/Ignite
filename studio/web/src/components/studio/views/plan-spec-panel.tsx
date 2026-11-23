@@ -4,7 +4,7 @@
  * The spec beside the map in Technical (technical-plan.html; studio/design/screens/assets/plan-spec.js): the plan's files in
  * Kiln's SpecDoc (markdown) and CodeBlock (JSON), every file one click away in SpecDoc's own list, every version of them in its
  * picker, and Compare for what a version changed (use-spec-doc.ts holds which one is read). The map is the navigator:
- * `pick(key)` opens a page's module or the data model for a record, and says whether it found one.
+ * `pick(key)` opens a page's module or the data model for a record, and says by `onOpen` when it found a file to show.
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { MapData } from 'studio-shared';
@@ -19,12 +19,17 @@ import { useSpecDoc } from '@/components/studio/spec/use-spec-doc';
 import { VersionPick } from '@/components/studio/spec/version-pick';
 import { addedLines } from '@/lib/studio/spec/diff';
 
-export type SpecPick = { pick: (key: string) => boolean };
+export type SpecPick = { pick: (key: string) => void };
+
+/** Where a press on the map opens: a file, and (a JSON one) the line its piece starts at, found in the file's lines once it is read (-1: not there). */
+type Open = { path: string; find?: (lines: string[]) => number };
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** What each well-known file holds, beside its name in the list (plan-spec.js HOLDS). */
 const HOLDS: Record<string, string> = {
   'README.md': 'The folder', 'SPEC.md': 'Roles, lifecycle, rules', 'data-model.md': 'Every table', 'access.md': 'Who opens what', 'flows.md': 'Journeys',
   'design.md': 'The look', 'elements.md': 'Kit parts and gaps', 'screens.json': 'Pages and paths',
+  'look.json': 'The look', 'proof.json': 'What was left out', 'seed/catalog.json': 'Example rows', 'seed/names.json': 'Example names', 'seed/users.json': 'Example people',
 };
 const holds = (path: string) => HOLDS[path] ?? (path.endsWith('.manifest.json') ? 'The manifest' : path.endsWith('.workflow.json') ? 'A lifecycle' : '');
 
@@ -82,38 +87,52 @@ function Copy({ text }: { text: string | null }) {
 /** One sentence in the place of a file (it is not in this version, or it did not load): in a document's own column, or in a code block's body. */
 const Say = ({ text, doc }: { text: string; doc?: boolean }) => (doc ? <article className="k-specdoc__doc"><p className="k-specdoc__p">{text}</p></article> : <p className="s-plan-say">{text}</p>);
 
-export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData; ref?: Ref<SpecPick> }) {
+export function PlanSpecPanel({ slug, data, ref, onOpen }: { slug: string; data: MapData; ref?: Ref<SpecPick>; onOpen?: () => void }) {
   const doc = useSpecDoc(slug);
   const { files, path, body: view, busy, empty, viewing, choose } = doc;
   const scroll = useRef<HTMLDivElement>(null);
   const root = `specs/${slug}/`;
 
-  // a piece of the map → its file (plan-spec.js `pick`): a page its module (by its id, else its name), Sign in the access
-  // file, a record the data model
-  const fileOf = useCallback((key: string) => {
+  // a piece of the map → its file (plan-spec.js `pick`): a page its module (by its id, else its name), Sign in the access file, a
+  // record the data model. A folder with no such documents (a real build writes the plan, the manifest, the look and the demo data)
+  // opens the plan's screens.json at the page, and the manifest at the record's model or at its sign-in settings.
+  const fileOf = useCallback((key: string): Open | undefined => {
     const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     const node = data.nodes.find((n) => n.id === id), name = node?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    return kind === 'rec' ? files.find((f) => f === 'data-model.md')
-      : kind !== 'node' ? undefined
-      : node?.gate ? files.find((f) => f === 'access.md')
-      : files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f)));
+    const manifest = files.find((f) => f.endsWith('.manifest.json'));
+    const line = (is: (l: string) => boolean): Open['find'] => (ls) => ls.findIndex(is) - 1;   // the line before the piece's own: the `{` it opens with
+    if (kind === 'rec') return files.includes('data-model.md') ? { path: 'data-model.md' } : manifest ? { path: manifest, find: line((l) => norm(/^\s*"model": "([^"]+)"/.exec(l)?.[1] ?? '-') === norm(id)) } : undefined;
+    if (kind !== 'node') return undefined;
+    if (node?.gate) return files.includes('access.md') ? { path: 'access.md' } : manifest ? { path: manifest, find: line((l) => l.trim().startsWith('"signInPage"')) } : undefined;
+    const mod = files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f)));
+    return mod ? { path: mod } : files.includes('screens.json') ? { path: 'screens.json', find: line((l) => l.trim().replace(/,$/, '') === `"id": "${id}"`) } : undefined;
   }, [files, data]);
-  // a press on the map before the file list is read (the spec's reads begin at the press of Technical): it is kept, and its file is
-  // the one the panel opens on when the list is there, not the first file
+  const [at, setAt] = useState<Open | null>(null);   // where in the file the last press opens it, until the file is there to be read
+  const open = useCallback((key: string) => {
+    const found = fileOf(key);
+    if (!found) return;
+    choose(found.path);
+    setAt(found);
+    onOpen?.();
+  }, [fileOf, choose, onOpen]);
+  // a press on the map before the file list is read (the spec's reads begin when Technical first shows the spec): it is kept, and opens when the list is there
   const [early, setEarly] = useState<string | null>(null);
-  if (early && files.length) { setEarly(null); const found = fileOf(early); if (found) choose(found); }
+  useEffect(() => { if (early && files.length) { setEarly(null); open(early); } }, [early, files, open]);
   useImperativeHandle(ref, () => ({
-    pick: (key) => {
-      if (!files.length && empty === '') { setEarly(key); return true; }
-      const found = fileOf(key);
-      if (found) choose(found);
-      return !!found;
-    },
-  }), [files, empty, fileOf, choose]);
+    pick: (key) => { if (!files.length && empty === '') setEarly(key); else open(key); },
+  }), [files, empty, open]);
+  // another file opens at its top, and a JSON file read at a piece is scrolled to it after that: the piece's first line is the first in view (both before it is painted)
+  useLayoutEffect(() => { scroll.current?.scrollTo({ top: 0 }); }, [path]);
+  useLayoutEffect(() => {
+    if (!at || at.path !== path || busy || !view) return;
+    setAt(null);
+    const i = view.kind === 'json' && !view.compare ? at.find?.(prettyJson(view.content).split('\n')) ?? -1 : -1;
+    const box = scroll.current, line = i < 0 ? undefined : box?.querySelectorAll<HTMLElement>('.k-code__line')[i];
+    if (box && line) box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, [at, path, busy, view]);
   const known = useRef(files);
   useLayoutEffect(() => { known.current = files; });
   const openLink = useCallback((p: string) => { if (known.current.includes(p)) choose(p); }, [choose]);
-  useEffect(() => { scroll.current?.scrollTo({ top: 0 }); }, [path]);
   const added = useMemo(() => (view?.kind === 'md' && view.compare ? addedLines(view.compare.diff) : undefined), [view]);
 
   // Until the panel has something to show (the reads of a slow API end after the swap, the panel's own dip is over) it is blank, in the pane's own surface; what it shows then
@@ -124,7 +143,7 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
   const blank = !ready && !shown;
   const wrap = (children: ReactNode) => <div className="s-plan-doc" data-ready={!blank || undefined}>{children}</div>;
   if (!path || blank) return wrap(<div className="k-specdoc k-specdoc--flush"><div className="k-specdoc__empty"><span>{empty}</span></div></div>);
-  const list = <Files files={files} sel={path} onPick={choose} />;
+  const list = <Files files={files} sel={path} onPick={(p) => { setAt(null); choose(p); }} />;   // a file chosen from the list opens at its top, whatever a press was waiting for
   const picker = viewing === undefined ? null : <VersionPick versions={doc.versions} viewing={viewing} current={doc.current} titles={doc.titles} onPick={doc.pick} compare={doc.compare} />;
 
   if (path.endsWith('.json')) {

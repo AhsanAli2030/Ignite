@@ -28,6 +28,7 @@ import { queuedKey } from '@/lib/use-kept-words';
 import { SiteBuildRun } from './site-build-run';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
+const ASLEEP = 'It’s built and asleep. Wake it to try it, then tell me what to change.';
 const LATER = 'I’ll make that change once the build is done.';
 /** A build needs help this many times before Try again is gone (Technical: "attempt 1 of 3"). */
 const ATTEMPTS = 3;
@@ -189,6 +190,8 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
   const fixing = newest && build.acting === 'continue';
   const card = !helped ? null : run.outcome?.ok ? 'fixed' : run.live || fixing || (newest && build.acting === 'retry') ? 'fixing' : run === helped.run ? 'error' : null;
   const stopped = run.cancelled && !run.outcome?.ok;
+  // the app of a build that passed may be asleep by now (the project says so once it has settled: while it is still BUILDING it is about to run)
+  const asleep = p.status === 'STOPPED' || (p.status === 'LIVE' && !p.preview?.awake);
 
   return (
     <>
@@ -212,7 +215,7 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
           onFix={() => build.fix()} onRetry={build.retry}
         />
       )}
-      {run.outcome?.ok && <Line text={RUNNING} stream={run.watched} />}
+      {run.outcome?.ok && <Line text={asleep ? ASLEEP : RUNNING} stream={run.watched} />}
     </>
   );
 }

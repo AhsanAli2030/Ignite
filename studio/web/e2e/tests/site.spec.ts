@@ -1720,8 +1720,7 @@ test.describe('screenshots', () => {
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
     await expect(frame(page)).toHaveAttribute('data-state', 'asleep');
     await expect(page.locator('.k-deviceframe__sleep')).toBeVisible();
-    await previewReady(page);   // the page behind the card, as it was when it went to sleep
-    await settled(page);
+    await settled(page);   // opened asleep, nothing was asked of the site, so the card stands on a blank device
     await shot(page, 'site-asleep');
     await artifact('asleep', { as: 'site-asleep' });
   });

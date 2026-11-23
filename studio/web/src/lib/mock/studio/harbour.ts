@@ -14,7 +14,7 @@ const appointmentFlow: RawWorkflow = {
     { action: 'checkIn', label: 'Check in', from: 'BOOKED', to: 'CHECKED_IN', roles: '@FRONT', effects: [{ set: { arrivedAt: '$now' } }] },
     { action: 'complete', label: 'Finish', from: 'CHECKED_IN', to: 'SEEN', roles: 'PHYSIO' },
     { action: 'cancel', label: 'Cancel', from: 'BOOKED', to: 'CANCELLED', roles: '@FRONT|PATIENT', pre: { where: [{ test: { '$row.startsAt': { gte: '$now+24h' } }, message: 'Cancel at least 24 hours before' }] } },
-    { action: 'markMissed', label: 'Mark missed', from: 'BOOKED', to: 'MISSED', roles: '@FRONT', effects: [{ notify: { to: '$row.patient', via: 'sms', template: 'openSlotsThisWeek' } }] },
+    { action: 'markMissed', label: 'Mark missed', from: 'BOOKED', to: 'MISSED', roles: '@FRONT', effects: [{ notify: { to: ['$row.patient.user', { roles: ['PHYSIO'] }], title: 'An open slot this week' } }] },   // who it tells, as a real workflow writes it: a person of the record, and a role
   ],
 };
 

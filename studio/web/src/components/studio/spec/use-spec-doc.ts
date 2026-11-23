@@ -43,7 +43,8 @@ export function useSpecDoc(slug: string, enabled = true) {
   const tree = useSpec(slug, typeof viewing !== 'number' || (viewing === latest && !current) ? undefined : viewing, enabled);
   const files = useMemo(() => (tree.data?.tree ? flatten(tree.data.tree) : []), [tree.data]);
   const [chosen, setChosen] = useState<string | null>(null);
-  const first = files.find((f) => f.startsWith('modules/')) ?? files.find((f) => f === 'README.md') ?? files[0] ?? null;
+  // a folder with documents opens on its first module, else its README; one without (a real build's) on its manifest
+  const first = files.find((f) => f.startsWith('modules/')) ?? files.find((f) => f === 'README.md') ?? files.find((f) => f.endsWith('.manifest.json')) ?? files[0] ?? null;
   // the file read first is kept as the one chosen, so a version whose files do not load still has a header and its pickers
   if (chosen === null && first) setChosen(first);
   const path = chosen ?? first;

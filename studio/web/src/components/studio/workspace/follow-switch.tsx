@@ -19,7 +19,7 @@ export function FollowSwitch() {
   return (
     <span ref={me} className="k-deviceframe__switch s-follow" onClick={() => flipFollow(me.current?.closest(PANE), state)}>
       <button type="button" className="k-switch" role="switch" aria-checked={state === 'on'} aria-label={state === 'paused' ? 'Follow the work, paused' : 'Follow the work'} {...tip(state === 'paused' ? PAUSED : TIP)} />
-      <span className="k-deviceframe__switch-label" aria-hidden="true">{state === 'paused' ? 'Paused' : 'Follow'}</span>
+      <span className="k-deviceframe__switch-label s-follow__label" aria-hidden="true">{state === 'paused' ? 'Paused' : 'Follow'}</span>
     </span>
   );
 }

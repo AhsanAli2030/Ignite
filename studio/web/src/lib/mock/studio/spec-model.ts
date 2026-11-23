@@ -52,21 +52,28 @@ const SECTIONS: Record<Brief['screens'][number]['kind'], (title: string) => Sket
   public: (t) => [{ k: 'hero', t }, { k: 'form', n: 3 }],
 };
 
+/**
+ * The pages as a real plan writes them: each page sits in an area, and the area says who it is for (`surfaces[area].access`, the
+ * roles it names, or `public`); a page sets `roles` only to narrow its area's. Here an area is one set of roles, so a page's
+ * lane on the map is read from its area, as a real plan's is.
+ */
 function screensOf(b: Brief): { screens: ScreensPlan; sketches: Record<string, Sketch[]> } {
   const sketches: Record<string, Sketch[]> = {};
+  const surfaces: ScreensPlan['surfaces'] = {};
   const pages = b.screens.map((s) => {
-    const id = kebab(s.key);
+    const id = kebab(s.key), area = s.roles.map(kebab).join('-') || 'site';
     sketches[id] = SECTIONS[s.kind](s.title);
+    surfaces[area] ??= { layout: 'console', access: s.roles.map(snake).join('|') || 'public', basePath: '/', home: id };
     // a dashboard counts and lists what the app is mostly about: its first record
     const entity = s.kind === 'dashboard' && b.records[0] ? pascal(b.records[0].label) : undefined;
-    return { id, surface: 'app', path: `/${id}`, title: s.title, roles: s.roles.map(snake).join('|'), kind: KIND[s.kind], about: s.purpose, ...(entity ? { entity } : {}) };
+    return { id, surface: area, path: `/${id}`, title: s.title, kind: KIND[s.kind], about: s.purpose, ...(entity ? { entity } : {}) };
   });
   const home = pages[0]?.id ?? 'home';
   return {
     sketches,
     screens: {
       pages,
-      surfaces: { app: { layout: 'console', access: b.roles.map((r) => snake(r.key)).join('|'), basePath: '/', home } },
+      surfaces,
       navbar: { links: [] }, menus: {},
       auth: { signInPage: home, landing: Object.fromEntries(b.roles.flatMap((r) => (r.landsOn ? [[snake(r.key), kebab(r.landsOn)]] : []))) },
     },

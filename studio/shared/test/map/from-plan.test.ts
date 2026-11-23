@@ -111,6 +111,37 @@ describe('the Brief’s map and the plan’s are the same map (§11: the same pl
   });
 });
 
+describe('mapFromPlan: a page is for the people its area names (a real plan sets `roles` only on a page that narrows its area)', () => {
+  const copper = BRIEFS['copperleaf-lettings'];
+  const page = (id: string, surface: string, kind: ScreensPlan['pages'][number]['kind'], roles?: string) => ({ id, surface, path: `/${id}`, title: id, kind, about: '', ...(roles ? { roles } : {}) });
+  // the shape of a built plan: a public entry area, an area per role, the pages without roles of their own but one
+  const plan: ScreensPlan = {
+    pages: [page('sign-in', 'entry', 'auth'), page('my-tenancy', 'tenant', 'dashboard'), page('report', 'tenant', 'form'), page('my-homes', 'owners', 'dashboard'), page('statement', 'owners', 'record'),
+      page('portfolio', 'team', 'dashboard'), page('properties', 'team', 'list'), page('approvals', 'owners', 'list', 'MANAGER')],
+    surfaces: {
+      entry: { layout: 'storefront', access: 'public', basePath: '/', home: 'sign-in' },
+      tenant: { layout: 'account', access: 'TENANT', basePath: '/my', home: 'my-tenancy', menu: 'tenant' },
+      owners: { layout: 'account', access: 'LANDLORD', basePath: '/owner', home: 'my-homes', menu: 'owners' },
+      team: { layout: 'console', access: 'MANAGER', basePath: '/team', home: 'portfolio', menu: 'team' },
+    },
+    navbar: {}, menus: {}, auth: { signInPage: 'sign-in', landing: { TENANT: 'my-tenancy', LANDLORD: 'my-homes', MANAGER: 'portfolio' } },
+  };
+  const m = mapFromPlan(copper, plan, {});
+  const laneOf = (id: string) => m.lanes[m.nodes.find((n) => n.id === id)!.lane!][1];
+
+  test('each page is in the lane of its area’s role; a page that sets its own roles is in theirs', () => {
+    expect(m.lanes.map((l) => l[1])).toEqual(['landlord', 'tenant', 'manager']);
+    expect(['my-tenancy', 'report', 'my-homes', 'statement', 'portfolio', 'properties', 'approvals'].map(laneOf)).toEqual(['tenant', 'tenant', 'landlord', 'landlord', 'manager', 'manager', 'manager']);
+    expect(lane(m, 1)).toEqual(['my-tenancy', 'report']);
+  });
+
+  test('a page in the public area has no role, so it is in the first lane, and Sign in is the gate', () => {
+    expect(m.gate).toBeDefined();
+    expect(m.nodes.find((n) => n.id === 'sign-in')).toMatchObject({ gate: true });
+    expect(problems(m)).toEqual([]);
+  });
+});
+
 describe('mapFromPlan: edges of the data', () => {
   test('a plan with no records has no records lane and no error', () => {
     const m = mapFromPlan({ ...harbour, records: [] }, HARBOUR_SCREENS, { entities: [] });

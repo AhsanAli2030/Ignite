@@ -32,6 +32,12 @@ async function open(page: Page, path = '/p/harbour') {
   await expect(page.locator('.k-deviceframe__page-path')).toHaveText('/today');   // the app said where it landed
   await page.evaluate(() => document.fonts.ready);
 }
+/** A sleeping app has no frame: it is not asked, and a real one refuses anyway. The card stands on a blank device. */
+async function openAsleep(page: Page, path = '/p/harbour') {
+  await page.goto(path);
+  await expect(frame(page)).toHaveAttribute('data-state', 'asleep');
+  await page.evaluate(() => document.fonts.ready);
+}
 async function ask(page: Page, text = ASK) {
   await input(page).fill(text);
   await input(page).press('Enter');
@@ -289,7 +295,7 @@ test.describe('the App view', () => {
     const errors = consoleErrors(page);
     const sent = posts(page);
     await scenario(request, 'STOPPED');
-    await open(page);
+    await openAsleep(page);
     await expect(frame(page)).toHaveAttribute('data-state', 'asleep');
     const card = page.locator('.k-deviceframe__sleep');
     await expect(card.locator('.k-deviceframe__sleep-title')).toHaveText('The preview is asleep');
@@ -303,10 +309,23 @@ test.describe('the App view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a sleeping app is not asked whether it answers (its port refuses, and the console says so); waking it asks', async ({ page, request }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('/app-preview/')) asked.push(r.url()); });
+    await scenario(request, 'STOPPED');
+    await page.goto('/p/harbour?view=app');
+    await expect(frame(page)).toHaveAttribute('data-state', 'asleep');
+    await page.waitForTimeout(1500);   // a question to the app goes out within the first moments
+    expect(asked).toEqual([]);
+    await page.locator('.k-deviceframe__sleep').getByRole('button', { name: 'Wake it' }).click();
+    await expect(frame(page)).toHaveAttribute('data-state', 'live', { timeout: 10_000 });
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
   test('sending while asleep wakes the preview first, then asks for the change', async ({ page, request }) => {
     const sent = posts(page);
     await scenario(request, 'STOPPED');
-    await open(page);
+    await openAsleep(page);
     await ask(page);
     await expect(thread(page).locator('.k-msg--you').last()).toHaveText(ASK);   // shown at once
     await expect.poll(() => sent.map((x) => x.url).filter((u) => /wake|changes$/.test(u)), { timeout: 10_000 }).toEqual(['/projects/harbour/preview/wake', '/projects/harbour/changes']);
@@ -317,7 +336,7 @@ test.describe('the App view', () => {
   test('two messages sent while the preview wakes: one wake, then both are asked for; none is dropped', async ({ page, request }) => {
     const sent = posts(page);
     await scenario(request, 'STOPPED');
-    await open(page);
+    await openAsleep(page);
     await ask(page, 'Make the waiting room list longer');
     await ask(page, 'Show the clinic phone number on Today');
     await expect(thread(page).locator('.k-msg--you')).toContainText(['Make the waiting room list longer', 'Show the clinic phone number on Today']);
@@ -1016,7 +1035,7 @@ test.describe('"Add images" in the App composer', () => {
   test('asleep: sending wakes the preview first, and the images go with the request', async ({ page, request }) => {
     const sent = sentOf(page);
     await scenario(request, 'STOPPED');
-    await open(page);
+    await openAsleep(page);
     await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(1);   // asleep.html has it too
     await picker(page).setInputFiles(file('while-asleep.png'));
     await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
@@ -1067,7 +1086,7 @@ test.describe('screenshots', () => {
 
   test('asleep', async ({ page, request, artifact }) => {
     await scenario(request, 'STOPPED', true);
-    await open(page);
+    await openAsleep(page);
     await settled(page);
     await shot(page, 'asleep');
     await artifact('asleep');

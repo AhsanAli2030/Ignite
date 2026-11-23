@@ -61,12 +61,16 @@ function whoOf(t: MachineTransition, roles: RawRole[]) {
 }
 /** Every `message` in a step's conditions: the rule, in the plan's own words. */
 const rulesOf = (x: unknown): string[] => (!x || typeof x !== 'object' ? [] : Array.isArray(x) ? x.flatMap(rulesOf) : Object.entries(x).flatMap(([k, v]) => (k === 'message' && typeof v === 'string' ? [v] : rulesOf(v))));
+/** Who a `notify` step's `to` names, in words: a person of the record (`$row.reportedBy.user`: the last name on the way, "reported by"), `{ roles: [...] }` (by the role's label), or a list of them. */
+const toldOf = (to: unknown, roles: RawRole[]): string[] => Array.isArray(to) ? to.flatMap((t) => toldOf(t, roles))
+  : typeof to === 'string' ? [words(to.replace(/^\$\w+\./, '').split('.').filter((p) => p !== 'user').at(-1) ?? '')]
+  : Array.isArray((to as { roles?: unknown } | null)?.roles) ? (to as { roles: unknown[] }).roles.map((r) => roles.find((x) => x.name === r)?.label?.toLowerCase() ?? words(String(r))) : [];
 /** What a step sets off that a person would notice: who it tells, and how. */
-const afterOf = (effects: unknown[] = []) => effects.flatMap((e) => {
-  const n = (e as { notify?: { to?: string; via?: string } } | null)?.notify;
+const afterOf = (effects: unknown[] = [], roles: RawRole[] = []) => effects.flatMap((e) => {
+  const n = (e as { notify?: { to?: unknown; via?: string } } | null)?.notify;
   if (!n) return [];
-  const to = words(String(n.to ?? '').replace(/^\$row\./, ''));
-  return [`Then ${n.via === 'sms' ? 'texts' : n.via === 'email' ? 'emails' : 'tells'} ${to ? `the ${to}` : 'them'}`];
+  const to = toldOf(n.to, roles).filter(Boolean);
+  return [`Then ${n.via === 'sms' ? 'texts' : n.via === 'email' ? 'emails' : 'tells'} ${to.length ? `the ${to.join(' and the ')}` : 'them'}`];
 });
 
 /** A part of a page as a ghost of its kind: its shape in outlines, bars where its words will be. A sketch, never the page's own look. */
@@ -243,7 +247,7 @@ export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, p
         <button type="button" className="s-flow__step" data-here={mine ? '' : undefined} aria-pressed={picked?.id === id} onClick={() => pick({ id, label: t.label })}>
           <span><b>{t.label}</b>{t.system ? <small>on its own</small> : takes.length > 0 && <small>{takes.map((r) => r.label).join(', ')}</small>}</span>
           {rulesOf(raw?.pre).map((n) => <em key={n} data-rule="">{n}</em>)}
-          {afterOf(raw?.effects).map((n) => <em key={n}>{n}</em>)}
+          {afterOf(raw?.effects, model?.roles).map((n) => <em key={n}>{n}</em>)}
         </button>
         <i className="s-flow__arrow" aria-hidden="true" />
         {mine ? state(t.to) : (

@@ -383,7 +383,7 @@ test.describe('the plan on the Build view', () => {
     await expect(spec.locator('.k-code__line').first()).toBeVisible();
   });
 
-  test('Technical: a page pressed before the spec’s file list is read still opens its module, not the first file', async ({ page, request }) => {
+  test('Technical: a page pressed before the spec’s file list is read opens its module, not the first file, and the pane turns to the spec when the file is there', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     let release!: () => void;
@@ -391,10 +391,13 @@ test.describe('the plan on the Build view', () => {
     await page.route(/\/projects\/harbour\/spec$/, async (route) => { await held; await route.continue(); });   // the file list, held until the page is pressed
     await open(page);
     const path = page.locator('.s-build-side .k-specdoc__path');
-    await node(page, 'patients').click();   // the pane turns to the spec, which has no file list yet
-    await expect(page.locator('.s-build-side__head').getByRole('button', { name: 'Spec', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const seg = (name: string) => page.locator('.s-build-side__head').getByRole('button', { name, exact: true });
+    await node(page, 'patients').click();   // the spec has no file list yet: it is not known that there is a file to show
+    await page.waitForTimeout(300);
+    await expect(seg('Checks and log')).toHaveAttribute('aria-pressed', 'true');   // so the pane stays on the checks
     await expect(path).toHaveCount(0);   // no file yet: the list has not been read
     release();
+    await expect(seg('Spec')).toHaveAttribute('aria-pressed', 'true');
     await expect(path).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
     await page.waitForTimeout(400);
     await expect(path, 'and the first file does not take its place').toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
@@ -1186,5 +1189,93 @@ test.describe('one run: the plan and its build together', () => {
     expect(errors).toEqual([]);
     await page.goto('about:blank');
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'marrowgrain', status: 'SPEC_READY' } })).ok()).toBe(true);   // as the mock seeds it
+  });
+});
+
+/**
+ * A plan and a spec folder as a real build leaves them (Copperleaf Lettings in the mock): a page names no roles of its own, its area says who it is
+ * for (`surfaces[area].access`), and the folder has the manifest, the plan, the look and the demo data but none of the documents (README, modules ...) the
+ * other mock folders have.
+ */
+test.describe('a plan as a real build leaves it', () => {
+  const COPPER = 'copperleaf-lettings', FOLDER = `specs/${COPPER}/`;
+  const scenarioOf = async (request: APIRequestContext, status: string) =>
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: COPPER, status } })).ok()).toBe(true);
+  test.afterAll(async ({ request }) => { await scenarioOf(request, 'READY'); });   // as the mock seeds it
+  const seg = (page: Page, name: string) => page.locator('.s-build-side__head').getByRole('button', { name, exact: true });
+  const side = (page: Page) => page.locator('.s-build-side');
+  const path = (page: Page) => side(page).locator('.s-plan-doc .k-code__path');
+  /** The first lines in view in the open JSON file. */
+  const top = (page: Page) => side(page).locator('.k-code__scroll').evaluate((box) => {
+    const t = box.getBoundingClientRect().top;
+    return [...box.querySelectorAll('.k-code__line')].filter((l) => l.getBoundingClientRect().top >= t - 1).slice(0, 3).map((l) => l.textContent ?? '');
+  });
+  const showsAt = (page: Page, text: string) => expect.poll(async () => (await top(page)).some((l) => l.includes(text))).toBe(true);
+
+  test('every page is in the lane of its area’s role, not in the first lane, and the zoom names that role', async ({ page, request }) => {
+    await scenarioOf(request, 'LIVE');
+    await open(page, `/p/${COPPER}?view=build`);
+    const lanes = await page.evaluate(() => {
+      const heads = [...document.querySelectorAll<HTMLElement>('.s-fm-lane[data-lane]')].map((l) => ({ name: l.textContent!.trim(), r: l.getBoundingClientRect() }));
+      const out: Record<string, string[]> = {};
+      for (const n of document.querySelectorAll<HTMLElement>('.s-fm-node:not(.s-fm-node--gate)')) {
+        const r = n.getBoundingClientRect(), x = r.left + r.width / 2;
+        (out[heads.find((h) => x >= h.r.left && x <= h.r.right)?.name ?? '?'] ??= []).push(n.dataset.node!);
+      }
+      return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.sort()]));
+    });
+    expect(lanes).toEqual({
+      Landlord: ['my-homes'],
+      Tenant: ['my-tenancy'],
+      'Property manager': ['landlord-list', 'portfolio', 'property-list', 'repair-board', 'tenancy-list'],
+    });
+    await node(page, 'my-tenancy').click();
+    await expect(page.locator('.s-pm h3 small')).toHaveText('Tenant');
+  });
+
+  test('Technical: the spec opens on the manifest, not on the first file by name, and every file in its list has a label', async ({ page, request }) => {
+    await scenarioOf(request, 'LIVE');
+    await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
+    await open(page, `/p/${COPPER}?view=build`);
+    await showSpec(page);
+    await expect(path(page)).toHaveAttribute('data-full', `${FOLDER}${COPPER}.manifest.json`);
+    await side(page).getByRole('button', { name: 'All files' }).click();
+    const options = side(page).getByRole('option');
+    await expect(options).toHaveCount(9);
+    for (const o of await options.all()) await expect(o.locator('.k-specdoc__opt-w')).not.toHaveText('');
+  });
+
+  test('Technical: a press on a page opens screens.json at it, on a record the manifest at its model, on Sign in the manifest at its settings; the pane turns to the spec only then', async ({ page, request }) => {
+    await scenarioOf(request, 'LIVE');
+    await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
+    await open(page, `/p/${COPPER}?view=build`);
+    await expect(seg(page, 'Checks and log')).toHaveAttribute('aria-pressed', 'true');
+    await node(page, 'portfolio').click();
+    await expect(seg(page, 'Spec')).toHaveAttribute('aria-pressed', 'true');
+    await expect(path(page)).toHaveAttribute('data-full', `${FOLDER}screens.json`);
+    await showsAt(page, '"id": "portfolio"');
+    await node(page, 'tenancy-list').click();
+    await showsAt(page, '"id": "tenancy-list"');   // the same file, another place in it
+    await rec(page, 'property').click();
+    await expect(path(page)).toHaveAttribute('data-full', `${FOLDER}${COPPER}.manifest.json`);
+    await showsAt(page, '"model": "Property"');
+    await node(page, 'sign-in').click();
+    await expect(path(page)).toHaveAttribute('data-full', `${FOLDER}${COPPER}.manifest.json`);
+    await showsAt(page, '"signInPage"');
+  });
+
+  test('Technical: a press that finds no file to open leaves the pane on the checks', async ({ page, request }) => {
+    await scenarioOf(request, 'LIVE');
+    await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
+    await page.route(new RegExp(`/projects/${COPPER}/spec$`), async (route) => {   // a folder with only its demo data: nothing a piece of the map could open
+      const res = await route.fetch();
+      const body = await res.json();
+      await route.fulfill({ response: res, json: { ...body, tree: body.tree.filter((n: { name: string }) => n.name === 'seed') } });
+    });
+    await open(page, `/p/${COPPER}?view=build`);
+    await node(page, 'portfolio').click();
+    await expect(side(page).locator('.s-plan-doc')).toHaveAttribute('data-ready', 'true', { timeout: 10_000 });   // the list is read and its first file is there
+    await expect(seg(page, 'Checks and log')).toHaveAttribute('aria-pressed', 'true');
+    await expect(side(page).locator('.k-checklist')).toBeVisible();
   });
 });

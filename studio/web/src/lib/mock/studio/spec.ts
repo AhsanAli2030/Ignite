@@ -13,6 +13,8 @@ import type { Plan } from './spec-model';
 // which next.config.ts only lets through in mock mode); `turbopackIgnore` keeps the build's file trace from taking these paths (the
 // walk up to `specs/`) for the whole project.
 const REAL: Record<string, string> = { tidemark: 'specs/tidemark' };
+/** Projects whose folder is the one a real build leaves: the manifest, the plan, the look, the proof and the demo data, with no documents (README, SPEC, modules …) as the other mock folders have. */
+const BARE = new Set(['copperleaf-lettings']);
 
 function repoRoot(): string {
   let dir = /*turbopackIgnore: true*/ process.cwd();
@@ -199,9 +201,17 @@ ${fieldRows(entity, false)}
   files[`${b.app.slug}.manifest.json`] = JSON.stringify({
     app: { name: b.app.slug, title: name, description: b.app.oneLiner, currency: b.app.currency, locale: b.app.locale, timezone: b.app.timezone },
     backend: { roles: plan.model.roles.filter((r) => r.name !== 'ADMIN').map(({ name, label, staff }) => ({ name, label, staff })), entities: plan.model.entities },
-    frontend: { brand: { name }, design: { colors: { background: b.design.palette.canvas, foreground: b.design.palette.ink, primary: b.design.palette.accent }, typography: { heading: b.design.typeface.heading.toLowerCase(), body: b.design.typeface.body.toLowerCase() } }, pages: b.screens.map((s) => ({ id: s.key, title: s.title, roles: s.roles.map((r) => r.toUpperCase()).join('|') })) },
+    frontend: { brand: { name }, design: { colors: { background: b.design.palette.canvas, foreground: b.design.palette.ink, primary: b.design.palette.accent }, typography: { heading: b.design.typeface.heading.toLowerCase(), body: b.design.typeface.body.toLowerCase() } }, auth: plan.screens.auth, pages: b.screens.map((s) => ({ id: s.key, title: s.title, roles: s.roles.map((r) => r.toUpperCase()).join('|') })) },
   }, null, 2);
   files['screens.json'] = JSON.stringify({ ...plan.screens, entities: entityUi(plan) }, null, 2);
+  if (BARE.has(b.app.slug)) {
+    for (const f of Object.keys(files)) if (f.endsWith('.md')) delete files[f];
+    files['look.json'] = JSON.stringify({ v: 2, tokens: plan.look, direction: plan.direction.summary }, null, 2);
+    files['proof.json'] = JSON.stringify({ gaps: [], tier: 'simple', domain: null }, null, 2);
+    files['seed/catalog.json'] = JSON.stringify(plan.seed.sample, null, 2);
+    files['seed/names.json'] = JSON.stringify(Object.fromEntries(plan.model.entities.map((e) => [e.model, {}])), null, 2);
+    files['seed/users.json'] = JSON.stringify({ users: plan.seed.demo.map(({ role, email, password, firstName, lastName }) => ({ role, email, password, firstName, lastName })) }, null, 2);
+  }
   for (const l of b.lifecycles) {
     files[`workflows/${l.record}.workflow.json`] = JSON.stringify({ name: l.record, entity: b.records.find((r) => r.key === l.record)?.label.replace(/\s+/g, ''), states: l.states.map((s) => s.key), transitions: l.moves.map((m) => ({ action: m.key, from: m.from.length === 1 ? m.from[0] : m.from, to: m.to, roles: m.roles.map((r) => r.toUpperCase()).join('|'), ...(m.needsNote ? { input: { note: 'text!' } } : {}) })) }, null, 2);
   }

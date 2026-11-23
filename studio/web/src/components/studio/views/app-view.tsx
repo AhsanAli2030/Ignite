@@ -40,7 +40,8 @@ const clock = () => Date.now();
 
 /**
  * Is the preview answering? A refused connection never fires a useful iframe error, so a no-cors fetch decides (null while it
- * asks). `probe` asks again when it changes.
+ * asks). `probe` asks again when it changes. With no `url` nothing is asked, and what it last answered stands: the page of an app
+ * that fell asleep stays, dimmed, behind its card.
  */
 function useAnswering(url: string, probe: string): boolean | null {
   const key = `${url}|${probe}`;
@@ -54,7 +55,7 @@ function useAnswering(url: string, probe: string): boolean | null {
       .finally(() => clearTimeout(timer));
     return () => { live = false; clearTimeout(timer); ctrl.abort(); };
   }, [url, key]);
-  return result?.key === key ? result.up : null;
+  return url ? (result?.key === key ? result.up : null) : result?.up ?? null;
 }
 
 export default function AppView() {
@@ -67,7 +68,7 @@ export default function AppView() {
   const [device, setDevice] = useState<Device>('desktop');
   const [src, setSrc] = useState<string | null>(() => ch.go?.path ?? null);   // a page asked for before the view opened
   const [reloadKey, setReloadKey] = useState(0);
-  const up = useAnswering(base, `${awake}|${ch.woke}|${reloadKey}`);   // asked again when it wakes, and when the person reloads
+  const up = useAnswering(awake ? base : '', `${awake}|${ch.woke}|${reloadKey}`);   // a sleeping app is not asked (its port refuses and the console says so); asked again when it wakes, and when the person reloads
   const at = bridge.path ?? src ?? '/';   // the app opens where it lands (a real app sends each role to its own first page)
   const here = pageAt(ch.pages, at);
 

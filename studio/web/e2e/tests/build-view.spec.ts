@@ -433,6 +433,52 @@ test.describe('the Build view', () => {
   });
 });
 
+/**
+ * What a real build showed and the mock did not (the real runs of Brief to Build): a turn is the plan and the build made from it (`ref`), and
+ * an app is asleep once it has been unused a while.
+ */
+test.describe('the turn as a real build leaves it', () => {
+  const finished = async (request: APIRequestContext) =>
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', oneRun: true, play: true, from: 900, onePlan: true } })).ok()).toBe(true);   // both runs over: the plan, and its build with `ref`
+  const counts = (page: Page) => page.locator('.s-build-counts');
+  const cut = (page: Page) => counts(page).evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+
+  test('Technical: the head’s cost is the turn’s, the build and the plan it was started from', async ({ page, request }) => {
+    await finished(request);
+    const jobs = (await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { kind: string; costUsd: number; ref: string | null }[];
+    const build = jobs.find((j) => j.kind === 'BUILD')!, plan = jobs.find((j) => j.kind === 'SPEC')!;
+    expect(build.ref).not.toBeNull();
+    await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
+    await open(page, '/p/harbour?view=build');
+    await expect(state(page)).toHaveAttribute('data-state', 'done');
+    await expect(counts(page)).toContainText(`$${(build.costUsd + plan.costUsd).toFixed(2)}`);
+    await expect(counts(page)).not.toContainText(`$${build.costUsd.toFixed(2)}`);   // not the build alone
+  });
+
+  test('on a phone the head’s counts are read, not cut to a digit, in Simple and in Technical', async ({ page, request }) => {
+    await finished(request);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '/p/harbour?view=build');
+    await expect(state(page)).toHaveAttribute('data-state', 'done');
+    await expect(counts(page)).toHaveText('8 pages', { useInnerText: true });   // what is shown: the rest of the counts is not drawn this narrow
+    expect(await cut(page)).toBe(false);
+    await expect(page.locator('.s-build-head .s-follow__label')).toBeHidden();   // the switch is named by its tooltip, as the App bar's is
+    await expect(page.locator('.s-build-head').getByRole('switch', { name: 'Follow the work' })).toBeVisible();
+    await page.getByRole('button', { name: 'Technical', exact: true }).click();
+    await expect(counts(page)).toHaveText('8 routes', { useInnerText: true });
+    expect(await cut(page)).toBe(false);
+  });
+
+  test('a sleeping app: the thread says it is built and asleep, not that it is running', async ({ page, request }) => {
+    await scenario(request, 'STOPPED');
+    await open(page, '/p/harbour?view=build');
+    await expect(thread(page).locator('.k-msg__text').last()).toHaveText('It’s built and asleep. Wake it to try it, then tell me what to change.');
+    await scenario(request, 'LIVE');
+    await page.reload();
+    await expect(thread(page).locator('.k-msg__text').last()).toHaveText('It’s running. Try it, then tell me what to change.');
+  });
+});
+
 test.describe('screenshots', () => {
   /** Nothing in the panel runs past its edge: the counts and the steps hold. */
   const fits = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.s-build-head, .s-thread .k-step, .s-build-side')].every((el) => el.scrollWidth <= el.clientWidth + 1));

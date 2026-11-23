@@ -24,7 +24,10 @@
 .s-build-open { flex: none; }
 @container (max-width: 640px) { .s-build-c-more { display: none; } }   /* a narrow panel keeps the pages and the time */
 @container (max-width: 480px) { .s-build-c-in { display: none; } }
-@container (max-width: 400px) { .s-build-c-time { display: none; } }
+@container (max-width: 400px) {   /* a phone: the pages are what is left of the counts, and the switch is named by its tooltip, as the App bar's is */
+  .s-build-c-time { display: none; }
+  .s-build-head .s-follow__label { display: none; }
+}
 
 /* the body: the map fills it; Technical puts the checks and the log beside it (the split: widen, narrow or fold either). The lone map's column is for a body that is not a split: a split's
    columns are its own from 761px (frame.css, `--split-live` while the edge is held), and a rule here that matched it would be read instead of them (phones: the media block below) */
