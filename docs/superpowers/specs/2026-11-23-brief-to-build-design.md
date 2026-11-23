@@ -227,11 +227,11 @@ As section 3.3 says, with these decisions taken while it was built:
 
 Everything the Plan view offered, and where each item is now: only the gate as a step is gone.
 
-### 7.3 Known on a production build, not from this work
+### 7.3 Two checks that failed only on a production build
 
-Two `desktop` checks pass on `next dev` and fail on a production build: `app-view.spec.ts:475` (the Usage sheet opened
-from its address: focus stays on the page) and `home.spec.ts:430` (it counts a message React prints only in
-development). Both are looked into with the sweep of the remaining specs.
+`app-view.spec.ts` (the Usage sheet opened from its address: the focus stayed on the page) and `home.spec.ts` (a
+malformed picture) passed on `next dev` and failed on a production build. The first was the product's fault (7.6),
+the second the check's (it counted a line React prints only in development). Both pass on both builds now.
 
 ### 7.4 Another look before Approve
 
@@ -306,7 +306,14 @@ Seen and left, for the person or for a later piece:
 
 ### 7.6 Found by the sweep of the remaining checks
 
-- **On a production build the whole frame was hidden for about 0.3 s while a view's code loaded**, and a dialog
+- **On a production build the whole frame was hidden for about 0.35 s while a view's code loaded**, and a dialog
   opened from its address lost the focus (Esc did nothing). `next dev` hides it: the code is there before the focus.
+  The cause: `next/dynamic` adds no boundary of its own, so a view's load suspended into the page's `<Suspense>`,
+  which has no fallback, and React hid everything under it. The frame draws each view inside its own boundary now,
+  with the pane's own loading state (`Waiting`, shown after 250 ms). Measured after: no hidden frame on any of the
+  project's addresses or on a switch of tabs, and the pane's box does not move when the view arrives.
+- Seen and left: the pointing layer inside a generated app sets its ring's colours only once the app's frame is
+  300 ms old (`themeAt` starts at 0 in `studio-point.ts`, three copies: the mock's, the generator's runtime, the
+  site kit's), so an aim in that first moment is drawn in the app's text colour. Not from this work.
 - `creature`, `cinder`, `motion`, `sweep`, `site` and the shots specs hold the same behaviour on the Build view.
   Removed: the sweep scene of a live app's Plan view (the old link opens Build, which is swept).
