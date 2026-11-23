@@ -1,23 +1,33 @@
 'use client';
 
 /**
- * What changes many times a second on the Build theater's canvas: the clock, when each thing is revealed, the app's
- * look once it is set, what each page writer has written. The canvas's nodes are laid out once; each one reads its own
- * phase from here (hidden → entering → settled), so a tick re-renders only what changes state.
+ * What changes many times a second on the canvas: the clock, when each thing arrives, changes and leaves, the app's look
+ * once it is set, what each page writer has written. The canvas's nodes are laid out once; each one reads its own phase
+ * from here (hidden → entering → settled, or changing, or leaving), so a tick re-renders only what changes state. One canvas
+ * on a page at a time: the store is the page's (the Brief view and the Build view never show two).
  */
 import { create } from 'zustand';
 import type { DesignTokens } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
+import type { Detail } from '@/lib/studio/detail';
+import type { RoleBook } from '@/lib/studio/theater/roles';
 import type { PageDraft } from '@/lib/studio/theater/types';
 
-export type Phase = 'hidden' | 'enter' | 'settled';
+export type Phase = 'hidden' | 'enter' | 'change' | 'leave' | 'settled';
 
 export type StageState = {
-  /** ms since the Approve */
+  /** the clock the times below are on (ms) */
   t: number;
-  /** when each thing appears (ms since the Approve), by its key (table:Order, state:orderFlow:PAID, page:home, …) */
+  /** when each thing appears, by its key (table:Order, state:orderFlow:PAID, page:home, …); a key not here is shown */
   reveal: Record<string, number>;
+  /** when each thing last changed (its roles, its columns, its name): it plays its change once */
+  changed: Record<string, number>;
+  /** when each thing that is no longer in the world started to leave: it fades (its line undraws), then the canvas drops it */
+  leaving: Record<string, number>;
   reduced: boolean;
+  detail: Detail;
+  /** every role of the project, its colour's number and its name in words */
+  roles: RoleBook;
   /** the app's look: drawn in once the look scene has washed it on */
   design: DesignTokens | null;
   accent: boolean;
@@ -26,7 +36,7 @@ export type StageState = {
   mapPhase: 'waiting' | 'drafting' | 'frame' | 'mapping' | 'mapped';
   pages: Record<string, BuildPage>;
   drafts: Record<string, PageDraft>;
-  /** page id → when its sections were mapped (ms since the Approve) */
+  /** page id → when its sections were mapped */
   mapped: Record<string, number>;
   /** machine key → the states along its happy path, for the token */
   paths: Record<string, string[]>;
@@ -38,23 +48,34 @@ export type StageState = {
 };
 
 export const useStage = create<StageState>(() => ({
-  t: 0, reveal: {}, reduced: false, design: null, accent: false, grown: false, mapPhase: 'waiting', pages: {}, drafts: {}, mapped: {}, paths: {}, focus: null, thinking: null, mappers: {},
+  t: 0, reveal: {}, changed: {}, leaving: {}, reduced: false, detail: 'simple', roles: {}, design: null, accent: false, grown: false, mapPhase: 'waiting',
+  pages: {}, drafts: {}, mapped: {}, paths: {}, focus: null, thinking: null, mappers: {},
 }));
 
-/** How long a thing counts as "just arrived" (its entrance plays), in ms. */
+/** How long a thing counts as "just arrived" or "just changed" (its entrance or its change plays), in ms. */
 export const ENTER_MS = 1400;
+/** How long a thing takes to leave before the canvas drops it, in ms. */
+export const LEAVE_MS = 700;
 
-export function phaseOf(s: Pick<StageState, 't' | 'reveal'>, key: string): Phase {
+export function phaseOf(s: Pick<StageState, 't' | 'reveal' | 'changed' | 'leaving'>, key: string): Phase {
+  const gone = s.leaving[key];
+  if (gone !== undefined && s.t >= gone) return 'leave';
   const at = s.reveal[key];
-  if (at === undefined || !Number.isFinite(at) || s.t < at) return 'hidden';
-  return s.t - at < ENTER_MS ? 'enter' : 'settled';
+  if (at !== undefined && (!Number.isFinite(at) || s.t < at)) return 'hidden';
+  if (at !== undefined && s.t - at < ENTER_MS) return 'enter';
+  const ch = s.changed[key];
+  if (ch !== undefined && s.t >= ch && s.t - ch < ENTER_MS) return 'change';
+  return 'settled';
 }
 
 /** A node's phase, re-rendering only when it changes. */
 export const usePhase = (key: string) => useStage((s) => phaseOf(s, key));
 
-/** Whether `key` was revealed within the last `ms` (a highlight that fades on its own). */
+/** Whether `key` arrived or changed within the last `ms` (a highlight that fades on its own). */
 export const useFresh = (key: string, ms = 1800) => useStage((s) => {
-  const at = s.reveal[key];
-  return at !== undefined && s.t >= at && s.t - at < ms;
+  const at = Math.max(s.reveal[key] ?? -Infinity, s.changed[key] ?? -Infinity);
+  return Number.isFinite(at) && s.t >= at && s.t - at < ms;
 });
+
+/** The classes a piece plays in a phase: its arrival (`enter`), its change, its leaving. */
+export const phaseClass = (ph: Phase, enter: string) => (ph === 'enter' ? enter : ph === 'change' ? 'world-change' : ph === 'leave' ? 'world-leave' : undefined);

@@ -1,17 +1,23 @@
 /**
  * The data model as a diagram, without React: which tables and links are drawn for a spec, how big each table is
- * before it is measured, and where ELK puts them. Shared by the Spec page's ERD (`erd-live.tsx`) and the Build
- * theater's world, so both draw the same tables in the same places.
+ * before it is measured, and where ELK puts them. The canvas's world (lib/studio/theater/world.ts) lays its data
+ * model out with it.
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { entityTable, needsNotifications, type ErdRelation, type ErdTable, type RawEntity } from 'studio-shared';
 import type { SpecState } from '@/lib/studio/spec-state';
 
 export const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
-export const ROW = 22;
-export const HEAD = 38;
+/** Kiln's sans (app/fonts.css), for the canvas's measures: a table's title and, in Simple, its fields in words. */
+export const SANS = '"Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif';
+/** A table card on the canvas: its head (a 28 px title, a 15 px line under it), then a row per column (one-canvas design §3.2). */
+export const ROW = 30;
+export const HEAD = 88;
+/** The rows' own padding, above the first and below the last. */
+const BODY = 16;
 
-export type Detail = 'keys' | 'all';
+/** `words`: Simple, the fields in words (no id, no types); `all`: Technical, every column and its type; `keys`: the keys only. */
+export type Detail = 'keys' | 'all' | 'words';
 export type ErdItem = { table: ErdTable; entity?: RawEntity; ghost: boolean };
 export type ErdDoc = { tables: ErdItem[]; relations: ErdRelation[] };
 export type Pt = { x: number; y: number };
@@ -24,16 +30,26 @@ export function textWidth(text: string, font: string) {
   return ctx!.measureText(text).width;
 }
 
-/** The columns a table shows: its keys (and unique columns) only, or all of them; an enum always lists its values. */
+/** The columns a table shows: its fields in words (no id, nothing the system keeps), its keys (and unique columns) only, or all of them; an enum always lists its values. */
 export const shownColumns = (t: ErdTable, detail: Detail, ghost = false) =>
-  ghost || detail === 'all' || t.kind === 'enum' ? t.columns : t.columns.filter((c) => c.pk || c.fk || (!c.system && c.unique));
+  ghost || detail === 'all' || t.kind === 'enum' ? t.columns
+    : detail === 'words' ? t.columns.filter((c) => !c.pk && !c.system)
+    : t.columns.filter((c) => c.pk || c.fk || (!c.system && c.unique));
+
+/** A column as a person reads it (Simple): `ownerId` is "Owner", `dateOfBirth` "Date of birth", an enum's `FRONT_DESK` "Front desk". */
+export function columnWords(name: string): string {
+  const bare = /[a-z]Id$/.test(name) ? name.slice(0, -2) : name;
+  const spaced = /^[A-Z0-9_]+$/.test(bare) ? bare.toLowerCase().replace(/_+/g, ' ') : bare.replace(/_+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return spaced.replace(/^./, (c) => c.toUpperCase());
+}
 
 /** A table's size before it is drawn, so the layout and the camera know it in advance. */
 export function tableSize(t: ErdTable, detail: Detail, ghost = false) {
   const cols = shownColumns(t, detail, ghost);
-  const widest = cols.reduce((m, c) => Math.max(m, textWidth(c.name, `12px ${MONO}`) + textWidth(c.type, `11px ${MONO}`)), 0);
-  const width = Math.ceil(Math.min(400, Math.max(190, textWidth(t.label, `600 13px ${MONO}`) + 70, widest + 64)));
-  return { width, height: HEAD + 8 + ROW * Math.max(1, cols.length) };
+  const widest = cols.reduce((m, c) => Math.max(m, detail === 'words' ? textWidth(columnWords(c.name), `400 15px ${SANS}`) + 48 : textWidth(c.name, `13px ${MONO}`) + textWidth(c.type, `12px ${MONO}`) + 88), 0);
+  // the title's measure, with room for a face that has not loaded yet and for the lock a built-in table carries
+  const width = Math.ceil(Math.min(460, Math.max(240, textWidth(t.label, `700 28px ${SANS}`) * 1.08 + 56 + (t.layer === 'base' ? 28 : 0), widest)));
+  return { width, height: HEAD + BODY + ROW * Math.max(1, cols.length) };
 }
 
 /**

@@ -111,6 +111,27 @@
   --usage-4-ink: #0b0b0b;
 }
 
+/* A colour per role, in the Brief's order of roles (one-canvas design §2; lib/studio/theater/roles.ts gives a role its
+   number and holds these to the design's table): --role-N is the line of a move the role makes and its area's edge,
+   --role-N-chip and --role-N-chip-ink its chip's ground and words. A seventh role takes the first again. */
+:root,
+[data-theme='dark'] {
+  --role-1: hsl(262 64% 62%); --role-1-chip: hsl(262 64% 22%); --role-1-chip-ink: hsl(262 64% 85%);
+  --role-2: hsl(165 50% 62%); --role-2-chip: hsl(165 50% 22%); --role-2-chip-ink: hsl(165 50% 85%);
+  --role-3: hsl(30 38% 62%); --role-3-chip: hsl(30 38% 22%); --role-3-chip-ink: hsl(30 38% 85%);
+  --role-4: hsl(335 56% 62%); --role-4-chip: hsl(335 56% 22%); --role-4-chip-ink: hsl(335 56% 85%);
+  --role-5: hsl(205 44% 62%); --role-5-chip: hsl(205 44% 22%); --role-5-chip-ink: hsl(205 44% 85%);
+  --role-6: hsl(90 32% 62%); --role-6-chip: hsl(90 32% 22%); --role-6-chip-ink: hsl(90 32% 85%);
+}
+[data-theme='light'] {
+  --role-1: hsl(262 64% 52%); --role-1-chip: hsl(262 64% 90%); --role-1-chip-ink: hsl(262 60% 28%);
+  --role-2: hsl(165 50% 52%); --role-2-chip: hsl(165 50% 90%); --role-2-chip-ink: hsl(165 60% 28%);
+  --role-3: hsl(30 38% 52%); --role-3-chip: hsl(30 38% 90%); --role-3-chip-ink: hsl(30 48% 28%);
+  --role-4: hsl(335 56% 52%); --role-4-chip: hsl(335 56% 90%); --role-4-chip-ink: hsl(335 60% 28%);
+  --role-5: hsl(205 44% 52%); --role-5-chip: hsl(205 44% 90%); --role-5-chip-ink: hsl(205 54% 28%);
+  --role-6: hsl(90 32% 52%); --role-6-chip: hsl(90 32% 90%); --role-6-chip-ink: hsl(90 42% 28%);
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -186,22 +207,31 @@
   to { opacity: 1; transform: none; }
 }
 
-/* ---- The Build theater: one canvas where the app is drawn, then painted in its own colours ----
- * The written exception to Studio's 150–200 ms motion rule (design doc §8): on the Build stage only, things are drawn
- * (strokes, 400–900 ms), typed (a stepped reveal), filled, washed in the app's colours (one sweep) and flown to by the
- * camera. Transforms, opacity, stroke and clip-path only; reduced motion shows every end state at once. */
+/* ---- The canvas (components/studio/theater): one world where the app is drawn, then painted in its own colours ----
+ * The written exception to Studio's motion rule, on the canvas only (one-canvas design §3.3): things are drawn (strokes,
+ * 400–900 ms), typed (a stepped reveal), filled, washed in the app's colours (one sweep), changed (a ring passes, a line
+ * redraws in its new colour), leave (they fade, their line undraws) and are flown to by the camera. Transforms, opacity,
+ * stroke and clip-path only. Reduced motion (`data-motion="reduce"`, or the person's setting) shows every end state at once:
+ * what leaves fades in a moment and the camera cuts under a short crossfade. The accent is the heat of something being
+ * made (Kiln's ember) until the look washes in; then it is the app's own primary. */
 @property --theater-accent {
   syntax: '<color>';
   inherits: true;
-  initial-value: #7a2e2e;
+  initial-value: #ff5a00;
 }
-.theater { --theater-accent: var(--primary); transition: --theater-accent 1400ms var(--ease-quiet); }
+.theater { --theater-accent: var(--ember); transition: --theater-accent 1400ms var(--ease-quiet); }
 .theater[data-accent='app'] { --theater-accent: var(--app-primary, var(--primary)); }
 .theater .react-flow__attribution { display: none; }
 .theater .react-flow__node { cursor: default; }
 .theater .react-flow__pane { cursor: grab; }
 .theater .react-flow__pane.dragging { cursor: grabbing; }
 .theater.world-flying .react-flow__viewport { will-change: transform; }
+/* the world laid out again (a state added while the person answers): what moves glides to its new place */
+.theater .react-flow__node { transition: transform 600ms var(--ease-out), width 600ms var(--ease-out), height 600ms var(--ease-out); }
+.world-change { animation: world-change 1100ms var(--ease-quiet) both; }
+.world-leave { animation: world-leave 680ms var(--ease-quiet) forwards; pointer-events: none; }
+.world-undraw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: world-undraw 620ms var(--ease-quiet) forwards; }
+.world-cut { animation: world-cut 150ms ease both; }
 .world-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: world-draw 760ms var(--ease-quiet) forwards; }
 .world-draw-slow { stroke-dasharray: 1; stroke-dashoffset: 1; animation: world-draw 1100ms var(--ease-quiet) forwards; }
 .world-fill { animation: world-fill 460ms var(--ease-quiet) 240ms both; }
@@ -225,4 +255,20 @@
 @keyframes world-token {
   from { box-shadow: 0 0 0 2px color-mix(in oklab, var(--theater-accent) 70%, transparent); }
   to { box-shadow: 0 0 0 9px color-mix(in oklab, var(--theater-accent) 12%, transparent); }
+}
+@keyframes world-change {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--theater-accent) 70%, transparent); }
+  45% { box-shadow: 0 0 0 8px color-mix(in oklab, var(--theater-accent) 22%, transparent); }
+  100% { box-shadow: 0 0 0 12px transparent; }
+}
+@keyframes world-leave { to { opacity: 0; transform: scale(0.96); } }
+@keyframes world-undraw { to { stroke-dashoffset: 1; } }
+@keyframes world-cut { from { opacity: 0.55; } to { opacity: 1; } }
+.theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-show, .world-bar, .world-token, .world-change) { animation: none; stroke-dashoffset: 0; }
+.theater[data-motion='reduce'] :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
+.theater[data-motion='reduce'] .react-flow__node { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-show, .world-bar, .world-token, .world-change) { animation: none; stroke-dashoffset: 0; }
+  .theater :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
+  .theater .react-flow__node { transition: none; }
 }

@@ -1,15 +1,20 @@
 /**
- * The Build theater's one canvas: where every region and every thing in it goes. Row one holds what is ready within
- * seconds of Approve — the data model, the workflows, the look, the demo data — and row two the site map, whose page
- * cards become the wall of pages. Laid out once from everything the page knows (a region's box only grows), so nothing
- * jumps while it is revealed; the director decides when each thing appears, not where.
+ * The canvas's one world: where every region and every thing in it goes. Row one holds what the interview decides and
+ * what is ready within seconds of Approve — the workflows first (the person decides them while they answer, so they lead
+ * and the camera frames them first), then the data model, the look, the demo data — and row two the site map, whose page
+ * cards become the wall of pages. Laid out from everything the page knows, so nothing jumps while it is revealed; the
+ * director (or the Brief view) decides when each thing appears, not where. A layout carries its reserve forward (`reserve`):
+ * a region's box and a workflow's slot only grow, so a workflow that gains a state while the person answers never pushes
+ * the rest back and forth.
  */
 import { fieldInfo, machineOf, workflowKey, workflowSummary, type Brief, type ErdTable, type RawEntity, type ScreenPage } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
-import { asPage } from '@/components/studio/spec/sitemap-view';
-import { erdDoc, layoutErd, tableSize } from '@/components/studio/spec/erd-model';
+import { asPage, briefPages, human as words } from '@/components/studio/theater/pages';
+import { erdDoc, layoutErd, tableSize, type Detail as TableDetail } from '@/components/studio/spec/erd-model';
 import { NODE_H, happyPath, layoutMachine, machineLoops, machineMoves, nodeWidth, styleOf, BAD_END, human, type Pt, type Route, type Style } from '@/components/studio/spec/workflow-model';
+import type { Detail } from '@/lib/studio/detail';
 import type { SpecState } from '@/lib/studio/spec-state';
+import { rolesIn } from './roles';
 import type { RegionKey } from './types';
 
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -17,18 +22,24 @@ export type Rect = { x: number; y: number; width: number; height: number };
 /* ---------- what each node carries ---------- */
 
 export type RegionData = { region: RegionKey; title: string; w: number; h: number };
-export type TableData = { key: string; table: ErdTable; entity?: RawEntity; base: boolean };
-export type MachineData = { key: string; label: string; summary: string; w: number; h: number };
-export type FlowsListData = { key: 'flows:other'; items: { label: string; summary: string }[] };
+/** `detail`: how the table is drawn (Simple: its fields in words; Technical: every column and its type). */
+export type TableData = { key: string; table: ErdTable; entity?: RawEntity; base: boolean; detail: TableDetail };
+/** `roles`: the roles that make its moves, in the order they first do. */
+export type MachineData = { key: string; label: string; summary: string; roles: string[]; w: number; h: number };
+export type FlowsListData = { key: 'flows:other'; items: { label: string; summary: string; roles: string[] }[] };
 export type StateNodeData = { key: string; machine: string; label: string; initial: boolean; final: boolean; bad: boolean; loops: string[]; along: number };
 export type LookData = { key: 'look'; name: string; facets: string[] };
 export type CountsData = { key: 'counts'; tables: [string, number][] };
 export type SeedTableData = { key: string; model: string; columns: string[]; rows: Record<string, unknown>[]; types: Record<string, string>; total: number };
-export type PersonData = { key: string; name: string; role: string; email: string; story?: string };
-export type AreaData = { surface: string; title: string; basePath: string; access: string; menu: string[]; w: number; h: number };
-export type PageNodeData = { key: string; id: string; page: ScreenPage; who: string | null; lands: string[] };
+/** `roleName`: the role as the Spec names it (its colour); `role`: in words. */
+export type PersonData = { key: string; name: string; role: string; roleName: string; email: string; story?: string };
+/** `role`: the role the area is for (its colour), none for the public site. */
+export type AreaData = { key: string; surface: string; title: string; basePath: string; access: string; role: string | null; menu: string[]; w: number; h: number };
+/** `roles`: every role the page is for (a chip each). */
+export type PageNodeData = { key: string; id: string; page: ScreenPage; who: string | null; roles: string[]; lands: string[] };
 export type RelationEdgeData = { key: string; optional: boolean };
-export type MoveEdgeData = { key: string; from: string; route: Route; style: Style; label: string | null; t: ReturnType<typeof machineMoves>[number]['t'] };
+/** `from` and `t.to` name the move (the token walks it); `t.roles` colour it. */
+export type MoveEdgeData = { key: string; machine: string; from: string; route: Route; style: Style; label: string | null; t: ReturnType<typeof machineMoves>[number]['t'] };
 
 export type WorldNode =
   | { id: string; type: 'region'; position: Pt; width: number; height: number; data: RegionData; zIndex?: number; selectable?: boolean; draggable?: boolean }
@@ -47,15 +58,20 @@ export type WorldEdge =
   | { id: string; type: 'relation'; source: string; target: string; data: RelationEdgeData }
   | { id: string; type: 'move'; source: string; target: string; data: MoveEdgeData };
 
-export type World = { regions: Partial<Record<RegionKey, Rect>>; storyboard: Rect; nodes: WorldNode[]; edges: WorldEdge[]; shape: string };
+/** What a layout leaves for the next one: each region's box and each workflow's slot, which only grow. */
+export type Reserve = { regions: Partial<Record<RegionKey, { w: number; h: number }>>; slots: Record<string, { w: number; h: number }> };
+export type World = { regions: Partial<Record<RegionKey, Rect>>; storyboard: Rect; nodes: WorldNode[]; edges: WorldEdge[]; shape: string; reserve: Reserve };
 
 /** The pages of the site map's draft that are complete enough to draw. */
 export const draftedPages = (drafted: unknown[] | null | undefined): ScreenPage[] => (drafted ?? []).map(asPage).filter((p): p is ScreenPage => !!p);
 
+/** A move's key: its machine, where it goes from and to, and its action (stable while other moves come and go). */
+export const moveKey = (machine: string, from: string, to: string, action: string) => `move:${machine}:${from}>${to}:${action}`;
+
 /* ---------- sizes ---------- */
 
 const TITLE = 150;
-/** The band at the top of each region that holds its title. */
+/** The band at the top of each region that holds its heading. */
 export const REGION_TITLE = TITLE;
 const PAD = 48;
 const GAP_X = 260;
@@ -69,6 +85,13 @@ export const LOOK_H = 720;
 const SEED_W = 460;
 const PERSON_W = 236;
 const PERSON_H = 118;
+/** A workflow card's head: its 28 px title, the 15 px line under it, its roles as chips. */
+export const MACHINE_HEAD = 136;
+const MACHINE_GAP = 120;
+/** A sign-up or action in the list beside the workflows. */
+const FLOW_ITEM = 84;
+/** The first row, left to right: what the interview decides first comes first. */
+const ROW_ONE: RegionKey[] = ['workflows', 'data', 'look', 'demo'];
 
 const plainTitle = (p: { title: string; id: string }) => p.title.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim() || human(p.id);
 const roleWords = (r: string, labels: Record<string, string>) => r.split('|').map((x) => { const k = x.replace(/^@/, ''); return labels[k] ?? human(k); }).join(', ');
@@ -83,12 +106,28 @@ export type WorldInput = {
   name: string;
   /** the spec's first rows per table, when the Brief doesn't carry its demo rows */
   sample?: Record<string, Record<string, unknown>[]> | null;
+  /** Simple or Technical: how a table is drawn (its size, so its place); the rest of the world is the same in both */
+  detail?: Detail;
 };
+
+const tableDetail = (d: Detail | undefined): TableDetail => (d === 'technical' ? 'all' : 'words');
+
+/** The pages the site map draws: the plan's, else its draft, else the Build's, else the Brief's screens. */
+function pagesOf(i: WorldInput): { pages: ScreenPage[]; surfaces: NonNullable<SpecState['screens']>['surfaces'] | null; fromBrief: boolean } {
+  const known = i.spec.screens?.pages ?? draftedPages(i.drafted);
+  if (known.length) return { pages: known, surfaces: i.spec.screens?.surfaces ?? null, fromBrief: false };
+  if (i.built.length) return { pages: i.built.map((b) => ({ id: b.id, surface: b.surface ?? 'app', path: b.path ?? '', title: b.title, kind: 'content', about: '', ...(b.roles ? { roles: b.roles } : {}) } as ScreenPage)), surfaces: null, fromBrief: false };
+  if (i.brief?.screens.length) { const b = briefPages(i.brief); return { pages: b.pages, surfaces: b.surfaces, fromBrief: true }; }
+  return { pages: [], surfaces: null, fromBrief: false };
+}
 
 /** The layout's identity: what changes it (so it is computed again only then). */
 export function worldShape(i: WorldInput): string {
-  const pages = (i.spec.screens?.pages ?? draftedPages(i.drafted)).map((p) => `${p.id}@${p.surface}`).join(',');
-  return [i.spec.order.join(','), i.spec.wfOrder.join(','), Object.keys(i.brief?.demo.seed?.counts ?? i.spec.seed?.counts ?? {}).join(','), Object.keys(i.sample ?? {}).length, pages, i.built.length].join('|');
+  const pages = pagesOf(i).pages.map((p) => `${p.id}@${p.surface}:${p.roles ?? ''}`).join(',');
+  // a workflow or a table that changes while the person answers lays the world out again
+  const flows = i.spec.wfOrder.map((k) => { const w = i.spec.workflows[k]; return w ? JSON.stringify([k, w.states, w.transitions, w.kind === 'procedures' ? w.procedures?.length : 0]) : k; }).join('|');
+  const tables = i.spec.order.map((m) => `${m}:${Object.keys(i.spec.entities[m]?.fields ?? {}).join('.')}`).join(',');
+  return [tables, flows, Object.keys(i.brief?.demo.seed?.counts ?? i.spec.seed?.counts ?? {}).join(','), Object.keys(i.sample ?? {}).length, pages, i.built.length, i.detail ?? 'simple'].join('|');
 }
 
 /** ELK's answers, kept by what was laid out: a world laid out again (a page drafted) reuses them. */
@@ -104,15 +143,20 @@ function cached<T>(key: string, make: () => Promise<T>): Promise<T> {
   return hit;
 }
 
-export async function layoutWorld(i: WorldInput): Promise<World> {
+const NO_RESERVE: Reserve = { regions: {}, slots: {} };
+
+/** `reserve`: what the last layout of this world left (its regions and workflow slots never shrink below it). */
+export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE): Promise<World> {
   const nodes: WorldNode[] = [];
   const edges: WorldEdge[] = [];
   const boxes: { key: RegionKey; title: string; w: number; h: number; place: (x: number, y: number) => void }[] = [];
+  const slots: Reserve['slots'] = { ...reserve.slots };
+  const detail = tableDetail(i.detail);
 
   /* the data model: the ERD, laid out by ELK, the sign-in tables with it */
   const doc = erdDoc({ ...i.spec, live: false }, { showBase: true });
   if (doc.tables.length) {
-    const lay = await cached(`erd:${doc.tables.map((t) => `${t.table.id}:${t.table.columns.length}`).join('|')}#${doc.relations.map((r) => r.id).join('|')}`, () => layoutErd(doc, 'keys'));
+    const lay = await cached(`erd:${detail}:${doc.tables.map((t) => `${t.table.id}:${t.table.columns.map((c) => c.name).join('.')}`).join('|')}#${doc.relations.map((r) => r.id).join('|')}`, () => layoutErd(doc, detail));
     const w = Math.max(900, lay.width) + PAD * 2;
     const h = lay.height + TITLE + PAD;
     boxes.push({
@@ -121,8 +165,8 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
         for (const t of doc.tables) {
           const p = lay.positions[t.table.id];
           if (!p) continue;
-          const size = tableSize(t.table, 'keys');
-          nodes.push({ id: `t:${t.table.id}`, type: 'table', position: { x: x + PAD + p.x, y: y + TITLE + p.y }, ...size, data: { key: t.table.layer === 'base' ? 'base' : `table:${t.table.id}`, table: t.table, entity: t.entity, base: t.table.layer === 'base' } });
+          const size = tableSize(t.table, detail);
+          nodes.push({ id: `t:${t.table.id}`, type: 'table', position: { x: x + PAD + p.x, y: y + TITLE + p.y }, ...size, data: { key: t.table.layer === 'base' ? 'base' : `table:${t.table.id}`, table: t.table, entity: t.entity, base: t.table.layer === 'base', detail } });
         }
         for (const r of doc.relations) edges.push({ id: `r:${r.id}`, type: 'relation', source: `t:${r.from}`, target: `t:${r.to}`, data: { key: `rel:${r.id}`, optional: r.optional } });
       },
@@ -135,26 +179,36 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
   if (machines.length || flows.length) {
     const laid = await Promise.all(machines.map(async ({ w, m }) => {
       const moves = machineMoves(m);
-      const lay = await cached(`wf:${workflowKey(w)}:${m.states.join(',')}#${moves.map((x) => `${x.from}>${x.t.to}:${x.t.label}`).join(',')}`, () => layoutMachine(m, moves));
-      return { w, m, moves, lay };
+      const lay = await cached(`wf:${workflowKey(w)}:${m.states.join(',')}#${moves.map((x) => `${x.from}>${x.t.to}:${x.t.label}:${x.t.roles.join('.')}`).join(',')}`, () => layoutMachine(m, moves));
+      // a workflow's slot only grows: states added while the person answers never push the next one back and forth
+      const key = workflowKey(w);
+      const slot = { w: Math.max(lay.width, slots[key]?.w ?? 0), h: Math.max(lay.height + MACHINE_HEAD, slots[key]?.h ?? 0) };
+      slots[key] = slot;
+      return { w, m, moves, lay, slot };
     }));
     // the biggest first, as the director plays them
     laid.sort((a, b) => b.m.states.length + b.moves.length - (a.m.states.length + a.moves.length));
-    const HEAD = 70;
-    const width = laid.reduce((n, x) => n + x.lay.width, 0) + Math.max(0, laid.length - 1) * 120;
-    const height = Math.max(0, ...laid.map((x) => x.lay.height + HEAD));
+    const width = laid.reduce((n, x) => n + x.slot.w, 0) + Math.max(0, laid.length - 1) * MACHINE_GAP;
+    const height = Math.max(0, ...laid.map((x) => x.slot.h));
     const others = flows.filter((w) => w.kind !== 'stateMachine');
-    const w = Math.max(700, width + (others.length ? 420 : 0)) + PAD * 2;
-    const h = Math.max(height, others.length ? 120 + others.length * 70 : 0) + TITLE + PAD;
+    // a sign-up, and each action a person takes on its own, in words, with who does it
+    const items = others.flatMap((w) => (w.kind === 'procedures'
+      ? (w.procedures ?? []).map((p) => ({ label: p.label || words(p.name), summary: p.subject ? `On ${words(p.subject).toLowerCase()}` : 'Done in one step', roles: rolesIn(p.roles) }))
+      : [{ label: w.kind === 'registration' ? 'Signs up' : w.label ?? words(workflowKey(w)), summary: w.kind === 'registration' ? 'Makes their own account' : workflowSummary(w), roles: rolesIn(w.kind === 'registration' ? String(w.role ?? '') : '') }]));
+    const listH = 120 + items.length * FLOW_ITEM;
+    const w = Math.max(700, width + (items.length ? 420 + (laid.length ? MACHINE_GAP : 0) : 0)) + PAD * 2;
+    const h = Math.max(height, items.length ? listH : 0) + TITLE + PAD;
     boxes.push({
       key: 'workflows', title: 'The workflows', w, h,
       place: (x, y) => {
         let cx = x + PAD;
-        for (const { w: wf, m, moves, lay } of laid) {
+        for (const { w: wf, m, moves, lay, slot } of laid) {
           const key = workflowKey(wf);
-          const ox = cx;
-          const oy = y + TITLE + HEAD;
-          nodes.push({ id: `wf:${key}`, type: 'machine', position: { x: ox, y: y + TITLE }, width: lay.width, height: lay.height + HEAD, zIndex: -1, data: { key: `flow:${key}`, label: wf.label ?? `${m.subject} flow`, summary: workflowSummary(wf), w: lay.width, h: lay.height + HEAD } });
+          // the drawing sits in the middle of its slot, under the card's head
+          const ox = cx + (slot.w - lay.width) / 2;
+          const oy = y + TITLE + MACHINE_HEAD;
+          const roles = [...new Set(moves.flatMap((x) => x.t.roles))];
+          nodes.push({ id: `wf:${key}`, type: 'machine', position: { x: cx, y: y + TITLE }, width: slot.w, height: slot.h, zIndex: -1, data: { key: `flow:${key}`, label: wf.label ?? `${m.subject} flow`, summary: workflowSummary(wf), roles, w: slot.w, h: slot.h } });
           const path = happyPath(m);
           const along = [m.initial, ...path.map((t) => t.to)];
           const loops = machineLoops(m);
@@ -167,16 +221,16 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
             const r = lay.routes[`e${n}`];
             if (!r) return;
             const shift = (q: Pt) => ({ x: q.x + ox, y: q.y + oy });
+            const k = moveKey(key, mv.from, mv.t.to, mv.t.action);
             edges.push({
-              id: `mv:${key}:${n}`, type: 'move', source: `s:${key}:${mv.from}`, target: `s:${key}:${mv.t.to}`,
-              data: { key: `move:${key}:e${n}`, from: mv.from, route: { points: r.points.map(shift), ...(r.label ? { label: { ...r.label, x: r.label.x + ox, y: r.label.y + oy } } : {}) }, style: styleOf(mv.t, path), label: mv.labelled ? mv.t.label : null, t: mv.t },
+              id: `mv${k.slice(4)}`, type: 'move', source: `s:${key}:${mv.from}`, target: `s:${key}:${mv.t.to}`,
+              data: { key: k, machine: key, from: mv.from, route: { points: r.points.map(shift), ...(r.label ? { label: { ...r.label, x: r.label.x + ox, y: r.label.y + oy } } : {}) }, style: styleOf(mv.t, path), label: mv.labelled ? mv.t.label : null, t: mv.t },
             });
           });
-          cx += lay.width + 120;
+          cx += slot.w + MACHINE_GAP;
         }
-        if (others.length) {
-          const items = others.map((w) => ({ label: w.label ?? workflowKey(w), summary: workflowSummary(w) }));
-          nodes.push({ id: 'wf:other', type: 'flowsList', position: { x: cx, y: y + TITLE }, width: 380, height: 120 + items.length * 70, data: { key: 'flows:other', items } });
+        if (items.length) {
+          nodes.push({ id: 'wf:other', type: 'flowsList', position: { x: cx, y: y + TITLE }, width: 420, height: listH, data: { key: 'flows:other', items } });
         }
       },
     });
@@ -206,16 +260,16 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
       const order = (c: string) => { const n = fields.indexOf(c); return n < 0 ? 999 : n; };
       const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((c) => c !== 'id' && !/Id$/.test(c)).sort((a, b) => order(a) - order(b)).slice(0, 4);
       const types = Object.fromEntries(Object.entries(entity?.fields ?? {}).map(([k, f]) => [k, fieldInfo(k, f).type]));
-      return { model, total, rows, columns, types, h: 64 + 40 + rows.length * 40 };
+      return { model, total, rows, columns, types, h: 88 + 40 + rows.length * 40 };
     });
     const logins = seed?.logins.length ? seed.logins : i.spec.seed?.demo ?? [];
     const personas = i.brief?.demo.personas ?? [];
     const people = logins.slice(0, 6).map((u) => {
       const name = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email;
       const story = personas.find((p) => p.name && name.toLowerCase().startsWith(p.name.toLowerCase().split(' ')[0]))?.story;
-      return { name, role: human(u.role), email: u.email, story };
+      return { name, role: human(u.role), roleName: u.role, email: u.email, story };
     });
-    const countsH = 64 + counts.length * 34;
+    const countsH = 110 + counts.length * 40;
     const tablesW = tables.length * (SEED_W + 24);
     const peopleW = Math.min(6, people.length) * (PERSON_W + 20);
     const w = 360 + Math.max(tablesW, peopleW, 600) + PAD * 2;
@@ -231,24 +285,26 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
     });
   }
 
-  /* the site map, which becomes the wall of pages: each area, its menu, a cell per page */
+  /* the site map, which becomes the wall of pages: each area (one per role, the public site apart), its menu, a cell per page */
   // the planner's draft streams in as it is written: only pages complete enough to draw (an id, an area, an address, a title)
-  const known = i.spec.screens?.pages ?? draftedPages(i.drafted);
-  const pages = known.length ? known : i.built.map((b) => ({ id: b.id, surface: b.surface ?? 'app', path: b.path ?? '', title: b.title, kind: 'content', about: '' } as ScreenPage));
+  const { pages, surfaces: known, fromBrief } = pagesOf(i);
   if (pages.length) {
-    const surfaces = i.spec.screens?.surfaces ?? {};
-    const labels = Object.fromEntries(i.spec.roles.map((r) => [r.name, r.label ?? r.name]));
+    const surfaces = known ?? {};
+    const labels = Object.fromEntries([...(i.brief?.roles ?? []).map((r) => [r.key, r.label] as const), ...i.spec.roles.map((r) => [r.name, r.label ?? r.name] as const)]);
     const landing = new Map<string, string[]>();
-    for (const [role, page] of Object.entries(i.spec.screens?.auth?.landing ?? {})) if (role !== '*') landing.set(page, [...(landing.get(page) ?? []), labels[role] ?? human(role)]);
+    const lands: [string, string][] = fromBrief ? (i.brief?.roles ?? []).filter((r) => r.landsOn).map((r) => [r.key, r.landsOn!]) : Object.entries(i.spec.screens?.auth?.landing ?? {});
+    for (const [role, page] of lands) if (role !== '*') landing.set(page, [...(landing.get(page) ?? []), labels[role] ?? human(role)]);
     const areas = new Map<string, ScreenPage[]>();
     for (const p of pages) areas.set(p.surface, [...(areas.get(p.surface) ?? []), p]);
     // as many columns as make the wall about as wide as the stage is (16:10), never more than a row of the biggest area
-    const AREA_HEAD = 104;
+    const AREA_HEAD = 132;
     const most = Math.max(...[...areas.values()].map((l) => l.length));
     const heightFor = (c: number) => [...areas.values()].reduce((sum, l) => sum + AREA_HEAD + Math.ceil(l.length / c) * (PAGE_H + PAGE_GAP) + 56, 0) + TITLE;
     const widthFor = (c: number) => c * PAGE_W + (c - 1) * PAGE_GAP + PAD * 2 + 48;
     let cols = Math.min(most, 4);
     for (let c = Math.min(most, 4); c <= Math.min(most, COLS); c++) if (Math.abs(widthFor(c) / heightFor(c) - 1.6) < Math.abs(widthFor(cols) / heightFor(cols) - 1.6)) cols = c;
+    // never narrower than an area's head needs (its title, its menu)
+    cols = Math.max(cols, Math.min(3, most));
     const blockH = (n: number) => AREA_HEAD + Math.ceil(n / cols) * (PAGE_H + PAGE_GAP);
     const w = cols * PAGE_W + (cols - 1) * PAGE_GAP + PAD * 2 + 48;
     const h = [...areas.values()].reduce((sum, l) => sum + blockH(l.length) + 56, 0) + TITLE;
@@ -258,17 +314,19 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
         let cy = y + TITLE;
         for (const [surface, list] of areas) {
           const area = surfaces[surface];
+          const role = area && area.access !== 'public' ? rolesIn(area.access)[0] ?? null : null;
           const menu = area?.menu ? (i.spec.screens?.menus?.[area.menu] ?? []).flatMap((g) => g.items).map((it) => it.label) : [];
           const bh = blockH(list.length);
+          const title = area?.access === 'public' ? 'Public site' : `${role ? (labels[role] ?? human(role)) : human(surface)}${area?.layout === 'console' ? ' console' : ' area'}`;
           nodes.push({
             id: `a:${surface}`, type: 'area', position: { x: x + PAD, y: cy }, width: w - PAD * 2, height: bh, zIndex: -1,
-            data: { surface, title: area?.access === 'public' ? 'Public site' : `${human(surface)}${area?.layout === 'console' ? ' console' : ' area'}`, basePath: area?.basePath ?? '', access: area ? (area.access === 'public' ? 'Everyone' : roleWords(area.access, labels)) : '', menu: (menu.length ? menu : list.slice(0, 6).map(plainTitle)).slice(0, 7), w: w - PAD * 2, h: bh },
+            data: { key: `area:${surface}`, surface, title, basePath: area?.basePath ?? '', access: area ? (area.access === 'public' ? 'Everyone' : roleWords(area.access, labels)) : '', role, menu: (menu.length ? menu : list.slice(0, 6).map(plainTitle)).slice(0, 7), w: w - PAD * 2, h: bh },
           });
           list.forEach((p, n) => {
             const who = p.roles ? roleWords(p.roles, labels) : area ? (area.access === 'public' ? 'Everyone' : roleWords(area.access, labels)) : null;
             nodes.push({
               id: `pg:${p.id}`, type: 'page', position: { x: x + PAD + 24 + (n % cols) * (PAGE_W + PAGE_GAP), y: cy + AREA_HEAD + Math.floor(n / cols) * (PAGE_H + PAGE_GAP) },
-              width: PAGE_W, height: PAGE_H, data: { key: `page:${p.id}`, id: p.id, page: p, who, lands: landing.get(p.id) ?? [] },
+              width: PAGE_W, height: PAGE_H, data: { key: `page:${p.id}`, id: p.id, page: p, who, roles: rolesIn(p.roles ?? (area?.access === 'public' ? '' : area?.access)), lands: landing.get(p.id) ?? [] },
             });
           });
           cy += bh + 56;
@@ -277,9 +335,16 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
     });
   }
 
-  /* pack: row one left to right, row two under it */
+  /* pack: row one left to right (the workflows first), row two under it; a region's box only grows */
   const regions: Partial<Record<RegionKey, Rect>> = {};
-  const row1 = boxes.filter((b) => b.key !== 'pages');
+  const kept: Reserve['regions'] = { ...reserve.regions };
+  for (const b of boxes) {
+    const r = kept[b.key];
+    b.w = Math.max(b.w, r?.w ?? 0);
+    b.h = Math.max(b.h, r?.h ?? 0);
+    kept[b.key] = { w: b.w, h: b.h };
+  }
+  const row1 = ROW_ONE.map((k) => boxes.find((b) => b.key === k)).filter((b): b is (typeof boxes)[number] => !!b);
   let x = 0;
   const top = Math.max(0, ...row1.map((b) => b.h));
   for (const b of row1) {
@@ -301,5 +366,5 @@ export async function layoutWorld(i: WorldInput): Promise<World> {
   const maxX = Math.max(...all.map((r) => r.x + r.width));
   const maxY = Math.max(...all.map((r) => r.y + r.height));
   const storyboard = all.length ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY } : { x: 0, y: 0, width: 1200, height: 800 };
-  return { regions, storyboard, nodes, edges, shape: worldShape(i) };
+  return { regions, storyboard, nodes, edges, shape: worldShape(i), reserve: { regions: kept, slots } };
 }

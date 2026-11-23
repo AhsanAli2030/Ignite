@@ -13,7 +13,7 @@ export type Track = {
   /** An app's groups (TrackGroup), or a website's own (design, words, build). */
   group: string;
   label: string;
-  /** Which model or tool — and, for the generator, that no AI was used. */
+  /** What it does, in words — and, for the generator, that no AI was used. Never the model it runs on. */
   who: string;
   kind: 'ai' | 'generator';
   state: LaneState;
@@ -52,10 +52,11 @@ function whoOfLane(lane: string, text: string | undefined, lookMode: Milestones[
 /** A build's agent, in words: Writer 3 (writing the pages its label names), the checker (no AI), the fixer. */
 function buildAgent(a: Ev<'build.agent'>): { label: string; who: string; kind: Track['kind']; task?: string } {
   const n = /^w(\d+)$/.exec(a.id)?.[1];
-  if (n) return { label: `Writer ${n}`, who: a.model, kind: 'ai', task: a.text ?? a.label };
+  if (n) return { label: `Writer ${n}`, who: 'Writes pages', kind: 'ai', task: a.text ?? a.label };
   if (a.id === 'checker') return { label: 'Checker', who: 'app:check · no AI', kind: 'generator', task: a.text };
-  if (a.id === 'fixer') return { label: 'Fixer', who: a.model, kind: 'ai', task: a.text };
-  return { label: a.label, who: a.model, kind: /generator/i.test(a.model) ? 'generator' : 'ai', task: a.text };
+  if (a.id === 'fixer') return { label: 'Fixer', who: 'Fixes pages', kind: 'ai', task: a.text };
+  const generator = /generator/i.test(a.model);
+  return { label: a.label, who: generator ? 'Generator · no AI' : 'Agent', kind: generator ? 'generator' : 'ai', task: a.text };
 }
 
 /** `stopped`: the run stopped — anything still at work then didn't finish. */
@@ -87,7 +88,7 @@ export function agentTracks(run: RunEvents, cut: number, lookMode: Milestones['l
     } else if (e.type === 'build.agent') {
       const a = e as Ev<'build.agent'>;
       const n = /(\d+)$/.exec(a.label)?.[1];
-      update(a.id, rel(e), a.state, () => ({ id: a.id, group: 'map', label: n ? `Mapper ${n}` : a.label, who: a.model, kind: 'ai' }), a.text);
+      update(a.id, rel(e), a.state, () => ({ id: a.id, group: 'map', label: n ? `Mapper ${n}` : a.label, who: 'Maps pages', kind: 'ai' }), a.text);
     }
   }
   for (const b of run.builds) {

@@ -1,7 +1,7 @@
 /**
  * A workflow as a diagram, without React: its moves and loops, the usual way through (the happy path), the size of
- * each state and label before it is drawn, and where ELK puts them. Shared by the Spec page's workflows
- * (`workflow-live.tsx`) and the Build theater's world.
+ * each state and label before it is drawn, and where ELK puts them. The canvas's world (lib/studio/theater/world.ts)
+ * lays its workflows out with it.
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { Machine, MachineTransition } from 'studio-shared';
@@ -13,7 +13,7 @@ export type Style = 'main' | 'happy' | 'exit' | 'auto';
 /** One drawn move: a transition from one of its states (a move from several states is labelled on its first). */
 export type Move = { t: MachineTransition; from: string; labelled: boolean };
 
-export const BAD_END = /CANCEL|REJECT|DECLIN|FAIL|EXPIR|VOID|LOST|WITHDR|NO_SHOW|ABANDON|DIED|DECEASED|REFUSED/;
+export const BAD_END = /CANCEL|REJECT|DECLIN|FAIL|EXPIR|VOID|LOST|WITHDR|NO_SHOW|MISSED|ABANDON|DIED|DECEASED|REFUSED/;
 export const human = (s: string) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export const NODE_H = 44;
@@ -58,9 +58,9 @@ export function machineLoops(m: Machine): Record<string, string[]> {
 
 export const styleOf = (t: MachineTransition, path: MachineTransition[]): Style => (path.includes(t) ? 'happy' : t.system ? 'auto' : BAD_END.test(t.to) ? 'exit' : 'main');
 
-/** The label's width before layout, so ELK can keep room for it. */
+/** The label's width before layout, so ELK can keep room for it: its words, its marks, and a chip for every role that makes it. */
 export const labelWidth = (t: MachineTransition) =>
-  Math.min(260, 28 + t.label.length * 7.2 + (t.system ? 18 : 0) + (t.guarded ? 18 : 0) + Math.min(3, new Set(t.effects).size) * 18 + (t.timeout ? 18 : 0) + (t.roles.length ? 22 + Math.min(14, t.roles[0].length) * 6 + (t.roles.length > 1 ? 18 : 0) : 0));
+  Math.min(440, 32 + t.label.length * 7.6 + (t.system ? 20 : 0) + (t.guarded ? 20 : 0) + Math.min(3, new Set(t.effects).size) * 20 + (t.timeout ? 20 : 0) + t.roles.reduce((w, r) => w + 26 + r.length * 7, 0));
 
 export const COLOR: Record<Style, string> = { main: 'var(--muted-foreground)', happy: 'var(--foreground)', exit: 'var(--muted-foreground)', auto: 'var(--warning)' };
 export const WIDTH: Record<Style, number> = { main: 2, happy: 2.5, exit: 1.75, auto: 1.75 };

@@ -1,57 +1,55 @@
 'use client';
 
 /**
- * What sits over the Build theater's canvas: the scenes in order (where the build is, each one a way back), the caption
- * of the scene on stage, the controls (follow, overview, skip, replay, details, stop), the line that always says what
- * Studio is really doing now, and the close-up of a page being written.
+ * What the Build view places over and around the canvas (one-canvas design §3.6), drawn in Kiln: the scenes in order
+ * (where the build is, each one a way to fly there), the controls (Skip, Follow, Overview, Watch the build, the replay's
+ * speed), the close-up of the page being written, and the launch's steps. The agents rail is ./agents-rail.tsx. Not
+ * here: the line saying what Studio is doing now (the thread's job) and the Ready and Stopped panels (the Build view's own).
  */
-import Link from 'next/link';
-import { Check, Crosshair, Eye, FastForward, ListTree, Pause, Play, RotateCcw, Square, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { AgentStage } from '@/components/studio/avatar/agent-stage';
-import type { Activity } from '@/components/studio/avatar/activity';
-import { PageSketch } from '@/components/studio/build/page-sketch';
-import { Dots } from '@/components/studio/primitives';
-import { plainTitle } from '@/components/studio/spec/sitemap-view';
-import { apiUrl } from '@/lib/studio/api';
+import { Icon } from '@/components/kiln/icon';
+import { Seg, SegItem } from '@/components/kiln/seg';
+import { Steps, type StepState } from '@/components/kiln/steps';
 import type { Clock, Speed } from '@/lib/studio/theater/use-theater-clock';
 import type { Frame, SceneKey } from '@/lib/studio/theater/types';
 import { cn } from '@/lib/utils';
+import { Shot } from './nodes';
+import { plainTitle } from './pages';
+import { PageSketch } from './sketch';
 import { useStage } from './store';
-
-const chip = 'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] backdrop-blur-[6px] transition-colors';
 
 /* ---------- the scenes ---------- */
 
-/** The scenes in order: an app's (SceneKey) or a website's — any scene keys with a label, a status and a line. */
-export function SceneRail<K extends string = SceneKey>({ rail, onPick, picked }: { rail: { scene: K; label: string; status: Frame['rail'][number]['status']; text: string }[]; onPick: (s: K) => void; picked: K | null }) {
+const GLYPH: Record<Frame['rail'][number]['status'], ReactNode> = {
+  done: <Icon name="check" size="sm" className="text-success" />,
+  playing: <span className="k-live" />,
+  live: <span className="k-live" />,
+  waiting: <span className="k-spinner size-3 text-muted-foreground" />,
+  failed: <Icon name="warning-circle" size="sm" className="text-danger" />,
+  skipped: <Icon name="check" size="sm" className="text-faint" />,
+  upcoming: <span className="block size-2 rounded-full border border-border-strong" />,
+};
+
+/** The scenes in order (an app's, or any scene keys with a label, a status and a line); a press flies there. */
+export function SceneRail<K extends string = SceneKey>({ rail, onPick, picked, className }: { rail: { scene: K; label: string; status: Frame['rail'][number]['status']; text: string }[]; onPick: (s: K) => void; picked: K | null; className?: string }) {
   return (
-    <ol className="pointer-events-auto flex min-w-0 items-stretch overflow-x-auto rounded-lg border border-border bg-background/85 p-1 backdrop-blur-[6px] [scrollbar-width:none]" aria-label="The scenes of the build">
+    <ol className={cn('m-0 flex min-w-0 list-none items-stretch gap-0.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-[var(--shadow-sm)] [scrollbar-width:none]', className)} aria-label="The scenes of the build">
       {rail.map((r, i) => {
         const now = r.status === 'playing' || r.status === 'live';
         return (
           <li key={r.scene} className="flex shrink-0 items-center">
-            {i > 0 && <span className={cn('mx-0.5 h-px w-3 sm:w-4', r.status === 'upcoming' ? 'bg-border' : 'bg-foreground/40')} aria-hidden />}
+            {i > 0 && <span className={cn('mx-0.5 h-px w-3', r.status === 'upcoming' ? 'bg-border' : 'bg-border-strong')} aria-hidden />}
             <button
               type="button"
               onClick={() => onPick(r.scene)}
               aria-current={now ? 'step' : undefined}
-              className={cn(
-                'group flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted',
-                picked === r.scene && 'bg-muted',
-                r.status === 'upcoming' && 'opacity-55',
-              )}
+              aria-pressed={picked === r.scene}
+              className={cn('flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-[var(--dur-hover)] hover:bg-muted', picked === r.scene && 'bg-muted')}
             >
-              <span className="grid size-4 shrink-0 place-items-center" aria-hidden>
-                {r.status === 'done' ? <Check className="size-3.5 text-success" />
-                  : now ? <span className="relative flex size-2"><span className="absolute inset-0 rounded-full opacity-60 motion-safe:animate-ping" style={{ background: 'var(--theater-accent)' }} /><span className="relative size-2 rounded-full" style={{ background: 'var(--theater-accent)' }} /></span>
-                  : r.status === 'waiting' ? <Dots className="text-muted-foreground" />
-                  : r.status === 'failed' ? <span className="size-2 rounded-full bg-danger" />
-                  : <span className="size-1.5 rounded-full bg-faint" />}
-              </span>
+              <span className="grid size-4 shrink-0 place-items-center" aria-hidden>{GLYPH[r.status]}</span>
               <span className="leading-tight">
-                <span className={cn('block text-[13px]', now ? 'text-foreground' : 'text-foreground/80')}>{r.label}</span>
-                <span className="studio-num block text-[11px] text-muted-foreground">{r.text}</span>
+                <span className={cn('block text-[13px] font-medium', r.status === 'upcoming' ? 'text-muted-foreground' : 'text-foreground')}>{r.label}</span>
+                <span className="k-num block text-[12px] text-muted-foreground">{r.text}</span>
               </span>
             </button>
           </li>
@@ -61,69 +59,52 @@ export function SceneRail<K extends string = SceneKey>({ rail, onPick, picked }:
   );
 }
 
-/* ---------- the caption ---------- */
+/* ---------- the controls ---------- */
 
-export function Caption({ caption }: { caption: Frame['caption'] }) {
+function Btn({ icon, label, onClick, title, primary }: { icon: string; label: string; onClick: () => void; title?: string; primary?: boolean }) {
   return (
-    <div className="max-w-[min(44rem,90%)] rounded-lg bg-background/80 px-4 py-3 backdrop-blur-[6px]">
-      <p className="sr-only" aria-live="polite">{caption.title}</p>
-      <h2 key={caption.title} aria-hidden className="studio-display world-type text-[1.5rem] leading-tight text-foreground sm:text-[1.875rem]">{caption.title}</h2>
-      <p key={caption.line} className="studio-rise mt-1 text-[0.9375rem] leading-snug text-muted-foreground">{caption.line}</p>
-    </div>
+    <button type="button" onClick={onClick} title={title} className={cn('k-btn k-btn--sm', primary ? 'k-btn--primary' : 'k-btn--secondary')}>
+      <span className="k-btn__label"><Icon name={icon} size="sm" />{label}</span>
+    </button>
   );
 }
 
-/* ---------- the controls ---------- */
-
-export function Controls({ follow, onFollow, onOverview, canSkip, onSkip, replay, clock, onWatch, onLive, detailsHref, stop, agents }: {
+/**
+ * The canvas's foot: Follow (after looking around), Overview, Skip (while something is performed), and on a finished
+ * build Watch the build, or the replay's play, restart and speed with Done watching. `extra`: what the view adds (Stop,
+ * the agents' button where their rail has no room).
+ */
+export function Controls({ follow, onFollow, onOverview, canSkip, onSkip, replay, clock, onWatch, onDone, extra, className }: {
   follow: boolean; onFollow: () => void; onOverview: () => void; canSkip: boolean; onSkip: () => void;
-  /** a replay: its play/pause, speed and the way back */
-  replay: boolean; clock: Clock; onWatch?: () => void; onLive?: () => void; detailsHref: string; stop?: ReactNode;
-  /** the agents, on screens too narrow for their rail */
-  agents?: ReactNode;
+  replay: boolean; clock?: Clock; onWatch?: () => void; onDone?: () => void; extra?: ReactNode; className?: string;
 }) {
   const speeds: Speed[] = [1, 2, 4];
   return (
-    <div className="pointer-events-none flex flex-wrap items-center justify-end gap-2">
-      {!follow && <button type="button" onClick={onFollow} className={cn(chip, 'border-[color:var(--theater-accent)] bg-background/85 text-foreground')}><Crosshair className="size-3.5" /> Follow live</button>}
-      <button type="button" onClick={onOverview} className={cn(chip, 'border-border bg-background/85 text-muted-foreground hover:text-foreground')} title="See everything made so far"><Eye className="size-3.5" /> Overview</button>
-      {canSkip && <button type="button" onClick={onSkip} className={cn(chip, 'border-border bg-background/85 text-muted-foreground hover:text-foreground')} title="Show what is ready at once and go to what is being built now"><FastForward className="size-3.5" /> Skip</button>}
-      {replay && (
-        <span className={cn(chip, 'gap-1 border-border bg-background/85 px-1')}>
-          <button type="button" onClick={() => (clock.playing ? clock.pause() : clock.play())} className="grid size-6 place-items-center rounded hover:bg-muted" aria-label={clock.playing ? 'Pause' : 'Play'}>
-            {clock.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-          </button>
-          <button type="button" onClick={() => clock.seek(0)} className="grid size-6 place-items-center rounded hover:bg-muted" aria-label="From the start"><RotateCcw className="size-3.5" /></button>
-          {speeds.map((s) => (
-            <button key={s} type="button" aria-pressed={clock.speed === s} onClick={() => clock.setSpeed(s)} className={cn('studio-num rounded px-1.5 text-[12px]', clock.speed === s ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>{s}×</button>
-          ))}
+    <div className={cn('flex flex-wrap items-center justify-end gap-2', className)}>
+      {!follow && <Btn icon="crosshair" label="Follow" onClick={onFollow} title="Go back to what is being built now" primary />}
+      <Btn icon="corners-out" label="Overview" onClick={onOverview} title="See everything made so far" />
+      {canSkip && <Btn icon="arrow-right" label="Skip" onClick={onSkip} title="Show what is ready at once and go to what is being built now" />}
+      {replay && clock && (
+        <span className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">
+          <button type="button" className="k-iconbtn k-iconbtn--xs" onClick={() => (clock.playing ? clock.pause() : clock.play())} aria-label={clock.playing ? 'Pause' : 'Play'}><Icon name={clock.playing ? 'pause' : 'play'} size="sm" /></button>
+          <button type="button" className="k-iconbtn k-iconbtn--xs" onClick={() => clock.seek(0)} aria-label="From the start"><Icon name="arrow-counter-clockwise" size="sm" /></button>
+          <Seg label="Speed" size="sm">
+            {speeds.map((s) => <SegItem key={s} pressed={clock.speed === s} onClick={() => clock.setSpeed(s)}><span className="k-num">{s}×</span></SegItem>)}
+          </Seg>
         </span>
       )}
-      {replay && onLive && <button type="button" onClick={onLive} className={cn(chip, 'border-border bg-background/85 text-muted-foreground hover:text-foreground')}>Done watching</button>}
-      {!replay && onWatch && <button type="button" onClick={onWatch} className={cn(chip, 'border-border bg-background/85 text-foreground')}><Play className="size-3.5" /> Watch the build</button>}
-      {agents}
-      <Link href={detailsHref} className={cn(chip, 'border-border bg-background/85 text-muted-foreground hover:text-foreground')} title="Every table, workflow, page and file, to read and change"><ListTree className="size-3.5" /> Details</Link>
-      {stop}
-    </div>
-  );
-}
-
-/* ---------- what Studio is doing now ---------- */
-
-export function NowLine({ activity, elapsed, cost, breaks }: { activity: Activity; elapsed: string; cost: string | null; breaks?: string | null }) {
-  return (
-    <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-border bg-background/90 py-1.5 pr-4 pl-2 shadow-[var(--shadow-sm)] backdrop-blur-[6px]">
-      <AgentStage activity={activity} size={36} className="min-w-0 flex-1 [&_p]:text-[0.875rem] [&_p]:leading-snug" />
-      {breaks && <span aria-hidden className="hidden shrink-0 text-[12px] text-faint sm:inline">{breaks}</span>}
-      <span aria-hidden className="studio-num shrink-0 text-[12px] text-muted-foreground">{elapsed}{cost ? ` · ${cost}` : ''}</span>
+      {replay && onDone && <Btn icon="x" label="Done watching" onClick={onDone} />}
+      {!replay && onWatch && <Btn icon="play" label="Watch the build" onClick={onWatch} />}
+      {extra}
     </div>
   );
 }
 
 /* ---------- the close-up ---------- */
 
-/** The page in focus, large: its picture once photographed, else what its writer has written so far. */
-export function CloseUp({ titleOf }: { titleOf: (id: string) => { title: string; path: string } | null }) {
+/** The page in focus, large: its picture once photographed, else what its writer has written so far. It rises once, then
+ *  takes each page in place (in a replay with its waits shortened the focus can move several times a second). */
+export function CloseUp({ titleOf, className }: { titleOf: (id: string) => { title: string; path: string } | null; className?: string }) {
   const focus = useStage((s) => s.focus);
   const page = useStage((s) => (s.focus ? s.pages[s.focus] : undefined));
   const draft = useStage((s) => (s.focus ? s.drafts[s.focus] : undefined));
@@ -134,58 +115,41 @@ export function CloseUp({ titleOf }: { titleOf: (id: string) => { title: string;
   const sketch = writing ? draft!.sketch : page?.sketch ?? [];
   const who = writing ? draft!.writer : page?.by;
   const label = page?.state === 'ready' ? 'Ready' : page?.state === 'fixing' ? 'Fixing' : page?.state === 'checking' ? 'Checking' : 'Writing';
+  const title = meta ? plainTitle({ title: meta.title, id: focus }) : focus;
   return (
-    <figure key={focus} className="pointer-events-auto studio-rise w-[min(26rem,40vw)] overflow-hidden rounded-xl border border-border-strong bg-card shadow-[var(--shadow-lift)]">
-      <div className="flex h-8 items-center gap-2 border-b border-border px-3">
-        <span className="flex gap-1" aria-hidden>{['#ec6a5e', '#f4bf4f', '#61c554'].map((x) => <span key={x} className="size-2 rounded-full" style={{ background: x }} />)}</span>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{meta ? plainTitle({ title: meta.title, id: focus }) : focus} <span className="studio-num text-faint">{meta?.path}</span></span>
-        <span className="flex shrink-0 items-center gap-1 text-[11px]" style={{ color: 'var(--theater-accent)' }}>{label !== 'Ready' && <Dots className="text-current" />}{label}{who && /^w\d+$/.test(who) ? ` · Writer ${who.slice(1)}` : ''}</span>
+    <figure className={cn('studio-rise m-0 w-[min(26rem,40vw)] overflow-hidden rounded-xl border border-border-strong bg-card shadow-[var(--shadow-lift)]', className)}>
+      <div className="flex h-9 items-center gap-2 border-b border-border px-3">
+        <Icon name="browser" size="sm" className="shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate text-[13px] font-medium text-foreground">{title}</span>
+        <span className="min-w-0 shrink-[1000] truncate font-mono text-[12px] text-muted-foreground">{meta?.path}</span>
+        <span className={cn('ml-auto flex shrink-0 items-center gap-1.5 text-[12px] font-medium', label === 'Ready' ? 'text-success' : 'text-[var(--ember-text)]')}>
+          {label !== 'Ready' && <span className="k-spinner size-2.5 border" aria-hidden />}{label}{who && /^w\d+$/.test(who) ? ` · Writer ${who.slice(1)}` : ''}
+        </span>
       </div>
-      {page?.shot ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API
-        <img src={apiUrl(page.shot)} alt="" className="aspect-[16/10] w-full object-cover object-top" />
-      ) : sketch.length ? (
-        <PageSketch sketch={sketch} design={design} building={label !== 'Ready'} />
-      ) : (
-        <div className="build-shimmer aspect-[16/10] w-full bg-muted/40" />
-      )}
-      <figcaption className="sr-only">The {meta?.title ?? focus} page, {label.toLowerCase()}</figcaption>
+      {(() => {
+        const drawn = sketch.length ? <PageSketch sketch={sketch} design={design} building={label !== 'Ready'} /> : <div className="build-shimmer aspect-[16/10] w-full bg-muted" />;
+        return page?.shot ? <Shot src={page.shot} alt="" className="block aspect-[16/10] w-full object-cover object-top">{drawn}</Shot> : drawn;
+      })()}
+      <figcaption className="sr-only">The {title} page, {label.toLowerCase()}</figcaption>
     </figure>
   );
 }
 
+/* ---------- the launch ---------- */
+
 /** The end of the build, step by step: every page checked, the app generated, then started. */
-export function LaunchSteps({ step, name }: { step: Frame['launch']; name: string }) {
+export function LaunchSteps({ step, name, className }: { step: Frame['launch']; name: string; className?: string }) {
   const order: Frame['launch'][] = ['checking', 'assembling', 'starting', 'ready'];
   const at = Math.max(0, order.indexOf(step));
-  const steps = ['Every page checked against the data', 'Its API, screens and database generated', `${name} started with its demo data`];
+  const words: [string, string, string][] = [
+    ['Check every page against the data', 'Checking every page against the data', 'Every page checked against the data'],
+    ['Generate its API, screens and database', 'Generating its API, screens and database', 'Its API, screens and database generated'],
+    [`Start ${name} with its demo data`, `Starting ${name} with its demo data`, `${name} started with its demo data`],
+  ];
+  const stateOf = (i: number): StepState => (step === 'stopped' ? (i < at ? 'done' : i === at ? 'stopped' : 'todo') : i < at || step === 'ready' ? 'done' : i === at && step !== 'joining' ? 'doing' : 'todo');
   return (
-    <ol className="pointer-events-auto w-[min(22rem,60vw)] space-y-2.5 rounded-xl border border-border-strong bg-background/90 p-4 shadow-[var(--shadow-md)] backdrop-blur-[6px]" aria-label="Launch">
-      {steps.map((text, i) => {
-        const done = i < at;
-        const now = i === at && step !== 'joining';
-        return (
-          <li key={text} className={cn('studio-rise flex items-center gap-2.5 text-[0.875rem]', done ? 'text-foreground' : now ? 'text-foreground' : 'text-faint')} style={{ animationDelay: `${i * 90}ms` }}>
-            <span className="grid size-5 shrink-0 place-items-center rounded-full border" style={{ borderColor: done || now ? 'var(--theater-accent)' : 'var(--border-strong)', background: done ? 'var(--theater-accent)' : 'transparent' }} aria-hidden>
-              {done ? <Check className="size-3 text-white" /> : now ? <Dots className="text-[color:var(--theater-accent)]" /> : null}
-            </span>
-            {text}
-          </li>
-        );
-      })}
-    </ol>
+    <div className={cn('w-[min(22rem,60vw)] rounded-xl border border-border bg-card p-3 shadow-[var(--shadow-md)]', className)}>
+      <Steps label="Launch" enter steps={words.map(([todo, doing, done], i) => { const s = stateOf(i); return { label: s === 'done' ? done : s === 'doing' ? doing : todo, state: s }; })} />
+    </div>
   );
-}
-
-/** The agents' rail, as a button where there is no room for it (below the widest screens). */
-export function AgentsButton({ working, onOpen }: { working: number; onOpen: () => void }) {
-  return (
-    <button type="button" onClick={onOpen} className={cn(chip, 'border-border bg-background/85 text-foreground xl:hidden')}>
-      <Users className="size-3.5" /> Agents{working ? <span className="studio-num text-[color:var(--theater-accent)]">{working}</span> : null}
-    </button>
-  );
-}
-
-export function StopButton({ onStop }: { onStop: () => void }) {
-  return <button type="button" onClick={onStop} className={cn(chip, 'border-border bg-background/85 text-muted-foreground hover:border-danger/50 hover:text-danger')}><Square className="size-3" /> Stop</button>;
 }
