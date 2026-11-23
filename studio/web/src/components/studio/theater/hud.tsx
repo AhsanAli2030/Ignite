@@ -49,7 +49,7 @@ export function SceneRail<K extends string = SceneKey>({ rail, onPick, picked, c
               <span className="grid size-4 shrink-0 place-items-center" aria-hidden>{GLYPH[r.status]}</span>
               <span className="leading-tight">
                 <span className={cn('block text-[13px] font-medium', r.status === 'upcoming' ? 'text-muted-foreground' : 'text-foreground')}>{r.label}</span>
-                <span className="k-num block text-[12px] text-muted-foreground">{r.text}</span>
+                <span className="k-num s-scene__n block text-[12px] text-muted-foreground">{r.text}</span>
               </span>
             </button>
           </li>
