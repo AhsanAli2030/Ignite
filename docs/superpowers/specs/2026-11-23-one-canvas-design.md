@@ -121,3 +121,16 @@ Then the whole suite, a real build watched end to end, and the person's look on 
   the Build view at Approve, mid run, live, stopped, failed, replayed; light and dark; 1440, 1100 and 390 wide; reduced
   motion; Simple and Technical.
 - One real interview and build on the test Studio.
+
+## 6. As built so far (2026-11-24)
+
+| Lane | Commit | What |
+|---|---|---|
+| C1, the canvas | `05880cf4` | `components/studio/theater/canvas.tsx` (its contract in the head comment: `input`, `reveal`, `t`, `camera`, `follow`, `live`, arrive/change/leave by itself), his nodes and HUD redrawn in Kiln, `lib/studio/theater/roles.ts` and `--role-1..6` tokens (light and dark), headings 48/28/15 px weight 700, Simple field words, the world's first row Workflows, Data model, Look, Demo data, the site map from the Brief's screens before Approve, `/dev/canvas` with the mock's Harbour and a real run's events (`lib/mock/studio/pawtrim-run.json`) |
+| C2, the Brief view | `e37be291` | `views/brief-canvas.tsx` and `lib/studio/brief/stage.ts`: the first write played as acts (each workflow close: states along the happy path, moves, the token; then the tables and their links; then the site map; then fit), every later turn one act per changed workflow, then tables, then pages; the look as its own act; previews dashed, notes on pieces, lighting both ways, a `stack` layout for tall panes, kebab page ids; the mock's opening is a first write and three answers change a workflow |
+| C3, the Build view | `25c4636c` | `views/build-canvas.tsx` and `lib/studio/theater/from-brief.ts`: his director fed from the turn's plan and builds, workflows first (rail, queue, intro camera), the first frame at Approve is the Brief's world and only what the plan brings is played, a replay plays it all; the scene rail is the head, Skip/Follow/Overview/Watch the build at the foot, the agents fold at the right; page zoom from a card in Simple, the piece's file in Technical; one shared event stream per job; the mock's one run emits the theater's events |
+| Merge | `c486a336`, `d385375b` | both views on one canvas; the scene rail's count class kept off Kiln's |
+
+Decisions taken in the lanes (the person's to overturn): a table in Simple lists every field in words, in Technical every column with its type (his card showed only keys); the canvas accent is Kiln's ember until the look washes in; a role neither the Brief nor the Spec knows is grey; region headings always show; a person's Stop is not shown as a failure on the rail; the planner's live draft is not drawn over the Brief's world (replays and Briefs without a skeleton keep it); a preview of an answer is drawn dashed over the real world with nothing moving; in a pane taller than wide the regions stack; Brief page ids are kebab so cards keep their place at Approve.
+
+Seen on real data and being fixed (lane C4): at rest the whole world is fitted at about 0.2 (unreadable), the character covers tables, the Build head's rail is cut off, the foot's controls crowd; 10 `creature` checks fail; the `motion` project was not run on the canvas; space left under the site map; the look card's "Not yet"; the interview's wait rail says nothing of a workflow change; a person's Stop shown as failed among the agents.
