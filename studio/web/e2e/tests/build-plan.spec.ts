@@ -255,7 +255,7 @@ test.describe('the plan on the Build view', () => {
     await page.goto('/p/harbour?view=brief');
     const card = page.getByRole('group', { name: 'The brief is ready to build' });
     await expect(card.locator('.k-approval__meta')).toContainText('2 questions still open');
-    await expect(page.locator('.s-fm [data-note]')).toHaveCount(2);
+    await expect(page.locator('.s-brief-canvas [data-note]')).toHaveCount(2);   // (an app's Brief view draws its notes on the canvas)
     await card.getByRole('button', { name: /Approve and build/ }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     // removed: the Build map's notes for the questions still open, through the plan and never over a page (the canvas draws no note)
@@ -1296,7 +1296,6 @@ async function readyBrief(request: APIRequestContext, edit: (b: Brief) => void) 
   return b;
 }
 const approve = (page: Page) => page.getByRole('group', { name: 'The brief is ready to build' }).getByRole('button', { name: /Approve and build/ }).click();
-const planned = (tr: Trace) => Object.entries(tr.brief).filter(([, s]) => s === 'planned').map(([k]) => k);
 /** A record of the brief as the table the canvas draws for it (the model is the key, capitalised). */
 const modelOf = (key: string) => key[0].toUpperCase() + key.slice(1);
 
@@ -1311,17 +1310,19 @@ test.describe('the Build view starts as the Brief’s canvas', () => {
     });
     const trace = await traceMaps(page);
     await page.goto('/p/harbour?view=brief');
-    await expect(page.locator('.s-brief-map [data-node="invoice-list"][data-look]')).toHaveAttribute('data-state', 'planned');
-    await expect(page.locator('.s-brief-map [data-rec="clinic"]')).toContainText('Harbour Quay');   // its demo rows, as example rows
+    // the Brief view's canvas: the renamed screen as a page, the canvas wearing the look made for the brief, the demo rows counted
+    await expect(page.locator('.s-brief-canvas [data-key="page:invoice-list"]:not(g)')).toBeAttached();
+    await expect(page.locator('.s-brief-canvas .theater')).toHaveAttribute('data-accent', 'app');
+    await expect(page.locator('.s-brief-canvas [data-key="counts"]')).toContainText('Clinic');
     await approve(page);
     await expect.poll(async () => !!(await trace()).atWritten, { timeout: 60_000 }).toBe(true);
     const tr = await trace(), first = tr.first!, seen = tr.atWritten!;
-    expect(planned(tr).length, 'pieces planned on the Brief view').toBeGreaterThan(10);
+    // removed: the pieces planned on the Brief view's map (an app's Brief view draws the canvas, which has no planned or raw pieces)
     // the first frame of Build: what the Brief made, as it made it (its records as tables, its workflow, the look, the demo counts, its screens as pages), settled
     for (const r of b.records) expect(first, `the Brief’s ${r.key} as a table`).toContain(`table:${modelOf(r.key)}`);
     expect(first.some((k) => k.startsWith('flow:')), 'the Brief’s workflow').toBe(true);
     expect(first).toEqual(expect.arrayContaining(['look', 'counts']));
-    for (const s of b.screens) expect(first, `the Brief’s ${s.key} screen as a page`).toContain(`page:${s.key}`);
+    for (const s of b.screens) expect(first, `the Brief’s ${s.key} screen as a page`).toContain(`page:${s.key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}`);   // (by its key in kebab, as a plan's page is)
     expect(tr.atFirst, 'nothing draws in or leaves in the first frame').toEqual({ enter: [], leave: [] });
     // what the brief made is the plan’s too (it tells the same tables and workflow): none of it draws in again, none leaves
     for (const k of first.filter((x) => x.startsWith('table:') || x.startsWith('flow:') || x === 'look' || x === 'counts')) {
@@ -1350,7 +1351,7 @@ test.describe('the Build view starts as the Brief’s canvas', () => {
     await readyBrief(request, (b) => { b.skeleton = 0; });
     const trace = await traceMaps(page);
     await page.goto('/p/harbour?view=brief');
-    await expect(page.locator('.s-brief-map [data-rec="appointment"]')).toContainText('status');   // the Brief's own fields
+    await expect(page.locator('.s-brief-canvas [data-key="table:Appointment"]:not(g)')).toContainText('Starts at');   // the Brief's own fields
     await approve(page);
     await expect.poll(async () => !!(await trace()).atWritten, { timeout: 60_000 }).toBe(true);
     const tr = await trace(), seen = tr.atWritten!;

@@ -225,7 +225,7 @@
 .theater .react-flow__node { cursor: default; }
 .theater .react-flow__pane { cursor: grab; }
 .theater .react-flow__pane.dragging { cursor: grabbing; }
-.theater.world-flying .react-flow__viewport { will-change: transform; }
+.theater .react-flow__viewport { will-change: transform; }   /* (always its own layer: a flight that begins, as the pane changes in a crossfade, does not first paint the whole world into one) */
 /* the world laid out again (a state added while the person answers): what moves glides to its new place */
 .theater .react-flow__node { transition: transform 600ms var(--ease-out), width 600ms var(--ease-out), height 600ms var(--ease-out); }
 .world-change { animation: world-change 1100ms var(--ease-quiet) both; }

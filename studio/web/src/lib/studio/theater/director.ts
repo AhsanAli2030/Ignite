@@ -150,7 +150,8 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
     case 'pages': camera = { region: 'pages', zoom: 'region' }; break;
     case 'launch': {
       const home = bPages.find((p) => p.path === '/') ?? bPages[0];
-      camera = launch === 'ready' || launch === 'stopped' ? { region: 'storyboard', zoom: 'storyboard' } : home ? { region: 'pages', focus: home.id, zoom: 'item' } : { region: 'pages', zoom: 'region' };
+      // over: the wall of pages, at a size that can be read (the whole world is Overview's, the person's to ask for)
+      camera = launch === 'ready' || launch === 'stopped' ? { region: 'pages', zoom: 'region' } : home ? { region: 'pages', focus: home.id, zoom: 'item' } : { region: 'pages', zoom: 'region' };
       break;
     }
   }

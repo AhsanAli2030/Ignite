@@ -16,7 +16,8 @@ export type Track = {
   /** What it does, in words — and, for the generator, that no AI was used. Never the model it runs on. */
   who: string;
   kind: 'ai' | 'generator';
-  state: LaneState;
+  /** `stopped`: at work when the person stopped the run (their Stop is not a failure). */
+  state: LaneState | 'stopped';
   /** What it last said it was doing. */
   task?: string;
   /** ms since the Approve that it started its current work. */
@@ -59,7 +60,7 @@ function buildAgent(a: Ev<'build.agent'>): { label: string; who: string; kind: T
   return { label: a.label, who: generator ? 'Generator · no AI' : 'Agent', kind: generator ? 'generator' : 'ai', task: a.text };
 }
 
-/** `stopped`: the run stopped — anything still at work then didn't finish. */
+/** `stopped`: the run stopped — anything still at work then didn't finish: stopped, when it was the person's Stop; failed, when the run failed. */
 export function agentTracks(run: RunEvents, cut: number, lookMode: Milestones['lookMode'], stopped = false): Track[] {
   const tracks = new Map<string, Track>();
   const update = (id: string, at: number, state: LaneState, make: () => Omit<Track, 'state' | 'since' | 'intervals'>, task?: string) => {
@@ -105,10 +106,11 @@ export function agentTracks(run: RunEvents, cut: number, lookMode: Milestones['l
   // (by the moment asked about: a finished run being replayed was still at work then)
   const ended = [run.spec, ...run.builds].every((j) => j.events.some((e) => e.type === 'done' && atOf(e) <= cut));
   if (ended) {
+    const byPerson = [run.spec, ...run.builds].some((j) => j.job.status === 'CANCELLED' || j.events.some((e) => e.type === 'done' && (e as Ev<'done'>).stop?.kind === 'user'));
     for (const tr of tracks.values()) {
       const open = tr.intervals[tr.intervals.length - 1];
       if (open && open.to === null) open.to = Math.max(open.from, cut - run.t0);
-      if (tr.state === 'working') tr.state = stopped ? 'failed' : 'done';
+      if (tr.state === 'working') tr.state = !stopped ? 'done' : byPerson ? 'stopped' : 'failed';
       tr.since = null;
     }
   }

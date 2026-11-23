@@ -5,7 +5,9 @@
  * What it draws is `stageOf` the Brief (lib/studio/brief/stage.ts); what it plays is `actsOf` the change since it last played,
  * workflows first: the first whole write region by region with the camera on each, a later turn's change a workflow (then the
  * tables, then the pages) at a time with the camera flown to it, the look when the `LOOK` job lands; then the camera fits the
- * whole world again. A Brief that changes while a turn streams plays once Studio writes (its answer's own pick waits for that too) and
+ * whole world again, or, when it is too small to read whole, the place the last change began (`rest`: the workflow it changed, else its region).
+ * The regions are a row of buttons at its foot (Workflows, Data model, Site map, the Look and the Demo data once they are drawn, Overview: the
+ * whole, small on purpose): a press flies there, until the next change plays. A Brief that changes while a turn streams plays once Studio writes (its answer's own pick waits for that too) and
  * its writes have landed (it holds still for a moment first: a turn's writes come in a burst); while Studio is thinking nothing moves.
  * A load shows the end state and plays nothing.
  * Reduced motion: the same acts as end states, the camera cutting.
@@ -18,9 +20,11 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useViewport } from '@xyflow/react';
 import type { AskedQuestion, Brief } from 'studio-shared';
+import { Seg, SegItem } from '@/components/kiln/seg';
 import { Canvas, type CameraAim } from '@/components/studio/theater/canvas';
 import type { Detail } from '@/lib/studio/detail';
-import { actsOf, blank, notesOf, reshapes, still, type Mark, type Note, type Stage, type previewOf } from '@/lib/studio/brief/stage';
+import { actsOf, blank, notesOf, reshapes, sectionsOf, still, type Mark, type Note, type Stage, type previewOf } from '@/lib/studio/brief/stage';
+import type { RegionKey } from '@/lib/studio/theater/types';
 import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import type { World } from '@/lib/studio/theater/world';
 
@@ -53,6 +57,8 @@ type Props = {
 };
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The canvas keeps its foot clear for the regions' buttons. */
+const INSETS = { top: 32, right: 32, bottom: 64, left: 32 };
 /** A turn's writes land in a burst: the change plays once the Brief has been still this long. */
 const SETTLE_MS = 450;
 /** How long an act waits for its world to be laid out at most (the camera's longest flight, and the layout). */
@@ -65,6 +71,8 @@ const keyOf = (n: World['nodes'][number]) => ('key' in n.data ? n.data.key : n.t
 function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: boolean) {
   const [shown, setShown] = useState(target);
   const [aim, setAim] = useState<CameraAim>('fit');
+  // where the last change began: what the canvas frames at rest when the whole world is too small to read
+  const [rest, setRest] = useState<CameraAim | undefined>(undefined);
   const [reveal, setReveal] = useState<Record<string, number>>({});
   const played = useRef(target);
   const playedLook = useRef(tokensOf(target));
@@ -87,6 +95,7 @@ function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: bo
     if (!acts.length) { give(next); return; }
     busy.current = true;
     const id = ++run.current;
+    setRest(acts[0].aim);
     for (const act of still_ ? still(acts) : acts) {
       // what the act times is hidden until its world is on the canvas, then drawn in on its own clock
       setReveal(Object.fromEntries(Object.keys(act.reveal).map((k) => [k, Number.POSITIVE_INFINITY])));
@@ -118,7 +127,9 @@ function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: bo
   /** The Brief as it is now was seen already (an answer's preview that was picked): it is what the canvas has, with nothing to play. */
   const adopt = useCallback((): boolean => {
     const { target: next } = latest.current;
-    if (busy.current || next === played.current || !actsOf(played.current, next, { was: playedLook.current, now: tokensOf(next) }).length) return false;
+    const acts = busy.current || next === played.current ? [] : actsOf(played.current, next, { was: playedLook.current, now: tokensOf(next) });
+    if (!acts.length) return false;
+    setRest(acts[0].aim);   // (at rest the canvas frames where it changed, as after a change it played)
     played.current = next;
     const look = tokensOf(next);
     if (look) playedLook.current = look;
@@ -126,11 +137,21 @@ function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: bo
     return true;
   }, []);
 
-  return { shown, aim, reveal, adopt, onApply: (at: number) => landed.current?.(at) };
+  return { shown, aim, rest, reveal, adopt, onApply: (at: number) => landed.current?.(at) };
 }
 
 /** Where the camera is aimed, in a word (`fit`, `region:data`, `flow:appointmentFlow`, `data:Appointment`): the checks read it. */
 const aimWords = (a: CameraAim) => (a === 'fit' ? 'fit' : 'key' in a ? a.key : a.focus ? `${a.region}:${a.focus}` : `region:${a.region}`);
+/** The regions as the buttons at the canvas's foot name them. */
+const REGIONS: [RegionKey, string][] = [['workflows', 'Workflows'], ['data', 'Data model'], ['pages', 'Site map'], ['look', 'Look'], ['demo', 'Demo data']];
+/** The region an aim is in (the whole world: `storyboard`). */
+function regionOf(a: CameraAim): RegionKey | 'storyboard' | null {
+  if (a === 'fit') return null;
+  if (!('key' in a)) return a.region;
+  const kind = a.key.split(':')[0];
+  return kind === 'flow' || kind === 'state' || kind === 'move' || kind === 'flows' ? 'workflows' : kind === 'table' || kind === 'rel' || kind === 'base' ? 'data'
+    : kind === 'page' || kind === 'area' ? 'pages' : kind === 'look' ? 'look' : kind === 'counts' || kind === 'demo' || kind === 'person' ? 'demo' : null;
+}
 /** The piece an element is part of (a note: the piece it is about). */
 const pointedAt = (t: Element) => t.closest<HTMLElement>('[data-note]')?.dataset.of ?? t.closest('[data-key]')?.getAttribute('data-key') ?? null;
 
@@ -191,7 +212,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   // was picked leaves the Brief with what it showed: its pieces are real now, and nothing is played again; the world makes room for them where they belong
   const [after, setAfter] = useState(false);
   const was = useRef(!!preview);
-  const { shown, aim, reveal, adopt, onApply } = useDirector(real, detail, reduced, !!preview || hold);
+  const { shown, aim, rest, reveal, adopt, onApply } = useDirector(real, detail, reduced, !!preview || hold);
   useEffect(() => {
     const ended = was.current && !preview;
     was.current = !!preview;
@@ -201,17 +222,19 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
     return () => clearTimeout(t);
   }, [preview]);
   const box = useRef<HTMLDivElement>(null);
-  // a tall pane (beside the brief, a phone) has its regions stacked, a wide one in a row (lib/studio/theater/world.ts `stack`)
-  const [stack, setStack] = useState(true);
   const shape = !blank(shown) || !!preview;
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => { if (el.clientWidth && el.clientHeight) setStack(el.clientWidth / el.clientHeight < 1.5); });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [shape]);
-  const input = useMemo(() => ({ ...(preview?.stage ?? shown), stack }), [preview, shown, stack]);
+  const input = preview?.stage ?? shown;
+  // a region the person picked at the foot: the camera's until the director moves it on
+  const [picked, setPicked] = useState<CameraAim | null>(null);
+  const aimKey = aimWords(aim);
+  useEffect(() => { setPicked(null); }, [aimKey]);
+  const camera = picked ?? aim;
+  const there = regionOf(camera === 'fit' ? rest ?? { region: 'workflows' } : camera);
+  const drawn = useMemo(() => {
+    const x = sectionsOf(input);
+    const has: Partial<Record<RegionKey, boolean>> = { workflows: x.flows.size > 0, data: x.tables.size > 0, pages: x.pages.size > 0, look: !!input.regions?.includes('look'), demo: !!input.regions?.includes('demo') };
+    return REGIONS.filter(([k]) => has[k]);
+  }, [input]);
   // the canvas takes the app's colours once it has a look made for the Brief (as the Build view's does)
   const live = useMemo(() => ({ accent: !!input.brief?.look }), [input]);
   const [lit, setLit] = useState<string[]>([]);
@@ -249,7 +272,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   if (blank(shown) && !preview) return <>{empty}</>;
   return (
     <div
-      ref={box} className="s-brief-canvas" data-aim={aimWords(aim)}
+      ref={box} className="s-brief-canvas" data-aim={aimKey}
       onPointerOver={(e) => point(pointedAt(e.target as Element))}
       onPointerLeave={() => point(null)}
       onFocus={(e) => point(pointedAt(e.target as Element))}
@@ -257,10 +280,14 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
     >
       <style>{css}</style>
       <Canvas
-        input={input} detail={detail} reveal={reveal} camera={aim} live={live} reduced={reduced} still={!!preview || after}
+        input={input} detail={detail} reveal={reveal} camera={camera} rest={rest} insets={INSETS} live={live} reduced={reduced} still={!!preview || after}
         // the real world back: held a frame or two longer, so its camera cuts to it rather than flying
         onApply={(at) => { if (after && !preview) requestAnimationFrame(() => requestAnimationFrame(() => setAfter(false))); onApply(at); }} overlay={overlay} onPress={(k) => onPress(k)}
       />
+      <Seg label="Show on the canvas" size="sm" className="s-brief-canvas__regions">
+        {drawn.map(([k, label]) => <SegItem key={k} pressed={there === k} onClick={() => setPicked({ region: k })}>{label}</SegItem>)}
+        <SegItem pressed={there === 'storyboard'} onClick={() => setPicked({ region: 'storyboard' })}>Overview</SegItem>
+      </Seg>
     </div>
   );
 });

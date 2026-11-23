@@ -53,6 +53,17 @@ describe('the world is laid out without a box over another', () => {
     }
   }
 
+  for (const [name, input] of [['Harbour', harbour], ['Pawtrim', pawtrim]] as const) {
+    for (const stack of [400, 700, 1100]) {
+      test(`${name} stacked for a pane ${stack} px wide at the floor: one region under the other, nothing over anything`, async () => {
+        const w = await layoutWorld({ ...input(), detail: 'simple', stack });
+        expect(overlaps(w)).toEqual([]);
+        const r = Object.values(w.regions).sort((a, b) => a!.y - b!.y);
+        for (let i = 1; i < r.length; i++) expect(r[i]!.y).toBeGreaterThanOrEqual(r[i - 1]!.y + r[i - 1]!.height);
+      });
+    }
+  }
+
   test('the workflows come first, then the data model, the look and the demo data; the site map under them', async () => {
     const w = await layoutWorld(pawtrim());
     const r = w.regions;

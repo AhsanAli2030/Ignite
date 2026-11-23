@@ -6,10 +6,11 @@
  * speed), the close-up of the page being written, and the launch's steps. The agents rail is ./agents-rail.tsx. Not
  * here: the line saying what Studio is doing now (the thread's job) and the Ready and Stopped panels (the Build view's own).
  */
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Steps, type StepState } from '@/components/kiln/steps';
+import { tip } from '@/components/kiln/tooltip-attrs';
 import type { Clock, Speed } from '@/lib/studio/theater/use-theater-clock';
 import type { Frame, SceneKey } from '@/lib/studio/theater/types';
 import { cn } from '@/lib/utils';
@@ -30,26 +31,53 @@ const GLYPH: Record<Frame['rail'][number]['status'], ReactNode> = {
   upcoming: <span className="block size-2 rounded-full border border-border-strong" />,
 };
 
-/** The scenes in order (an app's, or any scene keys with a label, a status and a line); a press flies there. */
+/**
+ * The scenes in order (an app's, or any scene keys with a label, a status and a line); a press flies there. Where they do not all fit, the past and the
+ * coming ones fold to their marks (their names are their tooltips) and only the one playing (else the one picked, else the last) keeps its name and line;
+ * where even that does not fit (a phone), that one is the rail, then without its line.
+ */
 export function SceneRail<K extends string = SceneKey>({ rail, onPick, picked, className }: { rail: { scene: K; label: string; status: Frame['rail'][number]['status']; text: string }[]; onPick: (s: K) => void; picked: K | null; className?: string }) {
+  const list = useRef<HTMLOListElement>(null);
+  // how far it folds (0: not, 1: to marks, 2: the one scene, 3: without its line), measured from unfolded each time the scenes or the room change,
+  // before the frame is drawn (the person never sees it cut)
+  const [fold, setFold] = useState<number | null>(null);
+  const trying = useRef(false);
+  const said = rail.map((r) => `${r.label}:${r.status}:${r.text}`).join('|');
+  useLayoutEffect(() => setFold(null), [said]);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const over = el.scrollWidth > el.clientWidth + 1;
+    if (fold === null) { trying.current = over; setFold(over ? 1 : 0); }
+    else if (trying.current) { if (over && fold < 3) setFold(fold + 1); else trying.current = false; }
+    // (a head that changes width, as Simple and Technical swap, is measured again once it has: never in the frames of the swap)
+    let w = el.clientWidth, again: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; clearTimeout(again); again = setTimeout(() => setFold(null), 250); } });
+    ro.observe(el);
+    return () => { ro.disconnect(); clearTimeout(again); };
+  }, [fold]);
+  const playing = rail.findIndex((r) => r.status === 'playing' || r.status === 'live');
+  const kept = playing >= 0 ? playing : picked ? rail.findIndex((r) => r.scene === picked) : rail.length - 1;
   return (
-    <ol className={cn('m-0 flex min-w-0 list-none items-stretch gap-0.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-[var(--shadow-sm)] [scrollbar-width:none]', className)} aria-label="The scenes of the build">
+    <ol ref={list} data-fold={fold || undefined} className={cn('m-0 flex min-w-0 list-none items-stretch gap-0.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-[var(--shadow-sm)] [scrollbar-width:none]', className)} aria-label="The scenes of the build">
       {rail.map((r, i) => {
         const now = r.status === 'playing' || r.status === 'live';
+        const folded = !!fold && i !== kept;
         return (
-          <li key={r.scene} className="flex shrink-0 items-center">
+          <li key={r.scene} className={cn('shrink-0 items-center', (fold ?? 0) >= 2 && i !== kept ? 'hidden' : 'flex')}>
             {i > 0 && <span className={cn('mx-0.5 h-px w-3', r.status === 'upcoming' ? 'bg-border' : 'bg-border-strong')} aria-hidden />}
             <button
               type="button"
               onClick={() => onPick(r.scene)}
               aria-current={now ? 'step' : undefined}
               aria-pressed={picked === r.scene}
-              className={cn('flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-[var(--dur-hover)] hover:bg-muted', picked === r.scene && 'bg-muted')}
+              className={cn('flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-[var(--dur-hover)] hover:bg-muted', picked === r.scene && 'bg-muted', folded && 'px-1.5')}
+              {...tip(folded ? r.label : null)}
             >
               <span className="grid size-4 shrink-0 place-items-center" aria-hidden>{GLYPH[r.status]}</span>
-              <span className="leading-tight">
+              <span className={cn('leading-tight', folded && 'k-sr')}>
                 <span className={cn('block text-[13px] font-medium', r.status === 'upcoming' ? 'text-muted-foreground' : 'text-foreground')}>{r.label}</span>
-                <span className="k-num s-scene__n block text-[12px] text-muted-foreground">{r.text}</span>
+                <span className={cn('k-num s-scene__n block text-[12px] text-muted-foreground', fold === 3 && 'k-sr')}>{r.text}</span>
               </span>
             </button>
           </li>

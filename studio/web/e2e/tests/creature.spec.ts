@@ -58,8 +58,8 @@ const standsOn = (page: Page, perch: ReturnType<Page['locator']>, hit = CREATURE
 const composer = (page: Page) => page.locator('.k-hstart .k-composer');
 /** The workspace's home for the character (workspace-frame.tsx CINDER_HOME). */
 const workspaceHome = (page: Page) => page.locator('.k-composer, .s-body > .k-rail .k-rail__foot').first();
-/** The page the build is making now: its card on the canvas, being written (one page at a time). */
-const MAKING = '.s-bc [data-key^="page:"][data-state="writing"]';
+/** The page the build is making now: its card on the canvas, being written, checked or fixed (one page at a time; the card says which: nodes.tsx `data-state`). */
+const MAKING = '.s-bc [data-key^="page:"]:is([data-state="writing"], [data-state="checking"], [data-state="fixing"])';
 const making = (page: Page) => page.locator(MAKING);
 
 /** The Harbour workspace with a build held at 40% (as build-view.spec.ts opens it): one page is being written, the character works on it. */
@@ -139,7 +139,7 @@ test.describe('the creature takes over', () => {
       w.__first = null;
       const tick = () => {
         const hit = document.querySelector('.k-creature__hit'), group = document.querySelector('.k-creature');
-        if (!w.__first && hit && window.__drawn(group) > 0) w.__first = { hit: box(hit.getBoundingClientRect())!, perch: box(document.querySelector('.s-bc [data-key^="page:"][data-state="writing"]')?.getBoundingClientRect()) };
+        if (!w.__first && hit && window.__drawn(group) > 0) w.__first = { hit: box(hit.getBoundingClientRect())!, perch: box(document.querySelector('.s-bc [data-key^="page:"]:is([data-state="writing"], [data-state="checking"], [data-state="fixing"])')?.getBoundingClientRect()) };
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -395,6 +395,27 @@ test.describe('a perch on the canvas', () => {
     await expect.poll(() => inView(page), { message: 'the page being made is in view, with nothing done by anyone', timeout: 10_000 }).toBe(true);
     await expect(followBtn(page), 'nothing was done by anyone').toHaveCount(0);
     expect(await camera(page), 'the camera moved to it').not.toBe('translate(0px, 0px) scale(1)');
+  });
+
+  test('the character on the page being made covers no title the canvas frames: no heading, card title or page name is under its body', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=build');
+    await expect(making(page)).toHaveCount(1);
+    await isShown(page, CREATURE, 30_000);
+    await page.mouse.move(2, 2);
+    await standsOn(page, making(page));
+    await restCamera(page);
+    // every title on screen in the canvas (words 17 px or more: a region's heading, a card's title, a page's name), and the body's box
+    const covered = await page.evaluate(() => {
+      const body = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pane = document.querySelector('.s-bc__canvas')!.getBoundingClientRect();
+      const titles = [...document.querySelectorAll<HTMLElement>('.s-bc__canvas .theater *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) * (e.getBoundingClientRect().height / (e.offsetHeight || 1)) >= 17);
+      return titles.map((e) => [e.textContent!.trim(), e.getBoundingClientRect()] as const)
+        .filter(([, r]) => r.bottom > pane.top && r.top < pane.bottom && r.right > pane.left && r.left < pane.right)
+        .filter(([, r]) => Math.min(r.right, body.right) - Math.max(r.left, body.left) > 1 && Math.min(r.bottom, body.bottom) - Math.max(r.top, body.top) > 1)
+        .map(([t]) => t);
+    });
+    expect(covered, 'the titles under the character').toEqual([]);
   });
 
   test('the camera stays the person’s through the next run (a new job, a new run), and Follow pressed from it gives the camera back', async ({ page, request }) => {

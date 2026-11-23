@@ -198,14 +198,14 @@ test.describe('the interview turn', () => {
     await open(page);
     await expect(chips(page)).toHaveCount(6);
     await expect(chips(page).locator('.k-trail__n')).toHaveCount(0);   // a page that did not read the turns knows no counts
-    await page.keyboard.press('1');   // "Ask them to rebook": a rule and a notice (what it changes in the appointment's workflow is the canvas's to show: the rail lists no row for it)
+    await page.keyboard.press('1');   // "Ask them to rebook": a rule and a notice, and what it changes in the appointment's workflow (a step, the move to it, a move from it too: a row each)
     await expect(chips(page)).toHaveCount(7);
     await expect(chips(page).last()).toHaveAttribute('data-hot', '');
     await expect(chips(page).last()).toContainText('Ask them to rebook');
     await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
     await expect(chips(page).last()).not.toHaveAttribute('data-hot', '');
-    await expect(chips(page).last().locator('.k-trail__n')).toHaveText('2');
-    await expect(chips(page).last()).toHaveAttribute('aria-label', 'Ask them to rebook, 2 pieces. When a patient misses an appointment, what should happen?');
+    await expect(chips(page).last().locator('.k-trail__n')).toHaveText('5');
+    await expect(chips(page).last()).toHaveAttribute('aria-label', 'Ask them to rebook, 5 pieces. When a patient misses an appointment, what should happen?');
     await expect(chips(page).last()).toHaveAttribute('data-tip', FIRST);   // the question it answered
     await expect(chips(page).first().locator('.k-trail__n')).toHaveCount(0);
   });
@@ -296,7 +296,7 @@ test.describe('the interview turn', () => {
     await expect(chips(second)).toHaveCount(7);
     expect(joined).toHaveLength(1);   // it opened the run's events once, in the development server too (React's strict mode runs the page's effects twice there), and did not poll
     // the page that read the turn as its own keeps how many pieces the answer became
-    await expect(chips(page).last().locator('.k-trail__n')).toHaveText('2');
+    await expect(chips(page).last().locator('.k-trail__n')).toHaveText('5');
   });
 
   test('approving the brief while Studio reads is refused in its own words, the run still lands, and once it is over the brief is approved and built in one run', async ({ page, request }) => {

@@ -749,6 +749,28 @@ test.describe('open questions on the map', () => {
     return Math.abs(cy - b.y) < 3 && cx > b.x && cx <= b.x + b.width + 1;
   };
   /** The camera close up on a piece (a wheel over it, as the person would): notes show their words. */
+  /**
+   * The piece `key` in the middle of the canvas's pane, as the person gets it there: its region's button at the canvas's foot (the camera flies there; at rest it frames
+   * what matters now at a size that can be read, canvas.tsx `FLOOR`), then drags of the canvas, each less than half the pane, until the piece is in the middle.
+   */
+  const bring = async (page: Page, key: string, region: 'Workflows' | 'Data model' | 'Site map') => {
+    const camera = () => canvas(page).locator('.react-flow__viewport').evaluate((e) => (e as HTMLElement).style.transform);
+    await canvas(page).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: region }).click();
+    let was = '';
+    await expect.poll(async () => { const now = await camera(); const same = now === was; was = now; return same; }, { message: 'the camera is at rest', intervals: [400], timeout: 10_000 }).toBe(true);
+    for (let i = 0; i < 4; i++) {
+      const p = await box(canvas(page)), b = await box(piece(page, key));
+      const dx = p.x + p.width / 2 - (b.x + b.width / 2), dy = p.y + p.height / 2 - (b.y + b.height / 2);
+      if (Math.abs(dx) < 40 && Math.abs(dy) < 40) break;
+      const mx = Math.max(20 - p.width / 2, Math.min(p.width / 2 - 20, dx)), my = Math.max(20 - p.height / 2, Math.min(p.height / 2 - 20, dy));
+      const [cx, cy] = [p.x + p.width / 2, p.y + p.height / 2];
+      await page.mouse.move(cx - mx / 2, cy - my / 2);
+      await page.mouse.down();
+      await page.mouse.move(cx + mx / 2, cy + my / 2, { steps: 10 });
+      await page.mouse.up();
+    }
+    await page.mouse.move(0, 0);
+  };
   const closeUp = async (page: Page, key: string) => {
     const b = await box(piece(page, key));
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
@@ -775,6 +797,7 @@ test.describe('open questions on the map', () => {
     expect(a.line).toBe(await token(page, 'ember'));
     expect(h.line).toBe(await token(page, 'line-control'));
     // the tooltip is the whole question, and the piece it is about lights with it
+    await bring(page, 'table:Appointment', 'Data model');
     await asked.hover();
     await expect(page.locator('#k-tip')).toHaveText('Who should hear when an appointment changes?');
     await expect.poll(() => markOf(page, 'table:Appointment')).toBe('lit');
@@ -838,13 +861,18 @@ test.describe('open questions on the map', () => {
     expect(await covered(page)).toEqual([]);
   });
 
-  test('at 1100 with the map open, the canvas fits it whole: every note is inside the pane, and Cinder stays at home covering none of the map’s words', async ({ page, request }) => {
+  test('at 1100 with the map open, the whole canvas (Overview) has every note inside the pane, and Cinder stays at home covering none of the map’s words', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 8, brief: holding({ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }) });
     await page.setViewportSize({ width: 1100, height: 760 });
     await open(page);
     await page.locator('.s-brief-split > .k-rail[aria-label="Map"]').click();
     await expect(note(page)).toBeVisible();
+    await settled(page);
+    // at rest it frames what matters now at a size that can be read; the whole is Overview's
+    await canvas(page).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: 'Overview' }).click();
+    let was = '';
+    await expect.poll(async () => { const now = await canvas(page).locator('.react-flow__viewport').evaluate((e) => (e as HTMLElement).style.transform); const same = now === was; was = now; return same; }, { message: 'the camera is at rest', intervals: [400], timeout: 10_000 }).toBe(true);
     await settled(page);
     const pane = await box(canvas(page));
     for (const n of [note(page), note(page, 'q-0')]) {
@@ -877,9 +905,11 @@ test.describe('open questions on the map', () => {
     await asking(page, request, { answered: 9, ready: true, brief: holding({ text, about: 'page:invoices' }, { text: `${long}?`, label: `${long}?`, about: 'page:patients' }) });
     await open(page);
     await expect(note(page, 'q-0')).toHaveText('Should a recorded leave day…?');
+    await bring(page, 'page:invoices', 'Site map');
     await note(page, 'q-0').hover();
     await expect(page.locator('#k-tip')).toHaveText(text);
     await page.mouse.move(0, 0);
+    await bring(page, 'page:patients', 'Site map');
     await closeUp(page, 'page:patients');
     const cut = note(page, 'q-1');
     await expect(cut).toHaveAttribute('data-near', '');
@@ -1743,13 +1773,23 @@ test.describe('the canvas plays the interview', () => {
     await expect(piece(page, 'table:Room')).toHaveCount(0);
   });
 
-  test('the canvas fits its pane at 1440 (a pane of about 640 px): every region inside it and centred; on a phone the page does not widen', async ({ page, request }) => {
+  test('the canvas at 1440 (a pane of about 640 px) frames the workflows at a size that can be read; Overview fits the whole: every region inside it and centred; on a phone the page does not widen', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await open(page);
     await fitted(page);
     await settled(page);
     const pane = (await canvas(page).boundingBox())!;
     expect(pane.width).toBeLessThan(700);
+    // at rest: the camera at the floor or closer (canvas.tsx `FLOOR`: a 15 px word is 12 px on screen), the workflows' heading in the pane
+    const zoom = () => canvas(page).locator('.react-flow__viewport').evaluate((e) => Number(/scale\(([\d.]+)\)/.exec((e as HTMLElement).style.transform)?.[1]));
+    expect(await zoom()).toBeGreaterThanOrEqual(0.8 - 0.001);
+    const heading = (await piece(page, 'region:workflows').locator('h2').boundingBox())!;
+    expect(heading.x >= pane.x && heading.y >= pane.y && heading.y + heading.height <= pane.y + pane.height).toBe(true);
+    // the whole, small on purpose: each region inside the pane, centred
+    await canvas(page).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: 'Overview' }).click();
+    await expect.poll(zoom).toBeLessThan(0.8);
+    let was = '';
+    await expect.poll(async () => { const now = await canvas(page).locator('.react-flow__viewport').evaluate((e) => (e as HTMLElement).style.transform); const same = now === was; was = now; return same; }, { message: 'the camera is at rest', intervals: [400], timeout: 10_000 }).toBe(true);
     const regions = await page.locator('.s-brief-canvas [data-key^="region:"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number }));
     expect(regions.length).toBe(3);
     for (const r of regions) expect(r.x >= pane.x - 0.5 && r.x + r.width <= pane.x + pane.width + 0.5 && r.y >= pane.y - 0.5 && r.y + r.height <= pane.y + pane.height + 0.5).toBe(true);

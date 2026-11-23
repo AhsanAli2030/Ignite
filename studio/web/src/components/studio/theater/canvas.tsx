@@ -26,8 +26,16 @@
  * - `t`: the clock `reveal` is read on (ms). Without it the canvas keeps its own (the page's clock), ticking only while
  *   something moves.
  * - `camera`: `'fit'` (the default: the whole world scaled to fit the pane and centred, fitted again when the world or the
- *   pane changes), a region or the director's aim (`{ region, focus?, zoom? }`, `focus` a table, workflow or page id), or
+ *   pane changes), a region or the director's aim (`{ region, focus?, zoom? }`, `focus` a table, workflow or page id: that piece, or with `zoom: 'region'` the
+ *   region where it can be read whole and else the piece), or
  *   a piece (`{ key }`). Flights are smooth (a zoom out and in); with reduced motion they cut, with a short crossfade.
+ *   The camera is never further than `FLOOR` (a 15 px word is 12 px on screen), but on the whole world (`{ region: 'storyboard' }`,
+ *   Overview, small on purpose): what does not fit at the floor is framed from its top left (centred along an axis it fits on), the
+ *   rest is reached by panning; and `'fit'` frames `rest` (the part that matters now; else the first region) when the whole world
+ *   does not fit at the floor.
+ * - `rest`: what `'fit'` frames when the whole world is too small to read (the Brief view: the region its last turn changed).
+ * - The world is laid out for the pane: a tall one (narrower than 3:2, less `insets`) has its regions stacked, each about as wide as
+ *   the pane at the floor (world.ts `stack`; laid out again for a new width once the pane holds still); a wide one has them in a row.
  * - `follow` and `onTakeOver`: the camera follows its aim until the person moves it themselves (a drag or a scroll); then
  *   `onTakeOver` is called. Without `follow` the canvas decides: it follows again when its aim or the world changes.
  * - `live`: what a running build adds, many times a second: the app's `design` (else the Spec's look, else the Brief's),
@@ -37,7 +45,7 @@
  * - `onPress(key, el)`: a press on a piece (a page card opens its zoom from `el`'s box; a piece opens its sentence).
  * - `reduced`: hold still (end states, camera cuts). The caller reads the person's setting (`useReducedMotion`).
  * - `still`: the world changes without playing it (an answer's preview on the Brief view): nothing arrives, changes or leaves,
- *   nothing glides, the camera cuts; and the world is not kept (what comes after is compared with, and grows from, the world before
+ *   nothing glides, the camera cuts (to where it differs, when what is framed is too big to read whole); and the world is not kept (what comes after is compared with, and grows from, the world before
  *   it). Keep it on until the first world laid out after the preview has been applied.
  * - `onApply(at)`: a world laid out from a new `input` is on the canvas, at `at` on the canvas's clock (a director times what
  *   follows from it).
@@ -47,7 +55,7 @@
 import '@xyflow/react/dist/style.css';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, ViewportPortal, getViewportForBounds, useReactFlow, type Edge, type Node } from '@xyflow/react';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow, type Edge, type Node } from '@xyflow/react';
 import { useTheme } from 'next-themes';
 import { machineOf, workflowKey, type DesignTokens } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
@@ -55,7 +63,7 @@ import { happyPath } from '@/components/studio/spec/workflow-model';
 import type { Detail } from '@/lib/studio/detail';
 import { roleBook } from '@/lib/studio/theater/roles';
 import type { PageDraft, RegionKey } from '@/lib/studio/theater/types';
-import { layoutWorld, worldShape, type Rect, type World, type WorldEdge, type WorldInput, type WorldNode } from '@/lib/studio/theater/world';
+import { STACK, layoutWorld, worldShape, type Rect, type World, type WorldEdge, type WorldInput, type WorldNode } from '@/lib/studio/theater/world';
 import { cn } from '@/lib/utils';
 import { edgeTypes, nodeTypes, tokenSpan } from './nodes';
 import { ENTER_MS, LEAVE_MS, useStage, type StageState } from './store';
@@ -70,6 +78,7 @@ export type CanvasProps = {
   reveal?: Record<string, number> | 'shown';
   t?: number;
   camera?: CameraAim;
+  rest?: CameraAim;
   follow?: boolean;
   onTakeOver?: () => void;
   insets?: Insets;
@@ -82,8 +91,14 @@ export type CanvasProps = {
   className?: string;
 };
 
-type Target = { key: string; rect: Rect; zoom: 'fit' | 'storyboard' | 'region' | 'item' };
+/**
+ * `alt`: what is framed instead when this is too big to read whole (the whole world: the part that matters now; a region: the piece in it that does).
+ * `zones`: the whole world's regions, for a world changed without playing (a preview) to frame the one its change is in.
+ */
+type Target = { key: string; rect: Rect; zoom: 'fit' | 'storyboard' | 'region' | 'item'; alt?: Target; zones?: Target[] };
 const MAX_ZOOM: Record<Target['zoom'], number> = { fit: 1, storyboard: 0.55, region: 0.9, item: 1.25 };
+/** The zoom the camera is never further than at rest (Overview apart): a 15 px word (a state's name, a table's field) is 12 px on screen. */
+export const FLOOR = 0.8;
 const INSETS: Insets = { top: 32, right: 32, bottom: 32, left: 32 };
 const NO_DRAFTS: Record<string, PageDraft> = {};
 
@@ -153,8 +168,31 @@ export function diffWorlds(prev: World, next: World, now: number) {
 
 /* ---------- the camera ---------- */
 
-function Camera({ target, follow, insets, reduced, box, size, onFlying, onFitted, ready, still }: {
-  target: Target | null; follow: boolean; insets: Insets; reduced: boolean; box: React.RefObject<HTMLDivElement | null>; size: { w: number; h: number }; onFlying: (on: boolean) => void; onFitted: () => void; ready: boolean; still: boolean;
+const meets = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+/** The latest of the world's last changes (`hots`, newest first; null for a world that changed nothing) that is in `t`'s box. */
+const hotIn = (t: Target, hots: (Rect | null)[]) => hots.find((o): o is Rect => !!o && meets(o, t.rect)) ?? null;
+
+/** The zoom that fits `t` whole in a pane of `iw` by `ih`, at no more than its kind allows. */
+const fitOf = (t: Target, iw: number, ih: number) => Math.min(MAX_ZOOM[t.zoom], iw / Math.max(1, t.rect.width), ih / Math.max(1, t.rect.height));
+
+/**
+ * Where the camera stands to frame `t` in a pane `w` by `h` less `ins`: fitted and centred, no closer than its kind allows, and never further than the
+ * floor (but the whole world, Overview's): what does not fit at the floor is framed from its top left, centred along an axis it fits on; or, when the
+ * world changed in it lately (`on`: what arrived or changed there), on that change, as far as the frame stays inside `t`.
+ */
+function viewOf(t: Target, w: number, h: number, ins: Insets, on: Rect | null) {
+  const iw = Math.max(1, w - ins.left - ins.right), ih = Math.max(1, h - ins.top - ins.bottom), r = t.rect;
+  const z = Math.max(t.zoom === 'storyboard' ? 0.02 : FLOOR, fitOf(t, iw, ih));
+  /** The world's edge of the frame along one axis: centred where it all fits, else on the change, else from the start. */
+  const start = (at: number, size: number, room: number, mid: number | null) => (size * z <= room + 0.5 ? at + size / 2 - room / z / 2 : mid === null ? at : Math.min(at + size - room / z, Math.max(at, mid - room / z / 2)));
+  const x0 = start(r.x, r.width, iw, on && on.x + on.width / 2), y0 = start(r.y, r.height, ih, on && on.y + on.height / 2);
+  return { x: ins.left - x0 * z, y: ins.top - y0 * z, zoom: z };
+}
+
+function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, onFitted, ready, still, flewAt }: {
+  target: Target | null; hots: (Rect | null)[]; follow: boolean; insets: Insets; reduced: boolean; box: React.RefObject<HTMLDivElement | null>; size: { w: number; h: number }; onFlying: (on: boolean) => void; onFitted: () => void; ready: boolean; still: boolean;
+  /** When the last flight began (the page's clock): a move told with an older event is the flight's own, not the person's. */
+  flewAt: React.RefObject<number>;
 }) {
   const rf = useReactFlow();
   const last = useRef<string>('');
@@ -163,31 +201,39 @@ function Camera({ target, follow, insets, reduced, box, size, onFlying, onFitted
   const lastRect = useRef<Rect | null>(null);
   const lastAt = useRef(0);
   // following again flies back even to the same place (the person may have moved away from it)
-  useEffect(() => { if (!follow) { last.current = ''; lastRect.current = null; } }, [follow]);
+  const lastOf = useRef<{ key: string; w: number; h: number; spot: string } | null>(null);
+  useEffect(() => { if (!follow) { last.current = ''; lastOf.current = null; lastRect.current = null; } }, [follow]);
   useEffect(() => {
     const el = box.current;
     // a flight asked for before React Flow has its camera would be lost: wait until it is ready
     if (!ready || !target || !follow || !el) return;
     const { w, h } = size;
     if (!w || !h) return;
-    const sig = `${target.key}:${Math.round(target.rect.x)}:${Math.round(target.rect.y)}:${Math.round(target.rect.width)}:${Math.round(target.rect.height)}:${w}:${h}:${insets.left}:${insets.right}:${insets.top}:${insets.bottom}`;
+    // too big to read whole (the whole world, a region with a piece in focus): what matters now instead (a preview: the region it changes)
+    const fits = fitOf(target, w - insets.left - insets.right, h - insets.top - insets.bottom) >= FLOOR, newest = hots[0];
+    const zone = still && newest ? target.zones?.find((z) => meets(z.rect, newest)) : undefined;
+    const t = fits ? target : zone ?? target.alt ?? target;
+    // (where the world last changed counts only for what is too big to read whole)
+    const on = fitOf(t, w - insets.left - insets.right, h - insets.top - insets.bottom) < FLOOR ? hotIn(t, hots) : null;
+    const spot = on ? `${Math.round(on.x)},${Math.round(on.y)}` : '';
+    const sig = [t.key, ...[t.rect.x, t.rect.y, t.rect.width, t.rect.height].map(Math.round), w, h, insets.left, insets.right, insets.top, insets.bottom, spot].join('|');
     if (sig === last.current) return;
     // the same place, a little bigger (a page drafted, a row added): fly again only now and then, and only for a real change;
     // a pane that changed size is fitted again at once
-    const [k0, , , , , w0, h0] = last.current.split(':');
-    const same = k0 === target.key && !!lastRect.current && w0 === String(w) && h0 === String(h) && !still;
+    const was = lastOf.current;
+    const same = !!was && was.key === t.key && was.w === w && was.h === h && was.spot === spot && !!lastRect.current && !still;
     if (same) {
       const r0 = lastRect.current!;
-      const grew = Math.max(Math.abs(target.rect.width - r0.width) / Math.max(1, r0.width), Math.abs(target.rect.height - r0.height) / Math.max(1, r0.height));
+      const grew = Math.max(Math.abs(t.rect.width - r0.width) / Math.max(1, r0.width), Math.abs(t.rect.height - r0.height) / Math.max(1, r0.height));
       if (grew < 0.15 && Date.now() - lastAt.current < 3500) return;
     }
     const first = !flown.current;
     flown.current = true;
     last.current = sig;
-    lastRect.current = target.rect;
+    lastOf.current = { key: t.key, w, h, spot };
+    lastRect.current = t.rect;
     lastAt.current = Date.now();
-    const pad = { top: `${insets.top}px`, right: `${insets.right}px`, bottom: `${insets.bottom}px`, left: `${insets.left}px` } as const;
-    const vp = getViewportForBounds(target.rect, w, h, 0.02, MAX_ZOOM[target.zoom], pad);
+    const vp = viewOf(t, w, h, insets, on);
     const cur = rf.getViewport();
     // longer for farther: across the canvas, or a big change of zoom
     const far = Math.hypot(vp.x - cur.x, vp.y - cur.y) / Math.max(w, h) + Math.abs(Math.log((vp.zoom || 1) / (cur.zoom || 1)));
@@ -197,31 +243,42 @@ function Camera({ target, follow, insets, reduced, box, size, onFlying, onFitted
     if (reduced && !first) { el.classList.remove('world-cut'); void el.offsetWidth; el.classList.add('world-cut'); }
     if (first) onFitted();
     if (duration) onFlying(true);
+    flewAt.current = performance.now();
     void rf.setViewport(vp, { duration, interpolate: 'smooth' });
     if (duration) setTimeout(() => { if (flight.current === id) onFlying(false); }, duration + 60);
   });
   return null;
 }
 
-function targetOf(world: World, aim: CameraAim): Target | null {
-  if (aim === 'fit') return { key: 'fit', rect: world.storyboard, zoom: 'fit' };
+function targetOf(world: World, aim: CameraAim, rest?: CameraAim): Target | null {
+  if (aim === 'fit') {
+    // (the first region, when nothing matters more)
+    const first = STACK.find((k) => world.regions[k]);
+    const alt = rest && rest !== 'fit' ? targetOf(world, rest) : first ? { key: first, rect: world.regions[first]!, zoom: 'region' as const } : null;
+    const zones = STACK.flatMap((k) => (world.regions[k] ? [{ key: k, rect: world.regions[k]!, zoom: 'region' as const }] : []));
+    return { key: 'fit', rect: world.storyboard, zoom: 'fit', zones, ...(alt ? { alt } : {}) };
+  }
   if ('key' in aim) {
     const n = world.nodes.find((x) => keyOf(x) === aim.key);
-    return n ? { key: aim.key, rect: { x: n.position.x - 60, y: n.position.y - 60, width: n.width + 120, height: n.height + 120 }, zoom: 'item' } : { key: 'fit', rect: world.storyboard, zoom: 'fit' };
+    return n ? { key: aim.key, rect: { x: n.position.x - 60, y: n.position.y - 60, width: n.width + 120, height: n.height + 120 }, zoom: 'item' } : targetOf(world, 'fit');
   }
   if (aim.region === 'storyboard' || aim.zoom === 'storyboard') return { key: 'storyboard', rect: world.storyboard, zoom: 'storyboard' };
   if (aim.focus) {
     const id = aim.region === 'data' ? `t:${aim.focus}` : aim.region === 'workflows' ? `wf:${aim.focus}` : `pg:${aim.focus}`;
-    const n = world.nodes.find((x) => x.id === id);
-    if (n) return { key: id, rect: { x: n.position.x - 60, y: n.position.y - 60, width: n.width + 120, height: n.height + 120 }, zoom: 'item' };
+    const n = world.nodes.find((x) => x.id === id), r = world.regions[aim.region];
+    // the region where it can be read whole, else the piece (`zoom: 'region'`); the piece (`zoom` none or `item`)
+    const item: Target | null = n ? { key: id, rect: { x: n.position.x - 60, y: n.position.y - 60, width: n.width + 120, height: n.height + 120 }, zoom: 'item' } : null;
+    // (followed down a region, the piece is framed no closer than the region is: its neighbours stay in view)
+    if (item) return aim.zoom === 'region' && r ? { key: aim.region, rect: r, zoom: 'region', alt: { ...item, zoom: 'region' } } : item;
   }
   const r = world.regions[aim.region];
-  return r ? { key: aim.region, rect: r, zoom: 'region' } : { key: 'storyboard', rect: world.storyboard, zoom: 'storyboard' };
+  // (a region not drawn yet: the frame at rest until it is)
+  return r ? { key: aim.region, rect: r, zoom: 'region' } : targetOf(world, 'fit');
 }
 
 /* ---------- the canvas ---------- */
 
-function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, onTakeOver, insets = INSETS, live, onPress, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
+function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, follow, onTakeOver, insets = INSETS, live, onPress, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
   const { resolvedTheme } = useTheme();
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -230,13 +287,16 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
   // the world is shown once the camera has framed it (before that it is laid out at its own size, in a corner)
   const [fitted, setFitted] = useState(false);
   const flyingRef = useRef(false);
+  const flewAt = useRef(-1);
+  // when the pane last changed size: a world laid out again for it waits until it holds still
+  const movedAt = useRef(0);
   useEffect(() => { flyingRef.current = flying; }, [flying]);
 
   // the pane's size: the world is fitted again when it changes
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    const ro = new ResizeObserver(() => { movedAt.current = performance.now(); setSize({ w: el.clientWidth, h: el.clientHeight }); });
     ro.observe(el);
     setSize({ w: el.clientWidth, h: el.clientHeight });
     return () => ro.disconnect();
@@ -248,29 +308,55 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
   const now = useCallback(() => (t ?? performance.now()), [t]);
   const clock = t ?? own;
 
-  // the world: the first layout at once, later ones settle for 250 ms (a turn lands in bursts) and wait out any flight
-  const full = useMemo<WorldInput>(() => ({ ...input, detail }), [input, detail]);
+  // the world: laid out for the pane (a tall one stacks its regions, each about as wide as the pane at the floor, in steps of 100 px), once its size is known.
+  // A pane that springs or is dragged wider or narrower is framed again as it moves, and laid out again for its new width only once it has held still (laying it
+  // out while it moves would move every piece under the hand); a pane that turns from tall to wide, or back, is laid out again at once
+  const iw = size.w - insets.left - insets.right, ih = size.h - insets.top - insets.bottom, known = iw > 0 && ih > 0;
+  const want = known && iw / ih < 1.5 ? Math.max(400, Math.round(iw / FLOOR / 100) * 100) : undefined;
+  const [laid, setLaid] = useState<number | undefined | null>(null);   // null: not laid out yet
+  const flips = laid === null || (want === undefined) !== (laid === undefined);
+  useEffect(() => {
+    if (!known || want === laid) return;
+    if (flips) { setLaid(want); return; }
+    let id: ReturnType<typeof setTimeout>;
+    const settle = () => { if (performance.now() - movedAt.current < 600) id = setTimeout(settle, 200); else setLaid(want); };
+    id = setTimeout(settle, 600);
+    return () => clearTimeout(id);
+  }, [known, want, laid, flips]);
+  const stack = flips ? want : laid ?? undefined;
+  // the first layout at once, later ones settle for 250 ms (a turn lands in bursts) and wait out any flight
+  const full = useMemo<WorldInput>(() => ({ ...input, detail, stack }), [input, detail, stack]);
   const shape = worldShape(full);
   const [world, setWorld] = useState<World | null>(null);
   const [arrived, setArrived] = useState<Record<string, number>>({});
   const [changed, setChanged] = useState<Record<string, number>>({});
   const [gone, setGone] = useState<{ piece: WorldNode | WorldEdge; at: number }[]>([]);
+  // where the world last changed (the last few, newest first): what the camera frames of a piece too big to read whole
+  const [hots, setHots] = useState<(Rect | null)[]>([]);
+  const addHot = (r: Rect | null) => setHots((x) => (!r && !x[0] ? x : [r, ...x].slice(0, 4)));
   const last = useRef<World | null>(null);
+  // what the kept world holds, whatever the pane it was laid out for (`worldShape` less `stack`)
+  const held = useRef('');
   // read when a layout lands, not when it was asked for
   const stillRef = useRef(still);
   const onApplyRef = useRef(onApply);
   useEffect(() => { stillRef.current = still; onApplyRef.current = onApply; });
   useEffect(() => {
+    if (!known) return;
     let off = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const holds = worldShape({ ...full, stack: undefined });
     const apply = (w: World) => {
       if (off) return;
-      if (flyingRef.current && !stillRef.current) { timer = setTimeout(() => apply(w), 300); return; }
+      if (!stillRef.current && (flyingRef.current || (holds === held.current && performance.now() - movedAt.current < 600))) { timer = setTimeout(() => apply(w), 300); return; }
       // a preview's world is drawn, not kept
-      if (stillRef.current) { setWorld(w); onApplyRef.current?.(now()); return; }
-      const prev = last.current;
+      // (where it differs from the world kept is where the camera looks, when what it frames is too big to read whole: the preview's pieces)
+      if (stillRef.current) { if (last.current) addHot(hotOf(last.current, w, diffWorlds(last.current, w, 0))); setWorld(w); onApplyRef.current?.(now()); return; }
+      const prev = last.current, again = holds === held.current;
       last.current = w;
-      if (prev) {
+      held.current = holds;
+      // laid out again for another pane, holding the same: nothing arrives, changes or leaves (its pieces glide to their places)
+      if (prev && !again) {
         const at = now();
         const d = diffWorlds(prev, w, at);
         // a workflow that changed: its token walks the new way through once the change has drawn
@@ -278,6 +364,7 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
         for (const m of d.touched) if (paths[m]) d.arrived[`token:${m}`] = at + 900;
         until.current = Math.max(until.current, at + ENTER_MS + 900 + Math.max(0, ...d.touched.map((m) => tokenSpan(paths[m]?.length ?? 0))), at + LEAVE_MS);
         setArrived((x) => ({ ...x, ...d.arrived }));
+        addHot(hotOf(prev, w, d));
         setChanged((x) => ({ ...x, ...d.changed }));
         setGone((x) => [...x.filter((g) => at - g.at < LEAVE_MS && !w.nodes.some((n) => n.id === g.piece.id) && !w.edges.some((e) => e.id === g.piece.id)), ...d.gone.map((piece) => ({ piece, at }))]);
         if (t === undefined) setOwn(at);
@@ -285,10 +372,16 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
       setWorld(w);
       onApplyRef.current?.(now());
     };
-    timer = setTimeout(() => { void layoutWorld(full, last.current?.reserve).then(apply); }, last.current ? 250 : 0);
+    // (laid out again for the pane alone, holding the same: not while the pane moves, its spring is not to be held up)
+    const run = () => {
+      if (off) return;
+      if (last.current && holds === held.current && performance.now() - movedAt.current < 600) { timer = setTimeout(run, 300); return; }
+      void layoutWorld(full, last.current?.reserve).then(apply);
+    };
+    timer = setTimeout(run, last.current ? 250 : 0);
     return () => { off = true; if (timer) clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` stands for what changes the layout
-  }, [shape]);
+  }, [shape, known]);
 
   // the page's own clock runs while something arrives, changes, walks or leaves
   useEffect(() => {
@@ -339,10 +432,10 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
   });
 
   // the camera: its aim, until the person takes it; without `follow` from the caller, following again when the aim or the world changes
-  const aimKey = JSON.stringify(camera);
+  const aimKey = JSON.stringify(camera), restKey = JSON.stringify(rest ?? null);
   const [takenAt, setTakenAt] = useState<string | null>(null);
   const following = follow ?? takenAt !== `${aimKey}|${shape}`;
-  const target = useMemo(() => (world ? targetOf(world, camera) : null), [world, aimKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `aimKey` stands for `camera`
+  const target = useMemo(() => (world ? targetOf(world, camera, rest) : null), [world, aimKey, restKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `aimKey` and `restKey` stand for `camera` and `rest`
 
   const leftKey = leaving.map((g) => g.piece.id).join(',');
   const nodes = useMemo(() => (world ? [...world.nodes, ...leaving.flatMap((g) => (g.piece.type === 'relation' || g.piece.type === 'move' ? [] : [g.piece]))] : []) as Node[], [world, leftKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `leftKey` stands for `leaving`
@@ -372,14 +465,15 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
           edgesFocusable={false}
           zoomOnDoubleClick={false}
           // the person moved the camera themselves: stop following until they ask (or, left to the canvas, until its aim changes)
-          onMove={(e) => { if (e) { setTakenAt(`${aimKey}|${shape}`); onTakeOver?.(); } }}
+          // (a flight begun while a wheel is still turning is told with that wheel's event: older than the flight, it is not the person's)
+          onMove={(e) => { if (e && e.timeStamp >= flewAt.current) { setTakenAt(`${aimKey}|${shape}`); onTakeOver?.(); } }}
           onNodeClick={onPress ? (e, n) => { const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-key]') ?? (e.currentTarget as HTMLElement); onPress(keyOf(n as unknown as WorldNode), el); } : undefined}
           colorMode={resolvedTheme === 'dark' ? 'dark' : 'light'}
           proOptions={{ hideAttribution: true }}
           onInit={() => setReady(true)}
         >
           <Background variant={BackgroundVariant.Dots} gap={26} size={1.1} color="var(--line-strong)" />
-          <Camera target={target} follow={following} insets={insets} reduced={reduced} box={box} size={size} onFlying={setFlying} onFitted={() => setFitted(true)} ready={ready} still={still} />
+          <Camera target={target} hots={hots} follow={following} insets={insets} reduced={reduced} box={box} size={size} onFlying={setFlying} onFitted={() => setFitted(true)} ready={ready} still={still} flewAt={flewAt} />
           {overlay && <ViewportPortal>{overlay(world)}</ViewportPortal>}
         </ReactFlow>
       ) : (
@@ -387,6 +481,21 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
       )}
     </div>
   );
+}
+
+/**
+ * The box round what changed from `prev` to `w` (`d`): the pieces that arrived or changed, a move by its two ends (a move only drawn along another way, as a
+ * workflow laid out again moves it, is not a change), but the backdrops; null for none.
+ */
+function hotOf(prev: World, w: World, d: ReturnType<typeof diffWorlds>): Rect | null {
+  const keys = { ...d.arrived, ...d.changed };
+  const was = new Map(prev.edges.flatMap((e) => (e.type === 'move' ? [[e.data.key, [e.data.t.label, e.data.t.roles.join('.'), e.data.style].join('|')] as const] : [])));
+  const moved = (e: WorldEdge) => e.type === 'move' && keys[e.data.key] !== undefined && was.get(e.data.key) !== [e.data.t.label, e.data.t.roles.join('.'), e.data.style].join('|');
+  const ends = new Set(w.edges.filter(moved).flatMap((e) => [e.source, e.target]));
+  const ns = w.nodes.filter((n) => n.type !== 'region' && n.type !== 'machine' && n.type !== 'area' && (keys[keyOf(n)] !== undefined || ends.has(n.id)));
+  if (!ns.length) return null;
+  const x = Math.min(...ns.map((n) => n.position.x)), y = Math.min(...ns.map((n) => n.position.y));
+  return { x, y, width: Math.max(...ns.map((n) => n.position.x + n.width)) - x, height: Math.max(...ns.map((n) => n.position.y + n.height)) - y };
 }
 
 /** Each workflow's way through (its happy path's states), for the token. */

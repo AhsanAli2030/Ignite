@@ -108,7 +108,7 @@ export function taskOf(patch: BriefPatch): string {
     const n = Array.isArray(patch.value) ? patch.value.length : 0;
     if (n !== 1) return patch.path === 'rules' ? 'Writing down the rules' : n ? `Adding ${n} ${patch.path}` : `Adding ${patch.path}`;
   }
-  switch (patch.path.replace(/\.(-|\d+)$/, '')) {
+  switch (patch.path.startsWith('lifecycles.') ? 'lifecycles' : patch.path.replace(/\.(-|\d+)$/, '')) {   // (a step or a move of a journey too)
     case 'screens': return title ? `Adding the ${title} screen` : 'Adding a screen';
     case 'pages': return title ? `Adding the ${title} page` : 'Adding a page';
     case 'roles': return label ? `Noting who uses it: ${label}` : 'Noting who uses it';
@@ -154,12 +154,31 @@ export function pieceOf(patch: BriefPatch): Piece | null {
  * is each piece of it that the brief (`before`: as it was) did not already hold by that name: what Studio added, not what it wrote down again.
  */
 export function piecesOf(patch: BriefPatch, before: unknown): Piece[] {
+  const flow = flowPiece(patch, before);
+  if (flow) return [flow];
   const one = pieceOf(patch);
   if (one) return [one];
   if (patch.op === 'remove' || !/^[a-z]+$/.test(patch.path) || !Array.isArray(patch.value)) return [];
   const each = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((value) => pieceOf({ path: `${patch.path}.-`, value }) ?? []);
   const had = new Set(each((before as Record<string, unknown> | null)?.[patch.path]).map((x) => x.name));
   return each(patch.value).filter((x) => !had.has(x.name));
+}
+
+/**
+ * A change to a workflow that is not one written whole (`pieceOf`: a journey): a step or a move added, changed or taken out, named as the brief (`before`)
+ * names it ("Rescheduled", "Check in"), on its record. Null for any other patch.
+ */
+function flowPiece(patch: BriefPatch, before: unknown): Piece | null {
+  const m = patch.path.match(/^lifecycles\.(\d+)(?:\.(states|moves)\.(-|\d+))?(\..+)?$/);
+  if (!m || (!m[2] && !m[4] && patch.op !== 'remove')) return null;   // a journey written whole is `pieceOf`'s
+  const life = ((before as { lifecycles?: { record?: unknown; states?: unknown[]; moves?: unknown[] }[] } | null)?.lifecycles ?? [])[Number(m[1])];
+  const record = named(life?.record), about = record ? `rec:${record}` : null;
+  if (!m[2]) return { kind: patch.op === 'remove' ? 'Taken out' : 'Journey', name: humanKey(record) ?? 'Journey', about };
+  const kind = m[2] === 'states' ? 'Step' : 'Move';
+  const was = (m[3] === '-' ? null : (life?.[m[2] as 'states' | 'moves'] ?? [])[Number(m[3])]) as { key?: unknown; label?: unknown } | null | undefined;
+  const v = (m[4] || patch.op === 'remove' ? null : patch.value) as { key?: unknown; label?: unknown } | null;
+  const name = named(v?.label) ?? humanKey(v?.key) ?? named(was?.label) ?? humanKey(was?.key) ?? `A ${kind.toLowerCase()}`;
+  return { kind: patch.op === 'remove' && !m[4] ? 'Taken out' : kind, name, about };
 }
 
 /**

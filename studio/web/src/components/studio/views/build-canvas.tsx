@@ -123,12 +123,18 @@ export function useBuildStage({ slug, project, plan, builds, on }: { slug: strin
 }
 export type BuildStage = ReturnType<typeof useBuildStage>;
 
-/** The camera's aim: what the person picked, else the director's (from the Brief's world, the whole of it as the Brief view framed it for the first moments after Approve, then where the build is). */
-export function aimOf(stage: BuildStage, picked: Picked): CameraAim {
+/**
+ * The camera's aim: what the person picked, else the director's (from the Brief's world, the whole of it as the Brief view framed it for the first moments after
+ * Approve, then where the build is). While the pages are written, the wall of pages where it can be read whole, else the page being written (`current`, the
+ * one begun last; else the director's close-up's): the camera follows it down the wall.
+ */
+export function aimOf(stage: BuildStage, picked: Picked, current: string | null = null): CameraAim {
   if (picked) return picked === 'overview' ? { region: 'storyboard' } : typeof picked === 'object' ? picked : { region: REGION[picked] };
   const th = stage.th;
   if (!th) return 'fit';
-  return stage.fromBrief && th.mode === 'live' && th.t < INTRO ? 'fit' : th.frame.camera;
+  if (stage.fromBrief && th.mode === 'live' && th.t < INTRO) return 'fit';
+  const cam = th.frame.camera, page = current ?? th.frame.pagesFocus;
+  return th.frame.scene === 'pages' && cam.region === 'pages' && cam.zoom === 'region' && page ? { ...cam, focus: page } : cam;
 }
 
 /** The piece the character sits on now: what is being drawn, planned or written. */
@@ -246,7 +252,7 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
       <div className="s-bc__canvas" ref={rootRef}>
         <Canvas
           input={input} detail={detail} reduced={reduced} t={th?.t} reveal={reveal}
-          camera={aimOf(stage, picked)} follow={follow} onTakeOver={() => setFollow(false)}
+          camera={aimOf(stage, picked, current)} follow={follow} onTakeOver={() => setFollow(false)}
           insets={{ top: 24, right: open ? RAIL_W + 32 : 24, bottom: 72, left: 24 }}
           live={live} onPress={onPress}
         />

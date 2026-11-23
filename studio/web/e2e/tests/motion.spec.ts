@@ -1087,21 +1087,21 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     onlyMoves(r, 'thread'); noLongTask(r);
   });
 
-  test('on the Build view the thread, the canvas pane and the checks panel dip together: the panel arrives at the trough and leaves at it, and the canvas is fitted again in the narrower pane there, never at full opacity', async ({ page, request }) => {
+  test('on the Build view the thread, the canvas pane and the checks panel dip together: the panel arrives at the trough and leaves at it, and the canvas is framed again in the narrower pane there, never at full opacity', async ({ page, request }) => {
     const camera = () => page.locator('.s-bc .react-flow__viewport').evaluate((el) => (el as HTMLElement).style.transform);
     await scenario(request, 'LIVE');
     await page.goto('/p/harbour?view=build');
     await ready(page);
     await expect(page.locator('.s-bc .react-flow__viewport')).toBeVisible();
     await sleep(600);
-    const wide = await camera();
     await atTheSwap(page, '.s-thread');
     await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-bc', side: '.s-build-side', bar: '.k-topbar', composer: '.s-composer' });
     await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
     await expect(page.locator('.s-build-side')).toBeVisible();
     await sleep(600);
     const r = await stopRecording(page);
-    expect(await camera(), 'the canvas fitted itself to the narrower pane').not.toBe(wide);
+    // (framed from its top left at the zoom floor, the frame may not move when the pane narrows: it is never further than the floor, canvas.tsx `FLOOR`)
+    expect(Number(/scale\(([\d.]+)\)/.exec(await camera())?.[1]), 'the canvas framed the narrower pane at a size that can be read').toBeGreaterThanOrEqual(0.8 - 0.001);
     stays(r, 'board', 'bar', 'composer');   // (the canvas is inside the pane, which is what dips: the opacities do not multiply)
     const o = series(r.frames, 'thread', (l) => l.o), m = series(r.frames, 'map', (l) => l.o), side = series(r.frames, 'side', (l) => l.o);
     expect(Math.min(...o), 'the thread dips, never blank').toBeGreaterThan(0.39);
@@ -1114,13 +1114,12 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(side[side.length - 1], 'and rises to full').toBe(1);
     expect((await swapped(page))[0], 'the thread changed at the trough').toBeLessThan(0.52);
     // and back to Simple: the panel leaves at the trough too, the map dips and is laid out wide again there
-    const narrow = await camera();
     await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-bc', side: '.s-build-side' });
     await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
     await expect(page.locator('.s-build-side')).toHaveCount(0);
     await sleep(500);
     const back = await stopRecording(page);
-    expect(await camera(), 'and fitted again to the wide one').not.toBe(narrow);
+    expect(Number(/scale\(([\d.]+)\)/.exec(await camera())?.[1]), 'and framed again in the wide one at a size that can be read').toBeGreaterThanOrEqual(0.8 - 0.001);
     stays(back, 'board');
     const gone = back.frames.findIndex((f) => !f.at.side), seen = series(back.frames, 'side', (l) => l.o);
     expect(gone, 'the panel left').toBeGreaterThan(0);
@@ -1258,6 +1257,9 @@ test.describe('press feedback', () => {
     await scenario(request, 'DRAFTING', { finished: false });
     await page.goto('/p/harbour');
     await ready(page);
+    // (at rest the canvas frames the workflows: its site map is a press away, at the canvas's foot)
+    await page.locator('.s-brief-canvas').getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: 'Site map' }).click();
+    await sleep(1600);
     await check(page, [['a piece of the canvas', '.s-brief-canvas [data-key^="page:"]', '', WIDE]]);
     await page.goto('/p/harbour');
     await ready(page);

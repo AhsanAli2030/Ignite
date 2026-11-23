@@ -132,7 +132,9 @@ export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, p
     if (!p || !m || !q || !b) return null;
     m.style.transition = 'none'; m.style.transform = 'none'; q.style.transition = 'none'; q.style.transform = 'none';
     const a = p.getBoundingClientRect(), n = b.getBoundingClientRect(), mr = m.getBoundingClientRect(), qr = q.getBoundingClientRect();
-    const s = Math.max(1.25, n.width / a.width);   // one scale both ways, as a camera has: nothing is stretched. (A piece wider than its frame, Sign in's strip, still moves in.)
+    // one scale both ways, as a camera has: nothing is stretched. (A piece wider than its frame, Sign in's strip or a card on a canvas read close, is drawn down
+    // onto it: the piece and the frame are one box all the way, whichever is the larger.)
+    const s = Math.max(0.25, n.width / Math.max(1, a.width));
     return {
       far: `translate(${a.left - qr.left - (n.left - qr.left) / s}px, ${a.top - qr.top - (n.top - qr.top) / s}px) scale(${1 / s})`,
       near: `translate(${n.left - mr.left - (a.left - mr.left) * s}px, ${n.top - mr.top - (a.top - mr.top) * s}px) scale(${s})`,

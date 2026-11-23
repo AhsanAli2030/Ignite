@@ -818,6 +818,17 @@ async function app(page: Page, request: APIRequestContext, status: string, url: 
   await quiet(page);
 }
 const layers = (page: Page) => page.locator('.k-cinder-layer:not([hidden])');
+/**
+ * A page card of the Build canvas wholly in its pane, by its key: at rest the camera frames what matters now at a size that can be read (canvas.tsx `FLOOR`),
+ * so not every card is in view. `far`: the one farthest from where Cinder is; else the first.
+ */
+const cardInView = (page: Page, far = false) => page.evaluate((far) => {
+  const pane = document.querySelector('.s-bc__canvas')!.getBoundingClientRect(), s = window.Kiln.cinder.live().state() as unknown as { x: number; y: number };
+  const cards = [...document.querySelectorAll<HTMLElement>('.s-bc [data-key^="page:"]')].map((e) => [e.dataset.key!, e.getBoundingClientRect()] as const)
+    .filter(([, r]) => r.top > pane.top + 60 && r.bottom < pane.bottom - 60 && r.left > pane.left && r.right < pane.right);
+  const d = (r: DOMRect) => Math.hypot(r.left + r.width / 2 - s.x, r.top - s.y);
+  return (far ? cards.sort((a, b) => d(b[1]) - d(a[1])) : cards)[0]?.[0] ?? '';
+}, far);
 const viewBtn = (page: Page, name: string) => page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
 /** Where Cinder sits, as the page shows it: the perch it is on and whether its base is on that perch's top edge. */
 const seated = (page: Page) => page.evaluate(() => {
@@ -900,9 +911,10 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
 
   test('a hop to a page of the Build canvas (a plan that waits) is a push, not a throw: from its seat and again from the stone it lands on', async ({ page, request }) => {
     await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
+    const key = await cardInView(page, true);   // the card farthest from it, of those in view
     await record(page);
-    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('.s-bc [data-key="page:patients"]')!, { mood: 'idle' }); });
-    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe('page:patients');
+    await page.evaluate((k) => { void window.Kiln.cinder.live().work(document.querySelector(`.s-bc [data-key="${k}"]`)!, { mood: 'idle' }); }, key);
+    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe(key);
     await still(page);
     await sleep(300);
     const { frames: fs } = await stopRecording(page);
@@ -920,8 +932,9 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
   test('panning the canvas: Cinder on a page card rides it 1:1, and is back on it when the camera comes back', async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 560 });
     await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
-    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('.s-bc [data-key="page:patients"]')!, { mood: 'idle' }); });
-    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe('page:patients');
+    const key = await cardInView(page);
+    await page.evaluate((k) => { void window.Kiln.cinder.live().work(document.querySelector(`.s-bc [data-key="${k}"]`)!, { mood: 'idle' }); }, key);
+    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe(key);
     await still(page);
     await sleep(300);
     const map = (await page.locator('.s-bc .s-bc__canvas').boundingBox())!, x = map.x + 40, y = map.y + 60;
@@ -942,19 +955,20 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     expect((await seated(page)).ok).toBe(true);
   });
 
-  test('window resize: the canvas fits again and its pieces stay in the pane; Cinder rides its page card, never jumps, and ends on it', async ({ page, request }) => {
+  test('window resize: the canvas frames again at a size that can be read and its pieces stay in the pane; Cinder rides its page card, never jumps, and ends on it', async ({ page, request }) => {
     /** The camera: the transform of React Flow's viewport. */
     const camera = () => page.locator('.s-bc .react-flow__viewport').evaluate((el) => (el as HTMLElement).style.transform);
     await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
-    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('.s-bc [data-key="page:today"]')!, { mood: 'idle' }); });
-    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe('page:today');
+    const key = await cardInView(page);
+    await page.evaluate((k) => { void window.Kiln.cinder.live().work(document.querySelector(`.s-bc [data-key="${k}"]`)!, { mood: 'idle' }); }, key);
+    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe(key);
     await still(page);
     await sleep(500);
-    const fitted = await camera();
     await record(page);
     await page.setViewportSize({ width: 1100, height: 800 });
     await sleep(1400);
-    expect(await camera(), 'the canvas fitted itself to the narrower pane').not.toBe(fitted);
+    // the narrower pane is framed again, never further than the floor (canvas.tsx `FLOOR`: a 15 px word is 12 px on screen)
+    expect(Number(/scale\(([\d.]+)\)/.exec(await camera())?.[1]), 'the canvas framed the narrower pane at a size that can be read').toBeGreaterThanOrEqual(0.8 - 0.001);
     await page.setViewportSize({ width: 1440, height: 900 });
     await sleep(1400);
     const { frames: fs } = await stopRecording(page);
@@ -963,10 +977,10 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     const at = await seated(page);
     expect(at.ok, at.why).toBe(true);
     expect(await covered(page)).toEqual([]);
-    expect(await page.evaluate(() => {
-      const m = document.querySelector('.s-bc')!.getBoundingClientRect(), r = document.querySelector('.s-bc [data-key="page:today"]')!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    expect(await page.evaluate((k) => {
+      const m = document.querySelector('.s-bc')!.getBoundingClientRect(), r = document.querySelector(`.s-bc [data-key="${k}"]`)!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       return cx >= m.left && cx <= m.right && cy >= m.top && cy <= m.bottom;
-    }), 'the page card is in the pane').toBe(true);
+    }, key), 'the page card is in the pane').toBe(true);
   });
 
   test('dragging the pane edge narrows the composer under it: Cinder stays on the composer’s edge, glued, all the way', async ({ page, request }) => {

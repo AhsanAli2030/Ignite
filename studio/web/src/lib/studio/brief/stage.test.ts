@@ -178,23 +178,26 @@ describe('a preview keeps what is real where it is', () => {
 });
 
 describe('a tall pane stacks the regions', () => {
-  test('the workflows and the data model side by side, the site map under them, the look and the demo data under that; nothing over anything, and drawn larger in a tall pane than in one long row', async () => {
+  test('one under the other (the workflows, the data model, the site map, the look, the demo data), each laid out to about the pane\'s width at the zoom floor; nothing over anything', async () => {
     const look = { key: 'k', theme: {}, design: {}, tokens: { colors: {} }, direction: { seed: {}, seedIds: {}, summary: '', fromPerson: false, facets: [] } } as unknown as Brief['look'];
     const s = { ...stageOf({ ...BRIEFS.harbour, look }, undefined), detail: 'simple' as const };
-    const [row, stacked] = [await layoutWorld(s), await layoutWorld({ ...s, stack: true })];
+    // the Brief's pane at 1440 (about 636 px wide, 570 inside its margins) at the floor: 700 world px
+    const stacked = await layoutWorld({ ...s, stack: 700 });
     const r = stacked.regions;
-    expect(r.workflows!.y).toBe(0);
-    expect(r.data!.y).toBe(0);
-    expect(r.pages!.y).toBeGreaterThanOrEqual(Math.max(r.workflows!.height, r.data!.height));
-    expect(r.look!.y).toBeGreaterThanOrEqual(r.pages!.y + r.pages!.height);
+    const order = (['workflows', 'data', 'pages', 'look'] as const).map((k) => r[k]!);
+    for (const [a, b] of order.slice(1).map((b, i) => [order[i], b])) expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+    expect(order.every((x) => x.x === 0)).toBe(true);
+    // the site map's cards and the look fill the pane's width, not a corner of it
+    for (const k of ['pages', 'look'] as const) { expect(r[k]!.width).toBeGreaterThanOrEqual(700); expect(r[k]!.width).toBeLessThanOrEqual(800); }
+    const look1 = stacked.nodes.find((n) => n.type === 'look')!;
+    expect(look1.type === 'look' && look1.data.narrow).toBe(true);
     const boxes = Object.values(r);
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       const [a, b] = [boxes[i]!, boxes[j]!];
       expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
     }
-    // fitted to the Brief's pane at 1440 (about 636 by 800 px), and to a phone's (about 374 by 700): larger stacked than in one row
-    const fit = (w: World, pw: number, ph: number) => Math.min((pw - 64) / w.storyboard.width, (ph - 64) / w.storyboard.height);
-    expect(fit(stacked, 636, 800)).toBeGreaterThan(fit(row, 636, 800) * 1.1);
-    expect(fit(stacked, 374, 700)).toBeGreaterThan(fit(row, 374, 700) * 1.5);
+    // each workflow's card under the last, as wide as the others
+    const cards = stacked.nodes.filter((n) => n.type === 'machine');
+    expect(new Set(cards.map((n) => n.width)).size).toBe(1);
   });
 });

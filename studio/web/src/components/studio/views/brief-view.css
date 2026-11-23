@@ -11,6 +11,8 @@
 
 /* an app's map: the one canvas (brief-canvas.tsx) fills its pane; the marks on its pieces are rules of its own <style> */
 .s-brief-canvas { position: relative; min-width: 0; min-height: 0; }
+/* the regions at its foot (a press flies there), scrolled sideways where they do not all fit */
+.s-brief-canvas__regions { position: absolute; left: 12px; bottom: 12px; z-index: 5; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none; box-shadow: var(--shadow-sm); }
 /* a piece that opens its sentence presses in, as Kiln's wide controls do */
 .s-brief-canvas :is([data-key^="page:"], [data-key^="table:"], [data-key^="area:"]):not(g):active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { .s-brief-canvas :is([data-key^="page:"], [data-key^="table:"], [data-key^="area:"]):active { transform: none; } }

@@ -226,6 +226,15 @@ describe('piecesOf: every piece a patch writes', () => {
     expect(piecesOf({ path: 'rules', value: [{ text: 'A physio is never booked twice' }, { text: 'No visit starts before 8' }] }, before)).toEqual([{ kind: 'Rule', name: 'No visit starts before 8', about: null }]);
     expect(piecesOf({ path: 'records', value: [{ key: 'visit', label: 'Visit' }] }, before)).toEqual([{ kind: 'Record', name: 'Visit', about: 'rec:visit' }]);
   });
+  test('a change to a workflow is a row: the step or the move added, changed or taken out, by its name, on its record', () => {
+    const flow = { lifecycles: [{ record: 'appointment', states: [{ key: 'BOOKED', label: 'Booked' }], moves: [{ key: 'checkIn', label: 'Check in', from: ['BOOKED'], to: 'CHECKED_IN' }, { key: 'markMissed', label: 'Mark missed', from: ['BOOKED'], to: 'MISSED' }] }] };
+    expect(piecesOf({ path: 'lifecycles.0.states.-', value: { key: 'RESCHEDULED', label: 'Rescheduled' } }, flow)).toEqual([{ kind: 'Step', name: 'Rescheduled', about: 'rec:appointment' }]);
+    expect(piecesOf({ path: 'lifecycles.0.moves.-', value: { key: 'reschedule', label: 'Move to another day', from: ['BOOKED'], to: 'RESCHEDULED' } }, flow)).toEqual([{ kind: 'Move', name: 'Move to another day', about: 'rec:appointment' }]);
+    expect(piecesOf({ path: 'lifecycles.0.moves.0.roles', value: ['physio', 'frontDesk'] }, flow)).toEqual([{ kind: 'Move', name: 'Check in', about: 'rec:appointment' }]);
+    expect(piecesOf({ op: 'remove', path: 'lifecycles.0.moves.1' }, flow)).toEqual([{ kind: 'Taken out', name: 'Mark missed', about: 'rec:appointment' }]);
+    expect(piecesOf({ path: 'lifecycles.-', value: { record: 'invoice', states: [], moves: [] } }, flow)).toEqual([{ kind: 'Journey', name: 'Invoice', about: null }]);   // a journey written whole
+    expect(taskOf({ path: 'lifecycles.0.moves.-', value: { label: 'No-show' } })).toBe('Mapping it from start to finish');
+  });
   test('what writes no piece writes none', () => {
     expect(piecesOf({ path: 'screens', value: [{ key: 'today', title: 'Today' }] }, before)).toEqual([]);   // written down again, nothing added
     expect(piecesOf({ path: 'openQuestions', value: [{ text: 'How big is the deposit?' }] }, before)).toEqual([]);

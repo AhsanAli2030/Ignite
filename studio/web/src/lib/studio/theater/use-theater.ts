@@ -102,6 +102,14 @@ export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrie
   const spec = useMemo(() => (fromBrief && mode === 'live' ? overBrief(folded, fromBrief) : folded), [folded, fromBrief, mode]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `buildCount` is what changes the picture, not `cut`
   const build = useMemo(() => (builds ? foldBuilds(builds, cut) : null), [builds, buildCount]);
+  // a page's draft is its writer's words while the page is being written: a draft is kept only while its page's build says it is being written (a draft
+  // outlives its writing: the page written, or a build made again that has it planned), so a card, the close-up and the director's focus read writing only then
+  const writing = build?.pages.filter((p) => p.state === 'writing').map((p) => p.id).join(' ') ?? '';
+  const drawn = useMemo(() => {
+    if (!ev) return null;
+    const ids = new Set(writing.split(' '));
+    return { ...ev.drafts, pages: Object.fromEntries(Object.entries(ev.drafts.pages).filter(([id]) => ids.has(id))) };
+  }, [ev, writing]);
 
   // Skip, per run: kept for the tab's session, so a reload doesn't perform again what was skipped
   const specId = run?.spec.id ?? '';
@@ -120,9 +128,10 @@ export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrie
     ? Math.floor(((framePages as Extract<typeof framePages, { type: 'spec.screens' }>).plan.pages.length) * Math.min(1, Math.max(0, (t - (full.frame - 35000)) / 35000)))
     : -1;
   const drafts = useMemo<Drafts | null>(() => {
-    if (!ev || draftCount < 0 || !framePages) return null;
-    return { ...ev.drafts, screens: (framePages as Extract<typeof framePages, { type: 'spec.screens' }>).plan.pages.slice(0, draftCount) };
-  }, [ev, draftCount, framePages]);
+    if (!drawn) return null;
+    if (draftCount < 0 || !framePages) return drawn;
+    return { ...drawn, screens: (framePages as Extract<typeof framePages, { type: 'spec.screens' }>).plan.pages.slice(0, draftCount) };
+  }, [drawn, draftCount, framePages]);
 
   // the spec's own first rows, for a Brief that doesn't carry its demo rows (read once they are made)
   const seeded = !!full && (full.seedMade !== null || full.done !== null || full.stopped !== null);

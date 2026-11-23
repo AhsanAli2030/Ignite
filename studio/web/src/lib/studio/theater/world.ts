@@ -2,7 +2,8 @@
  * The canvas's one world: where every region and every thing in it goes. Row one holds what the interview decides and
  * what is ready within seconds of Approve — the workflows first (the person decides them while they answer, so they lead
  * and the camera frames them first), then the data model, the look, the demo data — and row two the site map, whose page
- * cards become the wall of pages. Laid out from everything the page knows, so nothing jumps while it is revealed; the
+ * cards become the wall of pages; for a tall pane (`stack`) the regions go one under the other instead, each about as wide as
+ * the pane at the canvas's zoom floor. Laid out from everything the page knows, so nothing jumps while it is revealed; the
  * director (or the Brief view) decides when each thing appears, not where. A layout carries its reserve forward (`reserve`):
  * a region's box and a workflow's slot only grow, so a workflow that gains a state while the person answers never pushes
  * the rest back and forth.
@@ -28,7 +29,8 @@ export type TableData = { key: string; table: ErdTable; entity?: RawEntity; base
 export type MachineData = { key: string; label: string; summary: string; roles: string[]; w: number; h: number };
 export type FlowsListData = { key: 'flows:other'; items: { label: string; summary: string; roles: string[] }[] };
 export type StateNodeData = { key: string; machine: string; label: string; initial: boolean; final: boolean; bad: boolean; loops: string[]; along: number };
-export type LookData = { key: 'look'; name: string; facets: string[] };
+/** `narrow`: in one column (a tall pane), the colours and the type over the page painted in them. */
+export type LookData = { key: 'look'; name: string; facets: string[]; narrow: boolean };
 export type CountsData = { key: 'counts'; tables: [string, number][] };
 export type SeedTableData = { key: string; model: string; columns: string[]; rows: Record<string, unknown>[]; types: Record<string, string>; total: number };
 /** `roleName`: the role as the Spec names it (its colour); `role`: in words. */
@@ -58,8 +60,11 @@ export type WorldEdge =
   | { id: string; type: 'relation'; source: string; target: string; data: RelationEdgeData }
   | { id: string; type: 'move'; source: string; target: string; data: MoveEdgeData };
 
-/** What a layout leaves for the next one: each region's box and each workflow's slot, which only grow. */
-export type Reserve = { regions: Partial<Record<RegionKey, { w: number; h: number }>>; slots: Record<string, { w: number; h: number }> };
+/**
+ * What a layout leaves for the next one: each region's box and each workflow's slot, which only grow. The boxes are kept for a layout of the same shape
+ * (`mode`: in a row, or stacked to a width) and the site map's for pages from the same source (`pages`: the Brief's screens, or the plan's pages, which replace them).
+ */
+export type Reserve = { regions: Partial<Record<RegionKey, { w: number; h: number }>>; slots: Record<string, { w: number; h: number }>; mode?: string; pages?: 'brief' | 'plan' };
 export type World = { regions: Partial<Record<RegionKey, Rect>>; storyboard: Rect; nodes: WorldNode[]; edges: WorldEdge[]; shape: string; reserve: Reserve };
 
 /** The pages of the site map's draft that are complete enough to draw. */
@@ -76,12 +81,19 @@ export const REGION_TITLE = TITLE;
 const PAD = 48;
 const GAP_X = 260;
 const GAP_Y = 340;
+/** Between two regions stacked one under the other. */
+const GAP_STACK = 220;
 export const PAGE_W = 320;
 export const PAGE_H = 228;
 const PAGE_GAP = 28;
+/** Between two rows of page cards, and under an area's head: room for the character standing on a card's top edge, clear of the card above. */
+const PAGE_GAP_Y = 72;
 const COLS = 10;
 export const LOOK_W = 1240;
 export const LOOK_H = 720;
+/** The look in one column (a tall pane): its colours and its type over the page painted in them. */
+const LOOK_NARROW_MIN = 560;
+const LOOK_NARROW_H = 1240;
 const SEED_W = 460;
 const PERSON_W = 236;
 const PERSON_H = 118;
@@ -92,6 +104,8 @@ const MACHINE_GAP = 120;
 const FLOW_ITEM = 84;
 /** The first row, left to right: what the interview decides first comes first. */
 const ROW_ONE: RegionKey[] = ['workflows', 'data', 'look', 'demo'];
+/** Stacked, top to bottom: what the interview decides, its screens, then what is made from it. */
+export const STACK: RegionKey[] = ['workflows', 'data', 'pages', 'look', 'demo'];
 
 const plainTitle = (p: { title: string; id: string }) => p.title.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim() || human(p.id);
 const roleWords = (r: string, labels: Record<string, string>) => r.split('|').map((x) => { const k = x.replace(/^@/, ''); return labels[k] ?? human(k); }).join(', ');
@@ -111,11 +125,13 @@ export type WorldInput = {
   /** the regions drawn (all by default): the Brief view draws the look and the demo data only once they are being made */
   regions?: RegionKey[];
   /**
-   * laid out for a tall pane (the Brief view's, beside the brief): the workflows and the data model side by side, the site map under
-   * them, the look and the demo data under that (what the interview decides, its screens, then what is made from it), so the world
-   * fitted to the pane is drawn about twice as large as one long row; and what comes last arrives below, moving nothing
+   * laid out for a tall pane (the Brief view's beside the brief, the Build view's beside its agents, a phone's), `stack` world px wide (the pane's
+   * width at the canvas's zoom floor): the regions one under the other (the workflows, the data model, the site map, the look, the demo data: what the
+   * interview decides, its screens, then what is made from it), each laid out to about that width where it can (a workflow's card under the last, as
+   * wide as the pane; the site map in as many columns as fit; the look in one column; the demo rows a table under the last), so a region framed at the
+   * floor fills the pane; and what comes last arrives below, moving nothing
    */
-  stack?: boolean;
+  stack?: number;
 };
 
 const tableDetail = (d: Detail | undefined): TableDetail => (d === 'technical' ? 'all' : 'words');
@@ -135,7 +151,7 @@ export function worldShape(i: WorldInput): string {
   // a workflow or a table that changes while the person answers lays the world out again
   const flows = i.spec.wfOrder.map((k) => { const w = i.spec.workflows[k]; return w ? JSON.stringify([k, w.states, w.transitions, w.kind === 'procedures' ? w.procedures?.length : 0]) : k; }).join('|');
   const tables = i.spec.order.map((m) => `${m}:${Object.keys(i.spec.entities[m]?.fields ?? {}).join('.')}`).join(',');
-  return [tables, flows, Object.keys(i.brief?.demo.seed?.counts ?? i.spec.seed?.counts ?? {}).join(','), Object.keys(i.sample ?? {}).length, pages, i.built.length, i.detail ?? 'simple', i.regions?.join('.') ?? '', i.stack ? 'stack' : ''].join('|');
+  return [tables, flows, Object.keys(i.brief?.demo.seed?.counts ?? i.spec.seed?.counts ?? {}).join(','), Object.keys(i.sample ?? {}).length, pages, i.built.length, i.detail ?? 'simple', i.regions?.join('.') ?? '', i.stack ?? ''].join('|');
 }
 
 /** ELK's answers, kept by what was laid out: a world laid out again (a page drafted) reuses them. */
@@ -204,19 +220,22 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
       ? (w.procedures ?? []).map((p) => ({ label: p.label || words(p.name), summary: p.subject ? `On ${words(p.subject).toLowerCase()}` : 'Done in one step', roles: rolesIn(p.roles) }))
       : [{ label: w.kind === 'registration' ? 'Signs up' : w.label ?? words(workflowKey(w)), summary: w.kind === 'registration' ? 'Makes their own account' : workflowSummary(w), roles: rolesIn(w.kind === 'registration' ? String(w.role ?? '') : '') }]));
     const listH = 120 + items.length * FLOW_ITEM;
-    const w = Math.max(700, width + (items.length ? 420 + (laid.length ? MACHINE_GAP : 0) : 0)) + PAD * 2;
-    const h = Math.max(height, items.length ? listH : 0) + TITLE + PAD;
+    // stacked: each card under the last, all as wide as the widest drawing or the pane, the list under them
+    const cardW = i.stack ? Math.max(i.stack - PAD * 2, items.length ? 420 : 0, ...laid.map((x) => x.slot.w)) : 0;
+    const w = i.stack ? cardW + PAD * 2 : Math.max(700, width + (items.length ? 420 + (laid.length ? MACHINE_GAP : 0) : 0)) + PAD * 2;
+    const h = (i.stack ? laid.reduce((n, x) => n + x.slot.h + MACHINE_GAP, 0) + (items.length ? listH : laid.length ? -MACHINE_GAP : 0) : Math.max(height, items.length ? listH : 0)) + TITLE + PAD;
     boxes.push({
       key: 'workflows', title: 'The workflows', w, h,
       place: (x, y) => {
-        let cx = x + PAD;
+        let cx = x + PAD, cy = y + TITLE;
         for (const { w: wf, m, moves, lay, slot } of laid) {
           const key = workflowKey(wf);
-          // the drawing sits in the middle of its slot, under the card's head
-          const ox = cx + (slot.w - lay.width) / 2;
-          const oy = y + TITLE + MACHINE_HEAD;
+          const cw = i.stack ? cardW : slot.w;
+          // the drawing sits in the middle of its card, under the card's head
+          const ox = cx + (cw - lay.width) / 2;
+          const oy = cy + MACHINE_HEAD;
           const roles = [...new Set(moves.flatMap((x) => x.t.roles))];
-          nodes.push({ id: `wf:${key}`, type: 'machine', position: { x: cx, y: y + TITLE }, width: slot.w, height: slot.h, zIndex: -1, data: { key: `flow:${key}`, label: wf.label ?? `${m.subject} flow`, summary: workflowSummary(wf), roles, w: slot.w, h: slot.h } });
+          nodes.push({ id: `wf:${key}`, type: 'machine', position: { x: cx, y: cy }, width: cw, height: slot.h, zIndex: -1, data: { key: `flow:${key}`, label: wf.label ?? `${m.subject} flow`, summary: workflowSummary(wf), roles, w: cw, h: slot.h } });
           const path = happyPath(m);
           const along = [m.initial, ...path.map((t) => t.to)];
           const loops = machineLoops(m);
@@ -235,10 +254,10 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
               data: { key: k, machine: key, from: mv.from, route: { points: r.points.map(shift), ...(r.label ? { label: { ...r.label, x: r.label.x + ox, y: r.label.y + oy } } : {}) }, style: styleOf(mv.t, path), label: mv.labelled ? mv.t.label : null, t: mv.t },
             });
           });
-          cx += slot.w + MACHINE_GAP;
+          if (i.stack) cy += slot.h + MACHINE_GAP; else cx += slot.w + MACHINE_GAP;
         }
         if (items.length) {
-          nodes.push({ id: 'wf:other', type: 'flowsList', position: { x: cx, y: y + TITLE }, width: 420, height: listH, data: { key: 'flows:other', items } });
+          nodes.push({ id: 'wf:other', type: 'flowsList', position: { x: cx, y: cy }, width: i.stack ? cardW : 420, height: listH, data: { key: 'flows:other', items } });
         }
       },
     });
@@ -248,9 +267,12 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
 
   /* the look: one board, its swatches, type and a page painted in it */
   if (drawn('look')) {
+    // a pane narrower than the board: one column
+    const narrow = !!i.stack && i.stack < LOOK_W + PAD * 2;
+    const lw = narrow ? Math.max(LOOK_NARROW_MIN, i.stack! - PAD * 2) : LOOK_W, lh = narrow ? LOOK_NARROW_H : LOOK_H;
     boxes.push({
-      key: 'look', title: 'The look', w: LOOK_W + PAD * 2, h: LOOK_H + TITLE + PAD,
-      place: (x, y) => nodes.push({ id: 'look', type: 'look', position: { x: x + PAD, y: y + TITLE }, width: LOOK_W, height: LOOK_H, data: { key: 'look', name: i.name, facets: (i.spec.direction?.facets ?? i.brief?.look?.direction.facets ?? []).map((f) => f.text).filter(Boolean).slice(0, 4) } }),
+      key: 'look', title: 'The look', w: lw + PAD * 2, h: lh + TITLE + PAD,
+      place: (x, y) => nodes.push({ id: 'look', type: 'look', position: { x: x + PAD, y: y + TITLE }, width: lw, height: lh, data: { key: 'look', name: i.name, facets: (i.spec.direction?.facets ?? i.brief?.look?.direction.facets ?? []).map((f) => f.text).filter(Boolean).slice(0, 4), narrow } }),
     });
   }
 
@@ -258,7 +280,7 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
   const seed = i.brief?.demo.seed;
   const counts = Object.entries(seed?.counts ?? i.spec.seed?.counts ?? {}).sort((a, b) => b[1] - a[1]);
   if (drawn('demo') && !counts.length) {
-    boxes.push({ key: 'demo', title: 'The demo data', w: 1200, h: 620 + TITLE + PAD, place: () => {} });
+    boxes.push({ key: 'demo', title: 'The demo data', w: i.stack ?? 1200, h: 620 + TITLE + PAD, place: () => {} });
   } else if (drawn('demo')) {
     const rowsOf = (m: string) => ((seed?.catalog?.[m] as Record<string, unknown>[] | undefined) ?? i.sample?.[m] ?? []);
     const featured = counts.filter(([m]) => rowsOf(m).length).slice(0, 3);
@@ -280,12 +302,32 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
       return { name, role: human(u.role), roleName: u.role, email: u.email, story };
     });
     const countsH = 110 + counts.length * 40;
+    if (i.stack) {
+      // stacked: the counts, each table's rows under them, the people under those in as many columns as fit
+      const inner = i.stack - PAD * 2, tw = Math.max(360, Math.min(640, inner));
+      const cols = Math.max(1, Math.floor((inner + 20) / (PERSON_W + 20)));
+      const peopleY = countsH + 48 + tables.reduce((n, t) => n + t.h + 24, 0) + 24;
+      const peopleH = Math.ceil(people.length / cols) * (PERSON_H + 20);
+      boxes.push({
+        key: 'demo', title: 'The demo data', w: Math.max(inner, tw, Math.min(cols, people.length) * (PERSON_W + 20) - 20) + PAD * 2, h: peopleY + peopleH + TITLE + PAD,
+        place: (x, y) => {
+          const top = y + TITLE;
+          nodes.push({ id: 'counts', type: 'counts', position: { x: x + PAD, y: top }, width: Math.min(inner, 480), height: countsH, data: { key: 'counts', tables: counts } });
+          let ty = top + countsH + 48;
+          for (const t of tables) {
+            nodes.push({ id: `d:${t.model}`, type: 'seedTable', position: { x: x + PAD, y: ty }, width: tw, height: t.h, data: { key: `demo:${t.model}`, model: t.model, columns: t.columns, rows: t.rows, types: t.types, total: t.total } });
+            ty += t.h + 24;
+          }
+          people.forEach((p, n) => nodes.push({ id: `p:${p.email}`, type: 'person', position: { x: x + PAD + (n % cols) * (PERSON_W + 20), y: top + peopleY + Math.floor(n / cols) * (PERSON_H + 20) }, width: PERSON_W, height: PERSON_H, data: { key: `person:${p.email}`, ...p } }));
+        },
+      });
+    }
     const tablesW = tables.length * (SEED_W + 24);
     const peopleW = Math.min(6, people.length) * (PERSON_W + 20);
     const w = 360 + Math.max(tablesW, peopleW, 600) + PAD * 2;
     const rowsH = Math.max(0, ...tables.map((t) => t.h));
     const h = Math.max(countsH, rowsH + (people.length ? 48 + PERSON_H : 0)) + TITLE + PAD;
-    boxes.push({
+    if (!i.stack) boxes.push({
       key: 'demo', title: 'The demo data', w, h,
       place: (x, y) => {
         nodes.push({ id: 'counts', type: 'counts', position: { x: x + PAD, y: y + TITLE }, width: 320, height: countsH, data: { key: 'counts', tables: counts } });
@@ -307,16 +349,24 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
     const areas = new Map<string, ScreenPage[]>();
     for (const p of pages) areas.set(p.surface, [...(areas.get(p.surface) ?? []), p]);
     // as many columns as make the wall about as wide as the stage is (16:10), never more than a row of the biggest area
-    const AREA_HEAD = 132;
+    const AREA_HEAD = 104 + PAGE_GAP_Y;
     const most = Math.max(...[...areas.values()].map((l) => l.length));
-    const heightFor = (c: number) => [...areas.values()].reduce((sum, l) => sum + AREA_HEAD + Math.ceil(l.length / c) * (PAGE_H + PAGE_GAP) + 56, 0) + TITLE;
+    const heightFor = (c: number) => [...areas.values()].reduce((sum, l) => sum + AREA_HEAD + Math.ceil(l.length / c) * (PAGE_H + PAGE_GAP_Y) + 56, 0) + TITLE;
     const widthFor = (c: number) => c * PAGE_W + (c - 1) * PAGE_GAP + PAD * 2 + 48;
     let cols = Math.min(most, 4);
     for (let c = Math.min(most, 4); c <= Math.min(most, COLS); c++) if (Math.abs(widthFor(c) / heightFor(c) - 1.6) < Math.abs(widthFor(cols) / heightFor(cols) - 1.6)) cols = c;
     // never narrower than an area's head needs (its title, its menu)
     cols = Math.max(cols, Math.min(3, most));
-    const blockH = (n: number) => AREA_HEAD + Math.ceil(n / cols) * (PAGE_H + PAGE_GAP);
-    const w = cols * PAGE_W + (cols - 1) * PAGE_GAP + PAD * 2 + 48;
+    // stacked: as many columns of cards at least 260 wide as the pane's width holds, the cards widened to fill it (an area as narrow as a column
+    // or two keeps its title and folds its menu: nodes.tsx `AreaNode`)
+    let pw = PAGE_W;
+    if (i.stack) {
+      const inner = i.stack - PAD * 2 - 48;
+      cols = Math.max(1, Math.min(most, Math.floor((inner + PAGE_GAP) / (260 + PAGE_GAP))));
+      pw = Math.round(Math.max(260, Math.min(360, (inner - (cols - 1) * PAGE_GAP) / cols)));
+    }
+    const blockH = (n: number) => AREA_HEAD + Math.ceil(n / cols) * (PAGE_H + PAGE_GAP_Y);
+    const w = cols * pw + (cols - 1) * PAGE_GAP + PAD * 2 + 48;
     const h = [...areas.values()].reduce((sum, l) => sum + blockH(l.length) + 56, 0) + TITLE;
     boxes.push({
       key: 'pages', title: 'The site map', w, h,
@@ -335,8 +385,8 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
           list.forEach((p, n) => {
             const who = p.roles ? roleWords(p.roles, labels) : area ? (area.access === 'public' ? 'Everyone' : roleWords(area.access, labels)) : null;
             nodes.push({
-              id: `pg:${p.id}`, type: 'page', position: { x: x + PAD + 24 + (n % cols) * (PAGE_W + PAGE_GAP), y: cy + AREA_HEAD + Math.floor(n / cols) * (PAGE_H + PAGE_GAP) },
-              width: PAGE_W, height: PAGE_H, data: { key: `page:${p.id}`, id: p.id, page: p, who, roles: rolesIn(p.roles ?? (area?.access === 'public' ? '' : area?.access)), lands: landing.get(p.id) ?? [] },
+              id: `pg:${p.id}`, type: 'page', position: { x: x + PAD + 24 + (n % cols) * (pw + PAGE_GAP), y: cy + AREA_HEAD + Math.floor(n / cols) * (PAGE_H + PAGE_GAP_Y) },
+              width: pw, height: PAGE_H, data: { key: `page:${p.id}`, id: p.id, page: p, who, roles: rolesIn(p.roles ?? (area?.access === 'public' ? '' : area?.access)), lands: landing.get(p.id) ?? [] },
             });
           });
           cy += bh + 56;
@@ -345,45 +395,41 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
     });
   }
 
-  /* pack: row one left to right (the workflows first), row two under it; a region's box only grows */
+  /* pack: row one left to right (the workflows first), row two under it; or, stacked, one under the other; a region's box only grows */
   const regions: Partial<Record<RegionKey, Rect>> = {};
-  const kept: Reserve['regions'] = { ...reserve.regions };
+  // (the boxes of another shape are not kept, nor the Brief's screens' box for the plan's pages that replace them)
+  const mode = i.stack ? `stack:${i.stack}` : 'row', from = fromBrief ? 'brief' : 'plan';
+  const kept: Reserve['regions'] = reserve.mode === undefined || reserve.mode === mode ? { ...reserve.regions } : {};
+  if (reserve.pages && reserve.pages !== from) delete kept.pages;
   for (const b of boxes) {
     const r = kept[b.key];
-    b.w = Math.max(b.w, r?.w ?? 0);
+    b.w = Math.max(b.w, r?.w ?? 0, i.stack ?? 0);
     b.h = Math.max(b.h, r?.h ?? 0);
     kept[b.key] = { w: b.w, h: b.h };
   }
   const box = (k: RegionKey) => boxes.find((b) => b.key === k);
   const rowOf = (keys: RegionKey[]) => keys.map(box).filter((b): b is (typeof boxes)[number] => !!b);
-  /** A row of regions left to right from `y`; how tall it is. */
-  const row = (list: typeof boxes, y: number) => {
-    let x = 0;
-    for (const b of list) {
-      regions[b.key] = { x, y, width: b.w, height: b.h };
-      nodes.push({ id: `region:${b.key}`, type: 'region', position: { x, y }, width: b.w, height: b.h, zIndex: -2, selectable: false, draggable: false, data: { region: b.key, title: b.title, w: b.w, h: b.h } });
-      b.place(x, y);
-      x += b.w + GAP_X;
-    }
-    return Math.max(0, ...list.map((b) => b.h));
+  /** A region at `x`, `y`. */
+  const put = (b: (typeof boxes)[number], x: number, y: number) => {
+    regions[b.key] = { x, y, width: b.w, height: b.h };
+    nodes.push({ id: `region:${b.key}`, type: 'region', position: { x, y }, width: b.w, height: b.h, zIndex: -2, selectable: false, draggable: false, data: { region: b.key, title: b.title, w: b.w, h: b.h } });
+    b.place(x, y);
   };
-  const row1 = rowOf(i.stack ? ['workflows', 'data'] : ROW_ONE);
-  const top = row(row1, 0);
-  const pagesBox = box('pages');
-  let below = row1.length ? (i.stack ? top : Math.max(top, LOOK_H + TITLE + PAD)) + GAP_Y : 0;
-  if (pagesBox) {
-    const y = below;
-    below = y + pagesBox.h + GAP_Y;
-    regions.pages = { x: 0, y, width: pagesBox.w, height: pagesBox.h };
-    nodes.push({ id: 'region:pages', type: 'region', position: { x: 0, y }, width: pagesBox.w, height: pagesBox.h, zIndex: -2, selectable: false, draggable: false, data: { region: 'pages', title: pagesBox.title, w: pagesBox.w, h: pagesBox.h } });
-    pagesBox.place(0, y);
+  if (i.stack) {
+    let y = 0;
+    for (const b of rowOf(STACK)) { put(b, 0, y); y += b.h + GAP_STACK; }
+  } else {
+    let x = 0;
+    const row1 = rowOf(ROW_ONE);
+    for (const b of row1) { put(b, x, 0); x += b.w + GAP_X; }
+    const pagesBox = box('pages');
+    if (pagesBox) put(pagesBox, 0, row1.length ? Math.max(0, ...row1.map((b) => b.h), LOOK_H + TITLE + PAD) + GAP_Y : 0);
   }
-  if (i.stack) row(rowOf(['look', 'demo']), below);
   const all = Object.values(regions);
   const minX = Math.min(...all.map((r) => r.x));
   const minY = Math.min(...all.map((r) => r.y));
   const maxX = Math.max(...all.map((r) => r.x + r.width));
   const maxY = Math.max(...all.map((r) => r.y + r.height));
   const storyboard = all.length ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY } : { x: 0, y: 0, width: 1200, height: 800 };
-  return { regions, storyboard, nodes, edges, shape: worldShape(i), reserve: { regions: kept, slots } };
+  return { regions, storyboard, nodes, edges, shape: worldShape(i), reserve: { regions: kept, slots, mode, pages: from } };
 }

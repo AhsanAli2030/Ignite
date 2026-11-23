@@ -349,8 +349,10 @@ export const LookNode = memo(function LookNode({ data }: NodeProps<Node<LookData
   if (ph === 'hidden') return null;
   const c = design?.colors ?? {};
   const face = (f?: string) => (f ? `"${f}"` : undefined);
+  // once the look is made, only the colours it has (a look with no highlight shows none, not a "Not yet")
+  const swatches = decided ? LOOK.filter(([k]) => c[k]) : LOOK;
   return (
-    <div data-key="look" className={cn('grid h-full w-full grid-cols-[440px_minmax(0,1fr)] gap-14', phaseClass(ph, 'world-fade'))}>
+    <div data-key="look" className={cn('grid h-full w-full', data.narrow ? 'grid-cols-1 content-start gap-10' : 'grid-cols-[440px_minmax(0,1fr)] gap-14', phaseClass(ph, 'world-fade'))}>
       <div className="space-y-10" data-cinder-perch>
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -358,7 +360,7 @@ export const LookNode = memo(function LookNode({ data }: NodeProps<Node<LookData
             {!decided && <span className="flex items-center gap-2 text-[15px] text-[var(--ember-text)]"><span className="k-spinner k-spinner--heat" aria-hidden /> Designing the look</span>}
           </div>
           <div className="grid grid-cols-3 gap-4">
-            {LOOK.map(([k, name]) => <Swatch key={k} k={k} name={name} hex={decided ? c[k] : undefined} />)}
+            {swatches.map(([k, name]) => <Swatch key={k} k={k} name={name} hex={decided ? c[k] : undefined} />)}
           </div>
         </section>
         <section className="space-y-4">
@@ -577,12 +579,13 @@ export const AreaNode = memo(function AreaNode({ data }: NodeProps<Node<AreaData
           <h3 className="m-0 truncate text-[28px] font-bold leading-[34px] tracking-[-0.01em]" style={{ color: v?.ink ?? 'var(--foreground)' }}>{data.title}</h3>
           <p className="m-0 mt-1 truncate text-[15px] leading-5 text-muted-foreground" style={v ? { color: v.ink } : undefined}><span className="font-mono">{data.basePath || '/'}</span> · {data.access}</p>
         </div>
-        <div className="flex min-w-0 items-center gap-5 rounded-lg border border-border bg-card px-4 py-2.5">
+        {/* an area as narrow as a column or two of pages keeps its title and folds its menu */}
+        {data.w >= 640 && <div className="flex min-w-0 items-center gap-5 rounded-lg border border-border bg-card px-4 py-2.5">
           <div className="flex min-w-0 gap-4 text-[14px] text-foreground">{data.menu.map((m, i) => <span key={`${m}-${i}`} className="truncate">{m}</span>)}</div>
           <span className="shrink-0 rounded-md px-3 py-1 text-[13px] font-medium" style={{ background: design?.colors.primary ?? v?.line ?? 'var(--primary)', color: design ? design.colors.primaryForeground ?? design.colors['primary-foreground'] ?? '#ffffff' : v ? 'var(--card)' : 'var(--primary-foreground)' }}>
             {data.access === 'Everyone' ? 'Sign in' : 'Account'}
           </span>
-        </div>
+        </div>}
       </header>
     </section>
   );
@@ -634,7 +637,8 @@ export const PageNode = memo(function PageNode({ data, width = 320 }: NodeProps<
   return (
     // a page is a button a keyboard reaches (Enter presses it as a click does: the view opens it); `data-state` says where it is
     <div
-      data-key={data.key} data-cinder-perch data-state={writing ? 'writing' : b?.state ?? 'planned'} className={cn('relative h-full w-full', phaseClass(ph, 'world-pop'))}
+      data-key={data.key} data-cinder-perch data-state={writing ? 'writing' : b?.state ?? 'planned'}
+      className={cn('relative h-full w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background', phaseClass(ph, 'world-pop'))}
       role="button" tabIndex={0} aria-label={`${plainTitle(p)}, ${state.label}`}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
     >
