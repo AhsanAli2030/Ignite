@@ -27,6 +27,9 @@ So:
 3. **Workflows as in his theater**, with a colour per role.
 4. **More colour, bigger and bolder titles, proper headings.**
 5. **The database tables are shown.**
+6. **The workflows lead.** Their words: "when we are in the interviews, we are basically deciding the workflows and how
+   the functionality needs to work in the generating application so we would want to show the workflows being modified
+   [and] built, then we will move to the data models, etc and other things and we want as much animations as possible."
 
 ## 2. The role colours (approved by the person on the running spike)
 
@@ -66,13 +69,17 @@ the Brief's own order of roles, so a role keeps its colour for the life of the p
    with his honest "no AI" for the generator).
 5. **Simple and Technical.** Simple: a table shows its fields in words (`owner → Owner`), no `id`, no types. Technical:
    columns and types, as his table card does. The rest of the canvas is the same in both.
-6. **Where his HUD goes.** The scene rail (Data model, Workflows, Look, Demo data, Site map, Pages, Launch) is the Build
+6. **Where his HUD goes.** The scene rail (Workflows, Data model, Look, Demo data, Site map, Pages, Launch) is the Build
    view's head, in place of today's counts. The now-line is the thread's job (our thread already says what is
    happening); it is not drawn on the canvas. The agents rail is a fold at the canvas's right edge (open from 1280 px,
    a button below that). Skip, Follow, Overview and Watch the build sit at the canvas's foot, as his controls do.
-7. **The Brief view during the interview** has no director and no clock: a piece draws in when the turn that wrote it
-   lands (that is the "firing" of today), and the camera fits what exists (fit the canvas by default: scaled to fit,
-   centred, re-fitted on change). It keeps what the Brief view does today, on the new canvas: lighting both ways
+7. **The Brief view during the interview** is a performance of what each turn decided, workflows first (1.6). The first
+   whole write of the skeleton (turn one: the workflows, the tables and the screens arrive together) is played in order:
+   the workflows draw (states appear along the happy path, moves draw, a token walks it), then the data model (tables
+   draw in and link up), then the screens per role; the look and the demo rows when the `LOOK` job lands. Every later
+   turn plays its change: the camera flies to the workflow (or table, or screen) the answer changed, an added state or
+   move draws in, a removed one leaves, a move whose roles changed takes its new colour, a renamed state retypes, and the
+   token walks the new happy path. Then the camera returns to fit what exists (fit the canvas by default: scaled to fit, centred, re-fitted on change). It keeps what the Brief view does today, on the new canvas: lighting both ways
    between the brief's sentences and the canvas's pieces (`data-key`), a press on a piece opens its sentence, an
    answer's preview as ghost pieces (dashed; what is real does not move), the open questions' notes beside their piece,
    read-only once approved.
@@ -82,10 +89,12 @@ the Brief's own order of roles, so a role keeps its colour for the life of the p
    mode) on the Build view.
 9. **The page zoom stays.** A press on a page card opens our page zoom (`plan-page-zoom.tsx`), started from the card's
    box on the canvas.
-10. **The site map is lanes per role.** His areas (one per surface, which is one per role or the public site) take their
+10. **Region order: workflows first.** The world's first row is Workflows, Data model, Look, Demo data (his has the data
+    model first), and his Build performance plays the workflows before the data model too.
+11. **The site map is lanes per role.** His areas (one per surface, which is one per role or the public site) take their
     role's colour on their head and border: the swimlanes the person referred to. Before Approve, the Brief's screens
     are drawn in the same areas, by the roles each screen is for.
-11. **Not in this piece:** websites (their Brief and Build views keep today's map; his site theater is a later piece),
+12. **Not in this piece:** websites (their Brief and Build views keep today's map; his site theater is a later piece),
     Home's tile pictures (they keep today's drawing), his build card, Brief sheet and home composer.
 
 ## 4. How it is built
