@@ -314,7 +314,8 @@ test.describe('an action that fails', () => {
         await expect(toast(page).first()).toHaveText(said);
         await expect(toast(page)).toHaveCount(1);
         if (a.typed) await expect(composer(page)).toHaveValue(WORDS);
-        await expect(s.loaded(page).first()).toBeVisible({ timeout: 15_000 });   // the screen is still there: the preview document has had the time it takes (above)
+        // the screen is still there: the preview document has had the time it takes (above). A sleeping app has no document (nothing is asked of it): its card and Wake it stay
+        await expect(a.status ? page.getByRole('button', { name: 'Wake it' }) : s.loaded(page).first()).toBeVisible({ timeout: 15_000 });
         expect(errorsApartFromTheFailure(errors)).toEqual([]);
       });
     }
