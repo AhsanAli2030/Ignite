@@ -131,13 +131,24 @@ test('Gather stays blue while a poke has it hot', async ({ page }) => {
   });
   await isShown(page, CREATURE, 30_000);
   const heat = () => page.evaluate(() => (window as unknown as Hot).__body.drawn.heat);
+  // it is over `min` (within `ms`), read in the page on every frame: a poke's glow is under a second long, and reads made from here are up to a second apart (on a
+  // production build the software renderer draws nothing for over a second just after the page opens, and a read on each side of that stepped over the whole glow)
+  const glows = (min: number, ms = 5000) => page.evaluate(([m, span]) => new Promise<boolean>((done) => {
+    const t0 = performance.now(), read = () => { if ((window as unknown as Hot).__body.drawn.heat > m) done(true); else if (performance.now() - t0 > span) done(false); else requestAnimationFrame(read); };
+    read();
+  }), [min, ms] as const);
   for (let i = 0; i < 5; i++) {
-    if ((await heat()) < .5) { const b = (await bodyBox(page))!; await page.mouse.click(b.x + b.width / 2, b.y + b.height * .6); }   // a poke (at most one a second)
-    await expect.poll(heat, { timeout: 5000, message: `hot before look ${i}` }).toBeGreaterThan(.5);
-    let seen: Awaited<ReturnType<typeof hotHues>> | undefined;
-    await expect.poll(async () => (seen = await hotHues(page, (await bodyBox(page))!)).n, { timeout: 10_000, message: 'pixels to read' }).toBeGreaterThan(100);
+    // A look counts when the glow lasted through it. One poke's glow is over .5 for under a second and over .3 for about a second and a half, so a look that began on
+    // its tail (a quick page is at the next look before the glow is under .5, and no new poke is made), or that took longer than that, is taken again after a new poke.
+    let seen: Awaited<ReturnType<typeof hotHues>> | undefined, after = 0;
+    for (let again = 0; again < 4 && after <= .3; again++) {
+      if ((await heat()) < .5) { const b = (await bodyBox(page))!; await page.mouse.click(b.x + b.width / 2, b.y + b.height * .6); }   // a poke (at most one a second)
+      expect(await glows(.5), `hot before look ${i}`).toBe(true);
+      await expect.poll(async () => (seen = await hotHues(page, (await bodyBox(page))!)).n, { timeout: 10_000, message: 'pixels to read' }).toBeGreaterThan(100);
+      after = await heat();
+    }
     const { n, share } = seen!, note = `hot ${i}: ${n} pixels, ${JSON.stringify(share)}`;
-    expect(await heat(), `hot after look ${i}`).toBeGreaterThan(.3);
+    expect(after, `hot after look ${i}`).toBeGreaterThan(.3);
     expect(share.blue + share.aqua, note).toBeGreaterThanOrEqual(.95);
     expect(share.orange, note).toBeLessThanOrEqual(.05);
     expect(share.violet, note).toBeLessThanOrEqual(.05);

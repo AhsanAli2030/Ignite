@@ -144,7 +144,7 @@ export class SitePlanRun extends PlanRun {
   private async lookArrives(e: Extract<StoredJobEvent, { type: 'site.look' }>, instant: boolean) {
     const L = lookFromSite(e.look);
     if (this.kind !== 'first' && !this.designing) {   // the look the pages already wear
-      if (L) for (const id of this.pageIds()) this.wear(id, L);
+      if (L) for (const id of this.pageIds()) this.wear(id, L, instant);
       this.looked = true;
       this.emit();
       return;

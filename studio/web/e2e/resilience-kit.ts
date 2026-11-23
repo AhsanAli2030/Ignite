@@ -130,6 +130,9 @@ export async function boxes(page: Page, selectors: string[]) {
   }));
 }
 
+/** Nothing that ends is mid-way: no transition or animation is running but the ones that run for ever. */
+const still = (page: Page) => expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length), { timeout: 15_000 }).toBe(0);
+
 /**
  * axe's serious and critical violations on the page as it is: the rule and the first places it found it. Two passes, so that nothing that a screen reader
  * reads is left out of any rule: every rule except contrast over the whole page with no exclusions, then contrast over the whole page except what is
@@ -138,10 +141,10 @@ export async function boxes(page: Page, selectors: string[]) {
  */
 export async function axeViolations(page: Page, include?: string): Promise<string[]> {
   // nothing is mid-fade: a card rising in or a label cross-fading has colours that are not the ones it settles on
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length), { timeout: 15_000 }).toBe(0);
+  await still(page);
   const require = createRequire(import.meta.url);
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  return page.evaluate(async (scope) => {
+  const read = () => page.evaluate(async (scope) => {
     type Result = { violations: { id: string; impact: string; nodes: { target: string[]; any: { message: string }[] }[] }[] };
     const axe = (window as unknown as { axe: { run: (ctx: unknown, o: unknown) => Promise<Result> } }).axe;
     const every = await axe.run(scope ? { include: [[scope]] } : document, { resultTypes: ['violations'], rules: { 'color-contrast': { enabled: false } } });
@@ -150,10 +153,15 @@ export async function axeViolations(page: Page, include?: string): Promise<strin
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
       .map((v) => `${v.id} (${v.impact}) ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.any[0]?.message ?? ''}`).join(' | ')}`);
   }, include);
+  // what is found is the page's when it is there with the page still: a part that arrives while axe reads (a plan's pages, drawn when its events are in) is read half-way in
+  let found = await read();
+  for (let i = 0; found.length && i < 2; i++) { await page.waitForTimeout(400); await still(page); found = await read(); }
+  return found;
 }
 
 /** Every button on the page whose middle is covered by something that is not it (a notice over a control, an overlay over a bar): none, ever, in any state. */
 export async function covered(page: Page): Promise<string[]> {
+  await still(page);   // a notice that is unfolding is clipped by its own slot until it is open: what is at its button's place until then is under it, not over it
   return page.evaluate(() => {
     const out: string[] = [];
     for (const b of document.querySelectorAll<HTMLElement>('button, [role="button"], a[href], [role="switch"], input, textarea')) {

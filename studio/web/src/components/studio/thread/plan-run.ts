@@ -264,7 +264,7 @@ export class PlanRun {
     for (const x of entities) { this.before[x.model] = x; const r = this.board.recOf(x.model); if (r) this.made('rec:' + r); }
     this.screens = screens;
     this.look = look ? this.named(look, direction) : null;
-    for (const id of this.pageIds()) { this.made(id); if (this.look) this.wear(id, this.look); }
+    for (const id of this.pageIds()) { this.made(id); if (this.look) this.wear(id, this.look, true); }
     this.emit();
   }
 
@@ -352,7 +352,7 @@ export class PlanRun {
       if (this.pieces[id] === 'planned') continue;
       this.go('pages', { name: d?.nodes.find((n) => n.id === id)?.name ?? id, i: i + 1, n: ids.length });
       const L = this.canvas && this.step('look')?.state === 'done' ? this.look : null;
-      if (L) this.wear(id, L);
+      if (L) this.wear(id, L, instant);
       if (instant) { this.made(id); continue; }
       if (!(await this.make(id, this.parts(id), SECTIONS))) return;
     }
@@ -368,7 +368,7 @@ export class PlanRun {
       if (!was || was === p.id || taken.has(was) || this.pieces[p.id] || this.pieces[was] !== 'planned') continue;
       taken.add(was);
       this.set(p.id, 'planned');
-      if (this.worn[was]) this.wear(p.id, this.worn[was]);
+      if (this.worn[was]) this.wear(p.id, this.worn[was], true);
     }
   }
 
@@ -398,7 +398,7 @@ export class PlanRun {
     if (first) this.work(first, 'Choosing a look');   // plan-run.js: Cinder works from the first page
     for (const id of this.pageIds()) {
       if (this.pieces[id] !== 'planned') continue;
-      if (instant) { this.wear(id, L); continue; }
+      if (instant) { this.wear(id, L, true); continue; }
       this.set(id, 'firing'); this.wear(id, L);
       await sleep(110);
       this.set(id, 'planned');
@@ -452,7 +452,8 @@ export class PlanRun {
     this.emit();
   }
   protected fill(id: string, n: number | null) { this.fills[id] = n; if (!this.held(id)) this.map?.fill(id, n); }
-  protected wear(id: string, L: MapLook) { this.worn[id] = L; if (!this.held(id)) this.map?.wear(id, L); }
+  /** `still`: the look was already there (a run played back, an edit's starting point, a page that takes its screen's): the page is drawn in it as it stands, not eased to it from the neutrals (first dark, 1.6 s to light). */
+  protected wear(id: string, L: MapLook, still = false) { this.worn[id] = L; if (this.held(id)) return; const m = this.map; if (m && still) m.snap(() => m.wear(id, L)); else m?.wear(id, L); }
   /** Made, all of it, with no motion. */
   protected made(id: string) { this.fill(id, null); if (this.pieces[id] !== 'planned') this.set(id, 'planned'); }
 

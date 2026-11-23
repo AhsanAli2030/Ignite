@@ -35,8 +35,12 @@ const fit = (page: Page) => page.evaluate(() => {
   const b = document.querySelector('.s-pm__board')!, g = document.querySelector<HTMLElement>('.s-pg')!, q = b.getBoundingClientRect(), r = g.getBoundingClientRect();
   return { k: Number(/scale\(([\d.]+)\)/.exec(g.style.transform)?.[1] ?? 0), left: r.left - q.left, top: r.top - q.top, right: q.right - r.right, bottom: q.bottom - r.bottom, scrolls: getComputedStyle(b).overflowX !== 'clip' };   // the board is clipped unless the diagram does not fit at its smallest
 });
-type Frames = { frame: number[]; piece: number[]; map: number }[];
-/** Samples, every frame from now, the page's frame, its piece on the app's map and the map's opacity: the two boxes are to be one through a camera move. */
+type Frames = { frame: number[]; piece: number[]; map: number; look: boolean }[];
+/**
+ * Samples, every frame from now, the page's frame, its piece on the app's map and the map's opacity: the two boxes are to be one through a camera move.
+ * `look`: the closer look is still being read. When it arrives the diagram eases to its fit, which is a move of its own and not the camera's: a way in is judged
+ * on the frames before it (`.filter((f) => f.look)`), or a machine busy enough to still be sampling then would have the fit counted as the camera's.
+ */
 async function watchCamera(page: Page, id: string) {
   await page.evaluate((id) => {
     const w = window as unknown as { __cam: Frames; __camOn: boolean };
@@ -44,7 +48,7 @@ async function watchCamera(page: Page, id: string) {
     const box = (e: Element) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width].map((v) => Math.round(v * 10) / 10); };
     const tick = () => {
       const f = document.querySelector('.s-pg__frame'), p = document.querySelector(`.s-fm [data-node="${id}"]`), m = document.querySelector('.s-fm');
-      if (f && p && m) w.__cam.push({ frame: box(f), piece: box(p), map: Number(getComputedStyle(m).opacity) });
+      if (f && p && m) w.__cam.push({ frame: box(f), piece: box(p), map: Number(getComputedStyle(m).opacity), look: !!document.querySelector('.s-pg__looking') });
       if (w.__camOn) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -72,7 +76,7 @@ test.describe('a page of the plan, zoomed into', () => {
     await expect(zoomed(page)).toHaveAttribute('data-open', '');
     await expect.poll(async () => (await page.evaluate(() => getComputedStyle(document.querySelector('.s-fm')!).opacity))).toBe('0');
     await page.waitForTimeout(350);   // the move is 280ms: it has ended
-    const inFrames = await stop(), last = inFrames[inFrames.length - 1].frame, moved = apart(inFrames, last);
+    const inFrames = (await stop()).filter((f) => f.look), last = inFrames[inFrames.length - 1].frame, moved = apart(inFrames, last);
     expect(moved.moving, 'the camera was seen moving').toBeGreaterThan(0);
     expect(moved.gap, 'the frame and the piece keep one corner and one width on the way in').toBeLessThanOrEqual(1);
     await expect(page.locator('.s-fm')).toHaveJSProperty('inert', true);
@@ -253,7 +257,8 @@ test.describe('a page of the plan, zoomed into', () => {
     await node(page, 'today').click();
     await expect(zoomed(page)).toHaveAttribute('data-open', '');
     await page.waitForTimeout(350);
-    const frames = await stop();
+    const frames = (await stop()).filter((f) => f.look);
+    expect(frames.length, 'the page was seen').toBeGreaterThan(0);
     expect(new Set(frames.map((f) => f.frame.join())).size, 'the frame is drawn in one place').toBe(1);
     expect(new Set(frames.map((f) => f.piece.join())).size, 'and the map is never moved').toBe(1);
   });

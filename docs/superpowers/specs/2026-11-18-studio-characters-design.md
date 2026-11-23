@@ -194,6 +194,10 @@ Kept here so that whoever merges this with the live-creature branch knows what t
     the current body, as `stands` is).
   If the other branch has changed the pose line in `drive.ts` or the tick in `live.ts`, keep theirs and put these
   additions back. Nothing here changes what the creature does when `juggle` is never called.
+- **One value in `live.ts` (2026-11-23, `2026-11-20-interview-v3-design.md`, "Decided for the person" 32).** `lastClick`
+  begins at `-1e9`, not `0`. A click on the character is answered with a hop at most once a second, counted from the
+  last one; counted from 0 on the page's own clock, a click in the first second of a page's life was not answered at
+  all. Nothing else in the folder is touched by it.
 
 ### Character palettes: the creature's code is edited
 

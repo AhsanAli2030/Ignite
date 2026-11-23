@@ -25,7 +25,7 @@ const recOf = (m: string) => brief.records.find((r) => r.label.replace(/\s/g, ''
 /** A run on a map that remembers every state each piece was put in, in order. */
 function runOn(start: Start | null, data: () => MapData = () => canvas) {
   const seen: Record<string, PieceState[]> = {};
-  const map = { ids: () => Object.keys(seen), state: (id: string, s?: PieceState) => { if (s) (seen[id] ??= []).push(s); }, fill: () => {}, wear: () => {}, dress: (f: () => void) => f(), node: () => null, record: () => null } as unknown as FlowMapEngine;
+  const map = { ids: () => Object.keys(seen), state: (id: string, s?: PieceState) => { if (s) (seen[id] ??= []).push(s); }, fill: () => {}, wear: () => {}, dress: (f: () => void) => f(), snap: (f: () => void) => f(), node: () => null, record: () => null } as unknown as FlowMapEngine;
   const r = new PlanRun('p1', null, { data, recOf, canvas: () => start, was: (p) => { const s = screenOf(brief, p); return s ? kebab(s.key) : null; } });
   r.attach(map, null);
   for (const k of Object.keys(seen)) seen[k] = [];

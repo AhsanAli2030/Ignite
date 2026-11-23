@@ -166,7 +166,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   let follow: string | Element | (() => Element | null) | null = null, followHit = 0, followWent = false;
   let reaction: { res: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> } | null = null, pendingReact: { kind: Parameters<KilnCinderLive['react']>[0]; res: (ok: boolean) => void } | null = null;
   let speech: { t0: number; dur: number; res: (ok: boolean) => void; voice: ReturnType<typeof says.voice>; timer: ReturnType<typeof setTimeout> } | null = null;
-  let doneAt = -1e9, doneTimer: ReturnType<typeof setTimeout> | undefined, lastClick = 0;
+  let doneAt = -1e9, doneTimer: ReturnType<typeof setTimeout> | undefined, lastClick = -1e9;   // (not 0: a click in the page's first second is a click too)
   let typing = false, typingAt = 0, typingEl: Element | null = null, hover = false, pressed = false, ctl: Element | null = null;
   let ptr: { x: number; y: number; t: number } | null = null, down: { x: number; y: number } | null = null, grab = { x: 0, y: 0 };
   let lostAt = -1e9, scrollAt = 0, resizeAt = 0, still = 99, peak = 0, thrown = false, lost = 0, dead = false, swap = 0, warmed = false;

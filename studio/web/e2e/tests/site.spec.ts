@@ -532,6 +532,14 @@ test.describe('the Plan view of a website', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a plan that is ready, opened: its pages are drawn in their look as they stand, not eased to it from the neutrals the map was built in', async ({ page, request }) => {
+    await scenario(request, MARROW, 'SPEC_READY');
+    await open(page, MARROW);
+    await expect(page.locator('.s-fm-node[data-look]')).toHaveCount(4);   // the look has just been put on: an ease to it (1.6 s, the cooling) would be running now
+    const eased = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm-node[data-look] .s-fm-node__slot') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
+    expect(eased, 'colours of the pages easing after the plan was drawn').toEqual([]);
+  });
+
   test('the plan says its own choice: Studio’s line sits after "Brief approved" and before the steps, once; a plan with none draws no line', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, MARROW, 'SPEC_READY');
@@ -746,6 +754,25 @@ test.describe('the Plan view of a website', () => {
     }
     await expect(node(page, 'wholesale').locator('.s-fm-node__name')).toContainText('accounts, trade pricing and delivery terms');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  });
+
+  test('a tooltip on the plan stays while the conversation scrolls beside it, waiting or open, and goes when the plan itself scrolls', async ({ page, request }) => {
+    await scenario(request, MARROW, 'SPEC_READY', { longNames: true });
+    await open(page, MARROW);
+    await expect(page.locator('.s-fm-node[data-look]')).toHaveCount(4);
+    const text = node(page, 'wholesale').locator('.s-fm-node__name'), tip = page.locator('#k-tip');
+    /** A scroll of `sel`, as the page hears one: Kiln's tooltips listen to every scroll of the page. */
+    const scrolls = (sel: string) => page.evaluate((s) => { document.querySelector(s)!.dispatchEvent(new Event('scroll')); }, sel);
+    await expect.poll(() => text.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await text.hover();
+    await scrolls('.s-thread');   // in the half second it waits (the conversation follows what Studio writes): it still opens
+    await expect(tip).toHaveAttribute('data-open', '');
+    await expect(tip).toHaveText(((await text.textContent()) ?? '').trim());
+    await scrolls('.s-thread');
+    await page.waitForTimeout(100);
+    await expect(tip, 'open through a scroll of the conversation').toHaveAttribute('data-open', '');
+    await scrolls('.s-fm');   // what the name is in: it moved from under the tooltip
+    await expect(tip).not.toHaveAttribute('data-open');
   });
 });
 

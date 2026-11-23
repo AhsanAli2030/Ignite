@@ -87,6 +87,16 @@ export const test = base.extend<{
   signedIn: [true, { option: true }],
   body: ['cinder', { option: true }],
 
+  // The server closes a connection that has been idle for five seconds, and a request a test sends on it just then fails with ECONNRESET before the server has read it:
+  // a test's request is sent again when that happens (Playwright retries that error and no other). A call that gives its own `maxRetries` keeps it.
+  request: async ({ request }, provide) => {
+    for (const m of ['get', 'post', 'patch', 'delete'] as const) {
+      const send = request[m].bind(request);
+      request[m] = (url, options) => send(url, { maxRetries: 3, ...options });
+    }
+    await provide(request);
+  },
+
   page: async ({ page, signedIn, body }, provide) => {
     if (signedIn) await page.addInitScript((value) => localStorage.setItem('auth-storage', value), SIGNED_IN);
     // hooks/use-cinder.ts BODY_KEY
@@ -131,7 +141,10 @@ export const test = base.extend<{
  */
 export function consoleErrors(page: Page): string[] {
   const errors: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && !m.location().url.startsWith(API_ORIGIN) && errors.push(m.text()));
+  // nor is a load the network failed (no name, no route: "net::ERR_…") from a host that is not this machine: a project's own font, asked of the internet. The page is drawn without it,
+  // and the failure is the network's (a file of the page's own that fails, or an outside one that answers 404, is still counted)
+  const outside = (m: { text(): string; location(): { url: string } }) => /net::ERR_/.test(m.text()) && !/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(m.location().url);
+  page.on('console', (m) => m.type() === 'error' && !m.location().url.startsWith(API_ORIGIN) && !outside(m) && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
   return errors;
 }

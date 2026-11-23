@@ -8,6 +8,7 @@ The control's name ("Swap sides"), its shortcut (`data-tip-kbd`), or the reason 
 ## Motion
 - **Origin-aware:** opacity and a scale from 0.97, `dur-tip` with `ease-out`, growing from the side nearest its trigger.
 - The first tooltip waits 500ms. While one is open, or just after, neighbours open at once with no animation, so moving along a toolbar feels instant. The one being left disappears at once.
+- A scroll that moves the trigger (the page, or anything the trigger is in) takes the tooltip away, open or still waiting. A scroll somewhere else does not: the conversation following what Studio writes leaves a tooltip on the plan alone.
 - Reduced motion keeps the fade and drops the scale.
 
 ## Look
