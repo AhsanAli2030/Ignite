@@ -200,8 +200,9 @@ export const useJobQa = (id: string, enabled: boolean, endedAt: string | null) =
   });
 
 /** Each project as the screen shows it (views.ts `shown`: a plan that has just passed is still on its way to its build), read again every 5 seconds. */
-export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked), select: projectsNow, refetchInterval: 5000 });
-const projectsNow = (ps: Project[]) => ps.map((p) => shown(p, Date.now()));
+// `shown` is applied as the list is read, not in `select`: a list that comes back the same keeps its old reference, `select` would not run again, and a plan
+// whose build was refused would read "Building" until some other project changed
+export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked).map((p) => shown(p, Date.now())), refetchInterval: 5000 });
 /** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */
 export const isWorking = (p?: Project) => !!p && (p.status === 'EXPLORING' || p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
 export const useProject = (slug: string) =>

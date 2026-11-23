@@ -145,7 +145,7 @@ function Menu({ onClose }: { onClose: () => void }) {
       <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutateAsync().then(() => setView('build'), fail('The plan wasn’t approved.')))} />
     ),
     // the plan's other look, which the plan's approval offered: a running app is planned again in it, and built
-    (p?.status === 'LIVE' || p?.status === 'STOPPED') && <Row key="look" icon="palette" label="Try another look" onSelect={run(plan.anotherLook)} />,
+    (p?.status === 'LIVE' || p?.status === 'STOPPED') && p.kind !== 'SITE' && <Row key="look" icon="palette" label="Try another look" onSelect={run(plan.anotherLook)} />,   // an app: a website that is built is changed in words
     running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutateAsync({ id: running.id, action: 'cancel' }).catch(fail('Studio couldn’t stop.', running.kind === 'CHANGE' ? 'This change isn’t here any more.' : 'This run isn’t here any more.')))} />,
     startPointing && <Row key="point" icon="cursor-click" label="Point at something" end={<Kbds keys={['.']} />} onSelect={run(startPointing)} />,
     p?.preview && <Row key="tab" icon="arrow-square-out" label="Open in a new tab" onSelect={run(() => window.open(p.preview!.webUrl, '_blank', 'noopener'))} />,

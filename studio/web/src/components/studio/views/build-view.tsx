@@ -33,6 +33,8 @@ import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
+import { builtAfter } from '@/lib/studio/one-run';
+import { PLAN_GAP } from '@/lib/studio/views';
 import { useSpecModel } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
 import { siteSize } from '@/lib/studio/site-plan';
@@ -118,7 +120,9 @@ export default function BuildView() {
   // made before its build (a brief with no skeleton, a change to the plan): then the build before it is not this turn's
   const newestPlan = plan.newest;
   const ahead = !!newestPlan && !asked && (!entry || newestPlan.job.number > entry.job.number);
-  const planned = newestPlan && (ahead || turn?.runs[0].job.ref === newestPlan.job.id) ? newestPlan : null;
+  const first = turn?.runs[0].job;
+  // the turn's plan: the one its first build follows (`ref`), or the one that build was started from by itself as it passed (no `ref`: one clock all the same)
+  const planned = newestPlan && (ahead || first?.ref === newestPlan.job.id || builtAfter(first, newestPlan.job, PLAN_GAP)) ? newestPlan : null;
   const shownBuild = ahead ? null : entry;
   // an app's build made the old way, in two steps, keeps its picture: the plan it was made from draws only what the build has not begun (as the plan left it,
   // never raw), and is not this turn's (its clock, its cost)

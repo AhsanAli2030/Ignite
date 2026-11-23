@@ -24,6 +24,7 @@ import { useKeptWords } from '@/lib/use-kept-words';
 import { minInside } from '@/hooks/use-split';
 import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
 import { isWorking, useJobs, useProject } from '@/lib/studio/api';
+import { lookAgainOf } from '@/lib/studio/brief-prep';
 import { useDetail, useDetailShortcut, type Detail } from '@/lib/studio/detail';
 import { loadFailed, staleFailed, whyFailed } from '@/lib/studio/failure';
 import { NO_READ } from '@/lib/studio/reads';
@@ -126,7 +127,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const { data: read, error } = projectRead;
   // a plan that has just passed reads as being built until its gap is over (views.ts `shown`): its end is the project's to say, else the jobs'
   // (a job the list still has running is the gap itself), and the screen is drawn again when the gap ends
-  const { data: jobsNow } = useJobs(slug, read?.status === 'SPEC_READY');
+  const { data: jobsNow } = useJobs(slug, read?.status === 'SPEC_READY' || (read?.status === 'DRAFTING' && !!read.briefReady));
   const lastPlan = jobsNow?.filter((j) => j.kind === 'SPEC').sort((a, b) => b.number - a.number)[0];
   const ended = read?.spec?.endedAt ?? (lastPlan && (lastPlan.endedAt ?? (lastPlan.status === 'RUNNING' ? new Date(projectRead.dataUpdatedAt).toISOString() : undefined)));
   const [now, setNow] = useState(() => Date.now());
@@ -346,7 +347,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     : here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) }
     : view === 'build' && about && mode !== 'none' ? { text: `About ${about.title}${about.part ? ` › ${about.part}` : ''}`, tip: 'What you say next is about this page', removeLabel: 'Remove the page', onRemove: () => setAbout(null) } : undefined;
   // an approval waits in the thread: the brief when it is ready (interview-brief.js), and an old plan that waits to be built (views.ts `shown`)
-  const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady);
+  const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady && !lookAgainOf(jobsNow));   // not while another look is being made: the card holds Approve then
   // a website's images are added where the person talks about the site: the Brief's interview, and the Site's changes (live.html,
   // asleep.html); an app's only where they ask for a change to the running app (the App view: live.html, asleep.html); never while Studio
   // plans or builds, and not on the plan's changes

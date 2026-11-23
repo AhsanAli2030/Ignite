@@ -15,3 +15,12 @@ export function oneRunOf(spec: Job | undefined, jobs: Job[] | undefined): { on: 
 /** A Build that follows a Spec in one run (its page is the Build tab, not its own). */
 export const followsSpec = (build: Job | undefined, jobs: Job[] | undefined) =>
   !!build?.ref && !!jobs?.some((j) => j.id === build.ref && j.kind === 'SPEC');
+
+/**
+ * A Build Studio started by itself the moment its Spec passed (a Brief with no skeleton, a plan changed in words): the same turn as that
+ * Spec, though it carries no `ref`. Both times are the API's. `gap`: how long after the Spec's end that still is (ms).
+ */
+export const builtAfter = (build: Job | undefined, spec: Job | undefined, gap: number) =>
+  !!build && !!spec && build.kind === 'BUILD' && !build.ref && spec.kind === 'SPEC' && spec.status === 'PASSED' && !!spec.endedAt
+  && build.number > spec.number && Math.abs(Date.parse(build.createdAt) - Date.parse(spec.endedAt)) < gap;
+

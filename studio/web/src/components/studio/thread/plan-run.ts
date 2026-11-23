@@ -362,7 +362,7 @@ export class PlanRun {
 
   /** The pages that were the Brief's screens take those screens' states and looks (a real plan names its pages afresh), so the map draws them as they were: none blinks. */
   private carry(plan: ScreensPlan) {
-    const taken = new Set<string>();
+    const taken = new Set<string>(plan.pages.map((p) => p.id));   // a screen whose own page is in the plan is that page's: another page with its title is new, and fires
     for (const p of plan.pages) {
       const was = this.board.was?.(p);
       if (!was || was === p.id || taken.has(was) || this.pieces[p.id] || this.pieces[was] !== 'planned') continue;

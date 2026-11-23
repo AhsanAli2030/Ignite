@@ -211,6 +211,9 @@ As section 3.3 says, with these decisions taken while it was built:
 1. **A passed plan reads as being built for five seconds** (`views.ts` `shown`, `PLAN_GAP`). "Ready to build", its
    card and the plan's composer show only once the newest plan job has been over that long with no build after it: an
    old project, or a build the API refused to start. The project's `spec` summary carries the job's end (`endedAt`).
+   Known limit: the five seconds are the API's time against the browser's clock. A browser more than five seconds
+   ahead can read "Ready to build" in the moment between a plan's end and its build's row. The time cannot be read
+   from the API's replies without the API exposing its `Date` header across origins.
 2. **Which plan is on the build's map:** the one the turn's build was started from (its `ref`), or a plan newer than
    the build. A build made the old way, in two steps, keeps its picture.
 3. **Who draws a piece** (`build-run.ts` `buildHas`): the build, once its page shows anything, else the plan. What the
@@ -376,4 +379,23 @@ the script took the first each time. It approves when the card says ready now, a
 about a second and no cost followed the first.
 
 Seen in it and mended: a record named "Opening hours" was shown as "Opening hourses".
+
+## 9. The review before landing
+
+An independent read of the whole range (`e41ec7d1..`), for what would be wrong for a person or lose state. Nothing
+loses or corrupts state. Five things were wrong and are mended:
+
+1. The command menu offered "Try another look" on a live website, where the API refuses it. It is an app's row.
+2. Home, the switcher and the command menu applied `shown` in the query's `select`, which is not run again when the
+   list comes back the same: a plan whose build was refused could read "Building" until another project changed. It
+   is applied as the list is read.
+3. A page new to the plan with the title of a Brief screen whose own page was also in the plan was drawn planned at
+   once and never fired (`plan-run.ts` `carry`).
+4. The composer still said "⌘↵ to approve" while Approve was held for another look.
+5. A build Studio starts by itself when a plan passes (a Brief with no skeleton, a plan changed in words) carries no
+   `ref`, so the Build head's clock went back to 0 and its cost dropped the plan when the build's row appeared. Such
+   a build is the plan's turn (`one-run.ts` `builtAfter`: made within the gap of the plan's end, both times the
+   API's).
+
+Left as a known limit: the browser's clock against the API's (7.2.1).
 
