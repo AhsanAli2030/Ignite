@@ -126,8 +126,8 @@ async function measure(page: Page): Promise<string[]> {
     const shown = (el: Element) => (el as HTMLElement).checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
     if (doc.scrollWidth > W + 1) out.push(`the page scrolls sideways: ${doc.scrollWidth}px in ${W}px`);
     const clips = (el: Element) => { for (let p = el.parentElement; p && p !== document.body && p !== doc; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false; };
-    // a miniature of somebody's page draws their own type small; a screen reader's words are not drawn
-    const MINI = '.k-ptile__mini, .s-sk, .s-build-raw, .s-fm-node__slot, .s-fm-av, .k-sr, [data-mini], .m-phone, .s-home-m';
+    // a miniature of somebody's page draws their own type small; a screen reader's words are not drawn; the canvas draws its world as small as its camera is far (its notes keep their size)
+    const MINI = '.k-ptile__mini, .s-sk, .s-build-raw, .s-fm-node__slot, .s-fm-av, .k-sr, [data-mini], .m-phone, .s-home-m, .theater .react-flow__node, .theater .react-flow__edgelabel-renderer';
     const seen = new Set<string>();
     for (const el of document.body.querySelectorAll('*')) {
       if (!shown(el)) continue;

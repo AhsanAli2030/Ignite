@@ -6,9 +6,13 @@
  * The first piece of an answer that picks a suggestion is that suggestion's stored effect (what `preview_answers` gives): a pick applies it at once, the rest is written while Studio
  * reads. Typed words (or a number the control did not make) write every piece while it reads. A question is found again from the words of the message that asked it.
  * Harbour's Brief carries its skeleton, and two answers write skeleton pieces (each visit's length, the invoices' business number): the data model the map draws gains them.
+ * Three answers change the appointment's workflow as a real interview does (the Brief view's canvas plays each change): asking a patient who missed to rebook adds a
+ * state (Rescheduled, and the move that reaches it); a first visit's length takes out the front desk's "Mark missed" (a no-show is marked by itself 15 minutes in);
+ * physios starting on My day check their own patients in (the move's roles change).
  */
 import { applyPatch, answerText, isDecide, type AnswerEffects, type AnswerPick, type AskControl, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
 import { closingTurn, patchesFor } from './interviewer';
+import { PAWTRIM_RUN } from './pawtrim-run';
 import type { Line } from './previews';
 import type { Turn } from './turns';
 
@@ -49,6 +53,35 @@ const numbered = (b: Brief): Piece[] => {
   const i = b.records.findIndex((r) => r.key === 'invoice');
   return i < 0 || b.records[i].ref ? [] : [piece(`records.${i}.ref`, { number: 'INV-' }, 'Invoice · numbered')];
 };
+/** The appointment's workflow: where it is in the brief, and where one of its moves is. */
+const flow = (b: Brief) => b.lifecycles.findIndex((l) => l.record === 'appointment');
+const moveAt = (b: Brief, key: string) => { const i = flow(b); return i < 0 ? -1 : b.lifecycles[i].moves.findIndex((m) => m.key === key); };
+/** A patient who missed is asked to rebook: the appointment can be moved to another day (a state, the move that reaches it), and checked in from there. None when it can already. */
+const rescheduled = (b: Brief): Piece[] => {
+  const i = flow(b), check = moveAt(b, 'checkIn');
+  if (i < 0 || check < 0 || b.lifecycles[i].states.some((x) => x.key === 'RESCHEDULED')) return [];
+  return [
+    piece(`lifecycles.${i}.states.-`, { key: 'RESCHEDULED', label: 'Rescheduled' }, 'Appointment · rescheduled'),
+    piece(`lifecycles.${i}.moves.-`, { key: 'reschedule', label: 'Move to another day', from: ['BOOKED'], to: 'RESCHEDULED', roles: ['frontDesk', 'patient'] }, 'Move to another day'),
+    piece(`lifecycles.${i}.moves.${check}.from`, ['BOOKED', 'RESCHEDULED'], 'Check in · rescheduled too'),
+  ];
+};
+/** A no-show is marked by itself, 15 minutes after the start: the front desk's own "Mark missed" goes. None once it has. */
+const noShow = (b: Brief): Piece[] => {
+  const i = flow(b), mark = moveAt(b, 'markMissed');
+  if (i < 0 || mark < 0) return [];
+  return [
+    { patch: { op: 'remove', path: `lifecycles.${i}.moves.${mark}` }, name: 'Mark missed · taken out' },
+    piece(`lifecycles.${i}.moves.-`, { key: 'noShow', label: 'No-show', from: ['BOOKED'], to: 'MISSED', after: 'PT15M', since: 'startsAt' }, 'No-show after 15 minutes'),
+  ];
+};
+/** Physios check their own patients in (from My day), the front desk still can: the move's roles, the physio's first (the move takes the physio's colour). None when they can. */
+const physioChecksIn = (b: Brief): Piece[] => {
+  const i = flow(b), check = moveAt(b, 'checkIn');
+  if (i < 0 || check < 0 || b.lifecycles[i].moves[check].roles.includes('physio')) return [];
+  return [piece(`lifecycles.${i}.moves.${check}.roles`, ['physio', 'frontDesk'], 'Check in · physios first')];
+};
+
 /** The open question the brief holds about `about`, taken out: what an answer to it settles. */
 const settle = (b: Brief, about: string): Piece[] => {
   const q = b.openQuestions.find((x) => x.about === about);
@@ -94,7 +127,7 @@ const STEPS: Step[] = [
       if ('own' in a) return { pieces: [...typed(b, 'rules', a.own, `Missed → ${short(a.own, 16)}`), ...purpose(b, 'today', TODAY, 'Today · who missed')], first: 0, note: OWN, think: MISSED_THINK[0] };
       const i = 'option' in a ? a.option : 0, [text, kind, name, note] = RULES[i];
       const more = [
-        [piece('notifications.-', { when: 'An appointment is missed', to: 'The patient, by text, with open times that week' }, 'Text to the patient'), ...purpose(b, 'today', TODAY, 'Today · who missed')],
+        [...rescheduled(b), piece('notifications.-', { when: 'An appointment is missed', to: 'The patient, by text, with open times that week' }, 'Text to the patient'), ...purpose(b, 'today', TODAY, 'Today · who missed')],
         [...field(b, 'invoice', { key: 'missedFee', label: 'Missed-visit fee', type: 'money' }, 'Invoice · missed fee'), ...purpose(b, 'invoices', 'What each visit cost, any missed-visit fee and how it was paid, open ones first', 'Invoices · fee shown')],
         [...field(b, 'patient', { key: 'flagged', label: 'Flagged', type: 'boolean' }, 'Patient · flag'), ...purpose(b, 'patients', 'Find and add patients, flagged after two misses; one patient’s visits and invoices', 'Patients · flag')],
       ][i];
@@ -114,6 +147,8 @@ const STEPS: Step[] = [
           ...describe(b, 'appointment', `One visit by one patient, at one clinic, at one time; ${n !== null ? `a first visit takes ${n} minutes` : `a first visit: ${own}`}`, 'Appointment · first visit'),
           // a skeleton piece: how long each visit is, a duration the data model keeps (the map's Appointments gains the detail)
           ...field(b, 'appointment', { key: 'length', label: 'Length', type: 'duration' }, 'Appointment · length'),
+          // the workflow: a no-show is marked by itself once the visit is 15 minutes in, so the front desk's own move goes
+          ...noShow(b),
         ],
         first: 0, note: n !== null ? `${n}-minute first visits` : OWN, think: ['Slot length decides how many fit in a day', 'Follow-ups are usually shorter than a first visit'],
       };
@@ -142,7 +177,7 @@ const STEPS: Step[] = [
       if ('own' in a) return { pieces: [day(cap(a.own.replace(/[.!]+$/, ''))), ...settle(b, 'page:patients')], first: 0, note: OWN, think };
       if ('option' in a && a.option === 1) return { pieces: [], first: 0, note: 'I’ll ask what they start on', think };
       return {
-        pieces: [day('Today’s patients, in order, and the notes still to write'), rule('A physio’s My day lists today’s patients in order, each with the notes from their last visit', 'computation', 'My day · order'), ...settle(b, 'page:patients')],
+        pieces: [day('Today’s patients, in order, and the notes still to write'), rule('A physio’s My day lists today’s patients in order, each with the notes from their last visit', 'computation', 'My day · order'), ...physioChecksIn(b), ...settle(b, 'page:patients')],
         first: 1, note: 'Physios start on My day', think,
       };
     },
@@ -233,6 +268,25 @@ export function scriptEffects(b: Brief, id: string): AnswerEffects {
 export function firstQuestion(b: Brief): Line {
   const s = STEPS[0], a = asking(s);
   return ['STUDIO', s.q, s.dimension, a.suggestions, { label: s.label, about: s.about, effects: scriptEffects(b, s.id), control: s.control, focus: s.focus, lead: a.lead, details: a.details }];
+}
+
+/* ---------------------------------------------------------------- an idea read whole */
+
+/** The idea of the real run of 2026-11-23 ("A booking app for a small dog grooming salon: …"). */
+export const KNOWN_IDEA = /dog grooming salon/i;
+/**
+ * What the real interviewer wrote in its first turn on that idea, before it asked anything: who uses it, how they sign in, the records, the booking's workflow, the
+ * actions and the screens, with `skeleton: 1` (the Brief view's canvas plays it as the first whole write: workflows, then tables, then screens). From the real run's
+ * Brief (pawtrim-run.json), less what came later (the look, the demo rows, the questions it left open). None for any other idea: it is read a dimension at a time.
+ */
+export function readWhole(idea: string): BriefPatch[] {
+  if (!KNOWN_IDEA.test(idea)) return [];
+  const b = PAWTRIM_RUN.brief.data;
+  return [
+    { path: 'context', value: b.context }, { path: 'roles', value: b.roles }, { path: 'access', value: b.access }, { path: 'records', value: b.records },
+    { path: 'lifecycles', value: b.lifecycles }, { path: 'actions', value: b.actions }, { path: 'rules', value: b.rules }, { path: 'screens', value: b.screens },
+    { path: 'notifications', value: b.notifications }, { path: 'skeleton', value: 1 },
+  ];
 }
 
 /* ---------------------------------------------------------------- the coverage shown while the six questions are asked */

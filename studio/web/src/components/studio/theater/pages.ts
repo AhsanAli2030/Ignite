@@ -68,7 +68,8 @@ const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/[
 /**
  * The Brief's screens as the site map's pages, before there is a plan (one-canvas design §3.10): an area per role, in the
  * Brief's order, holding the screens that role sees first in its list; a public screen goes to the public site. Each page
- * keeps every role it is for, so its card shows them all. The areas read as the plan's would (`access` a role, or public).
+ * keeps every role it is for, so its card shows them all. The areas read as the plan's would (`access` a role, or public), and a page's
+ * id is its screen's key as a plan writes ids (`myDay` is `my-day`), so a screen the plan keeps keeps its card at Approve.
  */
 export function briefPages(b: Pick<Brief, 'roles' | 'screens'>): { pages: ScreenPage[]; surfaces: ScreensPlan['surfaces'] } {
   const pages: ScreenPage[] = [];
@@ -78,9 +79,9 @@ export function briefPages(b: Pick<Brief, 'roles' | 'screens'>): { pages: Screen
     const first = order.find((k) => s.roles.includes(k)) ?? s.roles[0];
     const surface = s.kind === 'public' || !first ? 'public' : first;
     surfaces[surface] ??= surface === 'public'
-      ? { layout: 'storefront', access: 'public', basePath: '/', home: s.key }
-      : { layout: 'account', access: manifestRole(surface), basePath: `/${kebab(surface)}`, home: s.key };
-    pages.push({ id: s.key, surface, path: `${surfaces[surface].basePath.replace(/\/$/, '')}/${kebab(s.key)}`, title: s.title, kind: PAGE_KIND[s.kind] ?? 'content', about: s.purpose, ...(s.roles.length ? { roles: s.roles.map(manifestRole).join('|') } : {}) });
+      ? { layout: 'storefront', access: 'public', basePath: '/', home: kebab(s.key) }
+      : { layout: 'account', access: manifestRole(surface), basePath: `/${kebab(surface)}`, home: kebab(s.key) };
+    pages.push({ id: kebab(s.key), surface, path: `${surfaces[surface].basePath.replace(/\/$/, '')}/${kebab(s.key)}`, title: s.title, kind: PAGE_KIND[s.kind] ?? 'content', about: s.purpose, ...(s.roles.length ? { roles: s.roles.map(manifestRole).join('|') } : {}) });
   }
   // the areas in the Brief's order of roles, the public site first (as a plan puts its entry)
   const rank = (k: string) => (k === 'public' ? -1 : order.indexOf(k));

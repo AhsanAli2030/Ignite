@@ -1,14 +1,13 @@
 'use client';
 
 /**
- * The Brief view (interview-v2.html): the brief written in place beside the flow map, in one split (key `brief`) whose panes
- * widen or fold into rails; on phones one at a time (Brief · Map). An app's map is the plan's canvas, planned while the person answers
- * (brief-to-build §3.3): drawn at the engine's `plan` stage from the Brief as it is, each page with its parts, the Sign in gate and what it
- * keeps with its details, each piece raw until the Brief says enough about it (`settledOf`); the look and the demo rows made for the Brief
- * as it is go on it. A website's stays at the `brief` stage (its pages; their sections are written in the build). What a change touched
- * heats up: a piece on the map fires and cools, a sentence Studio wrote is tinted. The two are linked both ways (interview-v2-screen.js `light`,
- * `lightRef`, `hold`): a sentence or a mention lights what it names on the map, a screen lights the sentences that name it, and a
- * click on a screen opens its first sentence and keeps both lit until a click elsewhere or Esc.
+ * The Brief view (interview-v2.html): the brief written in place beside the map, in one split (key `brief`) whose panes
+ * widen or fold into rails; on phones one at a time (Brief · Map). An app's map is the one canvas (one-canvas design §3.7, ./brief-canvas.tsx):
+ * the workflows, the data model and the screens the Brief compiles to, played as the interview writes them, workflows first; the look and the
+ * demo rows made for the Brief as it is when the `LOOK` job lands. A website's is the flow map at the `brief` stage (its pages; their sections
+ * are written in the build). What a change touched heats up: a piece fires and cools, a sentence Studio wrote is tinted. The two are linked
+ * both ways (interview-v2-screen.js `light`, `lightRef`, `hold`): a sentence or a mention lights what it names on the map, a piece lights the
+ * sentences that tell it, and a click on a piece opens its first sentence and keeps both lit until a click elsewhere or Esc.
  *
  * The page's character (any of them) plays through a turn (interview-v3 §5, thread/play.ts): it catches the answer, plays with a spark for each thought while
  * Studio thinks, throws one at each piece Studio writes (`turn.made`: the piece takes its heat edge as the spark lands), goes home when Studio starts the
@@ -16,20 +15,19 @@
  * about while that answer is pointed at. It never hops onto a piece Studio wrote.
  *
  * Pointing at an answer of the open question (or focusing it) previews it (interview-v2's `syncPreview`): the brief with the answer's stored patches applied
- * (`iv.ghost`) is drawn as the map, what it adds, changes or takes out in the state `ghost` (dashed), and as dashed sentences in the document whenever the
- * document is in view: the map can only show what it draws (the pages, the journey and what it keeps), the sentences say the rest. What is real keeps its place
- * (`holdPlaces`, and a record its row).
- * Heat and motion read the real brief only: a preview never fires a screen and never animates; the character only looks.
+ * (`iv.ghost`) is drawn on the map, what it adds or changes dashed and what it takes out dashed and faded (an app's canvas: `previewOf`; a website's map: the
+ * state `ghost`, what is real keeping its place, `holdPlaces`), and as dashed sentences in the document whenever the document is in view: the map can only show
+ * what it draws, the sentences say the rest.
+ * Heat and motion read the real brief only: a preview never fires a piece and never animates; the character only looks.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type AskKind, type AskedQuestion, type Brief, type Extras, type MapData, type MapLook, type MapNode, type MapRecord, type PieceState, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
+import { type AskKind, type AskedQuestion, type Brief, type Extras, type MapData, type MapNode, type MapRecord, type PieceState, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
 import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
-import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line, type Made } from '@/components/studio/thread/interview';
@@ -45,8 +43,11 @@ import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { keys, useBrief, useJobs, useSiteBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
-import { baseOf, modelOf, useCanvas } from '@/lib/studio/brief/canvas';
+import { baseOf, useCanvas } from '@/lib/studio/brief/canvas';
 import { askMatch } from '@/lib/studio/brief/map-notes';
+import { pieceAbout, piecesOfRef, previewOf, sectionsOf, stageOf, toldBy, type Stage } from '@/lib/studio/brief/stage';
+import { useDetail } from '@/lib/studio/detail';
+import { BriefCanvas, type BriefCanvasApi } from './brief-canvas';
 import { useRead } from '@/lib/studio/reads';
 import { readOnly, type View } from '@/lib/studio/views';
 import '@/components/studio/thread/play.css';
@@ -83,8 +84,8 @@ const wrote = (n: number, fresh: number, site: boolean) => {
 };
 /** Home is the composer, or the folded conversation's rail: called again while home is out of sight, Cinder would show where it was. */
 const atHome = (c: CinderApi) => !!c.state().perch?.matches('.k-composer, .k-rail__foot');
-/** What Cinder keeps clear of on the map, besides the perch itself: screens, records, notes, lane names and verbs. */
-const MAP_TEXT = '.s-fm-node, .s-fm-rec, .s-fm-ask, .s-fm-rule, .s-fm-badge, .s-fm-lane__name, .s-fm-verb';
+/** What Cinder keeps clear of on the map, besides the perch itself: screens, records, notes, lane names and verbs; on the canvas its pieces (not what holds them) and the notes. */
+const MAP_TEXT = '.s-fm-node, .s-fm-rec, .s-fm-ask, .s-fm-rule, .s-fm-badge, .s-fm-lane__name, .s-fm-verb, .s-cv-note, .theater [data-key]:not([data-key^="region:"], [data-key^="area:"], [data-key^="flow:"], [data-key="look"])';
 /** How to answer, said once ever by the character at the first question: true of the control on screen. A question for the person's own words needs no telling. */
 const HOW: Record<AskKind, string | null> = {
   choice: 'Pick one, or write your own', confirm: 'Pick one, or write your own', multi: 'Tick any, or write your own',
@@ -114,6 +115,11 @@ const what = (n: MapNode) => JSON.stringify({ ...n, lane: undefined, col: undefi
 const whatRec = (r: MapRecord) => JSON.stringify({ ...r, col: undefined });
 /** Every piece of a map by its key (a page by its id, a record as `rec:<id>`, as the engine knows them), as `what` says it. */
 const piecesOf = (d: MapData) => new Map([...d.nodes.map((n): [string, string] => [n.id, what(n)]), ...d.records.map((r): [string, string] => [`rec:${r.id}`, whatRec(r)])]);
+/** Every workflow, table and page an app's canvas draws, by its key, as `sectionsOf` says it. */
+const canvasPieces = (s: Stage) => {
+  const x = sectionsOf(s);
+  return new Map([...[...x.flows].map(([k, w]): [string, string] => [`flow:${k}`, w]), ...[...x.tables].map(([k, w]): [string, string] => [`table:${k}`, w]), ...[...x.pages].map(([k, w]): [string, string] => [`page:${k}`, w])]);
+};
 /** The piece of the map a mention ref lands on: a record where the map draws what it keeps, else the screen it names (`nodeOfRef`). */
 const pieceAt = (d: MapData, ref: string | null | undefined) => (ref?.startsWith('rec:') && d.records.some((r) => `rec:${r.id}` === ref) ? ref : nodeOfRef(d, ref));
 
@@ -157,7 +163,7 @@ function previewMap(real: MapData, b: AnyBrief, site: boolean, open: AskedQuesti
   return { map: { ...map, notes: q.notes.filter((n) => asking(n.id)), edges: [...map.edges, ...q.edges.filter((e) => asking(e.b.slice(5)))], cols: q.cols }, removed: [...removed, ...gone.map((r) => `rec:${r.id}`)] };
 }
 
-/** What mentions name, as the map's keys: a page's screen, a record (the screens that show it), a person's screens. */
+/** What mentions name, as the website map's keys: a page's screen, a record (the screens that show it), a person's screens. */
 function keysOf(refs: string[], d: MapData): string[] {
   return [...new Set(refs.flatMap((ref) => {
     const at = ref.indexOf(':'), kind = ref.slice(0, at), key = ref.slice(at + 1);
@@ -174,11 +180,16 @@ function keysOf(refs: string[], d: MapData): string[] {
  * (the mentions too, as the artifact lights them).
  */
 function sentencesOf(key: string, site: boolean): Element[] {
-  const doc = document.querySelector('.s-brief-doc');
-  if (!doc || !/^(node|rec):/.test(key)) return [];
+  if (!/^(node|rec):/.test(key)) return [];
   const node = key.startsWith('node:'), id = key.slice(key.indexOf(':') + 1), ref = node ? `page:${id}` : key, own = node ? `${site ? 'page' : 'screen'}-${id}` : null;
-  const pieces = [...doc.querySelectorAll<HTMLElement>('.k-briefpiece')].filter((p) => p.dataset.line === own || refsIn(p).includes(ref));
-  return [...pieces.map((p) => p.querySelector('.k-briefpiece__text')!), ...doc.querySelectorAll(`.k-mention[data-ref="${CSS.escape(ref)}"]`)];
+  return told(own ? [own] : [], [ref]);
+}
+/** The sentences that are `lines` (their `data-line`) or that name one of `refs`, and the mentions of `refs`. */
+function told(lines: string[], refs: string[]): Element[] {
+  const doc = document.querySelector('.s-brief-doc');
+  if (!doc) return [];
+  const pieces = [...doc.querySelectorAll<HTMLElement>('.k-briefpiece')].filter((p) => lines.includes(p.dataset.line ?? '') || refsIn(p).some((r) => refs.includes(r)));
+  return [...pieces.map((p) => p.querySelector('.k-briefpiece__text')!), ...refs.flatMap((ref) => [...doc.querySelectorAll(`.k-mention[data-ref="${CSS.escape(ref)}"]`)])];
 }
 
 /** The screen a question is about: where its interviewer said (`about`), else the first thing its words name that has a node. */
@@ -247,10 +258,9 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const asked = useMemo(() => (qText ? { text: qText, label: qLabel, about: qAbout } : null), [qText, qLabel, qAbout]);
   const app = p?.kind === 'APP';
   const { data: jobs } = useJobs(slug, app && (!!p?.briefReady || !!p?.briefApproved));   // a LOOK job runs only once the brief is open for review
-  // the Brief's canvas (lib/studio/brief/canvas.ts, which the Build view starts from at Approve): what is made from an app's Brief before Approve (the data model
-  // its skeleton compiles to, the demo rows made for it), the map, what the Brief says enough about to be planned (a website's brief stage draws every page planned,
-  // as it always has), and the look made for the Brief as it is (one being made, or made for an earlier brief, shows none)
-  const canvas = useCanvas(brief, site, asked, jobs);
+  // a website's map (lib/studio/brief/canvas.ts, at the brief stage): its pages, what the Brief says enough about to be drawn planned (every page), its notes.
+  // An app's is the one canvas (./brief-canvas.tsx), drawn from what the Brief compiles to (`stageOf`)
+  const canvas = useCanvas(site ? brief : undefined, site, asked, jobs);
   const made = canvas?.made ?? NO_EXTRAS, data = canvas?.data ?? null;
   // the answer being pointed at: the brief with its patches applied (none that apply, or none that change anything, is no preview)
   const ghostBrief = useMemo(() => {
@@ -258,14 +268,12 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const apply = docModel(site ? 'SITE' : 'APP').apply;
     try { return iv.ghost.reduce(apply, brief); } catch { return null; }
   }, [brief, iv.ghost, site]);
-  // a preview draws its own data model when it compiles (else the real one), and the real demo rows: what it does not change is not marked
-  const ghostMade = useMemo(() => (ghostBrief && !site ? { ...made, ...modelOf(ghostBrief as Brief) } : made), [ghostBrief, made, site]);
   const [hotIds, setHotIds] = useState<ReadonlySet<string>>(new Set());   // the pieces being made or cooling (what `heat` holds, for a render to read)
   const hot = hotIds.size > 0;
-  const ghost = useMemo(() => (ghostBrief && data ? previewMap(data, ghostBrief, site, asked, ghostMade) : null), [ghostBrief, data, site, asked, ghostMade]);
+  const ghost = useMemo(() => (ghostBrief && data ? previewMap(data, ghostBrief, site, asked, made) : null), [ghostBrief, data, site, asked, made]);
   const heat = useRef(new Map<string, number>());   // a piece being made, and the round that fired it last
   const settled = canvas?.settled ?? NOTHING;   // what the Brief says enough about to be planned; the rest is raw
-  /** The map as it is drawn: the preview's when it differs from the real one; and the pieces it adds, changes or takes out, and the lines it adds. */
+  /** The website's map as it is drawn: the preview's when it differs from the real one; and the pieces it adds, changes or takes out, and the lines it adds. */
   const [shownMap, ghostIds] = useMemo(() => {
     if (!data || !ghost || JSON.stringify({ ...ghost.map, held: undefined }) === JSON.stringify(data)) return [data, null] as const;
     const was = piecesOf(data), lines = new Set(data.edges.map((e) => e.id));
@@ -277,9 +285,15 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     ? Object.fromEntries([...piecesOf(shownMap).keys()].map((id): [string, PieceState] => [id, ghostIds?.has(id) ? 'ghost' : hotIds.has(id) ? 'firing' : settled.has(id) ? 'planned' : 'raw']))
     : 'planned' as const), [shownMap, ghostIds, hotIds, settled]);
   const map = useRef<FlowMapEngine>(null);
+  // an app's canvas: what it draws of the Brief, and an answer's preview over it (what it adds, changes or takes out, by key)
+  const [detail] = useDetail();
+  const cv = useRef<BriefCanvasApi>(null);
+  const appBrief = !site && brief ? (brief as Brief) : null;
+  const stage = useMemo(() => (appBrief ? stageOf(appBrief, jobs) : null), [appBrief, jobs]);
+  const preview = useMemo(() => (stage && ghostBrief && !site ? previewOf(stage, stageOf(ghostBrief as Brief, jobs)) : null), [stage, ghostBrief, site, jobs]);
   const [tab, setTab] = useState<'brief' | 'map'>('brief');
   const gen = useRef(0);       // which firing a screen's heat belongs to: a screen fired again since stays hot
-  const previewing = shownMap !== data;   // the board is drawn for a preview: the character keeps to where it is
+  const previewing = site ? shownMap !== data : !!preview;   // the board is drawn for a preview: the character keeps to where it is
   const busy = iv.reading;   // Studio is reading an answer (this page's own, or a run it follows), or writing the opening question
   const turn = useRef(0);   // which turn Studio is writing in: each is a run of its own for follow-work.ts (its lines, its counts)
   useLayoutEffect(() => {   // before what a turn writes is drawn
@@ -291,15 +305,52 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note, settled });
   useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note, settled }; });
 
+  /*
+   * The map's pieces, whichever map it is: an app's canvas by its keys (`page:<key>`, `table:<Model>`, `flow:<workflow>`, …), a website's flow map by its
+   * ids (`<page>`, `node:<page>` to light). Each reads the page as it is now.
+   */
+  const board = {
+    root: (): Element | null => (latest.current.site ? map.current?.root ?? null : cv.current?.root() ?? null),
+    node: (k: string): Element | null => (latest.current.site ? map.current?.node(k) ?? null : cv.current?.piece(k) ?? null),
+    light: (keys: string[]) => { if (latest.current.site) map.current?.light(keys.length ? keys : null); else cv.current?.light(keys); },
+    /** The pieces mentions name. */
+    keys: (refs: string[]): string[] => {
+      const { brief: b, data: d, site: isSite } = latest.current;
+      if (isSite) return d ? keysOf(refs, d) : [];
+      return b ? [...new Set(refs.flatMap((r) => piecesOfRef(b as Brief, r)))] : [];
+    },
+    /** The sentences that tell a piece. */
+    told: (k: string): Element[] => {
+      const { brief: b, site: isSite } = latest.current;
+      if (isSite) return sentencesOf(k.startsWith('sec:') ? `node:${k.slice(4).split('/')[0]}` : k, true);
+      if (!b) return [];
+      const t = toldBy(b as Brief, k);
+      return told(t.lines, t.refs);
+    },
+    /** The piece a mention ref lands on. */
+    of: (ref: string | null | undefined): string | null => {
+      const { brief: b, data: d, site: isSite } = latest.current;
+      if (isSite) return d ? pieceAt(d, ref) : null;
+      return b && ref ? piecesOfRef(b as Brief, ref)[0] ?? null : null;
+    },
+    /** The piece a question is about. */
+    about: (q: Line): string | null => {
+      const { brief: b, data: d, site: isSite } = latest.current;
+      if (!b) return null;
+      if (isSite) return d ? nodeAbout(q, b, d, true) : null;
+      return pieceAbout(b as Brief, q.about, q.text, (k) => !!cv.current?.piece(k));
+    },
+  };
+
   /**
    * The map piece a trip goes to: the screen the question was about, only when the character can stand on it clear of the map's words and inside the visible map
    * (`perchFree`). A phone has no trip, and a folded map has no piece.
    */
   const aimAt = (q: Line | null): Element | null => {
-    const { brief: b, data: d, site: isSite } = latest.current, m = map.current;
-    if (!q || !b || !d || !m || narrow()) return null;
-    const id = nodeAbout(q, b, d, isSite), el = id ? m.node(id) : null;
-    return el && shown(el) && perchFree(el, m.root) ? el : null;
+    const root = board.root();
+    if (!q || !root || narrow()) return null;
+    const id = board.about(q), el = id ? board.node(id) : null;
+    return el && shown(el) && perchFree(el, root) ? el : null;
   };
   const noteSaid = useRef('');   // the note Cinder has said this turn: once, at the piece or where it is
   const word = useRef<{ n: number; fresh: number } | null>(null);   // what the page says of the screens a change touched, said where the first of them takes its heat
@@ -313,26 +364,34 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (!atHome(cinder)) void cinder.home();
   };
 
-  /** Pieces a change touched: the ember edge for a beat (as a spark lands on one, or at once when none is thrown), what the page says of it, then the slow cool to planned, or to raw while the Brief does not say enough about it yet. */
+  /**
+   * Pieces a change touched: the ember edge for a beat (as a spark lands on one, or at once when none is thrown), what the page says of it, then the slow cool (on a website's
+   * map to planned, or to raw while the Brief does not say enough about it yet). A website's map is scrolled to the piece (the view follows the work); the canvas's camera
+   * follows the work itself.
+   */
   const fire = async (ids: string[]) => {
-    const m = map.current;
-    if (!m) return;
-    const g = ++gen.current, el = m.node(ids[0]), follows = latest.current.answering;
-    ids.forEach((id) => { m.state(id, 'firing'); heat.current.set(id, g); });
+    const isSite = latest.current.site, m = map.current, c = cv.current;
+    if (isSite ? !m : !c) return;
+    const g = ++gen.current, el = board.node(ids[0]), follows = latest.current.answering;
+    ids.forEach((id) => { if (isSite) m!.state(id, 'firing'); else c!.heat(id, true); heat.current.set(id, g); });
     setHotIds(new Set(heat.current.keys()));
     const run = `brief:${turn.current}`, there = follows && shown(el);   // (the view follows the work with no character too)
     if (there) {
-      void followWork(el, { run, key: ids[0], say: 'Writing the brief', quiet: true });   // told, not sent to: the character plays, it does not hop onto a piece
+      if (isSite) void followWork(el, { run, key: ids[0], say: 'Writing the brief', quiet: true });   // told, not sent to: the character plays, it does not hop onto a piece
       // what the answer did to it: in Studio's own words when it gave some and they have not been said yet this turn (they may not describe the next piece), else the plain fact the page has
-      const { note: n, site: isSite } = latest.current, first = !!n && noteSaid.current !== n, w = word.current;
+      const { note: n } = latest.current, first = !!n && noteSaid.current !== n, w = word.current;
       word.current = null;
       if (first) noteSaid.current = n;
       say(first ? n : wrote(w?.n ?? ids.length, w?.fresh ?? ids.filter((id) => fresh.current.has(id)).length, isSite));
     }
     ids.forEach((id) => fresh.current.delete(id));
     await sleep(there ? 700 : 1100);
-    if (follows) workDone(run, ids[0], ids[0].startsWith('rec:') ? 'record' : latest.current.site ? 'page' : 'screen', 'written');
-    for (const [id, k] of heat.current) if (k === g) { map.current?.state(id, latest.current.settled.has(id) ? 'planned' : 'raw'); heat.current.delete(id); }   // a piece fired again since stays hot
+    if (follows && isSite) workDone(run, ids[0], ids[0].startsWith('rec:') ? 'record' : 'page', 'written');
+    for (const [id, k] of heat.current) {
+      if (k !== g) continue;   // a piece fired again since stays hot
+      if (latest.current.site) map.current?.state(id, latest.current.settled.has(id) ? 'planned' : 'raw'); else cv.current?.heat(id, false);
+      heat.current.delete(id);
+    }
     setHotIds(new Set(heat.current.keys()));
   };
 
@@ -364,7 +423,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   };
   /** Where a piece Studio wrote is shown: the map piece when the map shows it, else its sentence in the brief, else the live dot of what hides it. */
   const targetOf = (m: Made): Element | null => {
-    const { data: d, site: isSite } = latest.current, node = d ? pieceAt(d, m.about) : null, onMap = node ? map.current?.node(node) : null;
+    const { site: isSite } = latest.current, node = board.of(m.about), onMap = node ? board.node(node) : null;
     if (inView(onMap)) return onMap;
     const inDoc = briefPlace(m, isSite);
     if (inView(inDoc)) return inDoc;
@@ -420,7 +479,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const id = r.id;
     for (let i = r.thoughts; i < t.thoughts; i++) void caught.current.then(() => { if (runId.current === id) p.add(); });   // a thought: one more spark in the air
     for (let i = r.made; i < t.made.length; i++) {
-      const node = data ? pieceAt(data, t.made[i].about) : null;
+      const node = board.of(t.made[i].about);
       if (node) owed.current.set(node, (owed.current.get(node) ?? 0) + 1);
       throwAt(p, id, t.made[i], node);
     }
@@ -471,37 +530,41 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (k === lastKeys.current) return;
     lastKeys.current = k;
     quiet.current = true;
-    map.current?.light(keys.length ? keys : null);
+    board.light(keys);
     quiet.current = false;
   };
   /** From the brief: one mention lights what it names (and wherever else it is named), a sentence what all its mentions name. */
   const fromDoc = (t: Element) => {
-    const d = latest.current.data, mention = t.closest<HTMLElement>('.k-mention'), piece = t.closest<HTMLElement>('.k-briefpiece');
-    if (!d) return;
+    const mention = t.closest<HTMLElement>('.k-mention'), piece = t.closest<HTMLElement>('.k-briefpiece');
+    if (!latest.current.brief) return;
     if (mention) {
       litDoc([...document.querySelectorAll(`.s-brief-doc .k-mention[data-ref="${CSS.escape(mention.dataset.ref ?? '')}"]`)]);
-      lightMap(keysOf([mention.dataset.ref ?? ''], d));
+      lightMap(board.keys([mention.dataset.ref ?? '']));
     } else if (piece) {
       litDoc([piece.querySelector('.k-briefpiece__text')!]);
-      lightMap(keysOf(refsIn(piece), d));
+      // a workflow's own sentence lights its workflow too
+      const own = piece.dataset.line?.startsWith('flow-') && !latest.current.site ? [`flow:${piece.dataset.line.slice(5)}Flow`] : [];
+      lightMap([...own, ...board.keys(refsIn(piece))]);
     } else {
       litDoc([]);
       lightMap([]);
     }
   };
-  /** From the map: the pointer on a screen (one of its parts too) or a record lights its sentences; while one is held, the map keeps it lit. */
+  /** From the map: the pointer on a piece (a screen, one of its parts, a record, a workflow, a person's area) lights its sentences; while one is held, the map keeps it lit. */
   const onMapLight = (key: string | null) => {
     if (quiet.current) return;
     lastKeys.current = '';
     if (held.current) { if (!key) lightMap([held.current]); return; }
-    litDoc(key ? sentencesOf(key.startsWith('sec:') ? `node:${key.slice(4).split('/')[0]}` : key, site) : []);
+    litDoc(key ? board.told(key) : []);
+    if (!latest.current.site) board.light(key ? [key] : []);   // the canvas lights what the pointer is on itself (the flow map does)
   };
-  /** A click on a screen (or a record): the brief opens on its first sentence, and both stay lit. */
+  /** A click on a piece: the brief opens on its first sentence, and both stay lit. */
   const onMapPick = (key: string) => {
-    const els = sentencesOf(key, site);
+    const els = board.told(key);
     if (!els.length) return;   // nothing written about it yet
     held.current = key;
     litDoc(els);
+    if (!latest.current.site) board.light([key]);
     setTab('brief');
     splits.find((x) => x.key === 'brief')?.open('a', true);
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -514,7 +577,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const release = () => { if (!held.current) return; held.current = null; litDoc([]); lightMap([]); };
     const onOver = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (held.current || !t.closest || t.closest('.s-fm')) return;   // the map lights itself, and the brief through onLight
+      if (held.current || !t.closest || t.closest('.s-fm, .s-brief-canvas')) return;   // the map lights itself, and the brief through onLight
       if (t.closest('.s-brief-doc')) fromDoc(t);
       else if (docLit.current.length || lastKeys.current) { litDoc([]); lightMap([]); }
     };
@@ -522,9 +585,9 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
       const t = e.target as Element;
       if (held.current || !t.closest) return;
       if (t.closest('.s-brief-doc')) fromDoc(t);
-      else if (!t.closest('.s-fm') && (docLit.current.length || lastKeys.current)) { litDoc([]); lightMap([]); }   // focus left the sentences for something else: what they lit goes dark, as it does when the pointer leaves (the map lights itself)
+      else if (!t.closest('.s-fm, .s-brief-canvas') && (docLit.current.length || lastKeys.current)) { litDoc([]); lightMap([]); }   // focus left the sentences for something else: what they lit goes dark, as it does when the pointer leaves (the map lights itself)
     };
-    const onClick = (e: MouseEvent) => { const t = e.target as Element; if (!t.closest?.('.s-fm [data-key], .s-brief-doc .k-briefpiece')) release(); };
+    const onClick = (e: MouseEvent) => { const t = e.target as Element; if (!t.closest?.('.s-fm [data-key], .s-brief-canvas [data-key], .s-brief-doc .k-briefpiece')) release(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') release(); };
     document.addEventListener('pointerover', onOver);
     document.addEventListener('focusin', onFocus);
@@ -539,21 +602,22 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers read refs
   }, []);
 
-  // what the brief changed on the map: a new screen or record, one whose name, place in the journey, parts or details changed, or one the Brief now says enough about (or no longer does)
+  // what the brief changed on the map: on a website's, a new page, one whose name, place in the journey or parts changed; on an app's canvas, a workflow, a table or a page
+  // new or changed (the canvas plays the change itself: this is its heat, and what the page says of it)
   const was = useRef<Map<string, string> | null>(null);
   useLayoutEffect(() => {
-    if (!data) return;
-    const now = new Map([...piecesOf(data)].map(([id, w]) => [id, `${w}${settled.has(id)}`]));
+    const now = data ? new Map([...piecesOf(data)].map(([id, w]) => [id, `${w}${settled.has(id)}`])) : stage ? canvasPieces(stage) : null;
+    if (!now) return;
     const before = was.current;
     was.current = now;
     const touched = before ? [...now].filter(([id, n]) => before.get(id) !== n).map(([id]) => id) : [];
     if (!touched.length) return;
-    const added = touched.filter((id) => !before!.has(id) && !id.startsWith('rec:'));   // what the page says counts the screens it adds ("New screen"); a record is "Updated"
+    const added = touched.filter((id) => !before!.has(id) && (data ? !id.startsWith('rec:') : id.startsWith('page:')));   // what the page says counts the screens it adds ("New screen"); anything else is "Updated"
     added.forEach((id) => fresh.current.add(id));
     word.current = { n: touched.length, fresh: added.length };
     const at_once = touched.filter((id) => !owed.current.has(id));   // a piece a spark is on its way to takes its heat as it lands
     if (at_once.length) void fire(at_once);
-  }, [data, settled]);
+  }, [data, settled, stage]);
 
   // Studio is reading an answer: it works (the play has it); with a question open it is at home, listening
   useEffect(() => {
@@ -634,19 +698,17 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   }, [shownMap, previewing, cinder]);
 
   // an answer being pointed at: the character, at home, looks at the piece it is about (the first the preview adds, changes or takes out) for as long as it is
-  const lookAt = ghostIds ? [...ghostIds][0] : undefined;
+  const lookAt = ghostIds ? [...ghostIds][0] : preview ? Object.keys(preview.marks)[0] : undefined;
   useEffect(() => {
     if (!cinder || !lookAt || busy) return;
-    const look = () => { const el = map.current?.node(lookAt); if (el && shown(el)) cinder.attend(el, 1200); };
+    const look = () => { const el = board.node(lookAt); if (el && shown(el)) cinder.attend(el, 1200); };
     look();
     const t = window.setInterval(look, 1000);
     return () => clearInterval(t);
   }, [cinder, lookAt, busy]);
 
-  /* ---- the look: only one made for the Brief as it is (`lookStateOf` ready) goes on the map; one being made, or made for an earlier brief, shows none ---- */
+  /* ---- the look: an app's canvas wears only one made for the Brief as it is (`stageOf`): it plays as it lands (./brief-canvas.tsx) ---- */
   const qc = useQueryClient();
-  const tokens = canvas?.tokens ?? null, worn = canvas?.look ?? null;
-  useGoogleFonts([tokens?.fonts.headingFamily, tokens?.fonts.bodyFamily]);   // the pages are drawn in the app's own faces, as the Build view draws them
   // the look (and the demo rows) a LOOK job made are written into the brief: it is read again when one is done
   const madeLooks = jobs?.filter((j) => j.kind === 'LOOK' && j.status === 'PASSED').length, sawLooks = useRef(madeLooks);
   useEffect(() => {
@@ -655,36 +717,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     sawLooks.current = madeLooks;
     if (before !== undefined) void qc.invalidateQueries({ queryKey: keys.brief(slug) });
   }, [madeLooks, qc, slug]);
-  // Each planned page wears the look, the gate too (records have none to wear), and nothing wears a look that is not this brief's. A look that arrives while the person is
-  // here comes as a ripple of heat across the planned pages, one after another (plan-run.ts `ripple`); one that was here already, or with reduced motion, at once.
-  const wore = useRef<MapLook | null | undefined>(undefined);   // undefined: no map has been dressed yet
-  const unworn = useRef(new Set<string>());   // the pages the ripple has not reached yet
-  const ripple = async (ids: string[]) => {
-    unworn.current = new Set(ids);
-    for (const id of ids) {
-      const m = map.current;
-      if (!m || !wore.current) { unworn.current.clear(); return; }   // the look went (the brief changed under it): what has not worn it yet does not
-      unworn.current.delete(id);
-      m.wear(id, true);
-      if (heat.current.has(id)) continue;   // a piece being made keeps its own heat
-      m.state(id, 'firing');
-      await sleep(110);
-      if (!heat.current.has(id)) map.current?.state(id, latest.current.settled.has(id) ? 'planned' : 'raw');
-    }
-  };
-  useLayoutEffect(() => {
-    const m = map.current;
-    if (!m || !shownMap || site) return;
-    const was = wore.current;
-    wore.current = worn;
-    const pages = shownMap.nodes.map((n) => n.id).filter((id) => m.state(id) === 'planned' || m.state(id) === 'firing');
-    if (worn && was === null && !reduced()) { void ripple(pages); return; }
-    const dress = () => { for (const n of shownMap.nodes) m.wear(n.id, !!worn && pages.includes(n.id) && !unworn.current.has(n.id)); };
-    if (worn && was === undefined) m.snap(dress); else dress();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ripple` reads refs
-  }, [shownMap, nodeStates, worn, site]);
 
-  if (!p || !brief || !data) {
+  if (!p || !brief || (site && !data) || (!site && !stage)) {
     return (
       <div className="k-briefpanel s-statepanel">
         <header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header>
@@ -736,7 +770,15 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
         }}
         b={{
           className: 's-brief-map', label: site ? 'How the site is laid out' : 'How the app flows', live: hot,
-          children: data.nodes.length || data.records.length ? <FlowMap ref={map} data={shownMap ?? data} stage={site ? 'brief' : 'plan'} state={nodeStates} look={worn} onLight={onMapLight} onPick={onMapPick} /> : <p className="s-brief-empty">{site ? 'The pages show here as you answer.' : 'The screens show here as you answer.'}</p>,
+          children: site
+            ? (data!.nodes.length ? <FlowMap ref={map} data={shownMap ?? data!} stage="brief" state={nodeStates} look={null} onLight={onMapLight} onPick={onMapPick} /> : <p className="s-brief-empty">The pages show here as you answer.</p>)
+            : (
+              <BriefCanvas
+                ref={cv} stage={stage!} preview={preview} brief={(ghostBrief ?? brief) as Brief} open={asked} detail={detail} onLight={onMapLight} onPress={onMapPick}
+                hold={busy && !iv.turn?.choosing && !iv.turn?.asked}
+                empty={<p className="s-brief-empty">The workflows show here as you answer.</p>}
+              />
+            ),
         }}
       />
       </div>

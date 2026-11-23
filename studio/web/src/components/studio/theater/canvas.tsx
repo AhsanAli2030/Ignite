@@ -36,12 +36,18 @@
  *   `focus`, the look agent's `thinking`, the `mappers` on pages.
  * - `onPress(key, el)`: a press on a piece (a page card opens its zoom from `el`'s box; a piece opens its sentence).
  * - `reduced`: hold still (end states, camera cuts). The caller reads the person's setting (`useReducedMotion`).
+ * - `still`: the world changes without playing it (an answer's preview on the Brief view): nothing arrives, changes or leaves,
+ *   nothing glides, the camera cuts; and the world is not kept (what comes after is compared with, and grows from, the world before
+ *   it). Keep it on until the first world laid out after the preview has been applied.
+ * - `onApply(at)`: a world laid out from a new `input` is on the canvas, at `at` on the canvas's clock (a director times what
+ *   follows from it).
+ * - `overlay(world)`: what the caller draws over the world, in the world's own coordinates (the Brief view's question notes).
  * Every piece carries `data-key` (its key above) and `data-cinder-perch` (the character sits on it).
  */
 import '@xyflow/react/dist/style.css';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, getViewportForBounds, useReactFlow, type Edge, type Node } from '@xyflow/react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, ViewportPortal, getViewportForBounds, useReactFlow, type Edge, type Node } from '@xyflow/react';
 import { useTheme } from 'next-themes';
 import { machineOf, workflowKey, type DesignTokens } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
@@ -70,6 +76,9 @@ export type CanvasProps = {
   live?: Partial<Live>;
   onPress?: (key: string, el: HTMLElement) => void;
   reduced?: boolean;
+  still?: boolean;
+  onApply?: (at: number) => void;
+  overlay?: (world: World) => ReactNode;
   className?: string;
 };
 
@@ -144,8 +153,8 @@ export function diffWorlds(prev: World, next: World, now: number) {
 
 /* ---------- the camera ---------- */
 
-function Camera({ target, follow, insets, reduced, box, size, onFlying, ready }: {
-  target: Target | null; follow: boolean; insets: Insets; reduced: boolean; box: React.RefObject<HTMLDivElement | null>; size: { w: number; h: number }; onFlying: (on: boolean) => void; ready: boolean;
+function Camera({ target, follow, insets, reduced, box, size, onFlying, onFitted, ready, still }: {
+  target: Target | null; follow: boolean; insets: Insets; reduced: boolean; box: React.RefObject<HTMLDivElement | null>; size: { w: number; h: number }; onFlying: (on: boolean) => void; onFitted: () => void; ready: boolean; still: boolean;
 }) {
   const rf = useReactFlow();
   const last = useRef<string>('');
@@ -166,7 +175,7 @@ function Camera({ target, follow, insets, reduced, box, size, onFlying, ready }:
     // the same place, a little bigger (a page drafted, a row added): fly again only now and then, and only for a real change;
     // a pane that changed size is fitted again at once
     const [k0, , , , , w0, h0] = last.current.split(':');
-    const same = k0 === target.key && !!lastRect.current && w0 === String(w) && h0 === String(h);
+    const same = k0 === target.key && !!lastRect.current && w0 === String(w) && h0 === String(h) && !still;
     if (same) {
       const r0 = lastRect.current!;
       const grew = Math.max(Math.abs(target.rect.width - r0.width) / Math.max(1, r0.width), Math.abs(target.rect.height - r0.height) / Math.max(1, r0.height));
@@ -182,10 +191,11 @@ function Camera({ target, follow, insets, reduced, box, size, onFlying, ready }:
     const cur = rf.getViewport();
     // longer for farther: across the canvas, or a big change of zoom
     const far = Math.hypot(vp.x - cur.x, vp.y - cur.y) / Math.max(w, h) + Math.abs(Math.log((vp.zoom || 1) / (cur.zoom || 1)));
-    const duration = first || reduced ? 0 : Math.round(Math.min(1800, 700 + far * 420));
+    const duration = first || reduced || still ? 0 : Math.round(Math.min(1800, 700 + far * 420));
     const id = ++flight.current;
     // reduced motion: a cut, under a short crossfade
     if (reduced && !first) { el.classList.remove('world-cut'); void el.offsetWidth; el.classList.add('world-cut'); }
+    if (first) onFitted();
     if (duration) onFlying(true);
     void rf.setViewport(vp, { duration, interpolate: 'smooth' });
     if (duration) setTimeout(() => { if (flight.current === id) onFlying(false); }, duration + 60);
@@ -211,12 +221,14 @@ function targetOf(world: World, aim: CameraAim): Target | null {
 
 /* ---------- the canvas ---------- */
 
-function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, onTakeOver, insets = INSETS, live, onPress, reduced = false, className }: CanvasProps) {
+function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, onTakeOver, insets = INSETS, live, onPress, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
   const { resolvedTheme } = useTheme();
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [flying, setFlying] = useState(false);
+  // the world is shown once the camera has framed it (before that it is laid out at its own size, in a corner)
+  const [fitted, setFitted] = useState(false);
   const flyingRef = useRef(false);
   useEffect(() => { flyingRef.current = flying; }, [flying]);
 
@@ -244,12 +256,18 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
   const [changed, setChanged] = useState<Record<string, number>>({});
   const [gone, setGone] = useState<{ piece: WorldNode | WorldEdge; at: number }[]>([]);
   const last = useRef<World | null>(null);
+  // read when a layout lands, not when it was asked for
+  const stillRef = useRef(still);
+  const onApplyRef = useRef(onApply);
+  useEffect(() => { stillRef.current = still; onApplyRef.current = onApply; });
   useEffect(() => {
     let off = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const apply = (w: World) => {
       if (off) return;
-      if (flyingRef.current) { timer = setTimeout(() => apply(w), 300); return; }
+      if (flyingRef.current && !stillRef.current) { timer = setTimeout(() => apply(w), 300); return; }
+      // a preview's world is drawn, not kept
+      if (stillRef.current) { setWorld(w); onApplyRef.current?.(now()); return; }
       const prev = last.current;
       last.current = w;
       if (prev) {
@@ -265,6 +283,7 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
         if (t === undefined) setOwn(at);
       }
       setWorld(w);
+      onApplyRef.current?.(now());
     };
     timer = setTimeout(() => { void layoutWorld(full, last.current?.reserve).then(apply); }, last.current ? 250 : 0);
     return () => { off = true; if (timer) clearTimeout(timer); };
@@ -277,6 +296,17 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
     const id = setTimeout(() => setOwn(performance.now()), 100);
     return () => clearTimeout(id);
   }, [t, own]);
+  // a piece `reveal` times for later is something that moves too: the clock runs until it has drawn in (a token, until it has walked)
+  const revealKey = reveal === 'shown' ? '' : JSON.stringify(reveal);
+  useEffect(() => {
+    if (t !== undefined || reveal === 'shown') return;
+    const span = (k: string) => (k.startsWith('token:') ? tokenSpan(pathsOf(full)[k.slice(6)]?.length ?? 0) : 0);
+    const end = Math.max(0, ...Object.entries(reveal).filter(([, at]) => Number.isFinite(at)).map(([k, at]) => at + ENTER_MS + span(k)));
+    if (end <= until.current) return;
+    until.current = end;
+    setOwn(performance.now());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `revealKey` stands for `reveal`
+  }, [revealKey, t]);
   // what left is drawn until its leaving has played (and forgotten at the next layout)
   const leaving = gone.filter((g) => clock - g.at < LEAVE_MS);
 
@@ -321,8 +351,9 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
   return (
     <div
       ref={box}
-      className={cn('theater relative isolate h-full w-full overflow-hidden bg-background', flying && 'world-flying', className)}
+      className={cn('theater relative isolate h-full w-full overflow-hidden bg-background', flying && 'world-flying', still && 'world-still', className)}
       data-accent={live?.accent ? 'app' : 'studio'}
+      data-fitted={fitted || undefined}
       data-motion={reduced ? 'reduce' : undefined}
       style={{ ['--app-primary' as string]: (resolvedTheme === 'dark' ? design?.dark?.primary : undefined) ?? design?.colors.primary ?? undefined }}
     >
@@ -348,7 +379,8 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', follow, 
           onInit={() => setReady(true)}
         >
           <Background variant={BackgroundVariant.Dots} gap={26} size={1.1} color="var(--line-strong)" />
-          <Camera target={target} follow={following} insets={insets} reduced={reduced} box={box} size={size} onFlying={setFlying} ready={ready} />
+          <Camera target={target} follow={following} insets={insets} reduced={reduced} box={box} size={size} onFlying={setFlying} onFitted={() => setFitted(true)} ready={ready} still={still} />
+          {overlay && <ViewportPortal>{overlay(world)}</ViewportPortal>}
         </ReactFlow>
       ) : (
         <div className="grid h-full place-items-center text-[14px] text-muted-foreground">Laying out the canvas</div>

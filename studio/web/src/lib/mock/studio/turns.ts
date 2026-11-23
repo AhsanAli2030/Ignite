@@ -7,7 +7,7 @@ import { answerText, applyPatch, applySitePatch, controlOf, coverage, readAskCon
 import { addMessage, db, latestBrief, patchBrief } from './store';
 import { keepEffects } from './previews';
 import { REVIEW, effectsFor, interviewTurn } from './interviewer';
-import { held, scriptEffects, scriptTurn, stepIndex } from './interview-script';
+import { held, readWhole, scriptEffects, scriptTurn, stepIndex } from './interview-script';
 import { addSiteMessage, isSite, latest as latestSite, patchSiteBrief, siteMessages } from './site/store';
 import { siteEffectsFor, siteInterviewTurn } from './site/interviewer';
 import type { Message } from './schemas';
@@ -195,5 +195,5 @@ export function opening(slug: string, pace: Pace) {
       .then(run.end);
   };
   if (isSite(slug)) go(site(slug), [{ path: 'site.oneLiner', value: sentence(latestSite(slug)!.data.site.oneLiner) }]);
-  else go(app(slug), [{ path: 'app.oneLiner', value: sentence(latestBrief(slug)!.data.app.oneLiner) }]);
+  else { const idea = latestBrief(slug)!.data.app.oneLiner; go(app(slug), [{ path: 'app.oneLiner', value: sentence(idea) }, ...readWhole(idea)]); }
 }

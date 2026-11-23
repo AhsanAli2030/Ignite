@@ -9,7 +9,8 @@ import { settled } from '../settle-kit';
 
 /**
  * The Brief view (src/components/studio/views/brief-view.tsx, thread/interview.tsx) on the workspace page, as interview-v2.html
- * draws it: the interview in the conversation, the brief written in place beside the flow map. Harbour's transcript ends on the
+ * draws it: the interview in the conversation, the brief written in place beside the map: for an app the one canvas
+ * (views/brief-canvas.tsx), for a website the flow map. Harbour's transcript ends on the
  * review line, so the interview is read back cut after an earlier question (`asking`), with the brief as those answers left it;
  * the answers are answered here, so no message or brief change reaches the mock store (one copy per server, shared by every spec).
  * Each test sets Harbour's status with `_scenario` first; approving in the approval test does change the store, and the next
@@ -31,13 +32,25 @@ const decide = (page: Page) => question(page).locator('.k-ask__decide');
 /** The thought line while Studio reads an answer. */
 const thinking = (page: Page) => thread(page).locator('.k-ask__think');
 const doc = (page: Page) => page.locator('.s-brief-doc');
+/** A website's map: a page by its id (the flow map). */
 const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
-/** A question's note on the map: `q-open` is the one being asked, `q-<i>` the brief's own `openQuestions[i]`. */
-const note = (page: Page, id = 'q-open') => page.locator(`.s-fm [data-note="${id}"]`);
-/** What Cinder sits by: a screen's id, or `note:<id>` for a question's note. */
+/** An app's map: the one canvas, where the camera is aimed (`data-aim`: `fit`, `region:pages`, `flow:appointmentFlow`, `data:Appointment`). */
+const canvas = (page: Page) => page.locator('.s-brief-canvas');
+/** A piece of the canvas by its key (`page:today`, `table:Appointment`, `flow:appointmentFlow`, `state:appointmentFlow:BOOKED`, `area:frontDesk`). */
+const piece = (page: Page, key: string) => page.locator(`.s-brief-canvas [data-key="${key}"]:not(g)`).first();
+/** The mark a piece wears (its rule's `--mark`): `lit`, `hot`, `ghost`, `gone`, or '' for none; `absent` when it is not drawn. */
+const markOf = (page: Page, key: string) => page.evaluate((k) => {
+  const el = document.querySelector(`.s-brief-canvas [data-key="${CSS.escape(k)}"]`);
+  return el ? getComputedStyle(el).getPropertyValue('--mark').trim() : 'absent';
+}, key);
+/** The canvas has framed its world (before that it is not shown). */
+const fitted = (page: Page) => expect(page.locator('.s-brief-canvas .theater[data-fitted]')).toBeVisible();
+/** A question's note: `q-open` is the one being asked, `q-<i>` the brief's own `openQuestions[i]` (on the canvas for an app, on the flow map for a website). */
+const note = (page: Page, id = 'q-open') => page.locator(`:is(.s-brief-canvas, .s-fm) [data-note="${id}"]`);
+/** What Cinder sits by: a piece's key, a screen's id, or `note:<id>` for a question's note. */
 const perch = (page: Page) => page.evaluate(() => {
   const at = window.Kiln.cinder.live().state().perch as HTMLElement | null;
-  return at?.dataset?.node ?? (at?.dataset?.note ? `note:${at.dataset.note}` : null);
+  return at?.dataset?.note ? `note:${at.dataset.note}` : at?.dataset?.key ?? at?.dataset?.node ?? null;
 });
 /** The character is at home: on the composer (or the folded conversation's rail). With a question open that is where it waits. */
 const home = (page: Page) => page.evaluate(() => !!(window.Kiln.cinder.live().state().perch as HTMLElement | null)?.matches('.k-composer, .k-rail__foot'));
@@ -47,6 +60,9 @@ async function open(page: Page, path = '/p/harbour') {
   await page.goto(path);
   await expect(doc(page).locator('[data-line="roles"]')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  // an app's canvas, in view: once its camera has framed it (a piece is where it will stay)
+  const pane = page.locator('.s-brief-canvas');
+  if (await pane.count() && await pane.isVisible()) await expect(pane.locator('.theater[data-fitted]')).toBeVisible();
 }
 
 // a refetch can still be in flight when a test ends: let the stubs go quietly
@@ -56,7 +72,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe('the Brief view', () => {
-  test('answering with 1: one message, the trail grows by one chip, Studio’s thought is up, the brief gains the sentence, the screen fires then cools, the character waits at home for the next question', async ({ page, request }) => {
+  test('answering with 1: one message, the trail grows by one chip, Studio’s thought is up, the brief gains the sentence, the canvas flies to the site map and draws the screen in, the character waits at home for the next question', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'DRAFTING');
     const calls = await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, hold: 800 });
@@ -66,7 +82,7 @@ test.describe('the Brief view', () => {
     await expect(tiles(page).locator('.k-tile__t')).toHaveText(['Today’s patients, in order', 'Their week', 'Notes still to write']);
     await expect(decide(page)).toContainText('Decide for me');   // a quiet row after the answers, not a tile
     await expect(decide(page).locator('.k-kbd')).toHaveText('4');   // its number key is the next one
-    await expect(node(page, 'my-day')).toHaveCount(0);
+    await expect(piece(page, 'page:my-day')).toHaveCount(0);
     await expect(page.locator('.k-composer__hint')).toContainText('to answer');
 
     await page.keyboard.press('1');
@@ -75,11 +91,13 @@ test.describe('the Brief view', () => {
     await expect(thinking(page)).toHaveText(/\S/);   // while Studio reads, the thread says what it is doing: never a caret alone
     await expect(question(page)).toHaveCount(0);
 
-    // the brief gains its sentence (and says it once, politely); the map fires the screen, then it cools (the rail's row for the piece is read in interview-turn.spec.ts, on a held stream)
+    // the brief gains its sentence (and says it once, politely); the canvas plays it: the camera on the site map, where the screen draws in, then the whole world fitted again
+    // (the rail's row for the piece is read in interview-turn.spec.ts, on a held stream)
     await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day');
     await expect(page.locator('.s-panel p.k-sr[aria-live="polite"]')).toContainText('My day');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'planned', { timeout: 5000 });
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'region:pages');
+    await expect(piece(page, 'page:my-day')).toBeVisible();
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 8000 });
 
     // the next question; the character waits at home on the composer, not by its note on the map (appointments change on Appointments: "Who hears about changes?" hangs beside it)
     await expect(heading(page)).toHaveText('Who should hear when an appointment changes?');
@@ -249,47 +267,62 @@ test.describe('the Brief view', () => {
     await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
   });
 
-  test('the brief and the map light each other: a mention, a sentence, a screen', async ({ page, request }) => {
+  test('the brief and the canvas light each other: a mention, a sentence, a screen, a record, a workflow, a person', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 6 });
     await open(page);
-    const board = page.locator('.s-fm-board'), lit = (id: string) => node(page, id);
-    // a mention lights its screen and dims the rest; every place the brief names it lights too
+    const lit = (key: string) => expect.poll(() => markOf(page, key));
+    // a mention lights its piece; every place the brief names it lights too
     const today = doc(page).locator('.k-mention[data-ref="page:today"]').first();
     await today.hover();
-    await expect(board).toHaveAttribute('data-lit', '');
-    await expect(lit('today')).toHaveClass(/is-lit/);
-    await expect(lit('clinics')).not.toHaveClass(/is-lit/);
-    await expect(lit('clinics')).toHaveCSS('opacity', '0.4');
+    await lit('page:today').toBe('lit');
+    await lit('page:clinics').toBe('');
     await expect(today).toHaveClass(/is-lit/);
+    // a record's mention lights its table and its workflow; a person's, their area
+    await doc(page).locator('.k-mention[data-ref="rec:appointment"]').first().hover();
+    await lit('table:Appointment').toBe('lit');
+    await lit('flow:appointmentFlow').toBe('lit');
+    await lit('page:today').toBe('');
+    await doc(page).locator('.k-mention[data-ref="role:frontDesk"]').first().hover();
+    await lit('area:frontDesk').toBe('lit');
     // a sentence, hovered or written in, lights what all its mentions name ("Patients can move or cancel…": the patient's screen)
     await page.mouse.move(0, 0);
-    await expect(board).not.toHaveAttribute('data-lit', '');
+    await lit('area:frontDesk').toBe('');
     await doc(page).locator('[data-line="rule-1"] .k-briefpiece__text').focus();
-    await expect(lit('book')).toHaveClass(/is-lit/);
-    await expect(lit('today')).not.toHaveClass(/is-lit/);
-    // a screen lights its sentences, and where the brief names it
-    await lit('today').hover();
+    await lit('page:book').toBe('lit');
+    await lit('page:today').toBe('');
+    // the workflow's own sentence lights the workflow
+    await doc(page).locator('[data-line="flow-appointment"] .k-briefpiece__text').hover();
+    await lit('flow:appointmentFlow').toBe('lit');
+    // a screen lights its sentences, and where the brief names it; so does a table, and a workflow its own sentence
+    await piece(page, 'page:today').hover();
     await expect(doc(page).locator('[data-line="screen-today"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
     await expect(today).toHaveClass(/is-lit/);
     await expect(doc(page).locator('[data-line="rule-1"] > .k-briefpiece__text')).not.toHaveClass(/is-lit/);
+    await lit('page:today').toBe('lit');
+    await piece(page, 'table:Clinic').hover();
+    await expect(doc(page).locator('.k-mention[data-ref="rec:clinic"]').first()).toHaveClass(/is-lit/);
+    await piece(page, 'flow:appointmentFlow').hover({ position: { x: 8, y: 8 } });
+    await expect(doc(page).locator('[data-line="flow-appointment"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
+    await page.mouse.move(0, 0);
+    await expect(doc(page).locator('.is-lit')).toHaveCount(0);
   });
 
-  test('a click on a screen opens the brief on its first sentence and keeps both lit until Esc', async ({ page, request }) => {
+  test('a press on a piece opens the brief on its first sentence and keeps both lit until Esc', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 6 });
     await open(page);
     const sentence = doc(page).locator('[data-line="screen-invoices"] > .k-briefpiece__text');
     await expect(sentence).not.toBeInViewport();
-    await node(page, 'invoices').click();
+    await piece(page, 'page:invoices').click();
     await expect(sentence).toBeInViewport();
     await expect(sentence).toHaveClass(/is-lit/);
-    await page.mouse.move(0, 0);   // held: leaving the map keeps both lit
+    await page.mouse.move(0, 0);   // held: leaving the canvas keeps both lit
     await expect(sentence).toHaveClass(/is-lit/);
-    await expect(node(page, 'invoices')).toHaveClass(/is-lit/);
+    expect(await markOf(page, 'page:invoices')).toBe('lit');
     await page.keyboard.press('Escape');
     await expect(sentence).not.toHaveClass(/is-lit/);
-    await expect(page.locator('.s-fm-board')).not.toHaveAttribute('data-lit', '');
+    await expect.poll(() => markOf(page, 'page:invoices')).toBe('');
   });
 
   test('while a sentence is being written, the map lights it without moving the caret or the page', async ({ page, request }) => {
@@ -300,7 +333,7 @@ test.describe('the Brief view', () => {
     await rule.focus();
     await page.keyboard.press('ControlOrMeta+End');
     const before = await page.evaluate(() => ({ top: document.querySelector('.s-brief-body')!.scrollTop, at: getSelection()!.focusOffset }));
-    await node(page, 'appointments').hover();
+    await piece(page, 'page:appointments').hover();
     await expect(doc(page).locator('[data-line="screen-appointments"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
     await page.mouse.move(0, 0);
     await expect(rule).toBeFocused();
@@ -322,7 +355,7 @@ test.describe('the Brief view', () => {
     await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day');   // shown live while Studio wrote it
     await expect(page.locator('.k-toast')).toHaveText('Studio couldn’t save that to the brief.');   // not "couldn’t read that": it read it
     await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);   // the brief as stored: without it
-    await expect(node(page, 'my-day')).toHaveCount(0);
+    await expect(piece(page, 'page:my-day')).toHaveCount(0);
     expect(reads).toBeGreaterThan(before);
     await expect(page.locator('.k-toast')).toHaveCount(1);
   });
@@ -387,7 +420,7 @@ test.describe('the Brief view', () => {
     return words;
   }
 
-  test('words written into the brief are an edit, not an answer: POST /brief/edits, the open question and the thread stay as they were, and the map fires for what Studio recorded', async ({ page, request }) => {
+  test('words written into the brief are an edit, not an answer: POST /brief/edits, the open question and the thread stay as they were, and the canvas plays what Studio recorded', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'DRAFTING');
     const calls = await asking(page, request, { answered: 7, edit: { patch: ANSWER_PHYSIO, hold: 300 } });
@@ -400,16 +433,17 @@ test.describe('the Brief view', () => {
     const asked = await question(page).elementHandle();   // the same element after the edit means the same question: it is keyed by its id
     const lines = await thread(page).innerText();
     const readsBefore = messageReads;
-    await expect(node(page, 'my-day')).toHaveCount(0);
+    await expect(piece(page, 'page:my-day')).toHaveCount(0);
 
     await writeKeeps(page);
     await expect.poll(() => calls.edits).toEqual(['It keeps patients, appointments, clinics and invoices and referrals.']);
     expect(calls.messages).toEqual([]);   // not an answer
     expect(calls.patch).toEqual([]);      // and not one field of the brief
-    // what Studio recorded shows in the brief and fires its screen on the map, then it cools
+    // what Studio recorded shows in the brief, and the canvas plays it: the camera on the site map, the screen drawn in, then everything fitted
     await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'planned', { timeout: 5000 });
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'region:pages');
+    await expect(piece(page, 'page:my-day')).toBeVisible();
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 8000 });
     // the question is the one that was open: same words, same answers, same element, still answerable; the thread has no new line
     await expect(title).toHaveText('What should a physio see first each morning?');
     expect(await tiles(page).locator('.k-tile__t').allTextContents()).toEqual(options);
@@ -629,7 +663,7 @@ test.describe('the Brief view', () => {
     await expect(rail('Map')).toBeVisible();
     await rail('Map').click();
     await expect(map).toBeVisible();
-    await expect(node(page, 'today')).toBeVisible();
+    await expect(piece(page, 'page:today')).toBeVisible();
     await page.getByRole('button', { name: 'Layout' }).click();
     await page.getByRole('menu', { name: 'Layout' }).getByRole('menuitemcheckbox', { name: 'Brief' }).click();
     await page.keyboard.press('Escape');
@@ -650,7 +684,7 @@ test.describe('the Brief view', () => {
     await show.getByRole('button', { name: 'Map' }).click();
     await expect(page.locator('.s-brief-map')).toBeVisible();
     await expect(page.locator('.s-brief-body')).toBeHidden();
-    await expect(node(page, 'today')).toBeVisible();
+    await expect(piece(page, 'page:today')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     // Cinder's home is out of sight with the conversation: it is not drawn over the map
     await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().shown)).toBe(false);
@@ -658,22 +692,17 @@ test.describe('the Brief view', () => {
     await shot(page, 'brief-view-390');
   });
 
-  test('(Review Focus 1) a 40-character screen title is cut in its node and whole in its tooltip', async ({ page, request }) => {
+  test('(Review Focus 1) a 40-character screen title is cut inside its card on the canvas, never over the card next to it', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     const title = 'Today at the front desk of all six sites';
     expect(title).toHaveLength(40);
     await asking(page, request, { answered: 9, ready: true, brief: (b) => { b.screens.find((s) => s.key === 'today')!.title = title; } });
     await open(page);
-    const name = node(page, 'today').locator('.s-fm-node__name');
+    const card = piece(page, 'page:today'), name = card.locator('header span').first();
     await expect(name).toHaveText(title);
     expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    const box = (await node(page, 'today').boundingBox())!, inner = (await name.boundingBox())!;
+    const box = (await card.boundingBox())!, inner = (await name.boundingBox())!;
     expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width);
-    await name.hover();
-    await expect(page.locator('#k-tip')).toHaveText(title);
-    // the plan stage draws a page's parts, not what happens there (its sentence in the brief says that): the node is read with its name and its parts
-    await expect(node(page, 'today').locator('.s-fm-node__sub')).toHaveCount(0);
-    await expect(node(page, 'today')).toHaveAttribute('aria-label', new RegExp(`^${title}: \\S`));
   });
 });
 
@@ -682,32 +711,15 @@ type Held = { text: string; label?: string; about?: string };
 const holding = (...held: Held[]) => (b: BriefData) => { (b as unknown as { openQuestions: Held[] }).openQuestions = held; };
 
 /**
- * The questions the interview left open, as dashed notes on the map (item 6): the one being asked and the brief's own `openQuestions`, each at
- * the screen it is about. Harbour's lanes: Patient (Book online), Front desk (Appointments, Today, Patients, Invoices), Physio (My day),
- * Operations manager (Clinics).
+ * The questions the interview left open, as dashed notes on the map (item 6): the one being asked and the brief's own `openQuestions`, each on
+ * the piece it is about. On an app's canvas a note sits on its piece's top edge: a pin while the camera is far off, its words close up (its size
+ * on screen is the same at any zoom); several on one piece are one note that counts them. A website's flow map hangs them in cells (the last test).
  */
 test.describe('open questions on the map', () => {
   const box = async (loc: Locator) => (await loc.boundingBox())!;
-  const looks = (loc: Locator) => loc.evaluate((e) => { const c = getComputedStyle(e); return { text: c.color, line: c.borderTopColor, fill: c.backgroundColor, style: c.borderTopStyle }; });
+  const looks = (loc: Locator) => loc.evaluate((e) => { const c = getComputedStyle(e); return { line: c.borderTopColor, style: c.borderTopStyle }; });
   /** A design token as the browser computes it, to compare with what a piece wears. */
   const token = (page: Page, name: string) => page.evaluate((n) => { const d = document.createElement('div'); d.style.color = `var(--${n})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, name);
-  const upright = async (page: Page) => (await page.locator('.s-fm-board').getAttribute('data-orient')) === 'v';
-  /**
-   * The screens and notes a question's link is drawn through: points sampled along the path of each link (but its first and last 4px, where it
-   * meets its own two ends), against the boxes of every screen and note, each shrunk by a pixel. Empty when no link runs over any.
-   */
-  const through = (page: Page) => page.evaluate(() => {
-    const boxes = [...document.querySelectorAll<HTMLElement>('.s-fm-node, .s-fm-ask')].map((e) => ({ id: e.dataset.node ?? `note:${e.dataset.note}`, ...e.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number } }));
-    const out: string[] = [];
-    for (const path of document.querySelectorAll<SVGPathElement>('.s-fm-edge[data-edge^="qe-"] path.s-fm-line')) {
-      const id = (path.parentElement as unknown as HTMLElement).dataset.edge!, m = path.getScreenCTM()!, len = path.getTotalLength();
-      for (let l = 4; l <= len - 4; l += 2) {
-        const p = path.getPointAtLength(l), at = new DOMPoint(p.x, p.y).matrixTransform(m);
-        for (const b of boxes) if (at.x > b.x + 1 && at.x < b.x + b.width - 1 && at.y > b.y + 1 && at.y < b.y + b.height - 1) out.push(`${id} runs through ${b.id}`);
-      }
-    }
-    return [...new Set(out)];
-  });
   /**
    * The words of the map that Cinder's drawn body covers: the body's pixels (its svg's rects) against the text of every `[data-key]` piece (a
    * screen's name and what happens there, a note's label). Empty while Cinder is not on screen.
@@ -718,20 +730,32 @@ test.describe('open questions on the map', () => {
     if (!px.length) return [];
     const body = { l: Math.min(...px.map((r) => r.left)), r: Math.max(...px.map((r) => r.right)), t: Math.min(...px.map((r) => r.top)), b: Math.max(...px.map((r) => r.bottom)) };
     const out: string[] = [], range = document.createRange();
-    for (const piece of document.querySelectorAll<HTMLElement>('.s-fm [data-key]')) {
+    for (const piece of document.querySelectorAll<HTMLElement>(':is(.s-fm, .s-brief-canvas) [data-key], .s-cv-note')) {
       for (const walk = document.createTreeWalker(piece, NodeFilter.SHOW_TEXT); walk.nextNode();) {
         const text = walk.currentNode as Text;
         if (!/\S/.test(text.data)) continue;
         range.selectNodeContents(text);
-        for (const q of range.getClientRects()) if (Math.min(body.r, q.right) - Math.max(body.l, q.left) > 1 && Math.min(body.b, q.bottom) - Math.max(body.t, q.top) > 1) out.push(`${piece.dataset.key}: ${text.data.trim()}`);
+        for (const q of range.getClientRects()) if (Math.min(body.r, q.right) - Math.max(body.l, q.left) > 1 && Math.min(body.b, q.bottom) - Math.max(body.t, q.top) > 1) out.push(`${piece.dataset.key ?? piece.dataset.note}: ${text.data.trim()}`);
       }
     }
     return [...new Set(out)];
   });
   /** Two boxes share ground. */
   const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
+  /** A note sits on its piece: on its top edge, towards its right. */
+  const onIt = async (n: Locator, p: Locator) => {
+    const [a, b] = [await box(n), await box(p)];
+    const cx = a.x + a.width / 2, cy = a.y + a.height / 2;
+    return Math.abs(cy - b.y) < 3 && cx > b.x && cx <= b.x + b.width + 1;
+  };
+  /** The camera close up on a piece (a wheel over it, as the person would): notes show their words. */
+  const closeUp = async (page: Page, key: string) => {
+    const b = await box(piece(page, key));
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -240); await page.waitForTimeout(60); }
+  };
 
-  test('the open question is a dashed note at its screen’s column, in another lane, brighter than the ones the brief holds open; hovering shows the whole question and lights its screen', async ({ page, request }) => {
+  test('the open question is a dashed note on the piece it is about, brighter than the ones the brief holds open; hovering shows the whole question and lights its piece', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 8, brief: holding({ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }) });
     await open(page);
@@ -739,70 +763,51 @@ test.describe('open questions on the map', () => {
     await expect(asked).toHaveText('Who hears about changes?');
     await expect(held).toHaveText('Leave counts as covered?');
     await expect(asked).toHaveAttribute('role', 'note');
-    await expect(asked).toHaveAttribute('data-state', 'ask');
-    await expect(held).toHaveAttribute('data-state', 'raw');
-
-    // where: along the journey at Appointments’ column, across in Physio’s lane (the nearest free one: Patient’s holds Book online)
-    const along = (await upright(page)) ? 'y' : 'x', across = along === 'y' ? 'x' : 'y', size = across === 'x' ? 'width' : 'height';
-    const at = await box(node(page, 'appointments')), q = await box(asked), physio = await box(page.locator('.s-fm-lane[data-lane="2"]'));
-    expect(Math.abs(q[along] - at[along])).toBeLessThan(2);
-    expect(q[across] + q[size] / 2).toBeGreaterThan(physio[across]);
-    expect(q[across] + q[size] / 2).toBeLessThan(physio[across] + physio[size]);
-    // the held one hangs at Invoices’ column the same way, and the two never share a cell
-    expect(Math.abs((await box(held))[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);
-    expect(overlap(q, await box(held))).toBe(false);
-    // its link is dashed, as the artifact's q3c is: `ask` while it is the question being asked, `raw` for a held one; the journey's stays solid
-    const link = (id: string) => page.locator(`.s-fm-edge[data-edge="${id}"]`);
-    await expect(link('qe-q-open')).toHaveAttribute('data-state', 'ask');
-    await expect(link('qe-q-0')).toHaveAttribute('data-state', 'raw');
-    for (const id of ['qe-q-open', 'qe-q-0']) await expect(link(id).locator('.s-fm-line')).toHaveCSS('stroke-dasharray', '3px, 5px');
-    await expect(link('go-book-today').locator('.s-fm-line')).toHaveCSS('stroke-dasharray', 'none');
-    expect(await through(page)).toEqual([]);
-
-    // dashed and quiet; the one being asked is the brighter: text-secondary on a line-control border, against text-muted on line-strong
+    await expect(asked).toHaveAttribute('data-asking', '');
+    await expect(held).not.toHaveAttribute('data-asking', '');
+    // where: on the piece each is about (the question names the appointment: its table; the held one, Invoices), and never on each other
+    expect(await onIt(asked, piece(page, 'table:Appointment'))).toBe(true);
+    expect(await onIt(held, piece(page, 'page:invoices'))).toBe(true);
+    expect(overlap(await box(asked), await box(held))).toBe(false);
+    // dashed; the one being asked is the brighter (the ember line, against a quiet one)
     const [a, h] = [await looks(asked), await looks(held)];
     expect([a.style, h.style]).toEqual(['dashed', 'dashed']);
-    expect([a.fill, h.fill]).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
-    expect(a.text).toBe(await token(page, 'text-secondary'));
-    expect(h.text).toBe(await token(page, 'text-muted'));
-    expect(a.line).toBe(await token(page, 'line-control'));
-    expect(h.line).toBe(await token(page, 'line-strong'));
-
-    // the tooltip is the whole question, and the screen it is about lights with it
+    expect(a.line).toBe(await token(page, 'ember'));
+    expect(h.line).toBe(await token(page, 'line-control'));
+    // the tooltip is the whole question, and the piece it is about lights with it
     await asked.hover();
     await expect(page.locator('#k-tip')).toHaveText('Who should hear when an appointment changes?');
-    await expect(node(page, 'appointments')).toHaveClass(/is-lit/);
-    await expect(held).toHaveCSS('opacity', '0.4');   // the rest step back, as every piece does
+    await expect.poll(() => markOf(page, 'table:Appointment')).toBe('lit');
     await page.mouse.move(0, 0);
-    await expect(page.locator('.s-fm-board')).not.toHaveAttribute('data-lit', '');
+    await expect.poll(() => markOf(page, 'table:Appointment')).toBe('');
+    // close up its words show, at the same size on screen
+    await closeUp(page, 'table:Appointment');
+    await expect(asked).toHaveAttribute('data-near', '');
+    await expect(asked.locator('.s-cv-note__t')).toBeVisible();
+    expect((await box(asked)).height).toBeLessThan(30);
   });
 
-  test('the answer arrives: the note goes at once, the answer’s screen fires as usual, and the next question brings its own note', async ({ page, request }) => {
+  test('the answer arrives: the note goes at once, the canvas plays it, and the next question brings its own note', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 6, patch: ANSWER_PHYSIO, hold: 900 });
     await open(page);
     await expect(note(page)).toHaveText('If they miss it?');   // about Today
-    // Today’s column: Patient’s cell below Book online has the journey coming down through it, and Physio’s is free (its screen is not written yet)
-    const along = (await upright(page)) ? 'y' : 'x', across = along === 'y' ? 'x' : 'y', size = across === 'x' ? 'width' : 'height';
-    const today = await box(node(page, 'today')), q = await box(note(page)), physio = await box(page.locator('.s-fm-lane[data-lane="2"]'));
-    expect(Math.abs(q[along] - today[along])).toBeLessThan(2);
-    expect(q[across] + q[size] / 2).toBeGreaterThan(physio[across]);
-    expect(q[across] + q[size] / 2).toBeLessThan(physio[across] + physio[size]);
+    expect(await onIt(note(page), piece(page, 'page:today'))).toBe(true);
     await page.keyboard.press('1');
     await expect(note(page)).toHaveCount(0);   // while Studio reads the answer there is no open question
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'planned', { timeout: 6000 });
+    await expect(piece(page, 'page:my-day')).toBeVisible({ timeout: 8000 });
     await expect(heading(page)).toHaveText('What should a physio see first each morning?');
-    await expect(note(page)).toHaveText('Their first screen?');   // about the physio: the screen the answer just wrote
+    await expect(note(page)).toHaveText('Their first screen?');   // about the physio: the area the answer just made
+    await expect.poll(() => onIt(note(page), piece(page, 'area:physio')), { timeout: 8000 }).toBe(true);
     await expect.poll(() => home(page), { timeout: 6000 }).toBe(true);   // the character is home on the composer, listening: it does not walk to the note
   });
 
-  test('a question about a screen that is not on the map yet has no note: it stays a sentence and a line in the thread', async ({ page, request }) => {
+  test('a question about what the canvas does not draw yet has no note: it stays a sentence and a line in the thread', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 7 });   // the physio’s first screen: the physio has none yet
+    await asking(page, request, { answered: 7 });   // the physio’s first screen: the physio has no area yet (a screen they share with others is not theirs)
     await open(page);
     await expect(heading(page)).toHaveText('What should a physio see first each morning?');
-    await expect(page.locator('.s-fm-ask')).toHaveCount(0);
+    await expect(page.locator('.s-cv-note[data-asking]')).toHaveCount(0);
     await expect.poll(() => home(page), { timeout: 3000 }).toBe(true);   // the character is home, as with any open question
   });
 
@@ -816,12 +821,9 @@ test.describe('open questions on the map', () => {
     await open(page);
     await expect(doc(page).locator('[data-line^="open-"]')).toHaveCount(3);
     await expect(note(page, 'q-0')).toHaveCount(0);   // names nothing, and its words name nothing
-    await expect(note(page, 'q-1')).toHaveCount(1);   // its words name the invoices (a record the Invoices screen is about)
-    await expect(note(page, 'q-1')).toHaveText('Do invoices go out on the day?');
-    await expect(note(page, 'q-2')).toHaveCount(1);   // role:physio: the first screen in their lane
-    const along = (await upright(page)) ? 'y' : 'x';
-    expect(Math.abs((await box(note(page, 'q-1')))[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);
-    expect(Math.abs((await box(note(page, 'q-2')))[along] - (await box(node(page, 'my-day')))[along])).toBeLessThan(2);
+    await expect(note(page, 'q-1')).toHaveText('Do invoices go out on the day?');   // its words name the invoices: their table
+    expect(await onIt(note(page, 'q-1'), piece(page, 'table:Invoice'))).toBe(true);
+    expect(await onIt(note(page, 'q-2'), piece(page, 'area:physio'))).toBe(true);   // role:physio: their area
   });
 
   test('at 1440, with a question open, Cinder is at home on the composer (not by the question’s note) and covers none of the map’s words', async ({ page, request }) => {
@@ -836,7 +838,7 @@ test.describe('open questions on the map', () => {
     expect(await covered(page)).toEqual([]);
   });
 
-  test('at 1100 with the map open, the note at the clipped edge is nothing Cinder goes to: it stays at home on the composer whether or not the pane is scrolled to the note, and covers none of the map’s words', async ({ page, request }) => {
+  test('at 1100 with the map open, the canvas fits it whole: every note is inside the pane, and Cinder stays at home covering none of the map’s words', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 8, brief: holding({ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }) });
     await page.setViewportSize({ width: 1100, height: 760 });
@@ -844,66 +846,29 @@ test.describe('open questions on the map', () => {
     await page.locator('.s-brief-split > .k-rail[aria-label="Map"]').click();
     await expect(note(page)).toBeVisible();
     await settled(page);
-    const wholly = () => page.evaluate(() => {
-      const n = document.querySelector('.s-fm [data-note="q-open"]')!.getBoundingClientRect(), p = document.querySelector('.s-fm')!.getBoundingClientRect();
-      return n.left >= p.left && n.right <= p.right && n.top >= p.top && n.bottom <= p.bottom;
-    });
-    expect(await wholly()).toBe(false);                 // Physio’s lane is cut by the pane’s edge
-    expect(await home(page)).toBe(true);
-    expect(await covered(page)).toEqual([]);
-    // scrolled until the note is wholly in view, the character still has no reason to go to it; scrolled back, it is as it was
-    await note(page).evaluate((el) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
-    await expect.poll(() => wholly()).toBe(true);
-    await page.waitForTimeout(600);
-    await settled(page);
+    const pane = await box(canvas(page));
+    for (const n of [note(page), note(page, 'q-0')]) {
+      const b = await box(n);
+      expect(b.x >= pane.x && b.x + b.width <= pane.x + pane.width && b.y >= pane.y && b.y + b.height <= pane.y + pane.height).toBe(true);
+    }
     expect(await home(page)).toBe(true);
     expect(await perch(page)).not.toBe('note:q-open');
     expect(await covered(page)).toEqual([]);
-    await page.locator('.s-fm').evaluate((el) => { el.scrollLeft = 0; el.scrollTop = 0; });
-    await page.waitForTimeout(300);
-    await settled(page);
-    expect(await home(page)).toBe(true);
-    expect(await covered(page)).toEqual([]);
   });
 
-  test('a link never runs over a screen: a question about the front desk’s first screen goes round by the gutter, and one about Book online, two lanes from a free cell, gets a new column', async ({ page, request }) => {
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 8, brief: holding({ text: 'Who covers the front desk at lunch?', label: 'Lunch cover?', about: 'role:frontDesk' }, { text: 'Where do patients book?', label: 'Where do they book?', about: 'page:book' }) });
-    await open(page);
-    const along = (await upright(page)) ? 'y' : 'x', across = along === 'y' ? 'x' : 'y', size = across === 'x' ? 'width' : 'height';
-    const [asked, lunch, book] = [await box(note(page)), await box(note(page, 'q-0')), await box(note(page, 'q-1'))];
-    const at = async (id: string) => box(node(page, id));
-    const lane = async (i: number) => box(page.locator(`.s-fm-lane[data-lane="${i}"]`));
-    const inLane = async (b: typeof asked, i: number) => { const l = await lane(i), c = b[across] + b[size] / 2; return c > l[across] && c < l[across] + l[size]; };
-    // the open question (about appointments) takes Physio’s cell at Appointments’ row; the lunch question, with that taken, goes to a neighbouring row of another lane (Patient’s, by Patients), not to the end of Front desk’s lane
-    expect(Math.abs(asked[along] - (await at('appointments'))[along])).toBeLessThan(2);
-    expect(await inLane(asked, 2)).toBe(true);
-    expect(Math.abs(lunch[along] - (await at('patients'))[along])).toBeLessThan(2);
-    expect(await inLane(lunch, 0)).toBe(true);
-    // the Book online question: the only free cell in its row has Appointments between, so it hangs after the last row, in the lane beside
-    expect(book[along]).toBeGreaterThan((await at('invoices'))[along]);
-    expect(await inLane(book, 1)).toBe(true);   // Front desk’s lane, past its last screen
-    expect(await through(page)).toEqual([]);
-    for (const id of ['qe-q-open', 'qe-q-0', 'qe-q-1']) await expect(page.locator(`.s-fm-edge[data-edge="${id}"] .s-fm-line`)).toHaveCSS('stroke-dasharray', '3px, 5px');
-  });
-
-  test('ten open questions each find a free cell, and none sits on a screen or on another note', async ({ page, request }) => {
+  test('ten open questions about one screen are one note on it that counts them, with every question in its tooltip; it covers no other note', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     const many = Array.from({ length: 10 }, (_, i) => ({ text: `Question ${i + 1} about the front desk?`, label: `Question ${i + 1}?`, about: 'page:today' }));
-    await asking(page, request, { answered: 9, ready: true, brief: holding(...many) });
+    await asking(page, request, { answered: 9, ready: true, brief: holding(...many, { text: 'Who pays the deposit?', label: 'Who pays?', about: 'page:invoices' }) });
     await open(page);
-    await expect(page.locator('.s-fm-ask')).toHaveCount(10);
-    await expect(doc(page).locator('[data-line^="open-"]')).toHaveCount(10);
-    const notes = await Promise.all(Array.from({ length: 10 }, async (_, i) => box(note(page, `q-${i}`))));
-    const screens = await Promise.all(['book', 'appointments', 'today', 'patients', 'invoices', 'my-day', 'clinics'].map((id) => box(node(page, id))));
-    const board = await box(page.locator('.s-fm-board'));
-    expect(await through(page)).toEqual([]);   // and no link runs over a screen or a note
-    notes.forEach((n, i) => {
-      for (const other of notes.slice(i + 1)) expect(overlap(n, other)).toBe(false);
-      for (const s of screens) expect(overlap(n, s)).toBe(false);
-      expect(n.x).toBeGreaterThanOrEqual(board.x - 1);
-      expect(n.x + n.width).toBeLessThanOrEqual(board.x + board.width + 1);
-    });
+    await expect(doc(page).locator('[data-line^="open-"]')).toHaveCount(11);
+    await expect(page.locator('.s-cv-note')).toHaveCount(2);
+    const today = note(page, 'q-0');
+    await expect(today).toHaveAttribute('data-notes', Array.from({ length: 10 }, (_, i) => `q-${i}`).join(' '));
+    await expect(today.locator('.s-cv-note__n')).toHaveText('10');
+    await expect(today).toHaveAttribute('data-tip', many.map((q) => q.text).join(' · '));
+    expect(await onIt(today, piece(page, 'page:today'))).toBe(true);
+    expect(overlap(await box(today), await box(note(page, 'q-10')))).toBe(false);
   });
 
   test('a long label is cut in its note and whole in its tooltip; a note without a label is made from the question’s first words', async ({ page, request }) => {
@@ -914,12 +879,12 @@ test.describe('open questions on the map', () => {
     await expect(note(page, 'q-0')).toHaveText('Should a recorded leave day…?');
     await note(page, 'q-0').hover();
     await expect(page.locator('#k-tip')).toHaveText(text);
-    const cut = note(page, 'q-1'), lane = await box(page.locator('.s-fm-lane[data-lane="2"]'));
-    await expect(cut).toHaveAttribute('data-trunc', '');
-    expect(await cut.locator('> span').evaluate((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight)).toBe(true);
-    const q = await box(cut);
-    expect(q.width).toBeLessThanOrEqual(lane.width + 1);   // never wider than the lane it hangs in (or the column, in lanes)
     await page.mouse.move(0, 0);
+    await closeUp(page, 'page:patients');
+    const cut = note(page, 'q-1');
+    await expect(cut).toHaveAttribute('data-near', '');
+    expect(await cut.locator('.s-cv-note__t').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    expect((await box(cut)).width).toBeLessThanOrEqual((await box(piece(page, 'page:patients'))).width + 1);   // never wider than the card it sits on
     await cut.hover();
     await expect(page.locator('#k-tip')).toHaveText(`${long}?`);
   });
@@ -933,7 +898,7 @@ test.describe('open questions on the map', () => {
     const url = `${MOCK}/projects/harbour/brief`;
     try {
       await open(page);
-      await expect(page.locator('.s-fm-ask')).toHaveCount(0);
+      await expect(page.locator('.s-cv-note')).toHaveCount(0);
       const group = doc(page).locator('[data-group="how"]');
       await group.hover();
       await group.getByRole('button', { name: 'Add a detail' }).click();
@@ -942,7 +907,7 @@ test.describe('open questions on the map', () => {
       await expect.poll(() => sent).toEqual([words]);
       await expect(note(page, 'q-0')).toHaveText('Who pays when an appointment is…?', { timeout: 10_000 });   // the label made from its first words
       await expect(doc(page).locator('[data-line="open-0"] .k-briefpiece__text')).toHaveText(words);
-      expect(await box(note(page, 'q-0'))).toBeTruthy();
+      await expect(note(page, 'q-0')).toHaveAttribute('data-of', 'table:Appointment');   // what the words name
       const stored = ((await (await request.get(url)).json()) as { data: { openQuestions: unknown[]; rules: { text: string }[] } }).data;
       expect(stored.openQuestions).toEqual([{ text: words, label: 'Who pays when an appointment is…?', about: 'rec:appointment' }]);   // the first thing the words name
       expect(stored.rules.some((r) => r.text === words)).toBe(false);   // nothing was guessed into a rule
@@ -963,7 +928,7 @@ test.describe('open questions on the map', () => {
     }
   });
 
-  test('on a phone the notes keep the same cells: beside their screens in the lanes, over nothing, and the page does not widen', async ({ page, request }) => {
+  test('on a phone the notes sit on their pieces, over no other note, and the page does not widen', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 8, brief: holding({ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }) });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -973,15 +938,12 @@ test.describe('open questions on the map', () => {
     await expect(note(page)).toBeVisible();
     await expect(note(page, 'q-0')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const upright = await page.locator('.s-fm-board').getAttribute('data-orient') === 'v', along = upright ? 'y' : 'x';
-    const asked = await box(note(page)), held = await box(note(page, 'q-0'));
-    expect(Math.abs(asked[along] - (await box(node(page, 'appointments')))[along])).toBeLessThan(2);   // Appointments’ column
-    expect(Math.abs(held[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);       // Invoices’ column
-    for (const id of ['book', 'appointments', 'today', 'patients', 'invoices', 'my-day', 'clinics']) for (const n of [asked, held]) expect(overlap(n, await box(node(page, id)))).toBe(false);
-    expect(overlap(asked, held)).toBe(false);
+    expect(await onIt(note(page), piece(page, 'table:Appointment'))).toBe(true);
+    expect(await onIt(note(page, 'q-0'), piece(page, 'page:invoices'))).toBe(true);
+    expect(overlap(await box(note(page)), await box(note(page, 'q-0')))).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await settled(page);
-    expect(await covered(page)).toEqual([]);   // Cinder covers none of the map’s words (it is at home, out of sight with the conversation, or on a perch that is clear)
+    expect(await covered(page)).toEqual([]);   // Cinder covers none of the map’s words (it is at home, out of sight with the conversation)
     await shot(page, 'brief-view-ask-390');
   });
 
@@ -1102,7 +1064,7 @@ test.describe('screenshots', () => {
 
 /**
  * Answer previews (item 5): pointing at an answer of the open question (or focusing it) previews what the interviewer wrote for it, as interview-v2 does:
- * ghost (dashed) pieces on the map, a dashed ghost sentence when only the brief is in view. Heat, Cinder and motion read the real brief only. These tests
+ * ghost (dashed) pieces on the canvas (what the answer takes out stays drawn, dashed and faded), a dashed ghost sentence when only the brief is in view. Heat, Cinder and motion read the real brief only. These tests
  * give the transcript's open question the effects its stored message would have (`asking`'s `effects`, or the real DRAFTING seed's own).
  */
 test.describe('answer previews', () => {
@@ -1118,57 +1080,76 @@ test.describe('answer previews', () => {
   const box = async (loc: Locator) => (await loc.boundingBox())!;
   /** The `i`th answer of the open question (a tile; "Decide for me" is `decide`, a row of its own). */
   const option = (page: Page, i: number) => tiles(page).nth(i);
-  const ghosts = (page: Page) => page.locator('.s-fm [data-state="ghost"]');
+  /** The pieces of the canvas a preview marks: what it adds or changes (`ghost`), what it takes out (`gone`). */
+  const ghosts = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.s-brief-canvas [data-key]')].filter((el) => /^(ghost|gone)$/.test(getComputedStyle(el).getPropertyValue('--mark').trim())).map((el) => el.getAttribute('data-key')));
   const ghostDoc = (page: Page) => doc(page).locator('.s-brief-ghost');
   /** What runs on the map right now: a preview never starts anything there. */
-  const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && (a.effect as KeyframeEffect | null)?.target?.closest?.('.s-fm')).length);
+  const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && (a.effect as KeyframeEffect | null)?.target?.closest?.('.s-brief-canvas, .s-fm')).length);
+  const myDay = (page: Page) => expect.poll(() => markOf(page, 'page:my-day'));
   const frames = (m: Msg) => [...m.text.split(/(?<= )/).map((w) => ({ type: 'question.delta', text: w })), { type: 'question.done', id: m.id, dimension: m.dimension, suggestions: m.suggestions, label: m.label ?? '', about: m.about ?? '' }];
   const transcript = async (request: APIRequestContext) => (await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as Msg[];
 
-  test('pointing at an answer previews what it adds: a ghost screen with its lines; another answer swaps it, the gaps keep it, leaving clears it, and nothing real moves', async ({ page, request }) => {
+  test('pointing at an answer previews what it adds: a ghost screen and the area it brings, dashed; another answer swaps it, the gaps keep it, leaving clears it, and nothing real moves', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 7, effects: PHYSIO });
     await open(page);
-    await expect(node(page, 'my-day')).toHaveCount(0);
+    await expect(piece(page, 'page:my-day')).toHaveCount(0);
     const at = await perch(page);
+    await settled(page);
     expect(await running(page)).toBe(0);
 
     await option(page, 0).hover();
-    const mine = node(page, 'my-day');
-    await expect(mine).toHaveAttribute('data-state', 'ghost');
-    await expect(mine.locator('.s-fm-sec[data-kind="table"]')).toHaveCount(1);   // a list of today's patients: the plan stage draws its parts
-    await expect(ghosts(page)).not.toHaveCount(0);
-    await expect(page.locator('.s-fm-edge[data-state="ghost"]')).not.toHaveCount(0);   // the lines it brings are dashed
-    expect(await mine.evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
-    expect(await page.locator('.s-fm-edge[data-state="ghost"] .s-fm-line').first().evaluate((el) => getComputedStyle(el).strokeDasharray)).not.toBe('none');
+    await myDay(page).toBe('ghost');
+    await expect.poll(() => markOf(page, 'area:physio')).toBe('ghost');   // the physio's area, which the screen brings
+    expect(await piece(page, 'page:my-day').evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('dashed');
+    expect(await markOf(page, 'page:today')).toBe('');   // what the answer does not touch is not marked
     await expect(ghostDoc(page)).toHaveCount(1);   // the brief says what the answer writes, beside the map
     await expect(ghostDoc(page)).toContainText('My day');
     await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);   // and the brief is not changed
-    await expect(page.locator('.s-fm [data-state="firing"]')).toHaveCount(0);   // a hover never fires a screen
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit');   // a hover never plays anything
     expect(await perch(page)).toBe(at);   // nor moves Cinder
     expect(await running(page)).toBe(0);   // nor animates anything on the map
 
     await option(page, 1).hover();   // straight to another answer: its preview, in place (a calendar of their week)
-    await expect(mine.locator('.s-fm-sec[data-kind="cal"]')).toHaveCount(1);
-    await expect(mine).toHaveAttribute('data-state', 'ghost');
+    await myDay(page).toBe('ghost');
     await decide(page).hover();   // "Decide for me": nothing is written for it, so nothing is shown
-    await expect(node(page, 'my-day')).toHaveCount(0);
+    await expect(piece(page, 'page:my-day')).toHaveCount(0);
 
     await option(page, 0).hover();
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await myDay(page).toBe('ghost');
     const a = await box(option(page, 0)), b = await box(option(page, 1));
     await page.mouse.move(a.x + a.width / 2, (a.y + a.height + b.y) / 2);   // the gap between two answers keeps the last preview
     await page.waitForTimeout(150);
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await myDay(page).toBe('ghost');
 
     await heading(page).hover();   // anywhere else clears it
-    await expect(node(page, 'my-day')).toHaveCount(0);
-    await expect(ghosts(page)).toHaveCount(0);
+    await expect(piece(page, 'page:my-day')).toHaveCount(0);
+    await expect.poll(() => ghosts(page)).toEqual([]);
     await expect(ghostDoc(page)).toHaveCount(0);
     expect(await perch(page)).toBe(at);
     expect(await running(page)).toBe(0);
     expect(errors).toEqual([]);
+  });
+
+  test('an answer that changes a workflow previews it there: a state it adds is a ghost, a move it takes out stays drawn and is marked gone', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const RESCHEDULED = [
+      { path: 'lifecycles.0.states.-', value: { key: 'RESCHEDULED', label: 'Rescheduled' } },
+      { path: 'lifecycles.0.moves.-', value: { key: 'reschedule', label: 'Move to another day', from: ['BOOKED'], to: 'RESCHEDULED', roles: ['frontDesk', 'patient'] } },
+      { op: 'remove', path: 'lifecycles.0.moves.3' },   // Mark missed
+    ];
+    await asking(page, request, { answered: 7, effects: [RESCHEDULED, null, null, null] });
+    await open(page);
+    await settled(page);
+    await option(page, 0).hover();
+    await expect.poll(() => markOf(page, 'state:appointmentFlow:RESCHEDULED')).toBe('ghost');
+    await expect.poll(() => markOf(page, 'move:appointmentFlow:BOOKED>RESCHEDULED:reschedule')).toBe('ghost');
+    await expect.poll(() => markOf(page, 'move:appointmentFlow:BOOKED>MISSED:markMissed')).toBe('gone');
+    expect(await markOf(page, 'state:appointmentFlow:BOOKED')).toBe('');
+    await heading(page).hover();
+    await expect(piece(page, 'state:appointmentFlow:RESCHEDULED')).toHaveCount(0);
+    await expect.poll(() => markOf(page, 'move:appointmentFlow:BOOKED>MISSED:markMissed')).toBe('');
   });
 
   test('an answer that settles an open question drops its note from the preview, and the note is back when the pointer leaves', async ({ page, request }) => {
@@ -1198,7 +1179,7 @@ test.describe('answer previews', () => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 7, effects: PHYSIO });
     await open(page);
-    await expect(page.locator('.s-fm')).toBeHidden();
+    await expect(canvas(page)).toBeHidden();
     await option(page, 0).hover();
     const line = doc(page).locator('[data-group="screens"] .s-brief-ghost');
     await expect(line).toHaveCount(1);
@@ -1231,34 +1212,37 @@ test.describe('answer previews', () => {
     await expect(group).toHaveCount(0);
   });
 
-  test('picking makes the ghost real: the same piece goes from ghost to firing to planned, and the server is told which answer', async ({ page, request }) => {
+  test('picking makes the ghost real: the same piece goes from ghost to real in place, with no gap and nothing played again, and the server is told which answer', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     const id = (await transcript(request))[15].id;
     const calls = await asking(page, request, { answered: 7, effects: PHYSIO, patch: ANSWER_PHYSIO, hold: 900 });
     await open(page);
     await option(page, 0).hover();
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
-    await page.evaluate(() => {   // what the piece is, every time the map changes
+    await myDay(page).toBe('ghost');
+    const where = (await box(piece(page, 'page:my-day')));
+    await page.evaluate(() => {   // what the piece is, every 30 ms
       const seen: string[] = [], w = window as unknown as { __seen: string[] };
       w.__seen = seen;
-      new MutationObserver(() => {
-        const s = document.querySelector<HTMLElement>('.s-fm [data-node="my-day"]')?.dataset.state ?? 'absent';
+      setInterval(() => {
+        const el = document.querySelector('.s-brief-canvas [data-key="page:my-day"]');
+        const s = el ? getComputedStyle(el).getPropertyValue('--mark').trim() || 'real' : 'absent';
         if (seen.at(-1) !== s) seen.push(s);
-      }).observe(document.querySelector('.s-fm')!, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+      }, 30);
     });
     const posted = page.waitForRequest((r) => r.method() === 'POST' && MESSAGES.test(r.url()));
     await option(page, 0).click();
     expect((await posted).postDataJSON()).toEqual({ text: 'Today’s patients, in order', pick: { message: id, option: 0 } });
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // the turn is under way (the stub holds it): the preview stays, the screen does not vanish
+    await myDay(page).toBe('ghost');   // the turn is under way (the stub holds it): the preview stays, the screen does not vanish
     await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day', { timeout: 5000 });
-    // the ghost becomes the real piece with no gap; the piece is written cool, takes its heat when the character's spark lands, then cools
     const states = () => page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
-    await expect.poll(async () => (await states()).slice(-2), { timeout: 8000 }).toEqual(['firing', 'planned']);
+    await expect.poll(async () => (await states()).at(-1), { timeout: 8000 }).toBe('real');
     const seen = await states();
-    expect(seen).not.toContain('absent');
     expect(seen[0]).toBe('ghost');
-    expect(seen.slice(seen.indexOf('firing'))).toEqual(['firing', 'planned']);
-    await expect(ghosts(page)).toHaveCount(0);
+    expect(seen).not.toContain('absent');   // the ghost became the real piece with no gap (the world makes room for it where it belongs)
+    expect(where.width).toBeGreaterThan(0);
+    await page.waitForTimeout(1200);
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit');   // what the person saw as the preview is not played again
+    await expect.poll(() => ghosts(page)).toEqual([]);
     expect(calls.messages).toEqual(['Today’s patients, in order']);
   });
 
@@ -1267,14 +1251,14 @@ test.describe('answer previews', () => {
     const calls = await asking(page, request, { answered: 7, effects: PHYSIO });
     await open(page);
     await option(page, 0).hover();
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await myDay(page).toBe('ghost');
     const posted = page.waitForRequest((r) => r.method() === 'POST' && MESSAGES.test(r.url()));
     await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A map of the morning');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // typing is not a preview: what was under the pointer stays until it moves
+    await myDay(page).toBe('ghost');   // typing is not a preview: what was under the pointer stays until it moves
     await page.getByRole('textbox', { name: 'Message', exact: true }).press('Enter');
     expect((await posted).postDataJSON()).toEqual({ text: 'A map of the morning' });
     await expect.poll(() => calls.messages).toEqual(['A map of the morning']);
-    await expect(ghosts(page)).toHaveCount(0);   // the turn under way has no preview
+    await expect.poll(() => ghosts(page)).toEqual([]);   // the turn under way has no preview
   });
 
   test('focus previews like the pointer; Tab moves it, leaving the answers clears it, and the number keys pick directly', async ({ page, request }) => {
@@ -1282,77 +1266,60 @@ test.describe('answer previews', () => {
     const calls = await asking(page, request, { answered: 7, effects: PHYSIO, hold: 300 });
     await open(page);
     await option(page, 1).focus();   // a calendar of their week
-    await expect(node(page, 'my-day').locator('.s-fm-sec[data-kind="cal"]')).toHaveCount(1);
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await myDay(page).toBe('ghost');
     await page.keyboard.press('Tab');   // the notes they still have to write: a list
-    await expect(node(page, 'my-day').locator('.s-fm-sec[data-kind="table"]')).toHaveCount(1);
-    await expect(node(page, 'my-day').locator('.s-fm-sec[data-kind="cal"]')).toHaveCount(0);
+    await myDay(page).toBe('ghost');
     await page.keyboard.press('Tab');   // "Decide for me"
-    await expect(node(page, 'my-day')).toHaveCount(0);
+    await expect(piece(page, 'page:my-day')).toHaveCount(0);
     await page.keyboard.press('Shift+Tab');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await myDay(page).toBe('ghost');
     await page.getByRole('textbox', { name: 'Message', exact: true }).focus();
-    await expect(ghosts(page)).toHaveCount(0);
+    await expect.poll(() => ghosts(page)).toEqual([]);
     await heading(page).click();
     await page.keyboard.press('2');
     await expect.poll(() => calls.messages).toEqual(['Their week']);
   });
 
-  /** Where every piece of the real map is (screens, notes and Cinder's perch aside): its box, by key. */
-  const placed = (page: Page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.s-fm [data-key]')].filter((e) => e.dataset.state !== 'ghost' && !e.closest('[data-state="ghost"]')).map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.key!, [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2)]; })));
+  /** Where every piece of the real canvas is (what a preview marks aside): its box, by key. */
+  const placed = (page: Page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.s-brief-canvas [data-key]:not(g)')].filter((e) => !/^(ghost|gone)$/.test(getComputedStyle(e).getPropertyValue('--mark').trim())).map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.key!, [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2)]; })));
 
   /** Whether `inner` lies wholly inside `outer`. */
   const within = (inner: { x: number; y: number; width: number; height: number }, outer: { x: number; y: number; width: number; height: number }) =>
     inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
 
-  for (const [w, h] of [[1440, 900], [1280, 800]] as const) test(`what is real does not move while a preview shows (${w}): every screen and note keeps its box, the new screen takes a cell of its own, wholly in the map, and the map is as it was when the pointer leaves`, async ({ page, request }) => {
+  /** Each real piece's place in the world, as the canvas draws it now: its box less the workflows' region's corner, over that region's scale (the camera may cut to take a preview in). */
+  const inWorld = async (page: Page) => {
+    const at = await placed(page), ref = at['region:workflows'] as number[], k = ref[2];
+    return Object.fromEntries(Object.entries(at).map(([key, r]) => [key, [(r[0] - ref[0]) / k, (r[1] - ref[1]) / k, r[2] / k, r[3] / k].map((v) => Math.round(v * 100) / 100)]));
+  };
+  for (const [w, h] of [[1440, 900], [1280, 800]] as const) test(`what is real does not move while a preview shows (${w}): every piece keeps its place, the new screen and its area come after the real ones, wholly in the map, and the map is as it was when the pointer leaves`, async ({ page, request }) => {
     await page.setViewportSize({ width: w, height: h });
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 7, effects: PHYSIO });
     await open(page);
+    await fitted(page);
     await settled(page);
-    const before = await placed(page);
-    expect(Object.keys(before).length).toBeGreaterThanOrEqual(6);
+    const before = await placed(page), where = await inWorld(page);
+    expect(Object.keys(before).length).toBeGreaterThanOrEqual(20);
     for (const i of [0, 1, 2]) {
       await option(page, i).hover();
-      await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
-      await page.waitForTimeout(200);
-      expect(await placed(page)).toEqual(before);
-      // the new screen is a cell of its own: it covers no screen and no note
-      const mine = await box(node(page, 'my-day'));
-      expect(within(mine, await box(page.locator('.s-fm'))), 'my-day lies in the visible map').toBe(true);
-      for (const key of Object.keys(before)) {
-        const r = before[key] as number[];
-        expect(mine.x < r[0] + r[2] && r[0] < mine.x + mine.width && mine.y < r[1] + r[3] && r[1] < mine.y + mine.height, `my-day over ${key}`).toBe(false);
+      await myDay(page).toBe('ghost');
+      await page.waitForTimeout(400);
+      const now = await inWorld(page);
+      for (const [key, r] of Object.entries(where)) for (let j = 0; j < 4; j++) expect(Math.abs((now[key] as number[])[j] - (r as number[])[j]), `${key} kept its place`).toBeLessThan(2);
+      // the new screen is a place of its own, in view: it covers no real screen, area or table
+      const mine = await box(piece(page, 'page:my-day')), shown = await placed(page);
+      expect(within(mine, await box(canvas(page))), 'my day lies in the visible map').toBe(true);
+      for (const key of Object.keys(shown).filter((k) => k.startsWith('page:') || k.startsWith('area:') || k.startsWith('table:'))) {
+        const r = shown[key] as number[];
+        expect(mine.x < r[0] + r[2] && r[0] < mine.x + mine.width && mine.y < r[1] + r[3] && r[1] < mine.y + mine.height, `my day over ${key}`).toBe(false);
       }
     }
     await heading(page).hover();
-    await expect(ghosts(page)).toHaveCount(0);
-    await page.waitForTimeout(200);
+    await expect.poll(() => ghosts(page)).toEqual([]);
+    await page.waitForTimeout(1800);   // the real world back, and the camera framing it again
+    await settled(page);
     expect(await placed(page)).toEqual(before);
-  });
-
-  test('a screen that is still firing keeps its heat: pointing at an answer that re-words it does not turn it into a ghost', async ({ page, request }) => {
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, then: [[{ path: 'screens.7.purpose', value: 'Their week and the notes still to write' }], null, null, null] });
-    await open(page);
-    await page.evaluate(() => {   // every state the screen is in, in order, from before the key that fires it
-      const w = window as unknown as { __states: string[] };
-      const el = () => document.querySelector<HTMLElement>('.s-fm [data-node="my-day"]');
-      w.__states = [];
-      new MutationObserver(() => { const s = el()?.dataset.state; if (s && w.__states.at(-1) !== s) w.__states.push(s); }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
-    });
-    await page.keyboard.press('1');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
-    await expect(heading(page)).toHaveText('Who should hear when an appointment changes?');
-    await option(page, 0).hover();
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', /^(planned|ghost)$/, { timeout: 6000 });   // it cools as it would; after that it can be previewed
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost', { timeout: 3000 });
-    // hot, cooled, then previewed: the pointer on the answer never turned the screen from firing straight to a ghost, whether or not the heat was still on when it arrived
-    // (a screen is written cool and takes its heat when the character's spark lands, so it may be seen planned before it fires)
-    const states = await page.evaluate(() => (window as unknown as { __states: string[] }).__states);
-    expect(states.slice(states.indexOf('firing'))).toEqual(['firing', 'planned', 'ghost']);
-    expect(states.indexOf('firing')).toBeLessThanOrEqual(1);
   });
 
   test('the answer the server read as typed leaves no stale preview: the first patch that is not the answer’s own ends it', async ({ page, request }) => {
@@ -1363,11 +1330,11 @@ test.describe('answer previews', () => {
       await asking(page, request, { answered: 7, effects: PHYSIO, stream: turn.url });
       await open(page);
       await option(page, 0).hover();
-      await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+      await myDay(page).toBe('ghost');
       await option(page, 0).click();
       await expect.poll(() => turn.bodies.length).toBe(1);
       await expect(doc(page).locator('[data-group="how"]')).toContainText('Studio’s own rule');   // the patch that came is not the answer's
-      await expect(node(page, 'my-day')).toHaveCount(0);   // so the answer's screen is not shown as if it were coming, while the turn is still open
+      await expect(piece(page, 'page:my-day')).toHaveCount(0);   // so the answer's screen is not shown as if it were coming, while the turn is still open
       await expect(ghostDoc(page)).toHaveCount(0);
     } finally {
       await turn.close();
@@ -1379,11 +1346,11 @@ test.describe('answer previews', () => {
     await asking(page, request, { answered: 7, effects: PHYSIO, fail: 1 });
     await open(page);
     await option(page, 0).hover();
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await myDay(page).toBe('ghost');
     await option(page, 0).click();
     await expect(page.locator('.k-toast')).toBeVisible();   // the answer never reached Studio
     await expect(question(page).locator('.k-tiles')).not.toHaveAttribute('data-locked', '');
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // the pointer has not moved: the preview is back
+    await myDay(page).toBe('ghost');   // the pointer has not moved: the preview is back
   });
 
   test('effects that do not apply, that are written wrong, or that are not a list show nothing and break nothing', async ({ page, request }) => {
@@ -1394,8 +1361,8 @@ test.describe('answer previews', () => {
     for (let i = 0; i < 3; i++) {   // the answers are tiles; "Decide for me", the fourth effects entry, is the page's own row
       await option(page, i).hover();
       await page.waitForTimeout(150);
-      await expect(ghosts(page)).toHaveCount(0);
-      await expect(node(page, 'my-day')).toHaveCount(0);
+      expect(await ghosts(page)).toEqual([]);
+      await expect(piece(page, 'page:my-day')).toHaveCount(0);
     }
     await expect(tiles(page)).toHaveCount(3);   // the question and its answers are there as always
     await expect(decide(page)).toBeVisible();
@@ -1409,7 +1376,7 @@ test.describe('answer previews', () => {
     await open(page);
     await option(page, 0).hover();
     await page.waitForTimeout(150);
-    await expect(ghosts(page)).toHaveCount(0);
+    expect(await ghosts(page)).toEqual([]);
     await expect(tiles(page)).toHaveCount(3);
     expect(errors).toEqual([]);
   });
@@ -1445,13 +1412,13 @@ test.describe('answer previews', () => {
       await expect(heading(page)).toHaveText(next.text);
       await option(page, 0).hover();
       await page.waitForTimeout(250);
-      await expect(node(page, 'my-day')).toHaveCount(0);   // no previews yet: nothing is shown, and no spinner either
+      await expect(piece(page, 'page:my-day')).toHaveCount(0);   // no previews yet: nothing is shown, and no spinner either
       await expect(tiles(page).first().locator('.k-spinner, [aria-busy]')).toHaveCount(0);
       calls.store(15, PHYSIO);   // the server has them
       turn.release();            // and says so
-      await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // in place: the pointer did not move
+      await myDay(page).toBe('ghost');   // in place: the pointer did not move
       await heading(page).hover();
-      await expect(ghosts(page)).toHaveCount(0);
+      await expect.poll(() => ghosts(page)).toEqual([]);
     } finally {
       await turn.close();
     }
@@ -1510,7 +1477,7 @@ test.describe('answer previews', () => {
     await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
     await expect(doc(page).locator('[data-line="roles"]')).toBeVisible();
     await expect(ghostDoc(page)).toHaveCount(0);   // no ghost sentence stays in the brief
-    await expect(ghosts(page)).toHaveCount(0);
+    expect(await ghosts(page)).toEqual([]);
     expect(errors).toEqual([]);
   });
 
@@ -1527,10 +1494,7 @@ test.describe('answer previews', () => {
     await expect(note(page, 'q-open')).toHaveText('If they miss it?');
     await expect(note(page, 'q-0')).toHaveText('Who hears about changes?');   // the artifact's own pending pieces
     await expect(note(page, 'q-1')).toHaveText('Their first screen?');
-    // "Their first screen?" hangs in the physio's lane, level with Patients, as the artifact draws it
-    const physio = await box(page.locator('.s-fm-lane[data-lane="2"]')), first = await box(note(page, 'q-1')), patients = await box(node(page, 'patients'));
-    expect(first.x >= physio.x && first.x + first.width <= physio.x + physio.width).toBe(true);
-    expect(Math.abs(first.y - patients.y)).toBeLessThan(2);
+    await expect(note(page, 'q-1')).toHaveAttribute('data-of', 'page:patients');   // on Patients, which it is about (the physio has no area yet)
     await expect(thread(page).locator('.k-ask__lead')).toHaveText('I set the look to clinical but warm.');   // Studio's recap, one line, then the question
     await expect(heading(page)).toHaveText(last.text);
     await expect(heading(page).locator('em')).toHaveText('misses an appointment');   // the words it is about
@@ -1546,185 +1510,256 @@ test.describe('answer previews', () => {
       expect(await ghostDoc(page).filter({ hasText: rule }).evaluate((el) => getComputedStyle(el.querySelector('.k-briefpiece__raw')!).borderStyle)).toBe('dashed');
     }
     await heading(page).hover();
-    await expect(ghosts(page)).toHaveCount(0);
+    expect(await ghosts(page)).toEqual([]);
     await expect(ghostDoc(page)).toHaveCount(0);
   });
 });
 
 /**
- * The Brief view's map is the plan's canvas, planned while the person answers (brief-to-build §3.3): an app's is drawn at the plan stage from the Brief as it is (each page
- * with its parts, the Sign in gate, what it keeps with its details), each piece raw until the Brief says enough about it (lib/studio/brief/settled.ts), firing as Studio
- * writes it and planned once settled. A record's details are the data model its skeleton compiles to (the Brief's own fields without one); the look and the demo rows go on
- * it only once they were made for the Brief as it is.
+ * An app's map is the one canvas (one-canvas design §3.7, views/brief-canvas.tsx, lib/studio/brief/stage.ts): the workflows, the data model and the screens the Brief
+ * compiles to (its own records and lifecycles while it has no skeleton that compiles), played as the interview writes them, workflows first. The first whole write is
+ * played region by region; a later turn's change plays where it is, the camera flown to it, then the whole world fitted again; the look and the demo rows when the
+ * `LOOK` job lands, and only when they were made for the Brief as it is. A load shows the end state, and reduced motion end states and camera cuts.
  */
-test.describe('the map is planned while the person answers', () => {
+test.describe('the canvas plays the interview', () => {
   test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });
-  const rec = (page: Page, id: string) => page.locator(`.s-fm [data-rec="${id}"]`);
   const look = async (request: APIRequestContext, which?: 'ready' | 'stale' | 'preparing') => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, look: which } })).ok()).toBe(true);
-  /** Every state a piece of the map goes through from now on (a node's id, or `rec:<key>`). */
-  const watch = (page: Page, ids: string[]) => page.evaluate((keys) => {
-    const w = window as unknown as { __seen: Record<string, string[]> };
-    w.__seen = Object.fromEntries(keys.map((k) => [k, []]));
-    const at = (k: string) => document.querySelector<HTMLElement>(k.startsWith('rec:') ? `.s-fm [data-rec="${k.slice(4)}"]` : `.s-fm [data-node="${k}"]`)?.dataset.state;
-    const look = () => { for (const k of keys) { const s = at(k); if (s && w.__seen[k].at(-1) !== s) w.__seen[k].push(s); } };
+  /**
+   * From now on, every piece of the canvas as it comes and goes (its key, and when, ms from now), every place the camera is aimed at, and the states a token
+   * stands on. `came` keeps the first time a key is drawn; `left` when a drawn key is gone.
+   */
+  const record = (page: Page) => page.evaluate(() => {
+    type Rec = { came: [string, number][]; left: [string, number][]; aims: string[]; token: string[] };
+    const w = window as unknown as { __rec: Rec };
+    const r: Rec = w.__rec = { came: [], left: [], aims: [], token: [] };
+    const t0 = performance.now(), had = new Set<string>(), now = () => Math.round(performance.now() - t0);
+    for (const el of document.querySelectorAll('.s-brief-canvas [data-key]')) had.add(el.getAttribute('data-key')!);
+    const look = () => {
+      const keys = new Set([...document.querySelectorAll('.s-brief-canvas [data-key]')].map((el) => el.getAttribute('data-key')!));
+      for (const k of keys) if (!had.has(k)) { had.add(k); r.came.push([k, now()]); }
+      for (const k of had) if (!keys.has(k)) { had.delete(k); r.left.push([k, now()]); }
+      const aim = document.querySelector('.s-brief-canvas')?.getAttribute('data-aim') ?? '';
+      if (r.aims.at(-1) !== aim) r.aims.push(aim);
+      for (const el of document.querySelectorAll('.s-brief-canvas .world-token[data-key]')) { const k = el.getAttribute('data-key')!; if (r.token.at(-1) !== k) r.token.push(k); }
+    };
     look();
-    new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
-  }, ids);
-  const seen = (page: Page, id: string) => page.evaluate((k) => (window as unknown as { __seen: Record<string, string[]> }).__seen[k], id);
+    setInterval(look, 40);
+  });
+  const recorded = (page: Page) => page.evaluate(() => (window as unknown as { __rec: { came: [string, number][]; left: [string, number][]; aims: string[]; token: string[] } }).__rec);
+  /** A move's line, as the canvas draws it: its colour. */
+  const stroke = (page: Page, key: string) => page.locator(`.s-brief-canvas g[data-key="${key}"] > path`).first().evaluate((el) => getComputedStyle(el).stroke);
+  const input = (page: Page) => page.getByRole('textbox', { name: 'Message', exact: true });
 
-  test('an app’s map is the plan stage: each page with its parts, the Sign in gate, and what it keeps with the details of the data model its skeleton compiles to', async ({ page, request }) => {
+  test('an app’s canvas draws what its skeleton compiles to: the workflows, the data model with each table’s fields, the site map of its screens; no look before one is made', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'DRAFTING');
     await open(page);
-    await expect(page.locator('.s-fm-board')).toHaveAttribute('data-stage', 'plan');
-    await expect(node(page, 'today').locator('.s-fm-sec')).not.toHaveCount(0);
-    await expect(node(page, 'sign-in')).toHaveAttribute('data-state', 'planned');   // its own screen says what happens there
-    await expect(page.locator('.s-fm-lane--keeps')).toContainText('What it keeps');
-    for (const id of ['patient', 'appointment', 'clinic', 'invoice']) await expect(rec(page, id)).toHaveAttribute('data-state', 'planned');
-    await expect(rec(page, 'appointment')).toContainText('checked in at');   // the compiled workflow stamps it; the Brief's fields do not name it
-    await expect(rec(page, 'clinic')).toContainText('address');
-    await expect(rec(page, 'clinic')).not.toContainText('Harbour Quay');   // no demo rows before they are made
-    // a record lights the pages that show it, and the brief's sentences that name it; a press opens the first of them
-    await rec(page, 'clinic').hover();
+    for (const k of ['region:workflows', 'region:data', 'region:pages', 'flow:appointmentFlow', 'state:appointmentFlow:BOOKED', 'area:frontDesk', 'page:today']) await expect(piece(page, k)).toBeVisible();
+    await expect(piece(page, 'region:look')).toHaveCount(0);
+    await expect(piece(page, 'table:Appointment')).toContainText('Checked in at');   // the compiled workflow stamps it; the Brief's fields do not name it
+    await expect(piece(page, 'table:Clinic')).toContainText('Address');
+    // a table lights the sentences that name its record; a press opens the first of them
+    await piece(page, 'table:Clinic').hover();
     await expect(doc(page).locator('.k-mention[data-ref="rec:clinic"]').first()).toHaveClass(/is-lit/);
-    await rec(page, 'clinic').click();
+    await piece(page, 'table:Clinic').click();
     await expect(doc(page).locator('.k-mention[data-ref="rec:clinic"]').first()).toBeInViewport();
     await page.keyboard.press('Escape');
-    // Technical: its columns
+    // Technical: its columns and their types
     await page.evaluate(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
-    await expect(rec(page, 'appointment')).toContainText('checked_in_at');
+    await expect(piece(page, 'table:Appointment')).toContainText('checkedInAt');
     expect(errors).toEqual([]);
   });
 
-  test('without a skeleton, or with one that does not compile, a record lists the Brief’s own fields', async ({ page, request }) => {
+  test('without a skeleton, or with one that does not compile, a table lists the Brief’s own fields', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 9, ready: true, brief: (b) => { (b as unknown as { skeleton: number }).skeleton = 0; } });
     await open(page);
-    await expect(rec(page, 'appointment')).toContainText('status');
-    await expect(rec(page, 'appointment')).not.toContainText('checked in at');
+    await expect(piece(page, 'table:Appointment')).toContainText('Physio');
+    await expect(piece(page, 'table:Appointment')).not.toContainText('Checked in at');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     // a record that is the profile of someone the Brief does not have: the skeleton does not check, so it is not compiled, and the Brief's fields are drawn
     await asking(page, request, { answered: 9, ready: true, brief: (b) => { (b as unknown as { records: { profileOf?: string }[] }).records[0].profileOf = 'nobody'; } });
     await open(page);
-    await expect(rec(page, 'appointment')).toContainText('status');
-    await expect(rec(page, 'appointment')).not.toContainText('checked in at');
-    // Fieldnote has no skeleton and no screens yet: what it keeps, from its own fields, and a gate nobody has said how to get through
+    await expect(piece(page, 'table:Appointment')).not.toContainText('Checked in at');
+    // Fieldnote has no skeleton and no screens yet: its records and the inspection's workflow, from its own fields
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.goto('/p/fieldnote');
-    await expect(rec(page, 'inspection')).toContainText('due on');
-    await expect(rec(page, 'inspection')).toHaveAttribute('data-state', 'planned');
-    await expect(node(page, 'sign-in')).toHaveAttribute('data-state', 'raw');
+    await expect(piece(page, 'table:Inspection')).toContainText('Due');
   });
 
-  test('nothing is planned that the Brief does not hold: a page with no purpose and a page a held question is about are raw, their parts not drawn', async ({ page, request }) => {
-    await scenario(request, 'DRAFTING', false);   // partway: the brief holds two questions open, about Appointments and Patients
-    await page.goto('/p/harbour');
-    await expect(page.locator('.s-fm-board')).toHaveAttribute('data-stage', 'plan');
-    for (const id of ['appointments', 'patients']) {
-      await expect(node(page, id)).toHaveAttribute('data-state', 'raw');
-      await expect(node(page, id).locator('.s-fm-plan')).toBeHidden();
+  test('the first whole write plays workflows, then tables, then the site map: each region with the camera on it, each workflow state by state, then everything fitted', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const res = await request.post(`${MOCK}/projects`, { data: { line: 'A booking app for a small dog grooming salon: owners book a slot for their dog, groomers see their day, the manager sets prices and opening hours.' } });
+    const { slug } = (await res.json()) as { slug: string };
+    try {
+      await page.goto(`/p/${slug}`);
+      await expect(page.locator('.s-brief-empty')).toHaveText('The workflows show here as you answer.');   // Studio reads the idea: nothing drawn yet
+      await expect(canvas(page)).toHaveCount(0);
+      await record(page);
+      await expect(piece(page, 'page:owner-profile-list')).toBeVisible({ timeout: 40_000 });
+      await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 8000 });
+      const r = await recorded(page);
+      const first = (re: RegExp) => Math.min(...r.came.filter(([k]) => re.test(k)).map(([, t]) => t));
+      const last = (re: RegExp) => Math.max(...r.came.filter(([k]) => re.test(k)).map(([, t]) => t));
+      expect(last(/^(flow|state):/)).toBeLessThan(first(/^table:/));
+      expect(last(/^table:(?!User|Role|RefreshToken|Notification)/)).toBeLessThan(first(/^(page|area):/));
+      // a workflow's states one by one along its way through
+      const states = r.came.filter(([k]) => k.startsWith('state:bookingFlow:')).map(([k]) => k.split(':')[2]);
+      expect(states.slice(0, 3)).toEqual(['BOOKED', 'IN_PROGRESS', 'COMPLETED']);
+      expect(new Set(r.came.filter(([k]) => k.startsWith('state:bookingFlow:')).map(([, t]) => t)).size).toBeGreaterThan(2);
+      expect(r.token.length).toBeGreaterThan(0);   // a token walked it
+      // drawn from the first: the camera close on the workflow as it draws, then on its region for the sign-ups and actions beside it, the data model, the site map
+      expect(r.aims.filter(Boolean)).toEqual(['flow:bookingFlow', 'region:workflows', 'region:data', 'region:pages', 'fit']);
+      // a reload shows the end state and plays nothing
+      await page.reload();
+      await expect(piece(page, 'page:owner-profile-list')).toBeVisible();
+      await record(page);
+      await page.waitForTimeout(2500);
+      const again = await recorded(page);
+      expect(again.came).toEqual([]);
+      expect(again.aims).toEqual(['fit']);
+    } finally {
+      await page.goto('about:blank');
+      await request.post(`${MOCK}/_scenario`, { data: { slug, forget: true } });
     }
-    await expect(node(page, 'today')).toHaveAttribute('data-state', 'planned');
-    await expect(node(page, 'today').locator('.s-fm-plan')).toBeVisible();
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 9, ready: true, brief: (b) => { b.screens.find((s) => s.key === 'clinics')!.purpose = ''; } });
-    await open(page);
-    await expect(node(page, 'clinics')).toHaveAttribute('data-state', 'raw');
-    await expect(node(page, 'invoices')).toHaveAttribute('data-state', 'planned');
   });
 
-  test('as Studio writes a piece it fires, then it is planned: a record gains a detail, and a page the answer settles goes from raw to planned', async ({ page, request }) => {
+  test('each later turn plays its change: a state added draws in and the token walks the new way through; a move taken out leaves; a move whose roles changed takes its new colour', async ({ page, request }) => {
+    test.setTimeout(150_000);
     await scenario(request, 'DRAFTING', false);   // the real mock's six questions, from the first
     await page.goto('/p/harbour');
     await expect(heading(page)).toHaveText('When a patient misses an appointment, what should happen?');
+    await settled(page);
+    // Ask them to rebook: the appointment can be moved to another day (a state, and the move to it)
+    await record(page);
     await page.keyboard.press('1');
+    await expect(piece(page, 'state:appointmentFlow:RESCHEDULED')).toBeVisible({ timeout: 10_000 });
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 15_000 });
+    let r = await recorded(page);
+    expect(r.aims.slice(0, 2)).toEqual(['fit', 'flow:appointmentFlow']);   // calm while Studio thinks, then the camera on the workflow the answer changed
+    expect(r.aims).toContain('data:Appointment');   // then the table it stamps
+    expect(r.aims.indexOf('flow:appointmentFlow')).toBeLessThan(r.aims.indexOf('data:Appointment'));
+    const came = r.came.find(([k]) => k === 'state:appointmentFlow:RESCHEDULED')![1];
+    expect(r.came.find(([k]) => k === 'move:appointmentFlow:BOOKED>RESCHEDULED:reschedule')).toBeTruthy();
+    expect(r.token.length).toBeGreaterThan(1);   // the token walked the new way through, after the change
+    // How long is a first appointment: a no-show is marked by itself, so the front desk's own move goes
     await expect(heading(page)).toHaveText('How long is a first appointment?', { timeout: 15_000 });
-    await watch(page, ['rec:appointment', 'appointments']);
-    const input = page.getByRole('textbox', { name: 'Message', exact: true });
-    await input.fill('45');
-    await input.press('Enter');
-    await expect(rec(page, 'appointment')).toContainText('length', { timeout: 10_000 });   // a skeleton piece: how long each visit is
-    await expect.poll(() => seen(page, 'rec:appointment'), { timeout: 10_000 }).toEqual(['planned', 'firing', 'planned']);
+    await record(page);
+    await input(page).fill('45');
+    await input(page).press('Enter');
+    await expect(piece(page, 'move:appointmentFlow:BOOKED>MISSED:noShow')).toBeVisible({ timeout: 10_000 });
+    await expect.poll(async () => (await recorded(page)).left.map(([k]) => k), { timeout: 10_000 }).toContain('move:appointmentFlow:BOOKED>MISSED:markMissed');
+    await expect(page.locator('.s-brief-canvas [data-key="move:appointmentFlow:BOOKED>MISSED:markMissed"]')).toHaveCount(0);   // once it has left
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 15_000 });
+    // Who hears, then the physio's first screen: physios check their own patients in, so the move takes the physio's colour
     await expect(heading(page)).toHaveText('Who should hear when an appointment changes?', { timeout: 15_000 });
-    expect(await seen(page, 'appointments')).toEqual(['raw']);
-    await input.fill('The patient, by text');
-    await input.press('Enter');
-    await expect.poll(() => seen(page, 'appointments'), { timeout: 10_000 }).toEqual(['raw', 'firing', 'planned']);
+    await input(page).fill('The patient, by text');
+    await input(page).press('Enter');
+    await expect(heading(page)).toHaveText('Is that the right first screen?', { timeout: 15_000 });
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 15_000 });
+    const CHECK_IN = 'move:appointmentFlow:BOOKED>CHECKED_IN:checkIn';
+    const was = await stroke(page, CHECK_IN);
+    await tiles(page).first().click();   // Yes (the composer has the focus: a key would be typed there)
+    await page.mouse.move(0, 0);
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'flow:appointmentFlow', { timeout: 10_000 });
+    await expect.poll(() => stroke(page, CHECK_IN), { timeout: 10_000 }).not.toBe(was);
+    await expect(page.locator(`.s-brief-canvas div[data-key="${CHECK_IN}"]`)).toContainText('Physio');
+    expect(came).toBeGreaterThan(0);
   });
 
-  test('the look goes on the map only when it was made for the brief as it is, with the demo rows; the card shows its colours then, and nothing for one made for an earlier brief or still being made', async ({ page, request }) => {
+  test('reduced motion: the turn’s change is there at once, the camera cuts to it and back, and nothing on the canvas animates', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await scenario(request, 'DRAFTING', false);
+    await page.goto('/p/harbour');
+    await expect(heading(page)).toHaveText('When a patient misses an appointment, what should happen?');
+    await settled(page);
+    await record(page);
+    const moving = page.evaluate(() => new Promise<number>((done) => {
+      let most = 0;
+      // what moves: an animation (a colour easing to its new value is no motion), but the short crossfade a cut is made under
+      const t = setInterval(() => { most = Math.max(most, document.getAnimations().filter((a) => a.playState === 'running' && a instanceof CSSAnimation && (a.effect as KeyframeEffect | null)?.target?.closest?.('.s-brief-canvas') && !/^world-(cut|leave)$/.test(a.animationName)).length); }, 40);
+      setTimeout(() => { clearInterval(t); done(most); }, 9000);
+    }));
+    await page.keyboard.press('1');
+    await expect(piece(page, 'state:appointmentFlow:RESCHEDULED')).toBeVisible({ timeout: 10_000 });
+    expect(await moving).toBe(0);
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 10_000 });
+    expect((await recorded(page)).aims).toContain('flow:appointmentFlow');
+  });
+
+  test('the look goes on the canvas only when it was made for the brief as it is, with the demo rows; the card shows its colours then, and nothing for one made for an earlier brief or still being made', async ({ page, request }) => {
     const card = page.getByRole('group', { name: 'The brief is ready to build' });
+    const swatch = (page: Page) => page.locator('.s-brief-canvas [data-key="look"] .font-mono');   // a colour's value, once it is decided
     await look(request, 'ready');
     await open(page);
-    await expect(node(page, 'today')).toHaveAttribute('data-look', '');
-    await expect(node(page, 'sign-in')).toHaveAttribute('data-look', '');
-    await expect(rec(page, 'clinic')).toContainText('Harbour Quay');   // the demo rows made with it, as example rows
-    expect(await page.locator('.s-fm-board').evaluate((el) => el.style.getPropertyValue('--a-accent'))).not.toBe('');
+    await expect(piece(page, 'region:look')).toBeVisible();
+    await expect(swatch(page).first()).toHaveText(/^#/);
+    await expect(piece(page, 'demo:Clinic').or(piece(page, 'counts'))).toBeVisible();   // the demo rows made with it
     await expect(card.locator('.k-briefsection__swatch')).toHaveText(['Canvas', 'Ink', 'Accent'], { useInnerText: true });   // the hex is Technical's
     for (const which of ['stale', 'preparing'] as const) {
       await look(request, which);
       await open(page);
-      await expect(node(page, 'today')).toHaveAttribute('data-state', 'planned');
-      await expect(page.locator('.s-fm [data-look]')).toHaveCount(0);
-      await expect(rec(page, 'clinic')).not.toContainText('Harbour Quay');
-      expect(await page.locator('.s-fm-board').evaluate((el) => el.style.getPropertyValue('--a-accent'))).toBe('');
+      await expect(piece(page, 'region:look')).toBeVisible();   // a look was made, or is being made: its place is there
+      await expect(swatch(page).first()).toHaveText('Not yet');   // but this Brief's is not
+      await expect(piece(page, 'counts')).toHaveCount(0);
       await expect(card.locator('.k-briefsection__swatch')).toHaveCount(0);
     }
   });
 
-  test('a look made while the person is here arrives as a ripple of heat across the planned pages', async ({ page, request }) => {
+  test('a look made while the person is here plays as it lands: the camera on the look, its colours dropping in, then the demo data, then everything fitted', async ({ page, request }) => {
     await look(request);
     await open(page);
-    await expect(node(page, 'today')).toHaveAttribute('data-state', 'planned');
-    await expect(page.locator('.s-fm [data-look]')).toHaveCount(0);
-    await watch(page, ['today', 'clinics']);
+    await expect(piece(page, 'region:look')).toHaveCount(0);
+    await record(page);
     // a change to the brief while it is open for review has its look made in the background (a LOOK job), as the API does
     expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { patches: [{ path: 'rules.-', value: { text: 'Invoices are numbered', kind: 'validation' } }] } })).ok()).toBe(true);
-    await expect(node(page, 'today')).toHaveAttribute('data-look', '', { timeout: 20_000 });
-    await expect(node(page, 'clinics')).toHaveAttribute('data-look', '');
-    for (const id of ['today', 'clinics']) await expect.poll(() => seen(page, id)).toEqual(['planned', 'firing', 'planned']);
+    await expect(piece(page, 'region:look')).toBeVisible({ timeout: 20_000 });   // being made: its place comes first
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'region:look', { timeout: 20_000 });
+    await expect(piece(page, 'person:priya.shah@harbourclinics.co.uk')).toBeVisible({ timeout: 20_000 });
+    await expect(canvas(page)).toHaveAttribute('data-aim', 'fit', { timeout: 10_000 });
+    const r = await recorded(page);
+    expect(r.aims.filter((a) => a !== 'fit')).toEqual(['region:look', 'region:demo']);
+    const at = (k: string) => r.came.find(([x]) => x === k)?.[1] ?? Infinity;
+    expect(at('counts')).toBeGreaterThan(at('region:look'));
   });
 
-  test('a previewed answer that adds a detail or a record shows it as a ghost in its row; what is real does not move', async ({ page, request }) => {
+  test('a previewed answer that adds a field or a record shows it as a ghost; what is real keeps its place in the site map', async ({ page, request }) => {
     const parking = { path: 'records.2.fields.-', value: { key: 'parking', label: 'Parking', type: 'text', required: false } };
     const room = { path: 'records.-', value: { key: 'room', label: 'Room', description: 'A treatment room', fields: [{ key: 'name', label: 'Name', type: 'text', required: true }] } };
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 7, effects: [[parking], [room], null, null] });
     await open(page);
     await settled(page);
-    const boxes = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.s-fm [data-key]')].filter((e) => e.dataset.state !== 'ghost').map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.key!, [r.x, r.y, r.width, r.height].map((v) => Math.round(v))]; })));
-    const before = await boxes();
     await tiles(page).nth(0).hover();
-    await expect(rec(page, 'clinic')).toHaveAttribute('data-state', 'ghost');
-    await expect(rec(page, 'clinic')).toContainText('parking');
-    await expect(rec(page, 'appointment')).toHaveAttribute('data-state', 'planned');
+    await expect.poll(() => markOf(page, 'table:Clinic')).toBe('ghost');
+    await expect(piece(page, 'table:Clinic')).toContainText('Parking');
+    expect(await markOf(page, 'table:Appointment')).toBe('');
     await tiles(page).nth(1).hover();
-    await expect(rec(page, 'clinic')).toHaveAttribute('data-state', 'planned');
-    await expect(rec(page, 'room')).toHaveAttribute('data-state', 'ghost');
-    const mine = (await rec(page, 'room').boundingBox())!;
-    for (const [key, [x, y, w, h]] of Object.entries(await boxes())) expect(mine.x < x + w && x < mine.x + mine.width && mine.y < y + h && y < mine.y + mine.height, `room over ${key}`).toBe(false);
-    await page.waitForTimeout(200);
-    expect(await boxes()).toEqual(before);
+    await expect.poll(() => markOf(page, 'table:Room')).toBe('ghost');
+    await expect.poll(() => markOf(page, 'table:Clinic')).toBe('');
     await heading(page).hover();
-    await expect(page.locator('.s-fm [data-state="ghost"]')).toHaveCount(0);
+    await expect(piece(page, 'table:Room')).toHaveCount(0);
   });
 
-  test('the plan stage fits its pane at 1440 (a pane of about 640 px) and pans on a phone without widening the page', async ({ page, request }) => {
+  test('the canvas fits its pane at 1440 (a pane of about 640 px): every region inside it and centred; on a phone the page does not widen', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await open(page);
+    await fitted(page);
     await settled(page);
-    const pane = (await page.locator('.s-fm').boundingBox())!;
+    const pane = (await canvas(page).boundingBox())!;
     expect(pane.width).toBeLessThan(700);
-    await expect(page.locator('.s-fm')).not.toHaveAttribute('data-pan', '');
-    for (const el of await page.locator('.s-fm-node, .s-fm-rec').all()) {
-      const r = (await el.boundingBox())!;
-      expect(r.x >= pane.x - 0.5 && r.x + r.width <= pane.x + pane.width + 0.5 && r.y >= pane.y - 0.5 && r.y + r.height <= pane.y + pane.height + 0.5).toBe(true);
-    }
+    const regions = await page.locator('.s-brief-canvas [data-key^="region:"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number }));
+    expect(regions.length).toBe(3);
+    for (const r of regions) expect(r.x >= pane.x - 0.5 && r.x + r.width <= pane.x + pane.width + 0.5 && r.y >= pane.y - 0.5 && r.y + r.height <= pane.y + pane.height + 0.5).toBe(true);
+    const left = Math.min(...regions.map((r) => r.x)) - pane.x, right = pane.x + pane.width - Math.max(...regions.map((r) => r.x + r.width));
+    const top = Math.min(...regions.map((r) => r.y)) - pane.y, bottom = pane.y + pane.height - Math.max(...regions.map((r) => r.y + r.height));
+    expect(Math.min(Math.abs(left - right), Math.abs(top - bottom))).toBeLessThan(4);   // centred (along the side it does not fill)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
     await page.locator('.k-briefpanel__head').getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Map' }).click();
-    await expect(node(page, 'today').locator('.s-fm-sec').first()).toBeVisible();
+    await expect(piece(page, 'page:today')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });

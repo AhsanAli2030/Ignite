@@ -689,25 +689,23 @@ test.describe('a perch in a scroller', () => {
     }
   });
 
-  test('Show on the brief body’s line lets go of the map beside it too: the switch reads Follow again', async ({ page, request }) => {
+  test('Show on the brief body’s line lets go: the switch reads Follow again (the canvas beside it is followed by its camera, not scrolled: it has no line)', async ({ page, request }) => {
     test.setTimeout(120_000);
     const turn = await writingBrief(page, request);
     try {
       const sw = followSwitch(page), lines = page.locator('.s-line[data-on]');
-      // the person’s wheel is on the body and on the map, and each is off the piece being written (the body at its top, the map where the screen is not): each has its line, and a line stands only where following is paused
+      // the person’s wheel is on the body, off the sentence being written (the body at its top): the body has its line, and a line stands only where following is paused
       await expect.poll(async () => {
         await page.evaluate(() => {
-          document.querySelectorAll('.s-brief-body, .s-brief-map .s-fm').forEach((e) => e.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })));
+          document.querySelector('.s-brief-body')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true }));
           (document.querySelector('.s-brief-body') as HTMLElement).scrollTop = 0;
-          const m = document.querySelector('.s-brief-map .s-fm') as HTMLElement, n = m.querySelector('[data-node="my-day"]');
-          if (n) { const r = n.getBoundingClientRect(), v = m.getBoundingClientRect(); if (r.top >= v.top + 30 && r.top <= v.bottom - 24) m.scrollTop = m.scrollTop > (m.scrollHeight - m.clientHeight) / 2 ? 0 : m.scrollHeight; }
         });
         return lines.count();
-      }, { message: 'the body and the map each have a line', timeout: 20_000, intervals: [100] }).toBe(2);
+      }, { message: 'the body has a line', timeout: 20_000, intervals: [100] }).toBe(1);
+      await expect(page.locator('.s-brief-map .s-line')).toHaveCount(0);   // the canvas is never scrolled to a piece: its camera goes to it
       await expect(sw).toHaveAttribute('aria-checked', 'false');
-      const xs = await Promise.all([0, 1].map(async (i) => (await lines.nth(i).boundingBox())!.x));
-      await lines.nth(xs[0] < xs[1] ? 0 : 1).click();   // the body is the left pane: Show on its line
-      await expect(sw, 'Show lets go of the whole pane: the map’s pause too').toHaveAttribute('aria-checked', 'true');
+      await lines.first().click();
+      await expect(sw, 'Show lets go of the whole pane').toHaveAttribute('aria-checked', 'true');
       await expect(page.locator('.k-deviceframe__switch-label', { hasText: 'Paused' })).toHaveCount(0);
     } finally {
       await turn.close();

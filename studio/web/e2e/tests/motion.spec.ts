@@ -1254,7 +1254,7 @@ test.describe('press feedback', () => {
     await scenario(request, 'DRAFTING', { finished: false });
     await page.goto('/p/harbour');
     await ready(page);
-    await check(page, [['a map node', '.s-fm-node', '', WIDE]]);
+    await check(page, [['a piece of the canvas', '.s-brief-canvas [data-key^="page:"]', '', WIDE]]);
     await page.goto('/p/harbour');
     await ready(page);
     await check(page, [['an answer', '.k-tile', '', TILE]]);
@@ -2113,6 +2113,8 @@ test.describe('frame strips, reduced motion', () => {
 
 test.describe('the map and the crossfade, as the browser draws them', () => {
   const THUMB = '.s-fm [data-node="patients"]';
+  /** Each view's map, drawn: the Build's flow map, the Brief's canvas once its camera has framed it. */
+  const MAP = { build: '.s-build-map .s-fm-board', brief: '.s-brief-canvas .theater[data-fitted]' } as const;
   const rectOf = (page: Page) => page.evaluate((sel) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, THUMB);
   const detail = (page: Page, n: string) => page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: n, exact: true });
   const tab = (page: Page, n: string) => page.locator('.k-topbar').getByText(n, { exact: true }).first();
@@ -2121,8 +2123,8 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     await inBuild(request, state, look ? { look: 'ready' } : {});
     await page.addInitScript((v) => localStorage.setItem('studio.view', v), from);   // (the last one set is the one a page load reads)
     await page.goto(`/p/harbour?view=${at}`);
-    await expect(page.locator(`.s-${at}-map .s-fm-board`)).toBeVisible();
-    await expect(page.locator(THUMB)).toBeVisible();
+    await expect(page.locator(MAP[at])).toBeVisible();
+    if (at === 'build') await expect(page.locator(THUMB)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over: the picture is settled
     await page.mouse.move(2, 700);
@@ -2232,14 +2234,12 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
   test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%), and Build and Brief (no frame under 85% of it)', async ({ page, request }) => {
     test.setTimeout(240_000);
     // `fade`: a crossfade, the map dips with the thread, so the floor is the picture at the opacity it is drawn at; a tab is not a crossfade, the map is never dimmer than 85% of its picture
-    // (the two tabs are the Build map and the Brief map, both of lit pages: an app's Brief map is drawn with page cells and wears the look once the mock's look is ready)
+    // (an app's Brief map is the canvas now, its pages cards with no picture: there is no thumbnail on the Brief tab to hold to this)
     const switches: { name: string; build: Build; from: 'simple' | 'technical'; at?: 'build' | 'brief'; look?: boolean; fade?: boolean; act: () => Promise<void> }[] = [
       { name: 'Build, waiting, Simple to Technical', build: 'waiting', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
       { name: 'Build, waiting, Technical to Simple', build: 'waiting', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
       { name: 'Build, Simple to Technical', build: 'live', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
       { name: 'Build, Technical to Simple', build: 'live', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
-      { name: 'Build tab to Brief tab', build: 'live', from: 'simple', at: 'build', look: true, act: () => tab(page, 'Brief').click() },
-      { name: 'Brief tab to Build tab', build: 'live', from: 'simple', at: 'brief', look: true, act: () => tab(page, 'Build').click() },
     ];
     for (const s of switches) {
       await open(page, request, s.build, s.from, s.at, s.look);
@@ -2314,13 +2314,13 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       await detail(page, 'Technical').click();
       await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
       await sleep(120);
-      const eased = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
+      const eased = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm, .s-brief-canvas') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
       expect(eased, `${view}: map colours easing after the switch`).toEqual([]);
       for (const [to, at] of [['Brief', 'brief'], ['Build', 'build']] as const) {   // each map is made again by the tab that comes back to it
         await tab(page, to).click();
-        await expect(page.locator(`.s-${at}-map .s-fm-board`)).toBeVisible();
+        await expect(page.locator(MAP[at])).toBeVisible();
         await sleep(120);
-        const eased2 = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
+        const eased2 = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm, .s-brief-canvas') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
         expect(eased2, `${view} to the ${to} tab: map colours easing after the switch`).toEqual([]);
       }
     }

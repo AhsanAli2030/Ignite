@@ -5,7 +5,7 @@ import { MOCK, scenario } from '../brief-view-kit';
 /**
  * "Try another look" on the brief's card, before Approve (thread/interview.tsx `LookRow`, lib/studio/use-look-again.ts; the API's `POST :slug/brief/look` for an app): offered beside the
  * look's swatches once the look is made for the brief as it is; pressed, the swatches' place says another look is being made (the old colours are not the new look's), the action
- * and Approve wait, and when the new look lands the swatches change and the map ripples. A refusal or a failure is said in a toast and the card is as it was.
+ * and Approve wait, and when the new look lands the swatches change and the canvas plays it (the camera on the look, its colours dropping in). A refusal or a failure is said in a toast and the card is as it was.
  * The mock's other look takes about eight seconds (store.ts `anotherLook`); `look: 'again'` is one held under way and `look: 'fails'` one that comes to nothing.
  */
 const card = (page: Page) => page.getByRole('group', { name: 'The brief is ready to build' });
@@ -13,7 +13,8 @@ const chips = (page: Page) => card(page).locator('.k-briefsection__chip');
 const again = (page: Page) => card(page).getByRole('button', { name: 'Try another look' });
 const approve = (page: Page) => card(page).getByRole('button', { name: /Approve and build/ });
 const making = (page: Page) => card(page).locator('.k-approval__making');
-const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
+/** The look's colours on the canvas, as their values read (`Not yet` while this Brief has none). */
+const worn = (page: Page) => page.locator('.s-brief-canvas [data-key="look"] .grid-cols-3 .font-mono');
 /** The accent of every swatch chip of the card, as drawn now. */
 const colours = (page: Page) => chips(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).style.getPropertyValue('--k-swatch')));
 const look = async (request: APIRequestContext, which?: 'ready' | 'stale' | 'preparing' | 'again' | 'fails') => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, look: which } })).ok()).toBe(true);
@@ -22,32 +23,28 @@ async function open(page: Page) {
   await page.goto('/p/harbour');
   await expect(card(page)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  const pane = page.locator('.s-brief-canvas');   // in view (not on a phone's Brief tab): laid out once the page has read what it draws
+  if (await pane.count() && await pane.isVisible()) await expect(pane.locator('.theater[data-fitted]')).toBeVisible();
 }
+/** The card, once it shows the look's swatches. */
+const swatched = (page: Page) => expect(chips(page)).toHaveCount(3);
 
-/** What a thing on the page was at, each time it changed from now on: the card's swatches (their colours joined) and the map's accent. */
+/** What a thing on the page was at, each time it changed from now on: the card's swatches (their colours joined), the canvas's look (its colours, '' for none) and where its camera was. */
 const trace = (page: Page) => page.evaluate(() => {
-  const w = window as unknown as { __was: { chips: string[]; map: string[] } };
-  w.__was = { chips: [], map: [] };
+  const w = window as unknown as { __was: { chips: string[]; map: string[]; aims: string[] } };
+  w.__was = { chips: [], map: [], aims: [] };
   const read = () => {
     const c = [...document.querySelectorAll<HTMLElement>('.k-approval__look .k-briefsection__chip')].map((e) => e.style.getPropertyValue('--k-swatch')).join(',');
-    const m = document.querySelector<HTMLElement>('.s-fm-board')?.style.getPropertyValue('--a-accent') ?? '';
+    const m = [...document.querySelectorAll('.s-brief-canvas [data-key="look"] .grid-cols-3 .font-mono')].map((e) => e.textContent).filter((t) => t !== 'Not yet').join(',');
+    const a = document.querySelector('.s-brief-canvas')?.getAttribute('data-aim') ?? '';
     if (w.__was.chips.at(-1) !== c) w.__was.chips.push(c);
     if (w.__was.map.at(-1) !== m) w.__was.map.push(m);
+    if (w.__was.aims.at(-1) !== a) w.__was.aims.push(a);
   };
   read();
-  new MutationObserver(read).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  setInterval(read, 40);
 });
-const traced = (page: Page) => page.evaluate(() => (window as unknown as { __was: { chips: string[]; map: string[] } }).__was);
-/** Every state a map piece goes through from now on. */
-const watch = (page: Page, ids: string[]) => page.evaluate((keys) => {
-  const w = window as unknown as { __seen: Record<string, string[]> };
-  w.__seen = Object.fromEntries(keys.map((k) => [k, []]));
-  const at = (k: string) => document.querySelector<HTMLElement>(`.s-fm [data-node="${k}"]`)?.dataset.state;
-  const read = () => { for (const k of keys) { const s = at(k); if (s && w.__seen[k].at(-1) !== s) w.__seen[k].push(s); } };
-  read();
-  new MutationObserver(read).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
-}, ids);
-const seen = (page: Page, id: string) => page.evaluate((k) => (window as unknown as { __seen: Record<string, string[]> }).__seen[k], id);
+const traced = (page: Page) => page.evaluate(() => (window as unknown as { __was: { chips: string[]; map: string[]; aims: string[] } }).__was);
 const requestsTo = (page: Page, url: RegExp, method = 'POST') => { const seen: string[] = []; page.on('request', (r) => { if (r.method() === method && url.test(r.url())) seen.push(r.url()); }); return seen; };
 const LOOK = /\/projects\/harbour\/brief\/look$/, APPROVE = /\/projects\/harbour\/brief\/approve$/;
 
@@ -81,16 +78,15 @@ test.describe('Try another look, before Approve', () => {
     await expect(page.getByRole('button', { name: 'Try another look' })).toHaveCount(0);
   });
 
-  test('pressed with the keyboard: one request, the row says another look is being made, the old colours go, the action and Approve wait; when it lands the swatches change and the map ripples', async ({ page, request }) => {
+  test('pressed with the keyboard: one request, the row says another look is being made, the old colours go, the action and Approve wait; when it lands the swatches change and the canvas plays it', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await look(request, 'ready');
     await open(page);
-    await expect(node(page, 'today')).toHaveAttribute('data-look', '');
+    await expect(worn(page).first()).toHaveText(/^#/);
     const old = await colours(page);
     expect(old).toHaveLength(3);
     const asked = requestsTo(page, LOOK), approved = requestsTo(page, APPROVE);
     await trace(page);
-    await watch(page, ['today', 'clinics']);
 
     await again(page).focus();
     await page.keyboard.press('Enter');
@@ -100,7 +96,7 @@ test.describe('Try another look, before Approve', () => {
     await expect(again(page)).toBeFocused();   // the keyboard stays where it was
     await expect(approve(page)).toHaveAttribute('aria-disabled', 'true');
     await expect(approve(page)).toHaveAttribute('data-tip', 'Approve when the new look is ready');
-    await expect(page.locator('.s-fm [data-look]')).toHaveCount(0);   // the map does not wear the look being replaced
+    await expect(worn(page).first()).toHaveText('Not yet');   // the canvas does not wear the look being replaced
 
     // pressed again, and Approve pressed (with the chord too): nothing is sent, nothing is lost silently (the card says why)
     await again(page).click({ force: true });   // (playwright waits for an aria-disabled button to be enabled unless it is forced)
@@ -111,37 +107,38 @@ test.describe('Try another look, before Approve', () => {
     expect(approved).toEqual([]);
     await expect(card(page)).toHaveAttribute('data-state', 'waiting');
 
-    // it lands: other colours (all three), Approve and the action are back, the map takes the look pageful by pageful
+    // it lands: other colours (all three), Approve and the action are back, the canvas plays the look (the camera on it, its colours dropping in)
     await expect.poll(() => chips(page).count(), { timeout: 25_000 }).toBe(3);
     const now = await colours(page);
     for (const [i, c] of now.entries()) expect(c, `swatch ${i}`).not.toBe(old[i]);
     await expect(making(page)).toHaveCount(0);
     await expect(again(page)).not.toHaveAttribute('aria-disabled', 'true');
     await expect(approve(page)).not.toHaveAttribute('aria-disabled', 'true');
-    await expect(node(page, 'today')).toHaveAttribute('data-look', '', { timeout: 10_000 });
-    await expect(node(page, 'clinics')).toHaveAttribute('data-look', '');
-    for (const id of ['today', 'clinics']) await expect.poll(() => seen(page, id)).toEqual(['planned', 'firing', 'planned']);
-    // the old look never comes back between the two: the swatches and the map go old, none, new
+    await expect(worn(page).first()).toHaveText(/^#/, { timeout: 10_000 });
+    await expect(page.locator('.s-brief-canvas')).toHaveAttribute('data-aim', 'fit', { timeout: 10_000 });
+    // the old look never comes back between the two: the swatches and the canvas go old, none, new (one colour at a time as they drop in)
     const was = await traced(page);
     expect(was.chips).toEqual([old.join(','), '', now.join(',')]);
-    expect(was.map.length).toBe(3);
     expect(was.map[0]).not.toBe('');
-    expect(was.map[1]).toBe('');
-    expect(was.map[2]).not.toBe(was.map[0]);
+    expect(was.map).toContain('');
+    expect(was.map.at(-1)).not.toBe(was.map[0]);
+    expect(was.map.slice(was.map.indexOf('') + 1)).not.toContain(was.map[0]);
+    expect(was.aims).toContain('region:look');
     expect(errors).toEqual([]);
   });
 
-  test('with reduced motion the look lands at once on the map, without the ripple', async ({ page, request }) => {
+  test('with reduced motion the look lands at once on the canvas: every colour together, the camera cutting', async ({ page, request }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await look(request, 'ready');
     await open(page);
-    await expect(node(page, 'today')).toHaveAttribute('data-look', '');
-    await watch(page, ['today']);
+    await expect(worn(page).first()).toHaveText(/^#/);
+    await trace(page);
     await again(page).click();
     await expect(making(page)).toBeVisible();
     await expect(chips(page)).toHaveCount(3, { timeout: 25_000 });
-    await expect(node(page, 'today')).toHaveAttribute('data-look', '', { timeout: 10_000 });
-    expect(await seen(page, 'today')).toEqual(['planned']);
+    await expect(worn(page).first()).toHaveText(/^#/, { timeout: 10_000 });
+    const was = await traced(page), all = was.map.at(-1)!.split(',').length;
+    expect(was.map.filter((m) => m && m.split(',').length < all)).toEqual([]);   // never some of the colours and not the others
   });
 
   test('Approve waits while a look is being made, however the page got there: held, with its reason, and the API says the same in one sentence', async ({ page, request }) => {
@@ -160,6 +157,7 @@ test.describe('Try another look, before Approve', () => {
   test('a refusal is said in the API’s words, one that has none in the product’s, and the card is as it was: the old colours, the action there again', async ({ page, request }) => {
     await look(request, 'ready');
     await open(page);
+    await swatched(page);
     const old = await colours(page);
     await page.route(LOOK, (r) => r.fulfill({ status: 400, json: { message: 'A look is already being made: wait for it, then ask for another' } }));
     await again(page).click();
@@ -178,6 +176,7 @@ test.describe('Try another look, before Approve', () => {
   test('a run that comes to nothing is said once, and the look that was there stays', async ({ page, request }) => {
     await look(request, 'fails');
     await open(page);
+    await swatched(page);
     const old = await colours(page);
     await again(page).click();
     await expect(making(page)).toBeVisible();
@@ -227,6 +226,7 @@ test.describe('Try another look, before Approve', () => {
     await look(request, 'ready');
     await open(page);
     const height = async (l: Locator) => Math.round((await l.boundingBox())!.height);
+    await swatched(page);
     const before = await height(card(page));
     await again(page).click();
     await expect(making(page)).toBeVisible();

@@ -267,6 +267,8 @@
 .theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-show, .world-bar, .world-token, .world-change) { animation: none; stroke-dashoffset: 0; }
 .theater[data-motion='reduce'] :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
 .theater[data-motion='reduce'] .react-flow__node { transition: none; }
+.theater.world-still .react-flow__node { transition: none; }   /* a preview: the world changes without gliding */
+.theater:not([data-fitted]) .react-flow__viewport { opacity: 0; }   /* laid out at its own size until the camera has framed it */
 @media (prefers-reduced-motion: reduce) {
   .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-show, .world-bar, .world-token, .world-change) { animation: none; stroke-dashoffset: 0; }
   .theater :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }

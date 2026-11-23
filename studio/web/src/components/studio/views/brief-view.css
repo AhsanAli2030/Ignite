@@ -9,6 +9,27 @@
 .s-brief-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); }
 .s-brief-seg { flex: none; }
 
+/* an app's map: the one canvas (brief-canvas.tsx) fills its pane; the marks on its pieces are rules of its own <style> */
+.s-brief-canvas { position: relative; min-width: 0; min-height: 0; }
+/* a piece that opens its sentence presses in, as Kiln's wide controls do */
+.s-brief-canvas :is([data-key^="page:"], [data-key^="table:"], [data-key^="area:"]):not(g):active { transform: scale(.985); }
+@media (prefers-reduced-motion: reduce) { .s-brief-canvas :is([data-key^="page:"], [data-key^="table:"], [data-key^="area:"]):active { transform: none; } }
+/* a question's note on its piece: a pin far off, its words close up (it keeps its size on screen whatever the camera's zoom) */
+.s-cv-note {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 4px;
+  border: 1.5px dashed var(--line-control); border-radius: 999px; background: var(--card); color: var(--text-secondary);
+  font: 500 12px/16px var(--font-sans); white-space: nowrap; pointer-events: auto; cursor: default;
+}
+.s-cv-note:not([data-near]) { height: 18px; padding: 0 1px; }
+.s-cv-note:not([data-near]) .s-cv-note__q { width: 12px; height: 12px; font-size: 9px; }
+.s-cv-note__q::before { content: '?'; }
+.s-cv-note__q { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: var(--line); font: 600 11px/1 var(--font-sans); color: var(--text-secondary); }
+.s-cv-note__t { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.s-cv-note__n { font: 600 11px/1 var(--font-sans); }
+.s-cv-note:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.s-cv-note[data-asking] { border-color: var(--ember); color: var(--ember-text); }
+.s-cv-note[data-asking] .s-cv-note__q { background: var(--ember-soft); color: var(--ember-text); }
+
 /* wide: brief and map side by side; the brief's margins are narrower than a lone BriefPanel's */
 @media (min-width: 761px) {
   .s-brief-seg { display: none; }

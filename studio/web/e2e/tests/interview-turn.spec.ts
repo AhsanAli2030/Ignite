@@ -198,7 +198,7 @@ test.describe('the interview turn', () => {
     await open(page);
     await expect(chips(page)).toHaveCount(6);
     await expect(chips(page).locator('.k-trail__n')).toHaveCount(0);   // a page that did not read the turns knows no counts
-    await page.keyboard.press('1');   // "Ask them to rebook": a rule and a notice
+    await page.keyboard.press('1');   // "Ask them to rebook": a rule and a notice (what it changes in the appointment's workflow is the canvas's to show: the rail lists no row for it)
     await expect(chips(page)).toHaveCount(7);
     await expect(chips(page).last()).toHaveAttribute('data-hot', '');
     await expect(chips(page).last()).toContainText('Ask them to rebook');
@@ -470,7 +470,7 @@ test.describe('the interview turn', () => {
       const twice = (list: string[]) => list.filter((t, i) => t && list.indexOf(t) !== i);
       setInterval(() => {
         const sentences = [...document.querySelectorAll('.s-brief-doc .k-briefpiece__text')].map((e) => e.textContent?.trim() ?? '');
-        const pieces = [...document.querySelectorAll('.s-fm [data-key]')].map((e) => (e as HTMLElement).dataset.key ?? '');
+        const pieces = [...document.querySelectorAll(':is(.s-fm, .s-brief-canvas) [data-key]:not(g)')].map((e) => (e as HTMLElement).dataset.key ?? '');
         for (const t of [...twice(sentences), ...twice(pieces)]) if (!w.__twice.includes(t)) w.__twice.push(t);
         w.__rule = Math.max(w.__rule, sentences.filter((t) => t.includes('A missed appointment texts the patient')).length);
       }, 50);
@@ -537,7 +537,7 @@ test.describe('the interview turn', () => {
     await expect(title(page)).toHaveText(next);
     await expect.poll(() => events.length).toBe(1);   // the project said it was quiet, and the stream was opened once all the same
     await tiles(page).first().hover();
-    await expect(page.locator('.s-brief-ghost, .s-fm [data-state="ghost"]').first()).toBeVisible();   // the previews arrived
+    await expect(page.locator('.s-brief-ghost').first()).toBeVisible();   // the previews arrived (the rule the answer writes: a sentence)
     await page.waitForTimeout(1500);
     expect(events.length).toBe(1);
     await expect(page.locator('.k-toast')).toHaveCount(0);
@@ -763,7 +763,7 @@ test.describe('the interview turn', () => {
       await page.keyboard.press('1');
       await expect(task(page)).toHaveText('The front desk starts before the first patient');
       const brief = () => page.locator('.s-brief-doc .k-briefpiece__text').allTextContents();
-      const map = () => page.locator('.s-fm [data-key]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key));
+      const map = () => page.locator(':is(.s-fm, .s-brief-canvas) [data-key]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key));
       const [sentences, pieces, cinder] = [await brief(), await map(), await mood(page)];
       for (const [say, words] of [
         [{ path: 'screens.-', name: 'Today' }, 'Adding the Today screen'],
