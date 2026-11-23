@@ -43,6 +43,33 @@ const markOf = (page: Page, key: string) => page.evaluate((k) => {
   const el = document.querySelector(`.s-brief-canvas [data-key="${CSS.escape(k)}"]`);
   return el ? getComputedStyle(el).getPropertyValue('--mark').trim() : 'absent';
 }, key);
+/** The canvas's camera on a region, as the person puts it there: its button at the canvas's foot (the camera flies there and comes to rest). */
+async function show(page: Page, region: 'Workflows' | 'Data model' | 'Site map') {
+  const camera = () => canvas(page).locator('.react-flow__viewport').evaluate((e) => (e as HTMLElement).style.transform);
+  await canvas(page).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: region }).click();
+  let was = '';
+  await expect.poll(async () => { const now = await camera(); const same = now === was; was = now; return same; }, { message: 'the camera is at rest', intervals: [400], timeout: 10_000 }).toBe(true);
+}
+/**
+ * The piece `key` in the middle of the canvas's pane, as the person gets it there: its region's button at the canvas's foot (the camera flies there; at rest it frames
+ * what matters now at a size that can be read, canvas.tsx `FLOOR`), then drags of the canvas, each less than half the pane, until the piece is in the middle.
+ */
+async function bring(page: Page, key: string, region: 'Workflows' | 'Data model' | 'Site map') {
+  const box = async (loc: Locator) => (await loc.boundingBox())!;
+  await show(page, region);
+  for (let i = 0; i < 4; i++) {
+    const p = await box(canvas(page)), b = await box(piece(page, key));
+    const dx = p.x + p.width / 2 - (b.x + b.width / 2), dy = p.y + p.height / 2 - (b.y + b.height / 2);
+    if (Math.abs(dx) < 40 && Math.abs(dy) < 40) break;
+    const mx = Math.max(20 - p.width / 2, Math.min(p.width / 2 - 20, dx)), my = Math.max(20 - p.height / 2, Math.min(p.height / 2 - 20, dy));
+    const [cx, cy] = [p.x + p.width / 2, p.y + p.height / 2];
+    await page.mouse.move(cx - mx / 2, cy - my / 2);
+    await page.mouse.down();
+    await page.mouse.move(cx + mx / 2, cy + my / 2, { steps: 10 });
+    await page.mouse.up();
+  }
+  await page.mouse.move(0, 0);
+}
 /** The canvas has framed its world (before that it is not shown). */
 const fitted = (page: Page) => expect(page.locator('.s-brief-canvas .theater[data-fitted]')).toBeVisible();
 /** A question's note: `q-open` is the one being asked, `q-<i>` the brief's own `openQuestions[i]` (on the canvas for an app, on the flow map for a website). */
@@ -294,14 +321,17 @@ test.describe('the Brief view', () => {
     // the workflow's own sentence lights the workflow
     await doc(page).locator('[data-line="flow-appointment"] .k-briefpiece__text').hover();
     await lit('flow:appointmentFlow').toBe('lit');
-    // a screen lights its sentences, and where the brief names it; so does a table, and a workflow its own sentence
+    // a screen lights its sentences, and where the brief names it; so does a table, and a workflow its own sentence (each where the camera frames it: one region at a time)
+    await bring(page, 'page:today', 'Site map');
     await piece(page, 'page:today').hover();
     await expect(doc(page).locator('[data-line="screen-today"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
     await expect(today).toHaveClass(/is-lit/);
     await expect(doc(page).locator('[data-line="rule-1"] > .k-briefpiece__text')).not.toHaveClass(/is-lit/);
     await lit('page:today').toBe('lit');
+    await bring(page, 'table:Clinic', 'Data model');
     await piece(page, 'table:Clinic').hover();
     await expect(doc(page).locator('.k-mention[data-ref="rec:clinic"]').first()).toHaveClass(/is-lit/);
+    await show(page, 'Workflows');
     await piece(page, 'flow:appointmentFlow').hover({ position: { x: 8, y: 8 } });
     await expect(doc(page).locator('[data-line="flow-appointment"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
     await page.mouse.move(0, 0);
@@ -749,28 +779,6 @@ test.describe('open questions on the map', () => {
     return Math.abs(cy - b.y) < 3 && cx > b.x && cx <= b.x + b.width + 1;
   };
   /** The camera close up on a piece (a wheel over it, as the person would): notes show their words. */
-  /**
-   * The piece `key` in the middle of the canvas's pane, as the person gets it there: its region's button at the canvas's foot (the camera flies there; at rest it frames
-   * what matters now at a size that can be read, canvas.tsx `FLOOR`), then drags of the canvas, each less than half the pane, until the piece is in the middle.
-   */
-  const bring = async (page: Page, key: string, region: 'Workflows' | 'Data model' | 'Site map') => {
-    const camera = () => canvas(page).locator('.react-flow__viewport').evaluate((e) => (e as HTMLElement).style.transform);
-    await canvas(page).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: region }).click();
-    let was = '';
-    await expect.poll(async () => { const now = await camera(); const same = now === was; was = now; return same; }, { message: 'the camera is at rest', intervals: [400], timeout: 10_000 }).toBe(true);
-    for (let i = 0; i < 4; i++) {
-      const p = await box(canvas(page)), b = await box(piece(page, key));
-      const dx = p.x + p.width / 2 - (b.x + b.width / 2), dy = p.y + p.height / 2 - (b.y + b.height / 2);
-      if (Math.abs(dx) < 40 && Math.abs(dy) < 40) break;
-      const mx = Math.max(20 - p.width / 2, Math.min(p.width / 2 - 20, dx)), my = Math.max(20 - p.height / 2, Math.min(p.height / 2 - 20, dy));
-      const [cx, cy] = [p.x + p.width / 2, p.y + p.height / 2];
-      await page.mouse.move(cx - mx / 2, cy - my / 2);
-      await page.mouse.down();
-      await page.mouse.move(cx + mx / 2, cy + my / 2, { steps: 10 });
-      await page.mouse.up();
-    }
-    await page.mouse.move(0, 0);
-  };
   const closeUp = async (page: Page, key: string) => {
     const b = await box(piece(page, key));
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);

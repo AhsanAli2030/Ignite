@@ -5,9 +5,11 @@
  * What it draws is `stageOf` the Brief (lib/studio/brief/stage.ts); what it plays is `actsOf` the change since it last played,
  * workflows first: the first whole write region by region with the camera on each, a later turn's change a workflow (then the
  * tables, then the pages) at a time with the camera flown to it, the look when the `LOOK` job lands; then the camera fits the
- * whole world again, or, when it is too small to read whole, the place the last change began (`rest`: the workflow it changed, else its region).
+ * whole world again, or, when it is too small to read whole (in any pane but a wide one), the place the last change began (`rest`: the workflow it
+ * changed, else its region). The world is laid out wide in every pane: the camera flies along it from region to region.
  * The regions are a row of buttons at its foot (Workflows, Data model, Site map, the Look and the Demo data once they are drawn, Overview: the
- * whole, small on purpose): a press flies there, until the next change plays. A Brief that changes while a turn streams plays once Studio writes (its answer's own pick waits for that too) and
+ * whole, small on purpose; scrolled sideways where they do not all fit): a press flies there, until the next change plays. The person's own pan or
+ * zoom holds the camera where they put it until they press a region or the next change plays. A Brief that changes while a turn streams plays once Studio writes (its answer's own pick waits for that too) and
  * its writes have landed (it holds still for a moment first: a turn's writes come in a burst); while Studio is thinking nothing moves.
  * A load shows the end state and plays nothing.
  * Reduced motion: the same acts as end states, the camera cutting.
@@ -229,6 +231,9 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   const aimKey = aimWords(aim);
   useEffect(() => { setPicked(null); }, [aimKey]);
   const camera = picked ?? aim;
+  // the person moved the camera themselves: it stays there until they press a region, or the next change plays (`rest` is new then)
+  const [taken, setTaken] = useState(false);
+  useEffect(() => { setTaken(false); }, [rest]);
   const there = regionOf(camera === 'fit' ? rest ?? { region: 'workflows' } : camera);
   const drawn = useMemo(() => {
     const x = sectionsOf(input);
@@ -280,13 +285,13 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
     >
       <style>{css}</style>
       <Canvas
-        input={input} detail={detail} reveal={reveal} camera={camera} rest={rest} insets={INSETS} live={live} reduced={reduced} still={!!preview || after}
+        input={input} detail={detail} reveal={reveal} camera={camera} rest={rest} follow={!taken} onTakeOver={() => setTaken(true)} insets={INSETS} live={live} reduced={reduced} still={!!preview || after}
         // the real world back: held a frame or two longer, so its camera cuts to it rather than flying
         onApply={(at) => { if (after && !preview) requestAnimationFrame(() => requestAnimationFrame(() => setAfter(false))); onApply(at); }} overlay={overlay} onPress={(k) => onPress(k)}
       />
       <Seg label="Show on the canvas" size="sm" className="s-brief-canvas__regions">
-        {drawn.map(([k, label]) => <SegItem key={k} pressed={there === k} onClick={() => setPicked({ region: k })}>{label}</SegItem>)}
-        <SegItem pressed={there === 'storyboard'} onClick={() => setPicked({ region: 'storyboard' })}>Overview</SegItem>
+        {drawn.map(([k, label]) => <SegItem key={k} pressed={there === k} onClick={() => { setPicked({ region: k }); setTaken(false); }}>{label}</SegItem>)}
+        <SegItem pressed={there === 'storyboard'} onClick={() => { setPicked({ region: 'storyboard' }); setTaken(false); }}>Overview</SegItem>
       </Seg>
     </div>
   );

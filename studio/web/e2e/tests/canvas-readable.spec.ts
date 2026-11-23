@@ -3,8 +3,10 @@ import { test, expect } from '../fixtures';
 
 /**
  * The one canvas can be read (theater/canvas.tsx `FLOOR`): at rest its camera frames what matters now at a zoom where a 15 px word is 12 px on screen or
- * more, on the Brief view and on the Build view, at 1440, 1100 and 390 wide. Overview is the whole, small on purpose, and a region or a scene flies back
- * to a frame that can be read. The Build view's head and foot fit: the scenes never run past the head, and none of the controls covers another.
+ * more, on the Brief view and on the Build view, at 1440, 1100 and 390 wide. The world is the same wide one in every pane (row one the workflows, the data
+ * model, ...; the site map under it): a narrow pane frames a region of it, never a column of regions. Overview is the whole, small on purpose, and a region
+ * or a scene flies back to a frame that can be read. The person's own pan holds the camera until they press a region. The Build view's head and foot fit:
+ * the scenes never run past the head, and none of the controls covers another.
  */
 const MOCK = '/api/mock/studio';
 const FLOOR = 0.8;
@@ -23,6 +25,23 @@ async function restZoom(page: Page, root: string) {
   }, { message: 'the camera is at rest', timeout: 25_000, intervals: [150] }).toBeGreaterThanOrEqual(600);
   return Number(/scale\(([\d.]+)\)/.exec(last)?.[1] ?? Number.NaN);
 }
+
+/** Whether the heading of `region` (its `h2`) is inside the pane `root` (it may be cut at the right only where the region is wider than the pane). */
+const headingIn = (page: Page, root: string, region: string) => page.evaluate(([r, k]) => {
+  const pane = document.querySelector(r)!.getBoundingClientRect(), h = document.querySelector(`${r} [data-key="region:${k}"] h2`)?.getBoundingClientRect();
+  return !!h && h.top >= pane.top - 1 && h.bottom <= pane.bottom + 1 && h.left >= pane.left - 1 && h.left < pane.right;
+}, [root, region] as const);
+/** Whether one of the app's own tables (not a sign-in table) is framed: its middle inside the pane `root`. */
+const tableIn = (page: Page, root: string) => page.evaluate((r) => {
+  const pane = document.querySelector(r)!.getBoundingClientRect();
+  // (the sign-in tables every app has are drawn with the app's: User, Role, RefreshToken, Notification)
+  return [...document.querySelectorAll(`${r} article[data-key^="table:"]`)].filter((e) => !/^table:(User|Role|RefreshToken|Notification)$/.test(e.getAttribute('data-key')!)).some((e) => {
+    const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    return x > pane.left && x < pane.right && y > pane.top && y < pane.bottom;
+  });
+}, root);
+/** The regions' boxes on screen, by key. */
+const regionBoxes = (page: Page, root: string) => page.locator(`${root} [data-key^="region:"]`).evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-key')!.slice(7), e.getBoundingClientRect().toJSON() as DOMRect])));
 
 /** The boxes of the elements `sel` finds (drawn ones) that cover one another by more than a pixel, as "a × b"; and any outside `within`. */
 const crowded = (page: Page, sel: string, within: string) => page.evaluate(([s, w]) => {
@@ -48,7 +67,8 @@ test.afterEach(async ({ page }) => {
 
 test.describe('the Brief view’s canvas can be read', () => {
   for (const [w, h] of SIZES) {
-    test(`${w} wide: at rest the camera frames the workflows at the floor or closer, Overview is the whole, and Workflows flies back`, async ({ page, request }) => {
+    test(`${w} wide: one wide world; at rest the camera frames the workflows at the floor or closer; it flies along the row and back; Overview is the whole; a pan holds until a region is pressed`, async ({ page, request }) => {
+      test.setTimeout(90_000);
       await harbour(request, 'DRAFTING');
       await page.setViewportSize({ width: w, height: h });
       await page.goto('/p/harbour');
@@ -56,20 +76,59 @@ test.describe('the Brief view’s canvas can be read', () => {
         await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
         await page.locator('.k-briefpanel__head').getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Map' }).click();
       } else if (w < 1200) await page.locator('.s-brief-split > .k-rail[aria-label="Map"]').click();   // a narrower window opens with the map folded
-      const pane = page.locator('.s-brief-canvas');
+      const root = '.s-brief-canvas', pane = page.locator(root);
       await expect(pane.locator('.theater[data-fitted]')).toBeVisible({ timeout: 15_000 });
-      expect(await restZoom(page, '.s-brief-canvas')).toBeGreaterThanOrEqual(FLOOR - 0.001);
+      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
       // what matters now is in the frame: the workflows' heading is inside the pane
-      const heading = await pane.locator('[data-key="region:workflows"] h2').boundingBox(), box = (await pane.boundingBox())!;
-      expect(heading && heading.y >= box.y && heading.y + heading.height <= box.y + box.height && heading.x >= box.x - 1, 'the workflows’ heading is in the frame').toBe(true);
+      expect(await headingIn(page, root, 'workflows'), 'the workflows’ heading is in the frame').toBe(true);
       const regions = pane.getByRole('group', { name: 'Show on the canvas' });
+      // along the row: the data model, at the floor or closer, one of the app's own tables in the frame (its busiest, where the whole cannot be read)
+      await regions.getByRole('button', { name: 'Data model' }).click();
+      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
+      expect(await tableIn(page, root), 'a table of the app’s own is in the frame').toBe(true);
+      // the whole: one wide world, small on purpose (row one side by side, the site map under it), never regions stacked to the pane's width
       await regions.getByRole('button', { name: 'Overview' }).click();
-      expect(await restZoom(page, '.s-brief-canvas'), 'the whole world, small on purpose').toBeLessThan(FLOOR);
+      expect(await restZoom(page, root), 'the whole world, small on purpose').toBeLessThan(FLOOR);
+      const r = await regionBoxes(page, root);
+      expect(Math.abs(r.workflows.top - r.data.top), 'the workflows and the data model in one row').toBeLessThan(1);
+      expect(r.data.left).toBeGreaterThan(r.workflows.right);
+      expect(r.pages.top).toBeGreaterThan(Math.max(r.workflows.bottom, r.data.bottom));
       await regions.getByRole('button', { name: 'Workflows' }).click();
-      expect(await restZoom(page, '.s-brief-canvas')).toBeGreaterThanOrEqual(FLOOR - 0.001);
-      expect(await crowded(page, '.s-brief-canvas [role="group"][aria-label="Show on the canvas"] button', '.s-brief-canvas'), 'the regions fit the pane').toEqual([]);
+      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
+      expect(await headingIn(page, root, 'workflows')).toBe(true);
+      // the person's own drag holds the camera where they put it; the region's button takes it back
+      const b = (await pane.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2 - 120, b.y + b.height / 2 - 80, { steps: 8 });
+      await page.mouse.up();
+      const held = await restZoom(page, root), moved = await page.locator(`${root} .react-flow__viewport`).evaluate((el) => (el as HTMLElement).style.transform);
+      await page.waitForTimeout(1500);
+      expect(await page.locator(`${root} .react-flow__viewport`).evaluate((el) => (el as HTMLElement).style.transform), 'the camera stays where the person put it').toBe(moved);
+      expect(held).toBeGreaterThanOrEqual(FLOOR - 0.001);
+      await regions.getByRole('button', { name: 'Workflows' }).click();
+      await restZoom(page, root);
+      expect(await headingIn(page, root, 'workflows'), 'Workflows flies back').toBe(true);
+      // the buttons never cover one another, and they sit inside the pane (scrolled sideways where they do not all fit)
+      expect(await crowded(page, `${root} .s-brief-canvas__regions`, root), 'the regions’ buttons inside the pane').toEqual([]);
+      expect(await crowded(page, `${root} [role="group"][aria-label="Show on the canvas"] button`, `${root} .s-brief-canvas__regions`).then((x) => x.filter((m) => !m.endsWith('outside'))), 'the regions’ buttons apart').toEqual([]);
     });
   }
+
+  test('a pane that changes size frames the same thing again, at once and at the floor or closer', async ({ page, request }) => {
+    await harbour(request, 'DRAFTING');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/p/harbour');
+    const root = '.s-brief-canvas';
+    await expect(page.locator(`${root} .theater[data-fitted]`)).toBeVisible({ timeout: 15_000 });
+    await page.locator(root).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: 'Data model' }).click();
+    await restZoom(page, root);
+    for (const [w, h] of [[1300, 820], [1600, 900]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
+      expect(await tableIn(page, root), `at ${w}, the data model still framed`).toBe(true);
+    }
+  });
 });
 
 test.describe('the Build view’s canvas can be read, and its head and foot fit', () => {
