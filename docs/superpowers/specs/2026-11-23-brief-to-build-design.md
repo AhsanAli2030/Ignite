@@ -345,3 +345,35 @@ Checked by a trace across the press (`build-plan.spec.ts`): the Build map's firs
 piece that was planned is ever raw, on Approve, on a reload in the middle of a run, on a second visit, for the old
 waiting plan, a failed plan, and both kinds of two-step build.
 
+## 8. The whole journey, once, for real
+
+`studio/web/e2e/real/journey.real.ts` against the test Studio (the web not in mock mode, the API with the builder, a
+throwaway database, Sonnet 5.5 at medium), 2026-11-23, on the final code. One sentence in ("A booking app for a small
+dog grooming salon: owners book a slot for their dog, groomers see their day, the manager sets prices and opening
+hours."), every question answered with what Studio proposed, through the page as a person would.
+
+| | |
+|---|---|
+| Questions before the card said the brief was ready | 4, about 15 s each (12 to 20 s) |
+| The card | "3 kinds of people · 5 kinds of things · 8 pages" |
+| The look, from the brief being ready to its swatches | 68 s |
+| "Try another look" | 64 s, all three colours changed, Approve held meanwhile |
+| "Approve and build" to the first page written | 52 s |
+| "Approve and build" to the app answering | 4 min 4 s |
+| Pages built | 37, in all three roles' lanes |
+| Cost, everything (interview, two looks, plan, build) | $3.62 ($0.31, $0.46, $0.45, $2.40) |
+
+What it held, with nothing found wrong: at every turn the Brief view's map was at the plan stage with as many
+records as the Brief had and nothing left firing; the Build map's first frame was the Brief's canvas (14 pieces
+planned, none drawn raw, no record fired again); 33 pages new to the plan fired in and 5 of the Brief's screens left;
+every page was seen firing and then built; one clock; no sign at any moment of a plan that waits ("Approve the plan
+and build", "Ready to build" on Build); the zoom, the spec's files at the pressed piece, and the app answering in the
+App view. No console error and no failed request in the whole run.
+
+A first run of the script went twenty questions: once the brief is ready the open question offers things to add, and
+the script took the first each time. It approves when the card says ready now, as a person does. That run's interview
+(twenty turns, about ten cents each) showed the look is not made again for a small addition: seven `LOOK` jobs of
+about a second and no cost followed the first.
+
+Seen in it and mended: a record named "Opening hours" was shown as "Opening hourses".
+
