@@ -22,7 +22,7 @@ const scenario = async (request: APIRequestContext, status: string, over: object
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true, onePlan: true, ...over } })).ok()).toBe(true);
 /** The Build view in the two states its map is drawn in (every check on Build runs on both): `waiting`, an old project's plan at Ready to build (`SPEC_READY`), and `live`, the built app. */
 type Build = 'waiting' | 'live';
-const inBuild = (request: APIRequestContext, b: Build) => (b === 'live' ? scenario(request, 'LIVE', { changes: true }) : scenario(request, 'SPEC_READY'));
+const inBuild = (request: APIRequestContext, b: Build, over: object = {}) => (b === 'live' ? scenario(request, 'LIVE', { changes: true, ...over }) : scenario(request, 'SPEC_READY', over));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** The crossfade's trough (its regions dip to this), and how far above it a region's picture may still change: it is made in the frame that is 56 ms into the dip, drawn at about .41 to .5. */
 const TROUGH = 0.4, SLACK = 0.15;
@@ -2116,12 +2116,12 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
   const rectOf = (page: Page) => page.evaluate((sel) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, THUMB);
   const detail = (page: Page, n: string) => page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: n, exact: true });
   const tab = (page: Page, n: string) => page.locator('.k-topbar').getByText(n, { exact: true }).first();
-  /** Opens the Build view in `state` (a plan that waits, or the built app), Simple or Technical. */
-  const open = async (page: Page, request: APIRequestContext, state: Build, from: 'simple' | 'technical') => {
-    await inBuild(request, state);
+  /** Opens the Build view (or, with `at`, the Brief) in `state` (a plan that waits, or the built app), Simple or Technical; `look`: the mock's look is ready, so the Brief's map is dressed in it. */
+  const open = async (page: Page, request: APIRequestContext, state: Build, from: 'simple' | 'technical', at: 'build' | 'brief' = 'build', look = false) => {
+    await inBuild(request, state, look ? { look: 'ready' } : {});
     await page.addInitScript((v) => localStorage.setItem('studio.view', v), from);   // (the last one set is the one a page load reads)
-    await page.goto('/p/harbour?view=build');
-    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await page.goto(`/p/harbour?view=${at}`);
+    await expect(page.locator(`.s-${at}-map .s-fm-board`)).toBeVisible();
     await expect(page.locator(THUMB)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over: the picture is settled
@@ -2229,19 +2229,20 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     expect(o[o.length - 1], 'to full opacity').toBe(1);
   });
 
-  test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%)', async ({ page, request }) => {
+  test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%), and Build and Brief (no frame under 85% of it)', async ({ page, request }) => {
     test.setTimeout(240_000);
     // `fade`: a crossfade, the map dips with the thread, so the floor is the picture at the opacity it is drawn at; a tab is not a crossfade, the map is never dimmer than 85% of its picture
-    // (no tab is measured here now: the Plan and Build tabs were two maps of lit pages, and the Brief map draws a strip for each page, not a picture to hold at 85%; the tabs'
-    // colour is held by 'a map made again' below)
-    const switches: { name: string; build: Build; from: 'simple' | 'technical'; fade?: boolean; act: () => Promise<void> }[] = [
+    // (the two tabs are the Build map and the Brief map, both of lit pages: an app's Brief map is drawn with page cells and wears the look once the mock's look is ready)
+    const switches: { name: string; build: Build; from: 'simple' | 'technical'; at?: 'build' | 'brief'; look?: boolean; fade?: boolean; act: () => Promise<void> }[] = [
       { name: 'Build, waiting, Simple to Technical', build: 'waiting', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
       { name: 'Build, waiting, Technical to Simple', build: 'waiting', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
       { name: 'Build, Simple to Technical', build: 'live', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
       { name: 'Build, Technical to Simple', build: 'live', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
+      { name: 'Build tab to Brief tab', build: 'live', from: 'simple', at: 'build', look: true, act: () => tab(page, 'Brief').click() },
+      { name: 'Brief tab to Build tab', build: 'live', from: 'simple', at: 'brief', look: true, act: () => tab(page, 'Build').click() },
     ];
     for (const s of switches) {
-      await open(page, request, s.build, s.from);
+      await open(page, request, s.build, s.from, s.at, s.look);
       const before = await rectOf(page);
       // when the click lands, and when the page has changed (the thumbnail is another element, or in another box), read right after the callback that makes the change (the after-frame hook, a
       // microtask behind each callback of a frame) and stamped with the time of that frame, not of the reading: no frame drawn before that can show the new picture (the change is made in a

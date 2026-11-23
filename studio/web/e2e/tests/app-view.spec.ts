@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { test, expect, shot, consoleErrors, answered } from '../fixtures';
+import { test, expect, shot, consoleErrors, answered, drained } from '../fixtures';
 
 /**
  * The App view (src/components/studio/views/app-view.tsx, thread/change.tsx, frame/versions.tsx) on the workspace page, as
@@ -170,6 +170,8 @@ test.describe('the App view', () => {
       await page.mouse.move(title.x + 10, title.y + title.height / 2);
       const ring = app(page).locator('#__sx .__r[data-t=aim][data-on]');
       await expect(ring).toHaveCount(1);
+      // the layer reads the room's colours at most every 300 ms of the app's own age (studio-point.ts `themeAt`): an outline aimed in the app's first 300 ms is drawn in the app's text colour until then
+      await expect.poll(() => ring.evaluate((e) => !!e.closest<HTMLElement>('#__sx')!.style.getPropertyValue('--sp'))).toBe(true);
       return ring.evaluate((e) => { const c = getComputedStyle(e); return { border: c.borderTopColor, shadow: c.boxShadow }; });
     });
 
@@ -988,6 +990,7 @@ test.describe('"Add images" in the App composer', () => {
     const [{ key }] = await mine(request);
     await ask(page, WORDS);
     await expect.poll(() => changes(sent).length).toBe(1);
+    await drained(page);   // a reload with the change still unanswered keeps its words (they stay kept until it is known they went), and they come back a second time with Try again
     // the mock's changes do not fail: the jobs list says this one did
     await page.route(/\/projects\/harbour\/jobs$/, async (r) => {
       const res = await r.fetch();

@@ -46,7 +46,7 @@ const SCENES: Scene[] = [
   { name: 'not-found', url: '/nowhere-at-all', ready: [['.s-gone', /This page isn’t here/]], allow: NOT_THERE },
   { name: 'project-missing', url: '/p/nowhere?view=brief', ready: [['.s-gone', /This project isn’t here/]], allow: NOT_THERE },
   { name: 'harbour-drafting', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], post: harbour('DRAFTING'), pair: { art: 'interview-v3' } },
-  { name: 'harbour-brief-ready', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /Ready to plan/], ['.k-approval', /The brief is ready to plan/]], post: harbour('DRAFTING', { finished: true }), pair: { art: 'brief-ready' } },
+  { name: 'harbour-brief-ready', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /Ready to build/], ['.k-approval', /The brief is ready to build/]], post: harbour('DRAFTING', { finished: true }), pair: { art: 'brief-ready' } },
   { name: 'harbour-ready', url: '/p/harbour', ready: [['.s-build-counts', /^0 of \d+ (pages|routes)/], ['.k-approval', /Brief approved/]], post: harbour('READY') },
   { name: 'harbour-planning', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="running"]']], post: harbour('SPECCING'), pair: { art: 'planning' } },
   { name: 'harbour-plan-ready', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], post: harbour('SPEC_READY', { finished: true }), pair: { art: 'plan-ready', tech: 'technical-plan' } },

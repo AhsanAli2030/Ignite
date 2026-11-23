@@ -5,14 +5,14 @@ import { seen } from '@/components/studio/home/since';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { TARGET_LABEL_CAP, TARGET_TEXT_CAP, type Note, type Target } from 'studio-shared';
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
 import { Notice, NoticeSlot } from '@/components/kiln/notice';
 import { Split } from '@/components/kiln/split';
 import { OFFLINE_SENTENCE, useOnline } from '@/components/studio/states/connection';
-import { Gone, StaleNotice, StateButton } from '@/components/studio/states/states';
+import { Gone, StaleNotice, StateButton, Waiting } from '@/components/studio/states/states';
 import { IMAGE_TYPES, useAttachments, type Taken } from '@/components/studio/thread/attachments';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
@@ -83,7 +83,7 @@ export function useWorkspace(): Workspace {
   return w;
 }
 
-/** Each view's panel, loaded the first time it is shown. */
+/** Each view's panel, loaded the first time it is shown (the frame draws it inside its own Suspense: a view's code loading must never hide the frame). */
 const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
   brief: dynamic(() => import('../views/brief-view')),
   build: dynamic(() => import('../views/build-view')),
@@ -282,7 +282,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, setAbout, focusComposer, say, startPointing, pointApp: pointing.attach }),
     [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, focusComposer, say, startPointing, pointing.attach]);
   const Panel = PANELS[view];
-  const panel = useMemo(() => <Panel slug={slug} view={view} />, [Panel, slug, view]);
+  const panel = useMemo(() => <Suspense fallback={<Waiting label={`Loading the ${label.toLowerCase()}`} />}><Panel slug={slug} view={view} /></Suspense>, [Panel, slug, view, label]);
   const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);
   const buildThread = useMemo(() => <BuildThread project={p} setView={setView} />, [p, setView]);
   const changeThread = useMemo(() => <ChangeThread project={p} />, [p]);

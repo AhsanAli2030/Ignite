@@ -691,7 +691,7 @@ test.describe('a perch in a scroller', () => {
           document.querySelectorAll('.s-brief-body, .s-brief-map .s-fm').forEach((e) => e.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, bubbles: true })));
           (document.querySelector('.s-brief-body') as HTMLElement).scrollTop = 0;
           const m = document.querySelector('.s-brief-map .s-fm') as HTMLElement, n = m.querySelector('[data-node="my-day"]');
-          if (n) { const r = n.getBoundingClientRect(), v = m.getBoundingClientRect(); if (r.top >= v.top + 30 && r.top <= v.bottom - 24) m.scrollTop = m.scrollTop > m.scrollHeight / 2 ? 0 : m.scrollHeight; }
+          if (n) { const r = n.getBoundingClientRect(), v = m.getBoundingClientRect(); if (r.top >= v.top + 30 && r.top <= v.bottom - 24) m.scrollTop = m.scrollTop > (m.scrollHeight - m.clientHeight) / 2 ? 0 : m.scrollHeight; }
         });
         return lines.count();
       }, { message: 'the body and the map each have a line', timeout: 20_000, intervals: [100] }).toBe(2);

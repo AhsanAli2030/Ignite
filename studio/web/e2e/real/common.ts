@@ -49,16 +49,15 @@ export const frames = (body: string): { type: string; [k: string]: unknown }[] =
 
 export type JobRow = { id: string; number: number; kind: 'SPEC' | 'BUILD' | 'CHANGE'; status: string; phase: string; costUsd: number; error: string | null; ref: string | null; reply: string | null };
 
-/** Waits for the project's newest job to end (the API lists newest first), screenshotting now and then; returns it. */
-export async function untilJobEnds(page: Page, slug: string, name: string, every = 20_000): Promise<JobRow> {
+/** Waits for the project's newest job (the API lists newest first), or the newest one `which` accepts, to end, screenshotting now and then; returns it. A job that is not there yet is waited for. */
+export async function untilJobEnds(page: Page, slug: string, name: string, every = 20_000, which: (j: JobRow) => boolean = () => true): Promise<JobRow> {
   const t0 = Date.now();
   for (let n = 0; ; n++) {
     await page.waitForTimeout(every);
-    const jobs = (await api<JobRow[]>(page, `/studio/projects/${slug}/jobs`)).body;
-    const j = jobs[0];
-    console.log(`${Math.round((Date.now() - t0) / 1000)}s #${j.number} ${j.kind} ${j.status} ${j.phase} cost ${j.costUsd} ${j.error ?? ''}`);
+    const j = (await api<JobRow[]>(page, `/studio/projects/${slug}/jobs`)).body.find(which);
+    console.log(j ? `${Math.round((Date.now() - t0) / 1000)}s #${j.number} ${j.kind} ${j.status} ${j.phase} cost ${j.costUsd} ${j.error ?? ''}` : `${Math.round((Date.now() - t0) / 1000)}s no ${name} job yet`);
     if (n % 3 === 0) await shot(page, `${name}-${String(n).padStart(2, '0')}`);
-    if (['PASSED', 'FAILED', 'CANCELLED'].includes(j.status)) { await shot(page, `${name}-end`); return j; }
+    if (j && ['PASSED', 'FAILED', 'CANCELLED'].includes(j.status)) { await shot(page, `${name}-end`); return j; }
   }
 }
 

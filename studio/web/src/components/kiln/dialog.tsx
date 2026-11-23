@@ -33,16 +33,11 @@ export function useDialogFocus(open: boolean, onClose: () => void, panel: RefObj
     const from = document.activeElement as HTMLElement | null, behind = document.querySelector('.s-app');
     behind?.setAttribute('inert', '');
     first.current?.focus();
-    // The page can be hidden under an open dialog: React hides it whole (`display: none`) while a view's code loads, and the browser lets the focus go to the body,
-    // where Esc and Tab reach nothing of the dialog. When the panel is drawn again with the focus on the body, `first` takes it back.
-    const drawn = new ResizeObserver(() => { if (document.activeElement === document.body) first.current?.focus(); });
-    if (panel.current) drawn.observe(panel.current);
     return () => {
-      drawn.disconnect();
       behind?.removeAttribute('inert');
       if (from?.isConnected) from.focus({ preventScroll: true });
     };
-  }, [open, first, panel]);
+  }, [open, first]);
   return (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
     if (e.key !== 'Tab') return;
