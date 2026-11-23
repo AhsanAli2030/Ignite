@@ -125,7 +125,7 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
   const active = bPages.filter((p) => p.state === 'writing' || p.state === 'checking' || p.state === 'fixing' || (drafts.pages[p.id] && p.state !== 'ready')).map((p) => p.id);
   const pagesFocus = shots[0]?.[0] ?? (active.length ? active[Math.floor(t / 4000) % active.length] : null);
 
-  // the camera
+  // the camera (`zoom: 'region'` with a `focus`: the region where it can be read whole, else the piece being made in it; canvas.tsx `targetOf`)
   const reveal = sc.reveal;
   let camera: Frame['camera'];
   switch (scene) {
@@ -134,14 +134,15 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
       const shown = reveal.data.tables.filter((x) => x.at <= t);
       const last = shown[shown.length - 1];
       const early = reveal.data.tables.length <= 8 && last && shown.length <= 3 && t < reveal.data.baseAt;
-      camera = early ? { region: 'data', focus: last.id, zoom: 'item' } : { region: 'data', zoom: 'region' };
+      camera = early ? { region: 'data', focus: last.id, zoom: 'item' } : { region: 'data', ...(last ? { focus: last.id } : {}), zoom: 'region' };
       break;
     }
     case 'workflows': {
-      // a few machines: the camera visits each; many: it holds the region while they draw (no hopping)
+      // a few machines: the camera visits each; many: it holds the region while they draw (no hopping, where the region can be read whole)
       const now = [...reveal.flows.machines].reverse().find((x) => x.at <= t) ?? reveal.flows.machines[0];
       // …and once every machine is drawn, a wide shot of them all, the sign-ups and actions beside them
-      camera = now && reveal.flows.machines.length <= 3 && t < reveal.flows.otherAt ? { region: 'workflows', focus: now.key, zoom: 'item' } : { region: 'workflows', zoom: 'region' };
+      camera = now && reveal.flows.machines.length <= 3 && t < reveal.flows.otherAt ? { region: 'workflows', focus: now.key, zoom: 'item' }
+        : { region: 'workflows', ...(now && t < reveal.flows.otherAt ? { focus: now.key } : {}), zoom: 'region' };
       break;
     }
     case 'look': camera = { region: 'look', zoom: 'region' }; break;
