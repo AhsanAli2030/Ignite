@@ -49,8 +49,11 @@ export function byWords(by?: string): string | null {
 }
 
 export type CardState = { label: string; tone: 'quiet' | 'work' | 'warn' | 'bad' | 'ok'; spin?: boolean };
+/** A page a stopped build was at work on (the Build view marks it so): what was written of it stays, nothing is at work on it. */
+export const STOPPED = 'stopped' as unknown as BuildPage['state'];
 
 export function cardState(p: ScreenPage, b: (BuildPage & { by?: string }) | undefined, drafting: boolean, plan: ScreensPlan | null, mapping: boolean): CardState {
+  if (b?.state === STOPPED) return { label: 'Stopped', tone: 'quiet' };
   if (b?.state === 'ready') return { label: b.by === 'fallback' ? 'Simplified' : byWords(b.by) === 'From the plan' ? 'Ready · from the plan' : 'Ready', tone: b.by === 'fallback' ? 'warn' : 'ok' };
   if (b?.state === 'failed') return { label: 'Needs work', tone: 'bad' };
   if (b?.state === 'fixing') return { label: `Fixing${b.errors ? ` ${b.errors}` : ''}`, tone: 'warn', spin: true };

@@ -47,15 +47,15 @@ const SCENES: Scene[] = [
   { name: 'project-missing', url: '/p/nowhere?view=brief', ready: [['.s-gone', /This project isn’t here/]], allow: NOT_THERE },
   { name: 'harbour-drafting', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], post: harbour('DRAFTING'), pair: { art: 'interview-v3' } },
   { name: 'harbour-brief-ready', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /Ready to build/], ['.k-approval', /The brief is ready to build/]], post: harbour('DRAFTING', { finished: true }), pair: { art: 'brief-ready' } },
-  { name: 'harbour-ready', url: '/p/harbour', ready: [['.s-build-counts', /^0 of \d+ (pages|routes)/], ['.k-approval', /Brief approved/]], post: harbour('READY') },
+  { name: 'harbour-ready', url: '/p/harbour', ready: [['.s-bc [data-key^="page:"]'], ['.k-approval', /Brief approved/]], post: harbour('READY') },
   { name: 'harbour-planning', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="running"]']], post: harbour('SPECCING'), pair: { art: 'planning' } },
   { name: 'harbour-plan-ready', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], post: harbour('SPEC_READY', { finished: true }), pair: { art: 'plan-ready', tech: 'technical-plan' } },
   { name: 'harbour-plan-failed', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="failed"]'], ['.k-err', /didn’t pass its checks/]], post: harbour('SPEC_FAILED') },
-  { name: 'harbour-building', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 8 (pages|routes)/]], post: harbour('BUILDING', { at: 70 }), pair: { art: 'building', query: 'at=70', tech: 'technical-build', techQuery: 'at=70' } },
+  { name: 'harbour-building', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="running"]'], ['.s-build-rail', /Pages\s*\d+ \/ 8/]], post: harbour('BUILDING', { at: 70 }), pair: { art: 'building', query: 'at=70', tech: 'technical-build', techQuery: 'at=70' } },
   { name: 'harbour-failed', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="failed"]'], ['.k-err', /Patients page/]], post: harbour('FAILED'), pair: { art: 'needs-help' } },
   { name: 'harbour-live', url: '/p/harbour?view=app', ready: [['.s-live-frame[data-state="live"]'], ['.k-change']], post: harbour('LIVE', { changes: true }), pair: { art: 'live' } },
   { name: 'harbour-live-brief', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /approved/], ['.k-change']], post: harbour('LIVE', { changes: true }) },
-  { name: 'harbour-live-build', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="done"]'], ['.s-build-counts', /8 (pages|routes)/], ['.k-approval', /Planned/]], post: harbour('LIVE', { changes: true }) },
+  { name: 'harbour-live-build', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="done"]'], ['.s-build-rail', /Launch\s*Live/], ['.k-approval', /Planned/]], post: harbour('LIVE', { changes: true }) },
   { name: 'harbour-asleep', url: '/p/harbour?view=app', ready: [['.s-live-frame[data-state="asleep"]'], ['.s-live-sleep', /The preview is asleep/]], post: harbour('STOPPED'), pair: { art: 'asleep' } },
   { name: 'harbour-archived', url: '/p/harbour', ready: [['.s-live-frame']],   // an archived project reads as a running one: only the project menu says "Unarchive", so `put` checks the status was applied
      post: harbour('ARCHIVED') },
@@ -102,7 +102,8 @@ async function settle(page: Page, scene?: Scene, timeout = 15_000) {
   const busy = () => page.evaluate(() => {
     // what is shown: a spinner a button keeps for its own busy state is hidden until it is used
     const shown = (e: Element) => (e as HTMLElement).checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-    const waiting = [...document.querySelectorAll('.s-wait, .k-spinner:not(.k-spinner--heat), [aria-busy="true"], .s-brief-loading, .s-settings-skel')].filter(shown).length;
+    // (a build at work shows spinners on its canvas and in its scenes, a page being written and a scene under way: that is the work itself, not a wait for the page)
+    const waiting = [...document.querySelectorAll('.s-wait, .k-spinner:not(.k-spinner--heat), [aria-busy="true"], .s-brief-loading, .s-settings-skel')].filter((e) => shown(e) && !e.closest('.s-bc, .s-build-rail')).length;
     const moving = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
     return { waiting, moving };
   });
@@ -127,7 +128,8 @@ async function measure(page: Page): Promise<string[]> {
     if (doc.scrollWidth > W + 1) out.push(`the page scrolls sideways: ${doc.scrollWidth}px in ${W}px`);
     const clips = (el: Element) => { for (let p = el.parentElement; p && p !== document.body && p !== doc; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false; };
     // a miniature of somebody's page draws their own type small; a screen reader's words are not drawn
-    const MINI = '.k-ptile__mini, .s-sk, .s-build-raw, .s-fm-node__slot, .s-fm-av, .k-sr, [data-mini], .m-phone, .s-home-m';
+    // (an app's Build canvas draws its pieces under the camera's zoom, as small as it is zoomed to fit: the person zooms in to read)
+    const MINI = '.k-ptile__mini, .s-sk, .s-build-raw, .s-fm-node__slot, .s-fm-av, .k-sr, [data-mini], .m-phone, .s-home-m, .s-bc .react-flow__viewport';
     const seen = new Set<string>();
     for (const el of document.body.querySelectorAll('*')) {
       if (!shown(el)) continue;
@@ -426,18 +428,21 @@ test.describe('Kiln variants the app wears', () => {
     await expect(gone).toHaveCSS('background-color', (await look(live)).bg);
   });
 
-  // the drawn page wears the app's own look (`--a-*`), so its ground is the same in either theme: one measurement, on Harbour's
+  // the drawn page wears the app's own look (`--a-*`), so its ground is the same in either theme: one measurement, on Harbour's. A page is drawn so on Home's tiles (an app's Build canvas draws a page as a sketch, with no initials)
   test('the initials in a drawn page hold 4.5:1 on their ground', async ({ page, request }) => {
-    await put(request, { post: harbour('BUILDING', { at: 70 }) });
-    await page.goto('/p/harbour?view=build');
-    await expect(page.locator('.s-build-av').first()).toBeAttached();
+    await put(request, { post: harbour('BUILDING', { at: 70, finished: true }) });
+    await page.goto('/');
+    await expect(page.locator('.k-ptile .s-build-av').first()).toBeAttached({ timeout: 15_000 });
     await settle(page);
-    const worst = await page.evaluate(() => {
+    // (a tile walks its pictures: the initials are read at a moment they are drawn)
+    const read = () => page.evaluate(() => {
       const px = (v: string) => { const c = document.createElement('canvas').getContext('2d')!; c.fillStyle = '#000'; c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
       const lum = ([r, g, b]: number[]) => { const f = (x: number) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-      const ratios = [...document.querySelectorAll('.s-build-av, .s-build-me')].map((el) => { const s = getComputedStyle(el), a = lum(px(s.color)), b = lum(px(s.backgroundColor)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
+      const ratios = [...document.querySelectorAll('.k-ptile .s-build-av, .k-ptile .s-build-me')].map((el) => { const s = getComputedStyle(el), a = lum(px(s.color)), b = lum(px(s.backgroundColor)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
       return { n: ratios.length, min: Math.min(...ratios) };
     });
+    await expect.poll(async () => (await read()).n, { message: 'initials drawn', timeout: 15_000 }).toBeGreaterThan(0);
+    const worst = await read();
     expect(worst.n, 'initials drawn').toBeGreaterThan(0);
     expect(worst.min, 'the lowest ratio').toBeGreaterThanOrEqual(4.5);
   });

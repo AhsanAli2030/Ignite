@@ -130,8 +130,8 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     /** Fix it for me, Carry on: it goes on from the pages it had. */
     fix: () => { if (newest && !acting) act({ id: newest.job.id, action: 'continue' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.', 'This run isn’t here any more.')) }); },
     retry: () => { if (newest && !acting) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t try again.', 'This run isn’t here any more.')) }); },
-    /** A page named in a step: light its node on the map a moment. */
-    show: (id: string) => list.find((x) => x.run.attached)?.run.light(id),
+    /** A page named in a step: light its node on the map a moment (an app's canvas flies to it: build-canvas.tsx `SHOW_PAGE`). */
+    show: (id: string) => { const r = list.find((x) => x.run.attached)?.run; if (r) r.light(id); else window.dispatchEvent(new CustomEvent('studio:show-page', { detail: id })); },
     /** Words sent while Studio builds (or while it needs help): shown now, made as a change when the app runs (several go as one). */
     queue,
   }), [slug, list, turns, newest, pending, jobs, tries, acting, doing, act, returnQueued, queue]);

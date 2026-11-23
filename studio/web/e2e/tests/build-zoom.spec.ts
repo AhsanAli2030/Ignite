@@ -1,17 +1,19 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect, consoleErrors } from '../fixtures';
 
 /**
- * A page of the plan, zoomed into on the Build view (src/components/studio/views/plan-page-zoom.tsx, build-view.tsx;
- * docs/superpowers/specs/2026-11-13-plan-page-zoom-design.md): in Simple a press on a page's piece moves the camera into it, and what is
- * there is the page's diagram. Each test puts a project at "Ready to build" (an old plan that waits) with `_scenario` first, which opens
- * on Build. The closer look is the mock's (a fixture behind a wait): a test that reads it waits for it.
+ * A page of the plan, zoomed into on the Build view (src/components/studio/views/plan-page-zoom.tsx, build-view.tsx, build-canvas.tsx;
+ * docs/superpowers/specs/2026-11-13-plan-page-zoom-design.md): in Simple a press on a page's card on the canvas moves the camera into it, and
+ * what is there is the page's diagram. Each test puts a project at "Ready to build" (an old plan that waits) with `_scenario` first, which opens
+ * on Build. The closer look is the mock's (a fixture behind a wait): a test that reads it waits for it. A website's pages are still the
+ * flow map's pieces (`.s-fm`), and its test says so.
  */
 const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, slug = 'harbour') =>
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status: 'SPEC_READY', onePlan: true } })).ok()).toBe(true);
 
-const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
+const card = (page: Page, id: string) => page.locator(`.s-bc [data-key="page:${id}"]`);
+const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);   // a website's page on its flow map
 const zoomed = (page: Page) => page.locator('.s-pm');
 const blocks = (page: Page) => page.locator('.s-pg__block');
 const steps = (page: Page) => page.locator('.s-flow__step');
@@ -19,14 +21,30 @@ const marks = (page: Page) => page.locator('.s-pg__cell .s-pg__q');
 const chip = (page: Page) => page.locator('.k-composer__chips');
 const composer = (page: Page) => page.locator('.k-composer__input');
 
+/** The canvas's camera has stopped (its first fit, a layout again, a flight: all over): a card's box read now is the one a press starts from. */
+async function cameraStill(page: Page) {
+  let last = '', since = Date.now();
+  await expect.poll(async () => {
+    const now = await page.locator('.s-bc .react-flow__viewport').evaluate((el) => (el as HTMLElement).style.transform);
+    if (now !== last) { last = now; since = Date.now(); }
+    return Date.now() - since;
+  }, { timeout: 15_000, intervals: [150] }).toBeGreaterThanOrEqual(600);
+}
 async function open(page: Page, slug = 'harbour') {
+  await page.goto(`/p/${slug}`);
+  await expect(card(page, 'today')).toBeVisible();
+  await cameraStill(page);
+  await page.evaluate(() => document.fonts.ready);
+}
+/** A website opens on its flow map. */
+async function openSite(page: Page, slug: string) {
   await page.goto(`/p/${slug}`);
   await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
-/** Zooms into a page with the pointer and waits until it is drawn, its closer look read (the mock's wait). */
-async function zoom(page: Page, id: string) {
-  await node(page, id).click();
+/** Zooms into a page with the pointer (its card on the canvas, or `at`: a website's piece on its map) and waits until it is drawn, its closer look read (the mock's wait). */
+async function zoom(page: Page, id: string, at: (page: Page, id: string) => Locator = card) {
+  await at(page, id).click();
   await expect(zoomed(page)).toHaveAttribute('data-open', '');
   await expect(page.locator('.s-pg__looking')).toHaveCount(0);
 }
@@ -37,7 +55,7 @@ const fit = (page: Page) => page.evaluate(() => {
 });
 type Frames = { frame: number[]; piece: number[]; map: number; look: boolean }[];
 /**
- * Samples, every frame from now, the page's frame, its piece on the app's map and the map's opacity: the two boxes are to be one through a camera move.
+ * Samples, every frame from now, the page's frame, its card on the app's canvas and the canvas's opacity: the two boxes are to be one through a camera move.
  * `look`: the closer look is still being read. When it arrives the diagram eases to its fit, which is a move of its own and not the camera's: a way in is judged
  * on the frames before it (`.filter((f) => f.look)`), or a machine busy enough to still be sampling then would have the fit counted as the camera's.
  */
@@ -47,7 +65,7 @@ async function watchCamera(page: Page, id: string) {
     w.__cam = []; w.__camOn = true;
     const box = (e: Element) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width].map((v) => Math.round(v * 10) / 10); };
     const tick = () => {
-      const f = document.querySelector('.s-pg__frame'), p = document.querySelector(`.s-fm [data-node="${id}"]`), m = document.querySelector('.s-fm');
+      const f = document.querySelector('.s-pg__frame'), p = document.querySelector(`.s-bc [data-key="page:${id}"]`), m = document.querySelector('.s-bc__canvas');
       if (f && p && m) w.__cam.push({ frame: box(f), piece: box(p), map: Number(getComputedStyle(m).opacity), look: !!document.querySelector('.s-pg__looking') });
       if (w.__camOn) requestAnimationFrame(tick);
     };
@@ -55,7 +73,7 @@ async function watchCamera(page: Page, id: string) {
   }, id);
   return () => page.evaluate(() => { const w = window as unknown as { __cam: Frames; __camOn: boolean }; w.__camOn = false; return w.__cam; });
 }
-/** The most the frame's corner and width are away from the piece's, over the frames in which the camera was moving (the frame not yet where it ends, or no longer where it began). */
+/** The most the frame's corner and width are away from the card's, over the frames in which the camera was moving (the frame not yet where it ends, or no longer where it began). */
 const apart = (frames: Frames, still: number[]) => {
   const moving = frames.filter((f) => f.frame.join() !== still.join());
   return { moving: moving.length, gap: Math.max(0, ...moving.map((f) => Math.max(...f.frame.map((v, i) => Math.abs(v - f.piece[i]))))) };
@@ -67,19 +85,19 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe('a page of the plan, zoomed into', () => {
-  test('a press on a page moves the camera into it and back: its piece and its frame are one box all the way, and the map is given back as it was', async ({ page, request }) => {
+  test('a press on a page moves the camera into it and back: its card and its frame are one box all the way, and the canvas is given back as it was', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request);
     await open(page);
     const stop = await watchCamera(page, 'today');
-    await node(page, 'today').click();
+    await card(page, 'today').click();
     await expect(zoomed(page)).toHaveAttribute('data-open', '');
-    await expect.poll(async () => (await page.evaluate(() => getComputedStyle(document.querySelector('.s-fm')!).opacity))).toBe('0');
+    await expect.poll(async () => (await page.evaluate(() => getComputedStyle(document.querySelector('.s-bc__canvas')!).opacity))).toBe('0');
     await page.waitForTimeout(350);   // the move is 280ms: it has ended
     const inFrames = (await stop()).filter((f) => f.look), last = inFrames[inFrames.length - 1].frame, moved = apart(inFrames, last);
     expect(moved.moving, 'the camera was seen moving').toBeGreaterThan(0);
-    expect(moved.gap, 'the frame and the piece keep one corner and one width on the way in').toBeLessThanOrEqual(1);
-    await expect(page.locator('.s-fm')).toHaveJSProperty('inert', true);
+    expect(moved.gap, 'the frame and the card keep one corner and one width on the way in').toBeLessThanOrEqual(1);
+    await expect(page.locator('.s-bc__canvas')).toHaveJSProperty('inert', true);
     await expect(chip(page)).toHaveText('About Today');
 
     await expect(page.locator('.s-pg__flows .k-live')).toHaveCount(0);
@@ -90,11 +108,11 @@ test.describe('a page of the plan, zoomed into', () => {
     const out = apart(await stopOut(), before);
     expect(out.moving).toBeGreaterThan(0);
     expect(out.gap, 'and on the way out').toBeLessThanOrEqual(1);
-    const map = await page.evaluate(() => { const m = document.querySelector<HTMLElement>('.s-fm')!; return { inert: m.inert, style: m.getAttribute('style') ?? '', opacity: getComputedStyle(m).opacity }; });
+    const map = await page.evaluate(() => { const m = document.querySelector<HTMLElement>('.s-bc__canvas')!; return { inert: m.inert, style: m.getAttribute('style') ?? '', opacity: getComputedStyle(m).opacity }; });
     expect(map.inert).toBe(false);
     expect(map.opacity).toBe('1');
     expect(map.style).not.toMatch(/transform|opacity|transition/);
-    await expect(node(page, 'today')).toBeFocused();
+    await expect(card(page, 'today')).toBeFocused();
     await expect(chip(page)).toHaveCount(0);
     expect(errors).toEqual([]);
   });
@@ -120,10 +138,10 @@ test.describe('a page of the plan, zoomed into', () => {
     }
   });
 
-  test('nothing scrolls while the diagram eases from one fit to the next, and the pane the map is drawn large in never scrolls', async ({ page, request }) => {
+  test('nothing scrolls while the diagram eases from one fit to the next, and the pane the canvas is drawn large in never scrolls', async ({ page, request }) => {
     await scenario(request);
     await open(page);
-    await node(page, 'appointments').click();
+    await card(page, 'appointments').click();
     await expect(zoomed(page)).toHaveAttribute('data-open', '');
     // from before its closer look is read until after the diagram has eased to its new fit: the board is never scrollable
     await page.evaluate(() => {
@@ -224,12 +242,12 @@ test.describe('a page of the plan, zoomed into', () => {
     await expect(zoomed(page), 'the page stays zoomed into without its chip').toHaveCount(1);
   });
 
-  test('from the keyboard nothing moves: Enter is on the page at once, ← and → turn the pages, Esc is back on the map with the piece focused', async ({ page, request }) => {
+  test('from the keyboard nothing moves: Enter is on the page at once, ← and → turn the pages, Esc is back on the canvas with the card focused', async ({ page, request }) => {
     await scenario(request);
     await open(page);
-    await node(page, 'patients').focus();
+    await card(page, 'patients').focus();
     await page.keyboard.press('Enter');
-    expect(await page.evaluate(() => { const z = document.querySelector('.s-pm')!, f = document.querySelector('.s-pg__frame')!.getBoundingClientRect(), p = document.querySelector('.s-pm__board')!.getBoundingClientRect(); return { instant: z.hasAttribute('data-instant'), inside: f.left >= p.left && f.right <= p.right, map: getComputedStyle(document.querySelector('.s-fm')!).opacity }; }),
+    expect(await page.evaluate(() => { const z = document.querySelector('.s-pm')!, f = document.querySelector('.s-pg__frame')!.getBoundingClientRect(), p = document.querySelector('.s-pm__board')!.getBoundingClientRect(); return { instant: z.hasAttribute('data-instant'), inside: f.left >= p.left && f.right <= p.right, map: getComputedStyle(document.querySelector('.s-bc__canvas')!).opacity }; }),
       'the page is drawn where it ends in the same frame as the key').toEqual({ instant: true, inside: true, map: '0' });
     await expect(zoomed(page)).toHaveAttribute('aria-label', 'Patients, a page of the plan');
     await page.keyboard.press('ArrowRight');
@@ -240,7 +258,7 @@ test.describe('a page of the plan, zoomed into', () => {
     await expect(zoomed(page)).toHaveAttribute('aria-label', 'Today, a page of the plan');
     await page.keyboard.press('Escape');
     await expect(zoomed(page)).toHaveCount(0);
-    await expect(node(page, 'today'), 'back on the piece of the page it was on').toBeFocused();
+    await expect(card(page, 'today'), 'back on the card of the page it was on').toBeFocused();
     // the keys are the page's own while something is typed
     await zoom(page, 'today');
     await composer(page).click();
@@ -254,25 +272,25 @@ test.describe('a page of the plan, zoomed into', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page);
     const stop = await watchCamera(page, 'today');
-    await node(page, 'today').click();
+    await card(page, 'today').click();
     await expect(zoomed(page)).toHaveAttribute('data-open', '');
     await page.waitForTimeout(350);
     const frames = (await stop()).filter((f) => f.look);
     expect(frames.length, 'the page was seen').toBeGreaterThan(0);
     expect(new Set(frames.map((f) => f.frame.join())).size, 'the frame is drawn in one place').toBe(1);
-    expect(new Set(frames.map((f) => f.piece.join())).size, 'and the map is never moved').toBe(1);
+    expect(new Set(frames.map((f) => f.piece.join())).size, 'and the canvas is never moved').toBe(1);
   });
 
-  test('Technical is as it was: a page opens its module in the spec beside the map, and nothing is zoomed into; turning to Technical while zoomed gives the map back', async ({ page, request }) => {
+  test('Technical is as it was: a page opens its module in the spec beside the canvas, and nothing is zoomed into; turning to Technical while zoomed gives the canvas back', async ({ page, request }) => {
     await scenario(request);
     await open(page);
     await zoom(page, 'today');
     await page.keyboard.press('ControlOrMeta+Shift+T');
     await expect(zoomed(page)).toHaveCount(0);
     await expect(page.locator('.s-build-side')).toBeVisible();
-    await expect(page.locator('.s-fm')).toHaveJSProperty('inert', false);
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.s-fm')!).opacity)).toBe('1');
-    await node(page, 'patients').click();
+    await expect(page.locator('.s-bc__canvas')).toHaveJSProperty('inert', false);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.s-bc__canvas')!).opacity)).toBe('1');
+    await card(page, 'patients').click();
     await expect(page.locator('.s-build-side .s-plan-doc .k-specdoc__path')).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
     await expect(zoomed(page)).toHaveCount(0);
     await expect(chip(page)).toHaveCount(0);
@@ -282,8 +300,8 @@ test.describe('a page of the plan, zoomed into', () => {
     const errors = consoleErrors(page), asked: string[] = [];
     page.on('request', (r) => { if (r.url().includes('/spec/closer')) asked.push(r.url()); });
     await scenario(request, 'marrowgrain');
-    await open(page, 'marrowgrain');
-    await zoom(page, 'wholesale');
+    await openSite(page, 'marrowgrain');
+    await zoom(page, 'wholesale', node);
     await expect(page.locator('.s-pg__head h3')).toHaveText('Wholesale');
     await expect(blocks(page)).toHaveCount(3);
     await expect(marks(page)).toHaveCount(0);

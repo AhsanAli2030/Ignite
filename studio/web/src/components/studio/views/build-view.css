@@ -21,6 +21,32 @@
 .s-build-state__fail-i { color: var(--danger); }
 .s-build-state__done-i { color: var(--success); }
 .s-build-counts { margin-left: auto; }
+/* an app's head: the scenes in place of the counts (they scroll sideways where they do not fit), the turn's cost in Technical */
+/* (sized by the head, not by its scenes: `contain` keeps its whole width out of the panel's, which would otherwise grow past its column) */
+.s-build-rail { flex: 1 1 0; min-width: 0; contain: inline-size; padding: 0; border: 0; background: none; box-shadow: none; scroll-behavior: smooth; }
+.s-build-rail { padding-inline: 12px; mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); }   /* scenes scrolled out of view fade at the edge, never cut */
+.s-build-rail button { padding-block: 4px; }
+/* the head keeps every scene in view where it can: no rules between them, and only the scene playing says its count (the canvas shows the rest) */
+.s-build-rail li > span[aria-hidden] { display: none; }
+.s-build-rail li:not(:has([aria-current])) .k-num { display: none; }
+.s-build-rail button > span:last-child { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }   /* a scene and its count on one line: the head keeps its height */
+.s-build-cost { flex: none; }
+
+/* an app's canvas (build-canvas.tsx): the canvas fills the pane; what sits on it keeps to its edges, the agents in a fold at the right */
+.s-bc { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+.s-bc__canvas { position: absolute; inset: 0; }
+.s-bc__hud { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; }
+.s-bc__hud > * { pointer-events: auto; }
+.s-bc__foot { position: absolute; right: 12px; bottom: 12px; left: 12px; }
+.s-bc__launch { position: absolute; top: 12px; right: 12px; }
+.s-bc__closeup { position: absolute; right: 12px; bottom: 64px; width: min(26rem, 46%); }   /* the close-up keeps to its corner of the canvas, whatever the pane's width */
+.s-bc__agents { position: absolute; top: 0; right: 0; bottom: 0; display: flex; padding: 16px 16px 12px; border-left: 1px solid var(--line); background: var(--surface); }
+.s-bc__fold { position: absolute; top: 14px; right: 12px; z-index: 1; }
+.s-bc__agents header > div:first-child { padding-right: 36px; }   /* the fold's button sits at the end of the rail's title */
+@media (max-width: 760px) { .s-bc__closeup { display: none; } }
+/* a page zoomed into has the pane: what sits on the canvas goes with the canvas, and comes back with it */
+.s-bc__hud, .s-bc__agents { transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear 0s; }
+.s-build-map--zoom .s-bc__hud, .s-build-map--zoom .s-bc__agents { opacity: 0; visibility: hidden; transition-delay: 0s, var(--dur-base); }
 .s-build-open { flex: none; }
 @container (max-width: 640px) { .s-build-c-more { display: none; } }   /* a narrow panel keeps the pages and the time */
 @container (max-width: 480px) { .s-build-c-in { display: none; } }

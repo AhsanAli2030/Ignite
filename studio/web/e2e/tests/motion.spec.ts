@@ -2,7 +2,6 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 import { test, expect } from '../fixtures';
 import { AFTER_FRAME, type AfterFrames } from '../after-frame';
 import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
-import { film, luma } from '../film-kit';
 import { drawProblem, drawsWithGpu, GPU_DRAW } from '../power';
 import { animated, changesAt, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, stopWatching, times, tracks, watch, type Recording } from '../motion-kit';
 
@@ -489,12 +488,12 @@ test.describe('the splitter inside the panel (Build, Technical: the checks and t
         await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
         await page.goto(`/p/harbour?view=${view}`);
         await expect(page.locator(`.s-${view}-body > .k-split`)).toBeVisible();
-        await expect(page.locator(`.s-${view}-map .s-fm-board`)).toBeVisible();
+        await expect(page.locator('.s-bc .react-flow__viewport')).toBeVisible();
         if (pane === 'spec') {   // the pane's own Seg turns it to the spec
           await page.locator('.s-build-side__head').getByRole('button', { name: 'Spec', exact: true }).click();
           await expect(page.locator('.s-build-side--spec')).toBeVisible();
         }
-        await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over
+        await sleep(1800);   // the 1.4 s of the canvas's pieces arriving is over
         await page.mouse.move(2, 700);
       });
 
@@ -1088,19 +1087,22 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     onlyMoves(r, 'thread'); noLongTask(r);
   });
 
-  test('on the Build view the thread, the map and the checks panel dip together: the panel arrives at the trough and leaves at it, and the map is laid out in the narrower pane there, never at full opacity', async ({ page, request }) => {
+  test('on the Build view the thread, the canvas pane and the checks panel dip together: the panel arrives at the trough and leaves at it, and the canvas is fitted again in the narrower pane there, never at full opacity', async ({ page, request }) => {
+    const camera = () => page.locator('.s-bc .react-flow__viewport').evaluate((el) => (el as HTMLElement).style.transform);
     await scenario(request, 'LIVE');
     await page.goto('/p/harbour?view=build');
     await ready(page);
-    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await expect(page.locator('.s-bc .react-flow__viewport')).toBeVisible();
     await sleep(600);
+    const wide = await camera();
     await atTheSwap(page, '.s-thread');
-    await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-fm-board', side: '.s-build-side', bar: '.k-topbar', composer: '.s-composer' });
+    await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-bc', side: '.s-build-side', bar: '.k-topbar', composer: '.s-composer' });
     await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
     await expect(page.locator('.s-build-side')).toBeVisible();
     await sleep(600);
     const r = await stopRecording(page);
-    stays(r, 'board', 'bar', 'composer');   // (the board is inside the map, which is what dips: the opacities do not multiply)
+    expect(await camera(), 'the canvas fitted itself to the narrower pane').not.toBe(wide);
+    stays(r, 'board', 'bar', 'composer');   // (the canvas is inside the pane, which is what dips: the opacities do not multiply)
     const o = series(r.frames, 'thread', (l) => l.o), m = series(r.frames, 'map', (l) => l.o), side = series(r.frames, 'side', (l) => l.o);
     expect(Math.min(...o), 'the thread dips, never blank').toBeGreaterThan(0.39);
     expect(Math.min(...o)).toBeLessThan(0.45);
@@ -1112,11 +1114,13 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(side[side.length - 1], 'and rises to full').toBe(1);
     expect((await swapped(page))[0], 'the thread changed at the trough').toBeLessThan(0.52);
     // and back to Simple: the panel leaves at the trough too, the map dips and is laid out wide again there
-    await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-fm-board', side: '.s-build-side' });
+    const narrow = await camera();
+    await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-bc', side: '.s-build-side' });
     await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
     await expect(page.locator('.s-build-side')).toHaveCount(0);
     await sleep(500);
     const back = await stopRecording(page);
+    expect(await camera(), 'and fitted again to the wide one').not.toBe(narrow);
     stays(back, 'board');
     const gone = back.frames.findIndex((f) => !f.at.side), seen = series(back.frames, 'side', (l) => l.o);
     expect(gone, 'the panel left').toBeGreaterThan(0);
@@ -1127,13 +1131,13 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(bm[bm.length - 1]).toBe(1);
   });
 
-  test('on the Build view the checks panel arrives and leaves with no cut: where it goes the picture dips, changes at the trough and rises, and never steps at full opacity (the map’s last lane becoming the panel was a step of .6 in one frame)', async ({ page }) => {
+  test('on the Build view the checks panel arrives and leaves with no cut: where it goes the picture dips, changes at the trough and rises, and never steps at full opacity (the canvas pane’s right edge becoming the panel was a step of .6 in one frame)', async ({ page }) => {
     await page.goto('/p/harbour?view=build');
-    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await expect(page.locator('.s-bc .react-flow__viewport')).toBeVisible();
     await sleep(600);
     const b = (await page.locator('.s-build-body').boundingBox())!;
     await record(page, { thread: '.s-thread' });
-    await watchPoint(page, b.x + b.width - 100, b.y + b.height / 2);       // inside the right 361 px: the map's last lane in Simple, the checks panel in Technical
+    await watchPoint(page, b.x + b.width - 100, b.y + b.height / 2);       // inside the right 361 px: the canvas pane in Simple, the checks panel in Technical
     await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
     await expect(page.locator('.s-build-side')).toBeVisible();
     await sleep(600);
@@ -1887,9 +1891,9 @@ test.describe('reduced motion', () => {
     for (const view of ['waiting', 'live'] as const) {
       await inBuild(request, view);
       await page.goto('/p/harbour?view=build');
-      await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+      await expect(page.locator('.s-bc .react-flow__viewport')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
-      await sleep(1800);   // the map's own cooling is over
+      await sleep(1800);   // the canvas's pieces have arrived (1.4 s)
       await watch(page, { map: '.s-build-map', body: '.s-body' });   // each one's drawn opacity: its own times that of everything that holds it (the map's veil counted in)
       await page.getByRole('button', { name: 'Layout' }).click();
       await page.getByRole('menuitem', { name: 'Swap sides' }).click();
@@ -2059,7 +2063,7 @@ test.describe('frame strips', () => {
     expect(n).toBeGreaterThan(4);
     await page.goto('/p/harbour?view=build');
     await ready(page);
-    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await expect(page.locator('.s-bc .react-flow__viewport')).toBeVisible();
     await sleep(500);
     n = await filmed(page, 'motion-technical', { x: 0, y: 0, width: 1440, height: 640 }, async () => {      // the build: the map stays, the thread dips, the checks come in
       await seg.getByRole('button', { name: 'Technical', exact: true }).click();
@@ -2113,7 +2117,8 @@ test.describe('frame strips, reduced motion', () => {
 
 test.describe('the map and the crossfade, as the browser draws them', () => {
   const THUMB = '.s-fm [data-node="patients"]';
-  const rectOf = (page: Page) => page.evaluate((sel) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, THUMB);
+  /** What the Build canvas has in its place: a page's card (its picture once photographed). */
+  const CARD = '.s-bc [data-key="page:patients"]';
   const detail = (page: Page, n: string) => page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: n, exact: true });
   const tab = (page: Page, n: string) => page.locator('.k-topbar').getByText(n, { exact: true }).first();
   /** Opens the Build view (or, with `at`, the Brief) in `state` (a plan that waits, or the built app), Simple or Technical; `look`: the mock's look is ready, so the Brief's map is dressed in it. */
@@ -2121,14 +2126,14 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     await inBuild(request, state, look ? { look: 'ready' } : {});
     await page.addInitScript((v) => localStorage.setItem('studio.view', v), from);   // (the last one set is the one a page load reads)
     await page.goto(`/p/harbour?view=${at}`);
-    await expect(page.locator(`.s-${at}-map .s-fm-board`)).toBeVisible();
-    await expect(page.locator(THUMB)).toBeVisible();
+    await expect(page.locator(at === 'build' ? '.s-bc .react-flow__viewport' : `.s-${at}-map .s-fm-board`)).toBeVisible();
+    await expect(page.locator(at === 'build' ? CARD : THUMB)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over: the picture is settled
+    await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn, and the 1.4 s of a canvas piece arriving, are over: the picture is settled
     await page.mouse.move(2, 700);
   };
 
-  test('every region whose picture changes with Simple and Technical dips with the thread and changes at the trough, in the frame where the thread’s change lands: the thread, the map, the spec or checks panel coming and going, the counts; what does not change stays at 1 (Build, a plan that waits and the built app, both ways)', async ({ page, request }) => {
+  test('every region whose picture changes with Simple and Technical dips with the thread and changes at the trough, in the frame where the thread’s change lands: the thread, the canvas pane, the spec or checks panel coming and going, the turn’s cost; what does not change stays at 1 (Build, a plan that waits and the built app, both ways)', async ({ page, request }) => {
     test.setTimeout(240_000);
     for (const view of ['waiting', 'live'] as const) {
       await open(page, request, view, 'simple');
@@ -2139,7 +2144,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       }
       for (const [dir, to] of [['Simple to Technical', 'Technical'], ['Technical to Simple', 'Simple']] as const) {
         const say = `${view}, ${dir}`;
-        await watch(page, { thread: '.s-thread', map: '.s-build-map', panel: '.s-build-side', edge: '.s-build-body > .k-split', counts: '.s-build-counts', head: '.s-build-head', bar: '.k-topbar', composer: '.s-composer', thumb: THUMB });
+        await watch(page, { thread: '.s-thread', map: '.s-build-map', panel: '.s-build-side', edge: '.s-build-body > .k-split', cost: '.s-build-cost', head: '.s-build-head', bar: '.k-topbar', composer: '.s-composer', thumb: CARD });
         await sleep(100);
         await detail(page, to).click();
         await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
@@ -2148,15 +2153,15 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
         const swap = changesAt(fs, 'thread', 'thread');
         expect.soft(swap.length, `${say}: the thread changed (once)`).toBe(1);
         expect.soft(Math.min(...fs.map((f) => f.at.thread!.o)), `${say}: the thread dipped to the trough`).toBeLessThan(TROUGH + 0.05);
-        for (const name of ['thread', 'map', 'panel', 'edge', 'counts']) {   // the edge: the hairline between the map and the panel comes and goes with the panel, dipped, not at full opacity beside it
+        for (const name of ['thread', 'map', 'panel', 'edge', 'cost']) {   // the cost is Technical's (it comes and goes with it, dipped); the edge: the hairline between the map and the panel comes and goes with the panel, dipped, not at full opacity beside it
           const ch = changesAt(fs, name, 'thread');
           expect.soft(ch.length, `${say}: ${name} changed`).toBeGreaterThan(0);
           for (const c of ch) expect.soft(c.o, `${say}: ${name} ${c.what} in the frame at ${Math.round(c.t)} ms, drawn at opacity ${c.o.toFixed(2)} (the most it may be is ${TROUGH + SLACK})`).toBeLessThanOrEqual(TROUGH + SLACK);
           expect.soft(ch.map((c) => c.i), `${say}: ${name} changed in the frame where the thread's change landed (${swap.map((c) => c.i)})`).toEqual(swap.map((c) => c.i));
           expect.soft(tracks(fs, name, 'thread'), `${say}: ${name} dips and rises with the thread`).toEqual([]);
         }
-        // one dip and never two: a thumbnail in the map is drawn with the thread in every frame, by the veil alone (a region inside the map that dipped as well would draw it at .4 of .4)
-        expect.soft(tracks(fs, 'thumb', 'thread'), `${say}: the map's thumbnail is dipped once, with the thread`).toEqual([]);
+        // one dip and never two: a page card in the canvas is drawn with the thread in every frame, by the veil alone (a region inside the pane that dipped as well would draw it at .4 of .4)
+        expect.soft(tracks(fs, 'thumb', 'thread'), `${say}: the canvas's page card is dipped once, with the thread`).toEqual([]);
         expect.soft(changesAt(fs, 'panel', 'thread').map((c) => c.what), `${say}: the panel`).toEqual([to === 'Technical' ? 'came' : 'left']);
         expect.soft(changesAt(fs, 'edge', 'thread').map((c) => c.what), `${say}: the edge`).toEqual([to === 'Technical' ? 'came' : 'left']);
         for (const name of ['head', 'bar', 'composer']) expect.soft(new Set(fs.map((f) => f.at[name]?.o)), `${say}: ${name} stays at full opacity in every frame`).toEqual(new Set([1]));
@@ -2229,99 +2234,23 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     expect(o[o.length - 1], 'to full opacity').toBe(1);
   });
 
-  test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%), and Build and Brief (no frame under 85% of it)', async ({ page, request }) => {
-    test.setTimeout(240_000);
-    // `fade`: a crossfade, the map dips with the thread, so the floor is the picture at the opacity it is drawn at; a tab is not a crossfade, the map is never dimmer than 85% of its picture
-    // (the two tabs are the Build map and the Brief map, both of lit pages: an app's Brief map is drawn with page cells and wears the look once the mock's look is ready)
-    const switches: { name: string; build: Build; from: 'simple' | 'technical'; at?: 'build' | 'brief'; look?: boolean; fade?: boolean; act: () => Promise<void> }[] = [
-      { name: 'Build, waiting, Simple to Technical', build: 'waiting', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
-      { name: 'Build, waiting, Technical to Simple', build: 'waiting', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
-      { name: 'Build, Simple to Technical', build: 'live', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
-      { name: 'Build, Technical to Simple', build: 'live', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
-      { name: 'Build tab to Brief tab', build: 'live', from: 'simple', at: 'build', look: true, act: () => tab(page, 'Brief').click() },
-      { name: 'Brief tab to Build tab', build: 'live', from: 'simple', at: 'brief', look: true, act: () => tab(page, 'Build').click() },
-    ];
-    for (const s of switches) {
-      await open(page, request, s.build, s.from, s.at, s.look);
-      const before = await rectOf(page);
-      // when the click lands, and when the page has changed (the thumbnail is another element, or in another box), read right after the callback that makes the change (the after-frame hook, a
-      // microtask behind each callback of a frame) and stamped with the time of that frame, not of the reading: no frame drawn before that can show the new picture (the change is made in a
-      // task that holds the thread, and the browser goes on drawing the old one meanwhile), so until then the picture is the old one, after it the new. The clock at the reading would come
-      // late: the work of a frame that sees the change can run long, and the compositor draws the change in a frame stamped before the page has looked (2 ms, judged as the old picture)
-      await page.evaluate(AFTER_FRAME);
-      await page.evaluate(([sel, r]) => {
-        const w = window as unknown as AfterFrames & { __sw: { click: number; swap: number } }, me = (w.__sw = { click: 0, swap: 0 });
-        const el0 = document.querySelector(sel), root0 = document.querySelector('.s-fm'), box = r as { x: number; y: number; w: number; h: number };
-        document.addEventListener('click', (e) => { me.click ||= performance.timeOrigin + e.timeStamp; }, { capture: true });
-        const look = (t: number) => {
-          if (w.__sw !== me || me.swap) { w.__afterFrames!.delete(look); return; }
-          if (!me.click) return;
-          const el = document.querySelector(sel as string), b = el?.getBoundingClientRect();
-          if (!el || el !== el0 || document.querySelector('.s-fm') !== root0 || Math.abs(b!.left - box.x) > 0.5 || Math.abs(b!.top - box.y) > 0.5 || Math.abs(b!.width - box.w) > 0.5) me.swap = performance.timeOrigin + t;
-        };
-        w.__afterFrames!.add(look);
-        const frame = () => { if (w.__sw === me && !me.swap) requestAnimationFrame(frame); };   // (the hook runs behind the callbacks of a frame, so frames have to keep coming)
-        requestAnimationFrame(frame);
-      }, [THUMB, before] as const);
-      // two squares in the map's pane, one white and one black: how the pane is drawn in a frame is (white - black) / 255 there, whatever is behind it (the screencast stamps its frames later than the page makes them, so the page's own reading of its opacity cannot be set against them)
-      const probes = s.fade ? await page.evaluate((map) => {
-        const pane = document.querySelector<HTMLElement>(map)!;
-        pane.style.position = 'relative';   // (the squares sit in the pane's own corner: a pane that is dipping has a filter, and a filter holds a fixed element in its own box)
-        return [0, 1].map((k) => {
-          const d = document.createElement('div');
-          d.setAttribute('data-probe', '');
-          d.style.cssText = `position:absolute;left:${8 + k * 40}px;top:8px;width:28px;height:28px;pointer-events:none;z-index:5;background:${k ? '#000' : '#fff'}`;
-          pane.appendChild(d);
-          const r = d.getBoundingClientRect();
-          return { x: r.left + 6, y: r.top + 6, w: 16, h: 16 };
-        });
-      }, '.s-build-map') : [];
-      const shots = await film(page, async () => { await s.act(); await sleep(1500); }, 120);
-      await expect(page.locator(THUMB)).toBeVisible();
-      const after = await rectOf(page), at = await page.evaluate(() => (window as unknown as { __sw: { click: number; swap: number } }).__sw);
-      const L = await luma(page.context(), shots, [before, after, ...probes], page.viewportSize()!);
-      expect.soft(at.swap, `${s.name}: the page changed`).toBeGreaterThan(at.click);
-      const lastBefore = shots.reduce((k, x, i) => (x.t < at.click ? i : k), 0);
-      const was = L[lastBefore][0], now = L[L.length - 1][1], settled = Math.min(was, now);   // `was`: the picture as it stood before the click
-      // how the map was drawn in each frame the browser drew, read off the two squares in it (1 when the pane is at full opacity: the frames at the end)
-      const full = L[L.length - 1][2] - L[L.length - 1][3];
-      const o = L.map((r) => (s.fade ? Math.max(0, Math.min(1, (r[2] - r[3]) / full)) : 1)), floor = o.map((v) => (s.fade ? v * settled - 0.03 * settled : 0.85 * settled));
-      // every drawn frame shows the old picture (at its old place) until the page changes, then the new one (at its new place). The browser draws what the page has made a while after it
-      // made it (it rasters first, and that is long on a slow machine), so from the change until the new picture is first drawn at the floor or above, a frame is judged at whichever place
-      // it shows the thumbnail in, and after that at the new one alone
-      // In that window the picture is at the old place while that place shows anything but its bare ground (what it reads at the end, with the picture gone from it), and at the
-      // new place when it does not. Taking the brighter of the two places would let a ground brighter than a dim picture (the light theme's) hide a thumbnail that is too dark.
-      // The bare ground is read as the frame draws it: under the veil it is the ground at the map's drawn opacity plus what the veil lays over it, which is what the black square reads
-      // (the black square is veiled and nothing else); at 1 that is the ground itself. Set against the ground at full strength, a frame that already shows the new layout would read as the old picture.
-      const first = shots.findIndex((x) => x.t >= at.swap), bare = L[L.length - 1][0], bareIn = (i: number) => (s.fade ? o[i] * bare + L[i][3] : bare);
-      let arrived = false;
-      const seen = L.map((r, i) => {
-        if (i >= first && !arrived && r[1] >= floor[i]) arrived = true;
-        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.abs(r[0] - bareIn(i)) > 6 ? r[0] : r[1]);
-      });
-      expect.soft(was, `${s.name}: a lit picture to begin with`).toBeGreaterThan(100);
-      expect.soft(now, `${s.name}: and one to end with`).toBeGreaterThan(100);
-      if (s.fade) expect.soft(Math.min(...o), `${s.name}: the map dipped with the crossfade (drawn opacity in each frame: ${o.map((v) => v.toFixed(2)).join(' ')})`).toBeLessThan(TROUGH + 0.08);
-      const under = seen.map((v, i) => (v < floor[i] ? `${v} < ${Math.round(floor[i])} at ${Math.round(shots[i].t - at.click)} ms (map drawn at ${o[i].toFixed(2)})` : null)).filter(Boolean);
-      expect.soft(under, `${s.name}: the thumbnail's brightness in each drawn frame (settled ${Math.round(settled)}, swap at ${Math.round(at.swap - at.click)} ms): ${seen.join(' ')}`).toEqual([]);
-    }
-  });
+  // removed: a map thumbnail never darker in a drawn frame than the crossfade makes it, in Simple and Technical and across the Build and Brief tabs (the canvas has no thumbnail at one place to read: its camera flies, 0.7 s or more, to fit the new pane after the swap, so a page card is at neither the old place nor the new one for a while; its page card dipping once with the thread is held above; the two tab switches, Build tab to Brief tab and back, are the Brief view's own)
 
-  test('a map made again (Simple and Technical, a tab) starts no colour transition: it is drawn as it stands, not eased from the neutrals it was built in', async ({ page, request }) => {
+  test('a canvas or map made again (Simple and Technical, a tab) starts no colour transition: it is drawn as it stands, not eased from the neutrals it was built in', async ({ page, request }) => {
     test.setTimeout(90_000);
+    /** The colour transitions running on what is in `root`'s subtree (the Build view draws the canvas, the Brief view its map). */
+    const eased = (page: Page, root: string) => page.evaluate((root) => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.(root) && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`), root);
     for (const view of ['waiting', 'live'] as const) {
       await open(page, request, view, 'simple');
       await detail(page, 'Technical').click();
       await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
       await sleep(120);
-      const eased = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
-      expect(eased, `${view}: map colours easing after the switch`).toEqual([]);
-      for (const [to, at] of [['Brief', 'brief'], ['Build', 'build']] as const) {   // each map is made again by the tab that comes back to it
+      expect(await eased(page, '.s-bc'), `${view}: canvas colours easing after the switch`).toEqual([]);
+      for (const [to, at] of [['Brief', 'brief'], ['Build', 'build']] as const) {   // each one is made again by the tab that comes back to it
         await tab(page, to).click();
-        await expect(page.locator(`.s-${at}-map .s-fm-board`)).toBeVisible();
+        await expect(page.locator(at === 'build' ? '.s-bc .react-flow__viewport' : `.s-${at}-map .s-fm-board`)).toBeVisible();
         await sleep(120);
-        const eased2 = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
-        expect(eased2, `${view} to the ${to} tab: map colours easing after the switch`).toEqual([]);
+        expect(await eased(page, at === 'build' ? '.s-bc' : '.s-fm'), `${view} to the ${to} tab: ${at === 'build' ? 'canvas' : 'map'} colours easing after the switch`).toEqual([]);
       }
     }
   });

@@ -2,11 +2,11 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, demoKey, emptyBrief, isBlocked, lint, lookKey, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type DesignTokens, type JobEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, demoKey, emptyBrief, isBlocked, lint, lookKey, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type DesignTokens, type JobEvent, type LiveEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { held, openStep } from './interview-script';
 import { messagesOf, seededAs, startedAs } from './previews';
-import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, screensAt, scriptLength, specRun, type Scripted } from './job-scripts';
+import { DOCS, buildRun, changeRun, failingRun, harbourChanges, isLive, passingRun, screensAt, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
 import { forgetSite, previewOrigin, siteContainers } from './site/store';
@@ -135,9 +135,11 @@ export const db = (): State => {
 
 /* ---------- jobs ---------- */
 
+/** Until when a job has happened: now, or where it was stopped or is held. */
+const untilOf = (j: JobRow, at = Date.now()) => Math.min(j.cancelledAt ?? at, j.hold === undefined ? Infinity : j.startedAt + j.hold * 1000);
 function emitted(j: JobRow, at = Date.now()): StoredJobEvent[] {
-  const until = Math.min(j.cancelledAt ?? at, j.hold === undefined ? Infinity : j.startedAt + j.hold * 1000);
-  const out: StoredJobEvent[] = j.script.filter(([o]) => j.startedAt + o * 1000 <= until).map(([o, e], i) => ({ ...e, seq: i + 1, at: iso(j.startedAt + o * 1000) }));
+  const until = untilOf(j, at);
+  const out: StoredJobEvent[] = j.script.filter(([o, e]) => !isLive(e) && j.startedAt + o * 1000 <= until).map(([o, e], i) => ({ ...(e as JobEvent), seq: i + 1, at: iso(j.startedAt + o * 1000) }));
   if (j.cancelledAt) {
     out.push({ type: 'error', message: 'Cancelled by you', phase: 'done', seq: out.length + 1, at: iso(j.cancelledAt) });
     const ready = out.filter((e) => e.type === 'build.page' && e.state === 'ready').length;
@@ -182,6 +184,13 @@ export const jobEvents = (id: string) => {
   const j = db().jobs.find((x) => x.id === id);
   return j ? { job: j, events: withVersion(j, emitted(j)), scriptEnd: j.startedAt + scriptLength(j.script) * 1000 } : null;
 };
+/** The live events a job sent after `from` and by `to` (ms): its drafts, as the worker sends them, never stored and never sent again. */
+export function liveEvents(id: string, from: number, to = Date.now()): LiveEvent[] {
+  const j = db().jobs.find((x) => x.id === id);
+  if (!j) return [];
+  const until = Math.min(to, untilOf(j, to));
+  return j.script.flatMap(([o, e]) => { const t = j.startedAt + o * 1000; return isLive(e) && t > from && t <= until ? [{ ...e, at: iso(t) }] : []; });
+}
 export const jobsFor = (slug: string) => db().jobs.filter((j) => j.slug === slug).sort((a, b) => b.number - a.number).map(jobView);
 export const findJob = (id: string) => db().jobs.find((x) => x.id === id);
 
@@ -236,7 +245,7 @@ export function startSpec(slug: string): Job {
   const spec = queue(slug, 'SPEC', script, { approvedAt: iso(Date.now()), ...(after ? { startedAt: after } : {}) });
   const row = projectRow(slug);
   if (row) row.previewAwake = true;
-  queue(slug, 'BUILD', buildRun(plan, brief.data, spec.port, { after: screensAt(script) + 1 }), { ref: spec.id, startedAt: spec.startedAt, port: spec.port });
+  queue(slug, 'BUILD', buildRun(plan, brief.data, spec.port, { after: screensAt(script) + 1, shots: SHOTS[slug] }), { ref: spec.id, startedAt: spec.startedAt, port: spec.port });
   return jobView(spec);
 }
 
@@ -286,7 +295,7 @@ export function startBuild(slug: string, opts: { ready?: string[]; ref?: string 
   const row = projectRow(slug);
   if (row) row.previewAwake = true;
   const port = portOf(slug);
-  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, latestBrief(slug)!.data, port, { ready: opts.ready }), { port, ref: opts.ref ?? null }));
+  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, latestBrief(slug)!.data, port, { ready: opts.ready, shots: SHOTS[slug] }), { port, ref: opts.ref ?? null }));
 }
 
 /** Another build from the same project's latest plan; a SPEC job is made again. */
@@ -708,7 +717,7 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
   const built = Math.max(24, ...made.map((c) => (now - c.ended) / H + scriptLength(c.script) / 3600 + 0.5));
   const planned = () => plans(built + 2, { approvedAt: iso(now - (built + 1) * H) });
   switch (status) {
-    case 'SPECCING': add('SPEC', spec, 0, play ? {} : held(spec, 0.6)); break;
+    case 'SPECCING': add('SPEC', spec, 0, play ? {} : held(spec, 0.5)); break;   // half way: its pages being planned (the site map is mapped after them)
     case 'SPEC_READY': plans(1); break;
     case 'SPEC_FAILED': {
       if (!edited) { add('SPEC', specRun(plan, { fail: true }), 1); break; }
@@ -721,22 +730,22 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
     case 'BUILDING': {
       if (oneRun) {   // as Approve starts it (`startSpec`)
         const compiled = fromBrief(plan, brief.data), one = compiled ? (s.plans[slug] = compiled) : plan, sp = compiled ? specRun(one, { compiled: true }) : spec;
-        const b = buildRun(one, brief.data, port, { after: screensAt(sp) + 1 });
+        const b = buildRun(one, brief.data, port, { after: screensAt(sp) + 1, shots: SHOTS[slug] });
         const when: Partial<JobRow> = play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4);
         add('SPEC', sp, 0, { ...when, approvedAt: iso(when.startedAt!), spec: { brief: brief.data, plan: one } });
         add('BUILD', b, 0, { ...when, ref: s.jobs[s.jobs.length - 1].id, spec: { brief: brief.data, plan: one } });
         break;
       }
-      planned(); const b = buildRun(plan, brief.data, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break;
+      planned(); const b = buildRun(plan, brief.data, port, { shots: SHOTS[slug] }); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break;
     }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
       planned();
       const stuck = plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id;
-      const b = buildRun(plan, brief.data, port, limit ? { limit: { page: stuck, kind: limit } } : { fail: stuck });
+      const b = buildRun(plan, brief.data, port, limit ? { limit: { page: stuck, kind: limit }, shots: SHOTS[slug] } : { fail: stuck, shots: SHOTS[slug] });
       add('BUILD', b, play ? 0 : 24, play ? { startedAt: now - Math.max(0, scriptLength(b) - 6) * 1000 } : {});
       break;
     }
-    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, brief.data, port), built); break;
+    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, brief.data, port, { shots: SHOTS[slug] }), built); break;
   }
   if (made.length) {
     for (const c of made) {

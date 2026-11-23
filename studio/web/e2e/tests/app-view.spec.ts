@@ -531,7 +531,7 @@ test.describe('the App view', () => {
     await expect(card.getByRole('button', { name: 'Change the plan' })).toHaveCount(0);   // sent once
     await expect(input(page)).toHaveValue('');
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
-    await expect(page.locator('.s-fm [data-rec="patient"]')).toHaveAttribute('data-state', 'firing', { timeout: 20_000 });   // the plan's change, on the map
+    await expect(page.locator('.s-bc [data-key="table:Patient"]')).toContainText(/emergency\s?contact/i, { timeout: 20_000 });   // the plan's change, on the canvas: the Patient table has its new field
   });
 
   test('(Review Focus 2) a live app with no changes yet: just the app, and the thread’s one line', async ({ page, request }) => {
