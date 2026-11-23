@@ -248,7 +248,9 @@ test('the journey: a sentence to a live app, brief to build', async ({ page, con
           const s = await peek();
           if (s.toast) fatal(`A toast says: ${s.toast}`);
           // a new question: other words than the one answered, or the same words asked again (the trail has the answers' chips by then: n - 1 of them)
-          if (s.q && !s.locked && (s.q !== prev || s.chips >= n - 1)) return { ...s, end: false };
+          // once the card says the brief is ready, a person approves: the question that is still open ("Is anything missing?") offers things to add, and taking
+          // the first of them every time never ends (a real run went twenty turns that way)
+          if (s.q && !s.locked && (s.q !== prev || s.chips >= n - 1)) return { ...s, end: s.card, closing: s.card ? s.q : s.closing };
           // no question, Studio is not reading, and the card waits: the interview is over (twice running, so a gap between two questions is not taken for it)
           if (!s.q && !s.think && s.card) { if (++closed >= 2) return { ...s, end: true }; } else closed = 0;
           return false;
