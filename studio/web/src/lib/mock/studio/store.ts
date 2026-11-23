@@ -2,7 +2,7 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, demoKey, emptyBrief, isBlocked, lint, lookKey, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, demoKey, emptyBrief, isBlocked, lint, lookKey, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type DesignTokens, type JobEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { held, openStep } from './interview-script';
 import { messagesOf, seededAs, startedAs } from './previews';
@@ -20,6 +20,8 @@ type ProjectRow = {
   idle?: boolean;
   /** How long its preview had been up when the mock was seeded, where the seed says (Settings counts that back from now: its uptime does not grow with the mock server's age); else it counts from when its build ended. */
   upFor?: number;
+  /** For tests (`_scenario` with `look: 'fails'`): the next look asked for before Approve comes to nothing. */
+  lookFails?: boolean;
 };
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'LOOK'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
@@ -345,13 +347,28 @@ export function undoChange(slug: string, id: string): Job | string {
 
 /** A LOOK job's run: a few seconds, then done. */
 const LOOK_RUN: Scripted[] = [[4, { type: 'done', ok: true, summary: 'The look and the demo data are ready.', gaps: [] }]];
+/** The run of a look the person asked for ("Try another look"): long enough to look at the card while it is made; `lookFails`: it comes to nothing. */
+const LOOK_AGAIN_RUN: Scripted[] = [[6, { type: 'done', ok: true, summary: 'The look is ready in the brief.', gaps: [] }]];
+const LOOK_AGAIN_FAILS: Scripted[] = [[3, { type: 'error', message: 'The brief couldn’t be prepared (exit 1)', phase: 'design' }], [3, { type: 'done', ok: false, summary: 'No other look was made: the brief keeps the look it has.', gaps: [] }]];
+/** The palettes "Try another look" turns through in the prototype: what the card shows as canvas, ink and accent. */
+const OTHER_LOOKS = [
+  { name: 'warm sand with a terracotta accent', background: '#F8F3EC', foreground: '#2A1F17', primary: '#B4532A' },
+  { name: 'cool grey with a slate blue accent', background: '#F3F5F8', foreground: '#17202B', primary: '#3B5B7A' },
+  { name: 'pale lilac with a plum accent', background: '#F7F3F8', foreground: '#26182B', primary: '#7A3B5B' },
+];
 
 /**
  * What a LOOK job makes for the brief `b` (the API's `jobs.prepareLook`: the look, and for a Brief with its skeleton the demo rows): the plan's look and its demo rows,
  * keyed to `b` (`lookKey`, `demoKey`), so a brief changed since has them stale.
  */
-function lookFor(slug: string, b: Brief): Pick<Brief, 'look' | 'demo'> {
+function lookFor(slug: string, b: Brief, another = false): Pick<Brief, 'look' | 'demo'> {
   const plan = planOf(slug, b), d = plan.direction;
+  // another look: the one the brief has with the next palette (its demo rows stay: they still fit)
+  if (another && b.look) {
+    const colors = (b.look.tokens as DesignTokens).colors, next = OTHER_LOOKS[(OTHER_LOOKS.findIndex((o) => o.primary === colors.primary) + 1) % OTHER_LOOKS.length];
+    const tokens = { ...(b.look.tokens as DesignTokens), colors: { ...colors, background: next.background, foreground: next.foreground, primary: next.primary } };
+    return { look: { ...b.look, tokens, direction: { ...b.look.direction, summary: `${d.summary.split(':')[0]}: ${next.name}`, fromPerson: false } }, demo: b.demo };
+  }
   const look: NonNullable<Brief['look']> = { key: lookKey(b), theme: {}, design: {}, tokens: plan.look, direction: { seed: {}, seedIds: {}, summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: { kind: 'new', text: 'Designed for this brief' } } };
   const seed = b.skeleton === 1 ? { key: `mock-${slug}`, briefKey: demoKey(b), catalog: plan.seed.sample, users: {}, names: {}, counts: plan.seed.counts, rows: plan.seed.rows, people: plan.seed.users, logins: plan.seed.demo, skipped: {} } : b.demo.seed;
   return { look, demo: { ...b.demo, ...(seed ? { seed } : {}) } };
@@ -376,12 +393,39 @@ export function lookAfter(slug: string) {
   setTimeout(() => lookMade(slug, made, job.id), Math.max(0, job.startedAt + scriptLength(LOOK_RUN) * 1000 - Date.now() - 100));
 }
 
-/** For tests (`_scenario` with `look`): the look made for the brief as it is (`ready`), for an earlier one (`stale`, its demo rows too), or being made (`preparing`, a LOOK job that holds). */
-function setLook(slug: string, look: 'ready' | 'stale' | 'preparing') {
+/** The look the person asked for is being made: Approve waits for it (the API refuses it meanwhile). */
+export const lookAgainRunning = (slug: string) => jobsFor(slug).some((j) => activeJob(j) && j.kind === 'LOOK' && j.prompt === LOOK_REQUEST);
+
+/**
+ * "Try another look" before Approve (the API's `jobs.anotherLook`): a LOOK job marked as another, which puts a look with another palette in the brief as it ends. Refused as the
+ * API refuses it: the brief approved or not open for review, no look made for it, a job in the way. A failed run leaves the look that was there.
+ */
+export function anotherLook(slug: string): Job | string {
+  const row = projectRow(slug), cur = latestBrief(slug);
+  if (!row || !cur) return 'No such project';
+  if (cur.approvedAt) return 'This brief is approved: ask for a different look in the Preview instead';
+  if (!projectView(row).briefReady) return 'The brief isn’t ready to review yet';
+  const b = cur.data;
+  const active = jobsFor(slug).find(activeJob);
+  if (active) return active.kind === 'LOOK' ? 'A look is already being made: wait for it, then ask for another' : 'Wait for the run that is going on to finish';
+  if (!b.look || b.look.key !== lookKey(b)) return 'There is no look to change yet';
+  const made = lookFor(slug, b, true), script = row.lookFails ? LOOK_AGAIN_FAILS : LOOK_AGAIN_RUN;
+  const job = queue(slug, 'LOOK', script, { prompt: LOOK_REQUEST });
+  if (!row.lookFails) setTimeout(() => lookMade(slug, made, job.id), Math.max(0, job.startedAt + scriptLength(script) * 1000 - Date.now() - 100));
+  return jobView(job);
+}
+
+/**
+ * For tests (`_scenario` with `look`): the look made for the brief as it is (`ready`), for an earlier one (`stale`, its demo rows too), or being made (`preparing`, a LOOK job that holds);
+ * `again`: a ready look and another being made (a held LOOK job marked as another); `fails`: a ready look whose next other look comes to nothing.
+ */
+function setLook(slug: string, look: 'ready' | 'stale' | 'preparing' | 'again' | 'fails') {
   if (look === 'preparing') { queue(slug, 'LOOK', LOOK_RUN, { hold: 0 }); return; }
   const made = lookFor(slug, latestBrief(slug)!.data);
   if (look === 'stale') { made.look!.key = 'an-earlier-brief'; if (made.demo.seed) made.demo.seed.briefKey = 'an-earlier-brief'; }
   lookMade(slug, made);
+  if (look === 'again') queue(slug, 'LOOK', LOOK_AGAIN_RUN, { hold: 0, prompt: LOOK_REQUEST });
+  if (look === 'fails') projectRow(slug)!.lookFails = true;
 }
 
 /* ---------- spec versions ---------- */
@@ -605,11 +649,13 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  * `oneRun` (BUILDING): the plan and its build in one run, as Approve starts them (`startSpec`): both from the same moment, the build's
  * pages after the plan's site map; `play`, `from` and `at` as for a build. Without it a build follows a plan approved a day before.
  *
- * `look`: the look and the demo rows a LOOK job made before Approve, for the brief as it is (`ready`) or an earlier one (`stale`), or one being made (`preparing`).
+ * `look`: the look and the demo rows a LOOK job made before Approve, for the brief as it is (`ready`) or an earlier one (`stale`), or one being made (`preparing`); `again`: a ready look
+ * and another being made, `fails`: a ready look whose next other look comes to nothing.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false, oneRun = false, look?: 'ready' | 'stale' | 'preparing'): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false, oneRun = false, look?: 'ready' | 'stale' | 'preparing' | 'again' | 'fails'): Project | string {
   const s = db();
   const row = projectRow(slug);
+  if (row) row.lookFails = false;
   if (slug === 'harbour') resetHarbour(status === 'DRAFTING' && !finished);
   const brief = latestBrief(slug);
   if (!row || !brief) return 'No such app';

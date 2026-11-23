@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { lookIssues } from '../../builder/src/distinct';
-import { displaced, personOf, seedPrompt } from '../../builder/src/design-seed';
+import { displaced, drawSeed, historyWithLook, personOf, seedPrompt } from '../../builder/src/design-seed';
 
 /**
  * The look agent's seed: a direction drawn for each app. The real run drew "dark technical", "duotone" and "cobalt / ultramarine" for a
@@ -120,5 +120,24 @@ describe('the hue the checker holds a look to', () => {
     expect(l4({ hue: 'blue' }, { colours: true, fonts: false })).toEqual([]);
     expect(l4({ hue: 'blue' }, personOf({ direction: MOOD, fromPerson: true, palette: { accent: '#D9B26F' } }))).toEqual([]);
     expect(l4({ hue: 'blue' }, personOf({ direction: MOOD, fromPerson: true }))).toHaveLength(1);   // a mood alone names no colour
+  });
+});
+
+describe('another look before Approve', () => {
+  /** A repeatable stream of "random" numbers (a small linear congruential generator). */
+  const stream = (seed: number) => { let x = seed; return (n: number) => { x = (x * 1664525 + 1013904223) % 4294967296; return x % n; }; };
+
+  test('a draw away from the look the Brief has repeats neither its character, its colour nor its hue', () => {
+    for (let i = 1; i <= 100; i++) {
+      const rand = stream(i);
+      const had = drawSeed([], {}, {}, rand).ids;
+      const now = drawSeed(historyWithLook([], 'harbour', had), {}, {}, rand).ids;
+      for (const axis of ['character', 'colour', 'hue'] as const) expect(now[axis], `${axis} in draw ${i}`).not.toBe(had[axis]);
+    }
+  });
+
+  test('the look the Brief has is the newest draw, and the app\'s own earlier entry is not counted beside it', () => {
+    const h = historyWithLook([{ slug: 'harbour', drawnAt: 1, ids: { hue: 'teal' } }, { slug: 'other', drawnAt: 2, ids: { hue: 'red' } }], 'harbour', { hue: 'blue' });
+    expect(h.map((x) => [x.slug, x.ids.hue])).toEqual([['harbour', 'blue'], ['other', 'red']]);
   });
 });

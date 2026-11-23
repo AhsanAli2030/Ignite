@@ -880,7 +880,9 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-approval__risk { color: var(--danger); font-weight: 500; white-space: nowrap; }
 .k-approval__risk .k-i { margin-right: 4px; vertical-align: -2px; }
 .k-approval__fact { display: block; }   /* facts that run to more than one line: one each */
-.k-approval__look { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 8px; }   /* the look it will wear: BriefSection's swatches */
+.k-approval__look { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: 8px; }   /* the look it will wear, and "Try another look" under it */
+.k-approval__swatches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }   /* BriefSection's swatches */
+.k-approval__making { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--control-md); }   /* the swatches' place while another look is made: as tall as one row of them, so the card does not jump */
 /* resolved: the card gives way to one line */
 .k-approval__done { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
 .k-approval__rest { color: var(--text-muted); }

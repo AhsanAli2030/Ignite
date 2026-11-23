@@ -232,3 +232,37 @@ Everything the Plan view offered, and where each item is now: only the gate as a
 Two `desktop` checks pass on `next dev` and fail on a production build: `app-view.spec.ts:475` (the Usage sheet opened
 from its address: focus stays on the page) and `home.spec.ts:430` (it counts a message React prints only in
 development). Both are looked into with the sweep of the remaining specs.
+
+### 7.4 Another look before Approve
+
+"Try another look" was on the plan's approval card. With no plan step it is on the brief's card, for an app, beside the look's swatches.
+
+**The API.** `POST :slug/brief/look` serves an app as it served a website (`jobs.anotherLook`, then `prepareLook(p, { another: true })`).
+It queues a `LOOK` job with `LOOK_REQUEST` as its prompt, and refuses in plain words, queuing nothing: the brief approved, not open for
+review, a job of the project queued or running (a `LOOK` one says "A look is already being made"), or no look made for the Brief as it is.
+The worker passes `--another`. `spec-run --mode prelook --another` designs the look anew (the library is not asked) and draws away from
+the look the Brief has (`historyWithLook`: that look counts as the app's newest draw, as `--mode look` counts the app's last one on disk
+for a planned app); the demo rows are not made again while they fit. The new look goes into the Brief through its one writer with the
+Brief's own key. A run that fails leaves the look that was there.
+
+**Decisions**
+
+1. **Approve is refused while another look is being made** ("Another look is being made: approve when it is ready"). The Spec uses the
+   look the Brief has when its key fits, and the old look fits, so Approve would build with it while the new one landed in an approved
+   Brief. (A website's Plan follows a design still being made, so Approve waits for it there. That is not changed.) The card holds
+   Approve the same way (below), so the refusal is for a second tab or a direct call.
+2. **A look being made again reads `preparing`** in `lookStateOf`, though the Brief still holds the old one: a card or a map never
+   shows it as the look the app will wear. The Brief view's map takes its look off and puts the new one on as a ripple, as it does for
+   a first look. `useJobs` waits for the Brief to be read again when a `LOOK` job has passed, so no page is told the look is made while
+   its Brief still has the old one.
+3. **The card** (`LookRow` in `thread/interview.tsx`): "Try another look" is Kiln's ghost button under the swatches, for an app whose look is
+   ready. Pressed, the swatches' place says "Choosing another look" (the words of the plan's re-look step), the button and Approve are
+   `aria-disabled` (focus stays where it was), Approve says why in its tooltip, and ⌘↵ does nothing. A refusal is a toast in the API's
+   words; a run that fails is one toast ("Another look couldn’t be made. The look you had is kept.") and the card is as it was.
+4. **A website's card does not offer it** in our web (its API does: `useAnotherLook` is the same call). It would take the design's colours
+   from `prepared` (`siteLookKey` fits) in the same row, and `preparing` from a `LOOK` job marked as another; `SiteBuildCard` (his, unused) shows how.
+5. **The mock** serves the route with the same refusals; its other look takes about eight seconds and turns through three palettes.
+   `_scenario` has `look: 'again'` (one under way) and `look: 'fails'` (the next one comes to nothing).
+
+Checked in `studio/api/test/look-after.test.ts`, `design-seed.test.ts`, `web/src/lib/studio/brief-prep.test.ts` and
+`web/e2e/tests/brief-look-again.spec.ts`. A real run (what a good one looks like, the call to make) is the lead's, on a test Studio.

@@ -19,6 +19,11 @@ Most apps now take two runners instead of one Builder session:
     Try a Brief by hand with `bun studio/builder/src/skeleton-check.ts <brief.json> --write <slug> --check`. Design:
     `docs/superpowers/specs/2026-11-19-brief-skeleton-generators-design.md`.
   - **What it finishes with:** the demo data is seeded and loaded into the app's database (`app:data`).
+  - **Before Approve (`--mode prelook`, a `LOOK` job):** the look and the demo rows for the Brief, into the job's own folder
+    (`look.out.json`, `demo.out.json`), writing nothing into `specs/`. `--another` is "Try another look" on the brief's card: the look
+    is designed anew (no saved design is reused) and drawn away from the look the Brief has now (`historyWithLook`: it counts as the
+    app's newest draw, as `--mode look` counts the app's last one on disk). The demo rows are left alone while they still fit, and
+    the run succeeds only if a look was made. Only the API passes it; it needs a Brief that already has its look.
   - **Live drafts:** every agent's work streams to the Spec page as it is written. The drafts are live-only events
     (`spec.draft`, `spec.thinking`).
 - **`src/pages-run.ts` — the build of an approved spec with its look.**
@@ -62,7 +67,7 @@ Most apps now take two runners instead of one Builder session:
   writes by TTL (`cache <agent> 5m=… 1h=…`).
 
 ```bash
-bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>]
+bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>] [--mode prelook [--another]]
 bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12] [--mode change --feedback <file>] [--mode layout] [--layout fix|audit|off]
 ```
 

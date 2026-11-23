@@ -221,7 +221,27 @@ export const useMessages = (slug: string, live = false) =>
 const healing = (q: { state: { status: string; error: unknown } }) => (q.state.status === 'error' && !(q.state.error instanceof StudioError && q.state.error.status >= 400 && q.state.error.status < 500) ? 4000 : false);
 export const useBrief = (slug: string, version?: number, enabled = true) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => callObject<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`, ['data', 'version']), refetchInterval: healing, enabled });
-export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => callList<Job>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
+/** How many LOOK jobs of each project had passed when its jobs were last read (`useJobs`). */
+const looksPassed = new Map<string, number>();
+/**
+ * The jobs of a project, read every 3 seconds. A LOOK job writes its look into the Brief before it ends, so the read that first says one has passed waits for the Brief to be
+ * read again: no page is told "the look is made" while the Brief it draws from still has the one it had before (the Brief view's map would wear that one first).
+ */
+export const useJobs = (slug: string, enabled = true) => {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.jobs(slug),
+    queryFn: async () => {
+      const jobs = await callList<Job>(`/projects/${slug}/jobs`);
+      const passed = jobs.filter((j) => j.kind === 'LOOK' && j.status === 'PASSED').length, was = looksPassed.get(slug);
+      looksPassed.set(slug, passed);
+      if (was !== undefined && passed > was) await qc.refetchQueries({ queryKey: keys.brief(slug), exact: true }).catch(() => undefined);
+      return jobs;
+    },
+    refetchInterval: 3000,
+    enabled,
+  });
+};
 /** One job with what only its own view has (a stopped build's `resume`). `enabled`: false while there is none to read. */
 export const useJob = (id: string, enabled = true) => useQuery({ queryKey: keys.job(id), queryFn: () => callObject<Job>(`/jobs/${id}`, ['id', 'status']), enabled: enabled && !!id, refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
 /** A refusal (404: no such file, not kept) is the answer, and asking again will not change it; a failure of the network or the server is tried twice more. */
@@ -488,12 +508,15 @@ export function useTryLook(slug: string) {
   });
 }
 
-/** "Try another look" on a website before it is approved: a new design made in the background (a LOOK job). */
-export function useAnotherSiteLook(slug: string) {
+/**
+ * "Try another look" before the brief is approved (an app's look, a website's design): a new one made in the background (a LOOK job marked as another). The
+ * mutation lasts until the jobs have been read again, so a page never sees the gap between the answer and the job being listed.
+ */
+export function useAnotherLook(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => call<Job>(`/projects/${slug}/brief/look`, { method: 'POST' }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); },
+    mutationFn: () => once(`brief-look:${slug}`, () => call<Job>(`/projects/${slug}/brief/look`, { method: 'POST' })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.jobs(slug) }),
   });
 }
 

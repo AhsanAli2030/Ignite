@@ -135,7 +135,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // a look prepared for a Brief (an app's or a website's) is made again when the brief changes, or at Approve
       if ((j.project.kind === 'SITE' && j.kind !== 'EXPLORE') || j.kind === 'LOOK') {
         // a website keeps what it wrote: running it again picks it up (finished sections, pages already planned)
-        const said = j.kind === 'LOOK' ? 'Studio restarted while the design was being made. It is made again when the brief changes, or at Approve.' : 'Stopped: Studio restarted while this ran. Run it again: what was already written is kept.';
+        const said = j.kind === 'LOOK' ? (j.prompt === LOOK_REQUEST ? 'Studio restarted while another look was being made. The brief keeps the look it has.' : 'Studio restarted while the design was being made. It is made again when the brief changes, or at Approve.') : 'Stopped: Studio restarted while this ran. Run it again: what was already written is kept.';
         await this.jobs.emit(j.id, { type: 'error', message: 'The API restarted during this run', phase: (j.phase as PhaseKey) ?? 'queued' });
         await this.jobs.emit(j.id, { type: 'done', ok: false, summary: said, gaps: [] });
         await this.jobs.finish(j.id, 'FAILED', 'The API restarted during this run');
@@ -462,8 +462,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   /* ---------- a LOOK: the app's look, designed for its Brief before Approve ---------- */
 
+  /**
+   * `LOOK_REQUEST` as the prompt: the person asked for another look ("Try another look" on the brief's card). The run designs a look clear of the one the Brief has
+   * (`--another`) and makes the demo rows only if they no longer fit; a run that fails leaves the look the Brief has.
+   */
   private async executeLook(run: Run) {
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
+    const another = run.prompt === LOOK_REQUEST;
     // only a look that was made is made again when the Brief changed under it: a failed one is the Spec's to design
     let passed = false;
     try {
@@ -475,6 +480,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       run.current = spawnGroup('bun', [
         SPEC_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
         '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', String(Math.max(1, run.limits.costUsd)), '--mode', 'prelook',
+        ...(another ? ['--another'] : []),
       ], {
         cwd: REPO,
         log: path.join(dir, 'look.log'),
@@ -492,7 +498,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const seed = read('demo.out.json');
       if (code !== 0 || (!look && !seed)) {
         const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-3).join(' · ');
-        throw new BuildStop(`The brief couldn’t be prepared (exit ${code})${tail ? `: ${tail}` : '.'}`, 'Not prepared yet: the Spec stage will make the look and the demo data.');
+        throw new BuildStop(`The brief couldn’t be prepared (exit ${code})${tail ? `: ${tail}` : '.'}`, another ? 'No other look was made: the brief keeps the look it has.' : 'Not prepared yet: the Spec stage will make the look and the demo data.');
       }
       const rows = await this.prisma.brief.findMany({ where: { projectId: run.projectId, version: { gte: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } }, select: { id: true } });
       for (const { id } of rows) {
@@ -516,7 +522,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
       if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await this.emit(run, { type: 'error', message, phase: run.phase });
-      await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : 'No look yet: the Spec stage will design it.', gaps: [] });
+      await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : another ? 'No other look was made: the brief keeps the look it has.' : 'No look yet: the Spec stage will design it.', gaps: [] });
       await this.jobs.finish(run.id, run.cancelled && run.reason === 'Cancelled by you' ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);

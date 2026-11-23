@@ -227,14 +227,14 @@ export class ProjectsController {
     }
   }
 
-  /* ---------- websites ---------- */
-
-  /** "Try another look" before the website is approved: a new design made in the background, clear of the one shown. */
+  /** "Try another look" before the brief is approved (an app's, or a website's design): a new look made in the background (a LOOK job), clear of the one shown. */
   @Post(':slug/brief/look')
   @HttpCode(200)
   async anotherLook(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
-    return this.jobs.anotherSiteLook(user, slug);
+    return this.jobs.anotherLook(user, slug);
   }
+
+  /* ---------- websites ---------- */
 
   /** The website's plan and look (null before the Plan stage), its pages for the preview and its uploads. */
   @Get(':slug/site')

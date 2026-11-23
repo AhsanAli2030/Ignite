@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { PART_LABEL, SITE_APPROVE_AT, familyOf, isEmail, siteLookKey, stylesOf, type SiteBrief } from 'studio-shared';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { Dots, Ghost } from '@/components/studio/primitives';
-import { keys, useAnotherSiteLook, useJobs, useSiteBrief } from '@/lib/studio/api';
+import { keys, useAnotherLook, useJobs, useSiteBrief } from '@/lib/studio/api';
 import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import { useApproveAndBuild } from '@/lib/studio/use-approve-and-build';
 import { useAuthStore } from '@/lib/stores/auth.store';
@@ -52,7 +52,7 @@ export function SiteBuildCard({ slug, decided, onOpenBrief }: { slug: string; de
   const { data: view } = useSiteBrief(slug);
   const { data: jobs } = useJobs(slug);
   const approve = useApproveAndBuild(slug);
-  const another = useAnotherSiteLook(slug);
+  const another = useAnotherLook(slug);
   const account = useAuthStore((s) => s.user?.email);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);

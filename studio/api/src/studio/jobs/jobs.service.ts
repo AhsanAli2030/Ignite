@@ -13,7 +13,7 @@ import { ProjectsService, assertWritable } from '../projects.service';
 import { checkSiteUrl, hostOf } from '../site/source-url';
 import { SiteService, siteOneRun } from '../site/site.service';
 import {
-  APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, defaultSendTo, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, siteLookKey,
+  APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, briefReady, cleanSpecTitle, coverage, defaultSendTo, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, siteLookKey,
   type Brief, type JobEvent, type LiveEvent, type LiveJobEvent, type Note, type SiteAsset, type StoredJobEvent, type Target,
 } from '../shared';
 import { foundOn, withSources } from '../target';
@@ -329,6 +329,7 @@ export class JobsService {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
     if (p.kind === 'SITE') return this.approveSite(p);
+    await this.assertLookSettled(p.id);
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) throw new NotFoundException('This project has no brief');
     const data = this.projects.briefData(cur);
@@ -395,18 +396,27 @@ export class JobsService {
    * for the rest, no model), kept in the Brief so Approve finds them ready — and made again at Approve when the Brief
    * changed after them, so the Spec only follows them. Nothing when both still fit the Brief, when one is
    * already being made, or when something else is running; never into another app's spec folder.
+   * `another`: the person wants a different look, made before Approve and only for a look that fits the Brief as it is (the demo rows are left as they are): refused in words
+   * while the Brief is not open for review, is approved, or a job of the project is queued or running, and when there is no look yet to be different from.
    */
   async prepareLook(p: ProjectRow | { id: string; slug: string; kind: 'APP' }, opts: { another?: boolean; approving?: boolean } = {}) {
     if (p.kind === 'SITE') return this.prepareSiteLook(p, opts);
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) return null;
     const data = this.projects.briefData(cur);
-    // nothing to do while the look and the demo rows were both made for the Brief as it is
-    if (data.look && data.look.key === lookKey(data) && (data.skeleton !== 1 || data.demo.seed?.briefKey === demoKey(data))) return null;
+    const fits = !!data.look && data.look.key === lookKey(data);
+    if (opts.another) {
+      if (cur.approvedAt) throw new BadRequestException('This brief is approved: ask for a different look in the Preview instead');
+      if (!briefReady(data)) throw new BadRequestException('The brief isn’t ready to review yet');
+    } else if (fits && (data.skeleton !== 1 || data.demo.seed?.briefKey === demoKey(data))) return null;   // nothing to do while the look and the demo rows were both made for the Brief as it is
     if (!(await this.prisma.buildJob.count({ where: { projectId: p.id } })) && (existsSync(path.join(SPECS, p.slug)) || existsSync(path.join(GEN, p.slug)))) return null;
     const active = await this.prisma.buildJob.findFirst({ where: { projectId: p.id, status: { in: ['QUEUED', 'RUNNING'] } } });
-    if (active) return null;
-    return this.queue(p.id, cur.version, 'LOOK');
+    if (active) {
+      if (opts.another) throw new BadRequestException(active.kind === 'LOOK' ? 'A look is already being made: wait for it, then ask for another' : 'Wait for the run that is going on to finish');
+      return null;
+    }
+    if (opts.another && !fits) throw new BadRequestException('There is no look to change yet');
+    return this.queue(p.id, cur.version, 'LOOK', opts.another ? LOOK_REQUEST : null);
   }
 
   /**
@@ -443,14 +453,20 @@ export class JobsService {
     return this.queue(p.id, cur.version, 'LOOK', opts.another ? LOOK_REQUEST : null);
   }
 
-  /** "Try another look" on a website before it is approved: a new background design, clear of the one shown. */
-  async anotherSiteLook(user: AuthUser, slug: string) {
+  /** "Try another look" before the brief is approved (an app's, or a website's design): a new look made in the background, clear of the one shown. */
+  async anotherLook(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
-    if (p.kind !== 'SITE') throw new BadRequestException('This project isn’t a website');
-    const job = await this.prepareSiteLook(p, { another: true });
-    if (!job) throw new BadRequestException('There is no design to change yet');
+    const job = await this.prepareLook(p, { another: true });
+    if (!job) throw new BadRequestException(p.kind === 'SITE' ? 'There is no design to change yet' : 'There is no look to change yet');
     return this.view(job, p.slug);
+  }
+
+  /** The look an app is given is the one its Brief has when Approve is pressed: while the person's other look is being made, the Spec would use the old one, so Approve waits for it. */
+  private async assertLookSettled(projectId: string) {
+    if (await this.prisma.buildJob.findFirst({ where: { projectId, kind: 'LOOK', prompt: LOOK_REQUEST, status: { in: ['QUEUED', 'RUNNING'] } } })) {
+      throw new BadRequestException('Another look is being made: approve when it is ready');
+    }
   }
 
   /** A change to the spec in the person's words: a Spec job that edits the spec on disk. */

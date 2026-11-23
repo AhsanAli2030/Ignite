@@ -33,11 +33,12 @@ import { Ask, AskThink, Made as MadeRows, Trail } from '@/components/kiln/ask';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { StreamDropped, followInterview, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useProject, useSiteBrief } from '@/lib/studio/api';
+import { StreamDropped, followInterview, keys, sendAnswer, useApproveBrief, useBrief, useJobs, useMessages, useProject, useSiteBrief } from '@/lib/studio/api';
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
 import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
 import { lookStateOf } from '@/lib/studio/brief-prep';
+import { useLookAgain } from '@/lib/studio/use-look-again';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { AnswerControl, type Sent } from './controls';
@@ -493,15 +494,23 @@ const SWATCHES = [['background', 'Canvas'], ['foreground', 'Ink'], ['primary', '
 const built = (b: Brief | SiteBrief, site: boolean) => (site ? countOf((b as SiteBrief).pages.length, 'page', 'pages')
   : <>{countOf((b as Brief).roles.length, 'kind of person', 'kinds of people')} · {countOf((b as Brief).records.length, 'kind of thing', 'kinds of things')} · {countOf((b as Brief).screens.length, 'page', 'pages')}</>);
 
-/** The look an app will wear, once it is made for the brief as it is (`lookStateOf` ready): its colours as Kiln's swatches (BriefSection's), the hex in Technical. */
-function LookSwatches({ b }: { b: Brief }) {
-  const look = lookStateOf(b);
-  if (look.kind !== 'ready') return null;
+/**
+ * The look an app will wear, once it is made for the brief as it is (`lookStateOf` ready): its colours as Kiln's swatches (BriefSection's), the hex in Technical, and
+ * "Try another look" beside them. While another look is being made the swatches' place says so (the old colours are not the new look's), and the action waits.
+ */
+function LookRow({ b, slug, again }: { b: Brief; slug: string; again: ReturnType<typeof useLookAgain> }) {
+  const look = lookStateOf(b, useJobs(slug).data);
+  if (look.kind !== 'ready' && !again.making) return null;
   return (
-    <span className="k-approval__look">
-      {SWATCHES.map(([k, name]) => look.tokens.colors[k] && (
-        <span key={k} className="k-briefsection__swatch"><span className="k-briefsection__chip" style={{ '--k-swatch': look.tokens.colors[k] } as CSSProperties} />{name}<span className="k-briefsection__hex">{look.tokens.colors[k]}</span></span>
-      ))}
+    <span className="k-approval__look" aria-live="polite">
+      <span className="k-approval__swatches">
+        {again.making
+          ? <span className="k-approval__making"><span className="k-spinner k-spinner--heat" aria-hidden="true" />Choosing another look</span>
+          : look.kind === 'ready' && SWATCHES.map(([k, name]) => look.tokens.colors[k] && (
+            <span key={k} className="k-briefsection__swatch"><span className="k-briefsection__chip" style={{ '--k-swatch': look.tokens.colors[k] } as CSSProperties} />{name}<span className="k-briefsection__hex">{look.tokens.colors[k]}</span></span>
+          ))}
+      </span>
+      <button type="button" className="k-btn k-btn--ghost k-btn--sm" aria-disabled={again.making || undefined} onClick={again.ask}><span className="k-btn__label">Try another look</span></button>
     </span>
   );
 }
@@ -515,6 +524,7 @@ export function Interview({ project: p, setView, onShow }: { project: Project | 
   const appBrief = useBrief(slug, undefined, !!card && !site), siteBrief = useSiteBrief(slug, undefined, !!card && site);
   const cardBrief = (site ? siteBrief : appBrief).data?.data;
   const left = cardBrief?.openQuestions.length;   // undefined until it is read: the card claims neither
+  const again = useLookAgain(slug, !!card && !site);   // "Try another look": being made, and Approve waits for it
   const [readyAtFirst, setReadyAtFirst] = useState<boolean | null>(null);   // the card rises in only when it arrives while you are here
   if (p && readyAtFirst === null) setReadyAtFirst(p.briefReady);
   const cool = useCool(t?.made);
@@ -610,12 +620,12 @@ export function Interview({ project: p, setView, onShow }: { project: Project | 
         <ApprovalCard kind="brief" state="done" title="The brief is ready to build" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={() => setView('brief')} />
       ) : p?.status === 'DRAFTING' && p.briefReady && (
         <ApprovalCard
-          kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
+          kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} held={again.making ? 'Approve when the new look is ready' : undefined} enter={readyAtFirst === false}
           title="The brief is ready to build"
           facts={<>
             {cardBrief && <span className="k-approval__fact">{built(cardBrief, site)}</span>}
             <span className="k-approval__fact"><span className="k-num">{p.coverage}%</span> covered · {left === undefined ? null : left > 0 ? <><span className="k-num">{left}</span> {left === 1 ? 'question' : 'questions'} still open · </> : 'nothing blocking · '}version <span className="k-num">{p.briefVersion}</span></span>
-            {cardBrief && !site && <LookSwatches b={cardBrief as Brief} />}
+            {cardBrief && !site && <LookRow b={cardBrief as Brief} slug={slug} again={again} />}
           </>}
           onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('build'), onError: (e) => toast.error(approveFailed(e)) })}
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}

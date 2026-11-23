@@ -45,7 +45,7 @@ import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, d
 import { Checker } from './checker.ts';
 import { compactWorkflows, readJson } from './context.ts';
 import { readTargetFile, targetBlock } from './target-block.ts';
-import { askedFrames, displaced, drawSeed, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
+import { askedFrames, displaced, drawSeed, historyWithLook, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
 import { dropMislinked, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
@@ -77,13 +77,15 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 
 /* ---------- arguments ---------- */
 
-/** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
 /**
+ * `mode look`: only a new look ("Try another look" on a planned app); the data model, workflows, screens and demo data stay as they are.
+ * `mode prelook --another`: "Try another look" before Approve: the look is designed anew (no saved design is reused) and drawn away from the
+ * look the Brief has now, as `look` draws away from the app's last one; nothing else is made again.
  * `through`: approved with the Brief (one run, no Approve Spec): a Build follows this run (pages-run --follow), so the
  * manifest goes on disk as soon as it can, the site map's frame stays as it was once mapping starts, and every page's
  * map lands in screens.json the moment it passes; `sitemap.done` in the job folder says the mapping is over.
  */
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; target?: string; maxCost: number; specRoot?: string; prep?: string; through?: boolean };
+type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; target?: string; maxCost: number; specRoot?: string; prep?: string; through?: boolean; another?: boolean };
 
 function fail(msg: string, code = 1): never {
   log(`✗ ${msg}`);
@@ -101,10 +103,11 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')),
-    mode, prompt: get('prompt'), target: get('target'), maxCost: Number(get('max-cost') ?? 8), prep: get('prep'), through: argv.includes('--through'),
+    mode, prompt: get('prompt'), target: get('target'), maxCost: Number(get('max-cost') ?? 8), prep: get('prep'), through: argv.includes('--through'), another: argv.includes('--another'),
   };
   if (!/^[a-z][a-z0-9]*$/.test(a.slug)) fail(`--slug must be one lowercase word (got ${a.slug})`);
   if (mode === 'edit' && !a.prompt) fail('--mode edit needs --prompt <file>');
+  if (a.another && mode !== 'prelook') fail('--another is for --mode prelook');
   return a;
 }
 
@@ -1542,11 +1545,14 @@ async function main() {
   // it; only the look and the screens' navigation wait for it
   // the Brief's own look, designed when its interview finished: used as it is while it still fits the Brief
   const briefLook = a.mode === 'build' ? usableBriefLook(brief) : null;
-  const afresh = () => (a.mode === 'build' || a.mode === 'prelook' ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
+  // before Approve there is no folder to take the app's last draw from: "another look" draws away from the look the Brief has (a library design is not reused)
+  const awayFrom = a.another && brief.look ? brief.look.direction.seedIds as SeedIds : null;
+  const afresh = () => ((a.mode === 'build' || a.mode === 'prelook') && !a.another ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
     const reuse = match?.chosen ?? null;
     if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
+    const history = seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug });
     const drawn = drawSeed(
-      seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug }),
+      awayFrom ? historyWithLook(history, a.slug, awayFrom) : history,
       { hueBands: recentHueBands(ROOT, a.slug) },
       // the shape the person asked for in their own words is kept, whatever else is drawn
       { ...(reuse ? keptAxes(reuse.look) : a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
@@ -1564,7 +1570,7 @@ async function main() {
       return agent;
     };
     const designLook = () => {
-      const source = designSource(match, a.mode === 'prove' || a.mode === 'prelook' ? 'build' : a.mode);
+      const source = designSource(match, a.another ? 'look' : a.mode === 'prove' || a.mode === 'prelook' ? 'build' : a.mode);
       writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
       emit({ type: 'spec.direction', ...dir, source });
       lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
@@ -1644,7 +1650,7 @@ async function main() {
   if (a.mode === 'prelook') {
     emit({ type: 'phase', phase: 'design', label: 'Preparing the look and the demo data' });
     const lookPart = async (): Promise<boolean> => {
-      if (brief.look && brief.look.key === lookKey(brief)) { log('look: the brief\'s look still fits'); return true; }
+      if (!a.another && brief.look && brief.look.key === lookKey(brief)) { log('look: the brief\'s look still fits'); return true; }
       await designLook();
       if (!spec.look) { log('look: the look agent stopped before setting a look'); return false; }
       const drawn = readJson(path.join(specDir(a), 'look.json')) as (BriefLook['direction'] & Record<string, unknown>) | null;
@@ -1671,7 +1677,8 @@ async function main() {
     ]);
     log(`brief prepared: look ${lookOk ? 'ready' : 'not made'} · demo data ${demoOk ? 'ready' : 'not made'}`);
     emit({ type: 'phase', phase: 'done', label: 'Done' });
-    process.exit(lookOk || demoOk ? 0 : costStopped() ? 2 : 1);
+    // "another look" is only about the look: rows that still fit are no success
+    process.exit((a.another ? lookOk : lookOk || demoOk) ? 0 : costStopped() ? 2 : 1);
   }
 
   if (a.mode === 'look') {

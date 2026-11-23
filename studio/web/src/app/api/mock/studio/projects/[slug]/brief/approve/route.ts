@@ -1,7 +1,7 @@
 import { BRIEF_READING, isBlocked, lint } from 'studio-shared';
 import { bad, conflict, mockRoute, notFound, ok } from '../../../../_lib';
 import { live } from '@/lib/mock/studio/runs';
-import { approveBrief, latestBrief, startSpec } from '@/lib/mock/studio/store';
+import { approveBrief, latestBrief, lookAgainRunning, startSpec } from '@/lib/mock/studio/store';
 import { approveSiteBrief, isSite } from '@/lib/mock/studio/site/store';
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -16,6 +16,7 @@ export const POST = mockRoute(async (_: Request, { params }: Ctx) => {
   }
   const cur = latestBrief(slug);
   if (!cur) return notFound('No such project');
+  if (lookAgainRunning(slug)) return bad('Another look is being made: approve when it is ready');   // the API's `assertLookSettled`
   if (isBlocked(lint(cur.data))) return bad('Resolve the blocking items in the brief first');
   approveBrief(slug);
   return ok({ brief: latestBrief(slug), job: startSpec(slug) }, 201);

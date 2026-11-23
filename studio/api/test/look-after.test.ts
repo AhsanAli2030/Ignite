@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { BadRequestException } from '@nestjs/common';
 import { JobsService } from '../src/studio/jobs/jobs.service';
 import { ProjectsController } from '../src/studio/projects.controller';
-import { briefSchema, demoKey, lookKey, type Brief } from '../src/studio/shared';
+import { LOOK_REQUEST, briefSchema, demoKey, lookKey, type Brief } from '../src/studio/shared';
+import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 
 /**
  * The look and the demo rows, made as soon as the brief is open for review. The interview's turn (`POST :slug/messages`) asks for them
@@ -125,5 +127,95 @@ describe('prepareLook queues nothing a turn did not change', () => {
     const own = lookFor(stale, { slug: 'shopcart', jobs: [{ status: 'PASSED' }] });
     await own.ask();
     expect(own.created).toHaveLength(1);
+  });
+});
+
+describe('another look before Approve', () => {
+  /** Harbour's finished brief with a look made for it, as the LOOK job leaves it (the demo rows are not what this is about). */
+  const made = (): Brief => {
+    const b = briefSchema.parse(BRIEFS.harbour);
+    return briefSchema.parse({ ...b, look: { key: lookKey(b), theme: {}, design: {}, tokens: {}, direction: { seed: {}, seedIds: {}, summary: 'Salt and slate', source: { kind: 'new', text: '' } } } });
+  };
+  const changed = (b: Brief, f: (x: Brief) => void) => { const x = structuredClone(b); f(x); return x; };
+  type Job = { kind: string; status: string; prompt?: string | null };
+
+  /** A service over hand-made rows: the busy checks honour the kind, the prompt and the statuses asked for, as the database does. */
+  function service(data: Brief, opts: { jobs?: Job[]; approved?: boolean; kind?: 'APP' | 'SITE' } = {}) {
+    const jobs = opts.jobs ?? [];
+    const created: { data: { kind: string; briefVersion: number; prompt: string | null } }[] = [];
+    const prisma = {
+      buildJob: {
+        count: async () => jobs.length,
+        findFirst: async ({ where }: { where: { kind?: string; prompt?: string; status?: { in: string[] } } }) => (where.status
+          ? jobs.find((j) => where.status!.in.includes(j.status) && (!where.kind || j.kind === where.kind) && (where.prompt === undefined || j.prompt === where.prompt)) ?? null
+          : null),
+        create: async (a: { data: { kind: string; briefVersion: number; prompt: string | null } }) => {
+          created.push(a);
+          return { id: 'j9', number: 4, status: 'QUEUED', phase: 'queued', createdAt: new Date(), costUsd: 0, turns: 0, billing: 'api-key', ...a.data };
+        },
+      },
+    };
+    const project = { id: 'p1', slug: 'harbourtest', kind: opts.kind ?? 'APP', archived: false, ownerId: 'u1' };
+    const projects = {
+      find: async () => project,
+      latestBrief: async () => ({ version: 2, data, approvedAt: opts.approved ? new Date() : null }),
+      briefData: (r: { data: unknown }) => briefSchema.parse(r.data),
+    };
+    const svc = new JobsService(prisma as never, projects as never, {} as never, {} as never, { forJob: () => [] } as never);
+    return { svc, created, anotherLook: () => svc.anotherLook(user, 'harbourtest'), approve: () => svc.approve(user, 'harbourtest') };
+  }
+  const refused = async (run: () => Promise<unknown>) => run().then(() => null, (e) => (e instanceof BadRequestException ? e.message : Promise.reject(e)));
+
+  test('a look that fits an open brief queues one LOOK job marked as another, for the newest version, and answers it', async () => {
+    const { anotherLook, created } = service(made());
+    const job = await anotherLook();
+    expect(created.map((c) => [c.data.kind, c.data.briefVersion, c.data.prompt])).toEqual([['LOOK', 2, LOOK_REQUEST]]);
+    expect([job.kind, job.prompt, job.status]).toEqual(['LOOK', LOOK_REQUEST, 'QUEUED']);
+  });
+
+  test('demo rows that do not fit make no difference to asking: it is only about the look', async () => {
+    const stale = changed(made(), (x) => { x.demo.volume = 'large'; });
+    const { anotherLook, created } = service(stale);
+    await anotherLook();
+    expect(created).toHaveLength(1);
+  });
+
+  test('it is refused in words, and queues nothing: an approved brief, one not open for review, a job in the way, a look that is not there or not this brief\'s', async () => {
+    const cases: [string, Brief, Parameters<typeof service>[1], RegExp][] = [
+      ['approved', made(), { approved: true }, /approved/],
+      ['not open for review', briefSchema.parse({ app: { name: 'Harbour', oneLiner: 'Clinics' }, design: {}, demo: {}, look: made().look }), {}, /isn’t ready to review/],
+      ['a look being made', made(), { jobs: [{ kind: 'LOOK', status: 'RUNNING' }] }, /already being made/],
+      ['a look waiting to start', made(), { jobs: [{ kind: 'LOOK', status: 'QUEUED' }] }, /already being made/],
+      ['the first look being made', { ...made(), look: undefined } as Brief, { jobs: [{ kind: 'LOOK', status: 'RUNNING' }] }, /already being made/],
+      ['a run going on', made(), { jobs: [{ kind: 'SPEC', status: 'RUNNING' }] }, /run that is going on/],
+      ['no look yet', { ...made(), look: undefined } as Brief, {}, /no look to change/],
+      ['a look made for an earlier brief', changed(made(), (x) => { x.app.name = 'Harbour & Keel'; }), {}, /no look to change/],
+    ];
+    for (const [name, data, opts, said] of cases) {
+      const { anotherLook, created } = service(data, opts);
+      const why = await refused(anotherLook);
+      expect(why, name).toMatch(said);
+      expect(created, name).toEqual([]);
+    }
+  });
+
+  test('a website goes the same way: its own design is what is asked for, and its own sentence says there is none', async () => {
+    const { svc } = service(made(), { kind: 'SITE' });
+    const seen: unknown[] = [];
+    svc.prepareLook = (async (_p: unknown, o: unknown) => { seen.push(o); return null; }) as never;
+    expect(await refused(() => svc.anotherLook(user, 'harbourtest'))).toMatch(/no design to change/);
+    expect(seen).toEqual([{ another: true }]);
+  });
+
+  test('Approve waits while the look asked for is being made (the Spec would use the old one), and not for any other look', async () => {
+    for (const status of ['QUEUED', 'RUNNING']) {
+      const { approve, created } = service(made(), { jobs: [{ kind: 'LOOK', status, prompt: LOOK_REQUEST }] });
+      expect(await refused(approve), status).toMatch(/Another look is being made/);
+      expect(created).toEqual([]);
+    }
+    // the look made for the brief itself never holds Approve up (the Spec follows it by itself): it gets past this check, and meets the next
+    const plain = service(made(), { jobs: [{ kind: 'LOOK', status: 'RUNNING', prompt: null }] });
+    const rest = await refused(plain.approve).catch((e) => String(e));
+    expect(rest ?? '').not.toMatch(/Another look/);
   });
 });

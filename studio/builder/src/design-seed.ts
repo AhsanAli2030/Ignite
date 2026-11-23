@@ -518,6 +518,14 @@ export function seedHistory(root: string, opts: { includeSelf?: string; exclude?
   return out;
 }
 
+/**
+ * What "Try another look" draws against before Approve, when the app has no folder of its own yet: the look the Brief has counts as the app's newest draw (for
+ * an app on disk, `seedHistory`'s `includeSelf` does the same), so the new draw moves away from it. The app's own entry, if the history has one, is replaced.
+ */
+export function historyWithLook(history: SeedHistory, slug: string, ids: SeedIds): SeedHistory {
+  return [{ slug, drawnAt: Date.now(), ids }, ...history.filter((h) => h.slug !== slug)];
+}
+
 /** Pairs that make a muddle together: drawing one excludes the others. */
 const CLASHES: readonly [Axis, string, Axis, readonly string[]][] = [
   ['character', 'dark-tech', 'colour', ['pastels', 'earthy', 'warm-neutral']],
