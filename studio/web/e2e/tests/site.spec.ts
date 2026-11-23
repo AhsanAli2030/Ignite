@@ -815,7 +815,8 @@ test.describe('the Build view of a website', () => {
     await open(page, LUMEN);
     const seen = await watchPieces(page);
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
-    await expect(thread(page).locator('ol[aria-label="Build steps"]').last().locator('.k-step')).toHaveCount(8);   // header and footer, four pages, the code, every page, the start
+    await expect(thread(page).locator('.s-build-steps').last().locator(':scope > ol.k-steps > .k-step')).toHaveCount(4);   // header and footer; then the code, every page, the start
+    await expect(thread(page).locator('.s-build-steps').last().locator('.s-pages__m')).toHaveCount(4);   // the four pages between them are one step, a mark each
     await expect(page.locator('.s-build-counts')).toContainText('of 4 pages');
     for (const id of ['stories', 'about', 'enquire']) await expect(node(page, id)).toHaveAttribute('data-state', 'raw');   // dashed until written
     await expect(thread(page).getByText('I’m starting with Home.')).toBeVisible();
@@ -1714,7 +1715,8 @@ test.describe('screenshots', () => {
   test('build', async ({ page, request, artifact }) => {
     await scenario(request, LUMEN, 'BUILDING', { at: 17.5 });
     await open(page, LUMEN);
-    await expect(thread(page).locator('ol[aria-label="Build steps"] .k-step')).toHaveCount(8);
+    await expect(thread(page).locator('.s-build-steps > ol.k-steps > .k-step')).toHaveCount(4);   // header and footer, the code, every page, the start
+    await expect(thread(page).locator('.s-build-steps .s-pages__m')).toHaveCount(4);   // the four pages, one step
     await expect(page.locator('.s-fm-node[data-state="firing"]')).toHaveCount(1);
     await shot(page, 'site-build');
     await artifact('building', { query: 'at=0.4', as: 'site-build' });

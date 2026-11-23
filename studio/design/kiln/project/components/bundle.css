@@ -276,6 +276,8 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-answered:active, .k-answered.is-active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { .k-answered:hover, .k-answered.is-hover { background: var(--surface-hover); } }
 .k-answered > .k-i { margin-top: 2px; color: var(--text-muted); }
+.k-answered__mark { display: grid; place-items: center; height: 18px; }
+.k-answered__mark > .k-mark[data-s="done"] { background: var(--text-muted); }   /* what was answered is past: its mark is quiet */
 .k-answered__q { display: block; color: var(--text-muted); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* one line; the full question is in the tooltip */
 .k-answered--full .k-answered__q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }   /* a question shown whole takes two lines, not one cut after a few words */
 .k-answered__a { display: block; color: var(--text); }
@@ -492,6 +494,17 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-step__g--done { color: var(--ink); }
 .k-step__g--failed { color: var(--danger); }
 .k-step:not([data-s="live"]) .k-step__g--live .k-spinner { animation-play-state: paused; }
+.k-step:not([data-s="live"]) .k-step__g--live .k-mark { animation-play-state: paused; }
+/* the marks (Mark), one family drawn small: an outline to come, heat while it runs (it breathes, as the thought's dot does), a dot of ink once done,
+   a grey square where it stopped; for a scene, a ring of heat while it waits and a dash where it was passed over. Failed is the warning glyph, in danger. */
+.k-mark { display: block; flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); }
+.k-mark[data-s="next"] { box-shadow: inset 0 0 0 1.5px var(--line-control); }
+.k-mark[data-s="waiting"] { box-shadow: inset 0 0 0 1.5px var(--ember); }
+.k-mark[data-s="live"] { width: 6px; height: 6px; background: var(--ember); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 18%, transparent); animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.k-mark[data-s="done"] { width: 6px; height: 6px; background: var(--ink); }
+.k-mark[data-s="stopped"] { width: 7px; height: 7px; border-radius: 1.5px; background: var(--text-muted); }
+.k-mark[data-s="skipped"] { width: 8px; height: 1.5px; border-radius: 1px; background: var(--text-subtle); }
+.k-mark--failed { color: var(--danger); }
 
 .k-step__body { display: flex; flex-direction: column; min-width: 0; }
 .k-step__label { color: var(--text-muted); font: 400 14px/20px var(--font-sans); text-wrap: pretty; transition: color var(--dur-base) ease; }
@@ -544,6 +557,10 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 /* irreversible change on real data: the facts line opens with the danger glyph and word */
 .k-approval__risk { color: var(--danger); font-weight: 500; white-space: nowrap; }
 .k-approval__risk .k-i { margin-right: 4px; vertical-align: -2px; }
+.k-approval__fact { display: block; }   /* facts that run to more than one line: one each */
+.k-approval__look { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: 8px; }   /* the look it will wear, and "Try another look" under it */
+.k-approval__swatches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }   /* BriefSection's swatches */
+.k-approval__making { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--control-md); }   /* the swatches' place while another look is made: as tall as one row of them, so the card does not jump */
 /* resolved: the card gives way to one line */
 .k-approval__done { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
 .k-approval__rest { color: var(--text-muted); }
@@ -752,7 +769,7 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
    Reduced motion: movement goes, fades stay
    ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  .k-msg__caret, .k-msg__dot .k-live { animation: none; }
+  .k-msg__caret, .k-msg__dot .k-live, .k-mark { animation: none; }
   .k-turn .k-msg__task { animation: none; }
   .k-msg__done .k-i, .k-err__more .k-i { transition: none; }
   .k-msg__sum, .k-err__raw, .k-step__subwrap, .k-change__foot, .k-approval, .k-err, .k-notice-slot { transition-property: opacity, background-color, box-shadow; }

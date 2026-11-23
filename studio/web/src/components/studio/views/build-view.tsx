@@ -21,6 +21,7 @@ import { kebab, type MapData } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
+import { Mark } from '@/components/kiln/steps';
 import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FollowSwitch } from '@/components/studio/workspace/follow-switch';
@@ -118,7 +119,7 @@ function Head({ run, job, plan, turn, data, detail, project: p, onOpen, stage, o
         <span className="s-build-state__ready"><Icon name="list-checks" size="sm" className="s-build-state__ready-i" /><span>Ready to build</span></span>
         <span className="s-build-state__stop"><Icon name="stop" size="sm" className="s-build-state__stop-i" /><span>Stopped</span></span>
         <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" className="s-build-state__fail-i" /><span>Didn’t finish</span></span>
-        <span className="s-build-state__done"><Icon name="check-circle" size="sm" className="s-build-state__done-i" /><span>Live</span></span>
+        <span className="s-build-state__done"><span className="s-build-state__done-i"><Mark s="done" className="s-build-state__light" /></span><span>Live</span></span>
       </div>
       {stage ? (
         <>

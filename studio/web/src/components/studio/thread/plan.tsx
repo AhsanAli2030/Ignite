@@ -26,6 +26,7 @@ import { actionFailed } from '@/lib/studio/failure';
 import { useRead } from '@/lib/studio/reads';
 import { foldSitePlan, siteSize } from '@/lib/studio/site-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
+import { roleBook, rolesIn, toneOf, type RoleTone } from '@/lib/studio/theater/roles';
 import { useDetail } from '@/lib/studio/detail';
 import { versionSaid } from '@/lib/studio/spec/versions';
 import type { View } from '@/lib/studio/views';
@@ -125,6 +126,16 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   useEffect(() => { if (siteStable?.bad) console.error('The site’s plan didn’t read, so the map shows the brief’s pages:', siteStable.bad); }, [siteStable?.bad]);   // once per plan that doesn't
   const siteMap = useMemo(() => (siteStable && brief ? withOpenQuestions(siteStable.data, brief as SiteBrief, true) : siteStable?.data ?? null), [siteStable, brief]);
   const map = site ? siteMap : appMap;
+  // each planned page's role, as the canvas colours its card (lib/studio/theater/world.ts: the page's own roles, else its area's; a public page has none)
+  const screens = fold?.screens ?? null, specRoles = fold?.roles;
+  const pageTones = useMemo((): Record<string, RoleTone | null> => {
+    if (!screens || !app) return {};
+    const book = roleBook(brief as Brief | undefined, specRoles);
+    return Object.fromEntries(screens.pages.map((pg) => {
+      const area = screens.surfaces[pg.surface], role = rolesIn(pg.roles ?? (area?.access === 'public' ? '' : area?.access))[0];
+      return [pg.id, role ? toneOf(book, role) : null];
+    }));
+  }, [screens, specRoles, brief, app]);
 
   const latest = useRef({ map, brief, start });
   useLayoutEffect(() => { latest.current = { map, brief, start }; });
@@ -192,6 +203,8 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     pending: waiting,
     pendingTarget: pending?.target,
     map,
+    /** Each planned page's role colour by its id, as the canvas has it (none for a website, a page everyone sees, or before the plan has pages). */
+    pageTones,
     /** The brief and the jobs this is made from: loading, or why not. */
     read,
     /** A website's plan did not read (an event that doesn't fit it): the map is the brief's pages. */
@@ -213,7 +226,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: (e) => toast.error(actionFailed(e, 'The plan wasn’t approved.')) }),
     approving: approvePending || approved,
     anotherLook: () => tryLook(undefined, { onError: (e) => toast.error(actionFailed(e, 'Another look couldn’t start.')) }),
-  }), [slug, list, newest, versions, reading, behind, jobs, app, planned, versionList.error, waiting, pending?.target, map, read, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
+  }), [slug, list, newest, versions, reading, behind, jobs, app, planned, versionList.error, waiting, pending?.target, map, pageTones, read, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
 }
 
 export type PlanHost = ReturnType<typeof usePlanHost>;

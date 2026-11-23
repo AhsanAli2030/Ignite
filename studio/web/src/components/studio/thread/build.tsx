@@ -26,6 +26,8 @@ import { BuildRun, detailsOf, errorSentence, type BuildStep, type StepSub } from
 import { fresh, followJob, Line, Runs, useQueuedWords } from './runs';
 import { queuedKey } from '@/lib/use-kept-words';
 import { SiteBuildRun } from './site-build-run';
+import { PageCount } from './page-count';
+import { usePlan } from './plan';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
 const ASLEEP = 'It’s built and asleep. Wake it to try it, then tell me what to change.';
@@ -173,15 +175,20 @@ function BuildTurn(props: { turn: Turn; newest: boolean; project: Project; setVi
 
 function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: boolean; project: Project; setView: (v: View) => void }) {
   const build = useBuild();
+  const plan = usePlan();
   const { run } = turn.runs[turn.runs.length - 1];
-  const first = turn.runs[0].run;
-  const [watched] = useState(first.watched);   // what was already there doesn't rise in again
+  const opener = turn.runs[0].run;
+  const [watched] = useState(opener.watched);   // what was already there doesn't rise in again
   const show = (id: string) => { setView('build'); build.show(id); };
-  const steps: StepItem[] = run.steps.map((s) => ({
+  const item = (s: BuildStep): StepItem => ({
     label: s.words[s.state === 'doing' ? 1 : s.state === 'done' ? 2 : 0], state: s.state, sub: subOf(s.sub), tech: techOf(s),
     ...(s.page && s.state === 'done' ? { href: `#${s.page}`, onOpen: () => show(s.page!) } : {}),
-  }));
-  const lead = first.opening;   // the turn opens with where the first build began, whichever run of the turn is showing
+  });
+  // the pages fold into one step in their place (page-count.tsx); the steps before them (a website's header and footer) and after them (the checks, the start) stay lines
+  const first = run.steps.findIndex((s) => s.page), last = run.steps.findLastIndex((s) => s.page);
+  const pages = first < 0 ? [] : run.steps.slice(first, last + 1);
+  const before = first < 0 ? [] : run.steps.slice(0, first), after = first < 0 ? run.steps : run.steps.slice(last + 1);
+  const lead = opener.opening;   // the turn opens with where the first build began, whichever run of the turn is showing
 
   // the run that needed help (the newest that failed in this turn), and how its card stands now
   const helped = [...turn.runs].reverse().find((x) => x.run.outcome && !x.run.outcome.ok && !x.run.cancelled);
@@ -196,7 +203,11 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
   return (
     <>
       {lead && <Line text={`I’m starting with ${lead.title}${lead.because ? `, ${lead.because}` : ''}.`} stream={watched} />}
-      <Steps steps={steps} enter={watched} label="Build steps" />
+      <div className="s-build-steps">
+        {before.length > 0 && <Steps steps={before.map(item)} enter={watched} />}
+        {pages.length > 0 && <PageCount items={pages.map(item)} tones={pages.map((s) => plan.pageTones[s.page!] ?? null)} end={run.live ? null : run.cancelled ? 'stopped' : 'failed'} enter={watched} />}
+        <Steps steps={after.map(item)} enter={watched} label="Build steps" />
+      </div>
       {stopped && newest && !fixing && (
         <div className="s-build-notice">
           <Notice kind="info" action={build.acting ? undefined : { label: 'Carry on', onClick: () => build.fix() }}>{stopNote(run, p.name)}</Notice>

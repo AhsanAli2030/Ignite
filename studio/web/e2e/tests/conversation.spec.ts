@@ -412,9 +412,10 @@ test.describe('Kiln conversation components', () => {
     await expect(rows.nth(2).locator('.k-step__sub')).toHaveText('Adding example appointments · 18 of 36');
     await expect(rows.nth(3)).toHaveAttribute('data-s', 'next');
     await expect(list.locator('[aria-current="step"]')).toHaveCount(1);
-    await expect(rows.nth(0).locator('.k-step__g--done')).toBeVisible();
-    await expect(rows.nth(2).locator('.k-step__g--live .k-spinner')).toBeVisible();
-    await expect(rows.nth(3).locator('.k-step__g--next .k-step__hollow')).toBeVisible();
+    await expect(rows.nth(0).locator('.k-step__g--done .k-mark[data-s="done"]')).toBeVisible();   // Kiln's marks: a dot of ink once done, heat while it runs, an outline to come
+    await expect(rows.nth(2).locator('.k-step__g--live .k-mark[data-s="live"]')).toBeVisible();
+    await expect(rows.nth(3).locator('.k-step__g--next .k-mark[data-s="next"]')).toBeVisible();
+    await expect(list.locator('use[href^="#ph-check"]')).toHaveCount(0);   // no tick
     await expect(rows.nth(0).locator('.k-step__detail')).toBeHidden();   // Technical's mono line
 
     const ended = s.locator('ol.k-steps').nth(1).locator('.k-step');

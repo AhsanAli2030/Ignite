@@ -29,7 +29,13 @@ const rail = (page: Page) => page.locator('ol.s-build-rail');
 /** A scene of the head's rail by its label (its text is the label, then its count: "Pages2 / 8"). */
 const scene = (page: Page, label: string) => rail(page).locator('li').filter({ hasText: new RegExp(`^${label}`) });
 const lists = (page: Page) => thread(page).locator('ol[aria-label="Build steps"]');
+/** The build's steps after its pages: the checks, the start. */
 const steps = (page: Page) => lists(page).last().locator('.k-step');
+/** The build's pages as one step (page-count.tsx): its head, a mark per page, and the line per page it folds (there while folded, inert). */
+const counter = (page: Page) => thread(page).locator('.s-pages').last();
+const counterHead = (page: Page) => counter(page).locator('.s-pages__head');
+const marks = (page: Page) => counter(page).locator('.s-pages__m');
+const pageSteps = (page: Page) => counter(page).locator('ol[aria-label="Pages"] .k-step');
 const state = (page: Page) => page.locator('.s-build-state');
 const params = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 /** Where the canvas's camera is now (the transform of React Flow's viewport). */
@@ -108,19 +114,22 @@ test.describe('the Build view', () => {
     await open(page);
     await expect(state(page)).toHaveAttribute('data-state', 'running');
     await expect(scene(page, 'Pages')).toContainText('/ 8');
-    await expect(steps(page)).toHaveCount(10);
+    await expect(marks(page)).toHaveCount(8);   // the pages are one step, a mark each
+    await expect(steps(page)).toHaveCount(2);   // the checks, the start
     await expect(thread(page)).toContainText(LEAD);
     for (const id of PAGES.slice(1)) await expect(card(page, id)).toHaveAttribute('data-state', 'planned');   // not begun: as the plan left it
     // Today is written first: its card says so, and the close-up shows the page being written
     await expect(card(page, 'today')).toHaveAttribute('data-state', 'writing', { timeout: 10_000 });
-    await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live');
-    await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText('Making the Today page');
+    await expect(counterHead(page)).toHaveAttribute('data-s', 'live');
+    await expect(counterHead(page).locator('.s-pages__label')).toHaveText('Making the Today page');
+    await expect(marks(page).nth(0)).toHaveAttribute('data-s', 'live');
     await expect(card(page, 'today')).toHaveAttribute('aria-label', /^Today, Writing/);
     await expect(page.locator('.s-bc__closeup')).toBeVisible();
     await expect(page.locator('.s-bc__closeup figcaption')).toHaveText('The Today page, writing');
     await perched(page, 'page:today');   // Cinder works on the page being written
     await expect(card(page, 'today')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
-    await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText('Made the Today page');
+    await expect(marks(page).nth(0)).toHaveAttribute('data-s', 'done');
+    await expect(pageSteps(page).nth(0).locator('.k-step__label')).toHaveText('Made the Today page');
     await expect(card(page, 'my-day')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
     await expect(card(page, 'appointments')).toHaveAttribute('data-state', 'writing', { timeout: 10_000 });
     await expect(scene(page, 'Pages')).toContainText('2 / 8');
@@ -152,7 +161,8 @@ test.describe('the Build view', () => {
     await expect(busy(page)).toHaveCount(0);
     const notice = thread(page).locator('.k-notice');
     await expect(notice).toContainText(/^(Note: )?Stopped\. \S.* (isn’t|aren’t) made yet\. Nothing is lost\./);
-    await expect(thread(page).locator('.k-step[data-s="stopped"]')).toHaveCount(1);
+    await expect(counterHead(page)).toHaveAttribute('data-s', 'stopped');
+    await expect(counter(page).locator('.s-pages__m[data-s="stopped"]')).toHaveCount(1);
     await notice.getByRole('button', { name: 'Carry on' }).click();
     await expect.poll(() => continued).toBe(true);
     await expect(lists(page)).toHaveCount(1);   // it goes on in the same turn, on the same steps
@@ -181,7 +191,9 @@ test.describe('the Build view', () => {
     await expect(thread(page).getByText(LEAD)).toHaveCount(1);
     await expect(err.locator('.k-err__safe')).toHaveAttribute('data-tip', 'Every page made so far is kept');
     await expect(err.getByRole('button', { name: 'Try again' })).toHaveAttribute('data-tip', '2 tries left');
-    await expect(thread(page).locator('.k-step[data-s="failed"]')).toContainText('Make the Patients page');
+    await expect(counterHead(page)).toHaveAttribute('data-s', 'failed');
+    await expect(counterHead(page)).toContainText('Make the Patients page');
+    await expect(counter(page).locator('.s-pages__m[data-s="failed"]')).toHaveCount(1);
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('placeholder', 'Tell me what to change');
     let continued = false;
     page.on('request', (r) => { if (r.method() === 'POST' && /\/jobs\/[^/]+\/continue$/.test(r.url())) continued = true; });
@@ -319,7 +331,8 @@ test.describe('the Build view', () => {
     await expect(card(page, 'patients')).toHaveAttribute('data-state', BUSY);
     for (const id of PAGES.filter((x) => x !== 'patients')) await expect(card(page, id)).toHaveAttribute('data-state', 'ready');
     await expect(lists(page)).toHaveCount(1);
-    await expect(steps(page).filter({ hasText: /^Made the / })).toHaveCount(7);
+    await expect(pageSteps(page).filter({ hasText: /^Made the / })).toHaveCount(7);
+    await expect(counterHead(page).locator('.s-pages__n')).toHaveText('7 of 8');
   });
 
   test('the first build ends on Build: the launch steps show, the app goes live on the canvas, Cinder flares, Open the app opens it', async ({ page, request }) => {
@@ -356,7 +369,7 @@ test.describe('the Build view', () => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages');
-    await expect(thread(page).locator('ol.k-steps')).toHaveCount(1);   // the plan's four steps fold into it (building.html)
+    await expect(thread(page).locator('ol.k-steps:not([aria-label="Pages"])')).toHaveCount(1);   // the plan's four steps fold into it (building.html); the pages' own list is folded in the build's
     await expect(state(page)).toHaveAttribute('data-state', 'done');
     await expect(page.getByRole('button', { name: 'Open the app' })).toBeVisible();
     for (const id of PAGES) await expect(card(page, id)).toHaveAttribute('data-state', 'ready');
@@ -364,6 +377,43 @@ test.describe('the Build view', () => {
     await expect(scene(page, 'Launch')).toContainText('Live');
     await expect(rail(page).locator('[aria-current="step"]')).toHaveCount(0);   // every scene is done: none is playing
     // removed: a verb longer than its segment hidden, never drawn over the nodes (the canvas has no verbs between its pages)
+  });
+
+  test('the pages are one step in the thread: its count and its marks follow the build, a made page wears its role’s colour, and a press opens the line per page', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await scenario(request, 'BUILDING', { play: true });
+    await open(page);
+    const n = counterHead(page).locator('.s-pages__n');
+    await expect(n).toHaveText('0 of 8');
+    await expect(n).toHaveText('1 of 8', { timeout: 20_000 });
+    await expect(marks(page).nth(0)).toHaveAttribute('data-s', 'done');
+    await expect(marks(page).nth(1)).toHaveAttribute('data-s', 'live', { timeout: 10_000 });
+    await expect(counterHead(page).locator('.s-pages__label')).toHaveText('Making the My day page');
+    // Today is the front desk's page (the Brief's second role): its mark is the front desk's colour, as its card is on the canvas
+    const roleTwo = await page.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--role-2)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
+    await expect(marks(page).nth(0)).toHaveCSS('background-color', roleTwo);
+    await expect(n).toHaveText('2 of 8', { timeout: 20_000 });
+    // folded, the line per page is out of reach; a press opens it as it was, with the link that shows a page, and a press folds it again
+    const more = counter(page).locator('.s-pages__more');
+    await expect(more).toHaveAttribute('inert', '');
+    await counterHead(page).click();
+    await expect(counterHead(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(more).not.toHaveAttribute('inert', '');
+    await expect(pageSteps(page)).toHaveCount(8);
+    await expect(pageSteps(page).nth(0).locator('a.k-step__link')).toHaveAttribute('href', '#today');
+    await expect(pageSteps(page).nth(0)).toBeVisible();
+    await counterHead(page).click();
+    await expect(more).toHaveAttribute('inert', '');
+  });
+
+  test('no ticks: the scenes and the steps carry Kiln’s marks, a dot once done, and the app that runs is a light', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await open(page, '/p/harbour?view=build');
+    await expect(rail(page).locator('.k-mark[data-s="done"]')).toHaveCount(SCENES.length);
+    await expect(lists(page).last().locator('.k-step[data-s="done"]')).toHaveCount(2);
+    await expect(counterHead(page)).toHaveAttribute('data-s', 'done');
+    await expect(page.locator('.s-build-state__done .k-mark')).toBeVisible();
+    await expect(page.locator('.s-build-head, .s-thread').locator('use[href^="#ph-check"]:visible')).toHaveCount(0);   // done is a mark, never a tick (an approval card's folded button keeps its "Approved" check, out of sight)
   });
 
   test('(Review Focus 2) a build with no page written yet: every page card as its plan left it, no page of the build drawn, no error', async ({ page, request }) => {
@@ -383,7 +433,7 @@ test.describe('the Build view', () => {
     await expect(busy(page)).toHaveCount(0);
     await expect(page.locator('.s-bc [data-key^="page:"][data-state="ready"]')).toHaveCount(0);   // every page is its plan
     // removed: every part of a page as its plan left it, raw (the canvas has no page slot drawn in parts)
-    await expect(lists(page).locator('.k-step[data-s="done"], .k-step[data-s="live"]')).toHaveCount(0);   // the build's (its plan's first step, what the app keeps, the brief made)
+    await expect(thread(page).locator('.s-build-steps').locator('.k-step[data-s="done"], .k-step[data-s="live"]')).toHaveCount(0);   // the build's (its plan's first step, what the app keeps, the brief made)
     expect(errors).toEqual([]);
   });
 
@@ -408,7 +458,9 @@ test.describe('the Build view', () => {
     await expect.poll(() => replays, { timeout: 5000 }).toBe(1);
     await expect(card(page, 'my-day')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
     await expect(lists(page)).toHaveCount(1);
-    await expect(steps(page)).toHaveCount(10);
+    await expect(marks(page)).toHaveCount(8);
+    await expect(pageSteps(page)).toHaveCount(8);
+    await expect(steps(page)).toHaveCount(2);
     await expect(thread(page).getByText('I’m starting with')).toHaveCount(1);   // the replay brought the lead again: it is the one line
     await expect(thread(page).getByText(LEAD)).toHaveCount(1);
     const { back, most } = await seen();
@@ -431,7 +483,10 @@ test.describe('the Build view', () => {
     await expect(scene(page, 'Data model')).toContainText('4 tables');
     await expect(scene(page, 'Pages')).toContainText('8 / 8');
     await expect(page.locator('.s-build-cost')).toHaveText(/^\$\d+\.\d\d$/);   // the turn's cost: Technical's
-    await expect(steps(page).nth(0).locator('.k-step__detail')).toHaveText(/^put_page today · \d+\.\ds$/);
+    await expect(counterHead(page).locator('.k-step__detail')).toHaveText('put_page ×8');
+    await counterHead(page).click();   // the line per page, each with its tool and its time
+    await expect(pageSteps(page).nth(0).locator('.k-step__detail')).toBeVisible();
+    await expect(pageSteps(page).nth(0).locator('.k-step__detail')).toHaveText(/^put_page today · \d+\.\ds$/);
   });
 
   test('(Review Focus 5) typing in the composer moves nothing; words wait for the build; Esc there stops it and gives them back', async ({ page, request }) => {

@@ -112,6 +112,28 @@ test.describe('the interview turn', () => {
     expect(samples.some((s) => s.think)).toBe(true);
   });
 
+  test('the conversation’s head: the project’s name as its title, and a chip for each role in the Brief’s order and the role’s colour on the canvas; a chip held lights its role', async ({ page, request }) => {
+    await harbour(request);
+    await open(page);
+    const head = page.locator('.s-convo .s-head');
+    await expect(head.locator('.s-head__title')).toHaveText('Harbour Clinics');
+    const roles = head.locator('.s-head__role');
+    await expect(roles).toHaveText(['Patient', 'Front desk', 'Physio', 'Operations manager']);
+    const css = (v: string) => page.evaluate((x) => { const i = document.createElement('i'); i.style.color = x; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; }, v);
+    for (let i = 0; i < 4; i++) {
+      await expect(roles.nth(i)).toHaveCSS('background-color', await css(`var(--role-${i + 1}-chip)`));
+      await expect(roles.nth(i)).toHaveCSS('color', await css(`var(--role-${i + 1}-chip-ink)`));
+    }
+    await page.evaluate(() => {
+      const w = window as unknown as { __focus: (string | null)[] };
+      w.__focus = [];
+      window.addEventListener('studio:role-focus', (e) => w.__focus.push((e as CustomEvent<{ role: string | null }>).detail.role));
+    });
+    await roles.nth(1).hover();
+    await page.mouse.move(0, 0);
+    expect(await page.evaluate(() => (window as unknown as { __focus: (string | null)[] }).__focus)).toEqual(['FRONT_DESK', null]);
+  });
+
   test('a real-shaped question is a short title with its words in the room’s colour, tiles with second lines and a quiet "Decide for me" last; a yes or no is two tiles with the lead above', async ({ page, request }) => {
     await harbour(request);
     await open(page);

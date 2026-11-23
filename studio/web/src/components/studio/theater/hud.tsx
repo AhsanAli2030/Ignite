@@ -9,7 +9,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
-import { Steps, type StepState } from '@/components/kiln/steps';
+import { Mark, Steps, type MarkState, type StepState } from '@/components/kiln/steps';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import type { Clock, Speed } from '@/lib/studio/theater/use-theater-clock';
 import type { Frame, SceneKey } from '@/lib/studio/theater/types';
@@ -21,15 +21,8 @@ import { useStage } from './store';
 
 /* ---------- the scenes ---------- */
 
-const GLYPH: Record<Frame['rail'][number]['status'], ReactNode> = {
-  done: <Icon name="check" size="sm" className="text-success" />,
-  playing: <span className="k-live" />,
-  live: <span className="k-live" />,
-  waiting: <span className="k-spinner size-3 text-muted-foreground" />,
-  failed: <Icon name="warning-circle" size="sm" className="text-danger" />,
-  skipped: <Icon name="check" size="sm" className="text-faint" />,
-  upcoming: <span className="block size-2 rounded-full border border-border-strong" />,
-};
+/** Each scene's mark, Kiln's step marks (a dot of ink once done, heat while it plays): the rail reads as done without a row of ticks. */
+const GLYPH: Record<Frame['rail'][number]['status'], MarkState> = { done: 'done', playing: 'live', live: 'live', waiting: 'waiting', failed: 'failed', skipped: 'skipped', upcoming: 'next' };
 
 /**
  * The scenes in order (an app's, or any scene keys with a label, a status and a line); a press flies there. Where they do not all fit, the past and the
@@ -74,7 +67,7 @@ export function SceneRail<K extends string = SceneKey>({ rail, onPick, picked, c
               className={cn('flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-[var(--dur-hover)] hover:bg-muted', picked === r.scene && 'bg-muted', folded && 'px-1.5')}
               {...tip(folded ? r.label : null)}
             >
-              <span className="grid size-4 shrink-0 place-items-center" aria-hidden>{GLYPH[r.status]}</span>
+              <span className="grid size-4 shrink-0 place-items-center" aria-hidden><Mark s={GLYPH[r.status]} /></span>
               <span className={cn('leading-tight', folded && 'k-sr')}>
                 <span className={cn('block text-[13px] font-medium', r.status === 'upcoming' ? 'text-muted-foreground' : 'text-foreground')}>{r.label}</span>
                 <span className={cn('k-num s-scene__n block text-[12px] text-muted-foreground', fold === 3 && 'k-sr')}>{r.text}</span>

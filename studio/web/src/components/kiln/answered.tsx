@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
+import { Mark } from './steps';
 
 export type AnsweredItem = {
   q: string;
@@ -42,10 +43,10 @@ export function AnsweredFold({ items, onOpen, full, children }: { items: Answere
 }
 
 /**
- * One answered question as a line: a check, the question, the answer. With `onClick` it is a button (it opens what the answer
+ * One answered question as a line: a done mark, the question, the answer. With `onClick` it is a button (it opens what the answer
  * wrote); without, plain text. `full` (Kiln's `k-answered--full`) shows the question whole, up to two lines, not cut to one: for a question that has no short form of its own.
  */
 export function Answered({ q, a, full, onClick }: { q: string; a: string; full?: boolean; onClick?: () => void }) {
-  const inner = <><Icon name="check" size="sm" /><span><span className="k-answered__q" data-trunc="">{q}</span><span className="k-answered__a">{a}</span></span></>;
+  const inner = <><span className="k-answered__mark"><Mark s="done" /></span><span><span className="k-answered__q" data-trunc="">{q}</span><span className="k-answered__a">{a}</span></span></>;
   return onClick ? <button type="button" className={cn('k-answered', full && 'k-answered--full')} onClick={onClick}>{inner}</button> : <div className={cn('k-answered', full && 'k-answered--full', 'cursor-default hover:bg-transparent')}>{inner}</div>;
 }
