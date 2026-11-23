@@ -16,7 +16,30 @@ export type StepItem = {
   onOpen?: () => void;
 };
 
-const S: Record<StepState, string> = { todo: 'next', doing: 'live', done: 'done', stopped: 'stopped', failed: 'failed' };
+/** A step's state as Kiln draws it (`data-s`). */
+export const STEP_S: Record<StepState, string> = { todo: 'next', doing: 'live', done: 'done', stopped: 'stopped', failed: 'failed' };
+
+/**
+ * Kiln's step mark, one family drawn small: an outline for what is to come, heat while it runs, a dot of ink once done, a grey square where it was stopped,
+ * the warning glyph where it failed; for a scene, a dash where it was passed over and a ring of heat while it waits. Decorative: the step's words say it.
+ */
+export type MarkState = 'next' | 'waiting' | 'live' | 'done' | 'stopped' | 'failed' | 'skipped';
+export function Mark({ s, className }: { s: MarkState; className?: string }) {
+  return s === 'failed' ? <Icon name="warning-circle" size="sm" className={cn('k-mark--failed', className)} /> : <span className={cn('k-mark', className)} data-s={s} aria-hidden="true" />;
+}
+
+/** A step's glyph: each state's mark, one shown at a time, crossfading as the step's `data-s` changes. */
+export function StepIcon() {
+  return (
+    <span className="k-step__icon">
+      <span className="k-step__g k-step__g--next"><Mark s="next" /></span>
+      <span className="k-step__g k-step__g--live"><Mark s="live" /></span>
+      <span className="k-step__g k-step__g--done"><Mark s="done" /></span>
+      <span className="k-step__g k-step__g--stopped"><Mark s="stopped" /></span>
+      <span className="k-step__g k-step__g--failed"><Mark s="failed" /></span>
+    </span>
+  );
+}
 
 /**
  * Kiln StepList: the steps Studio takes, worded as outcomes, shown while it plans or builds and kept as the record. A stopped
@@ -27,14 +50,8 @@ export function Steps({ steps, enter, label, className }: { steps: StepItem[]; e
     // [&_a>svg]: Tailwind's preflight makes every svg a block; a step link's arrow follows its last word, as Kiln draws it
     <ol className={cn('k-steps [&_a>svg]:inline-block', enter && 'k-steps--enter', className)} aria-label={label}>
       {steps.map((s, i) => (
-        <li key={i} className="k-step" data-s={S[s.state]} style={{ '--i': i } as CSSProperties} aria-current={s.state === 'doing' ? 'step' : undefined}>
-          <span className="k-step__icon">
-            <span className="k-step__g k-step__g--next"><span className="k-step__hollow" /></span>
-            <span className="k-step__g k-step__g--live"><span className="k-spinner k-spinner--heat" /></span>
-            <span className="k-step__g k-step__g--done"><Icon name="check" size="sm" /></span>
-            <span className="k-step__g k-step__g--stopped"><span className="k-step__square" /></span>
-            <span className="k-step__g k-step__g--failed"><Icon name="warning-circle" size="sm" /></span>
-          </span>
+        <li key={i} className="k-step" data-s={STEP_S[s.state]} style={{ '--i': i } as CSSProperties} aria-current={s.state === 'doing' ? 'step' : undefined}>
+          <StepIcon />
           <span className="k-step__body">
             <span className="k-step__label">
               {s.href ? (

@@ -18,6 +18,7 @@ import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thr
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
 import { PlanContext, PlanThread, usePlanHost } from '@/components/studio/thread/plan';
+import { ThreadHead } from '@/components/studio/thread/head';
 import { Thread } from '@/components/studio/thread/thread';
 import { useCinder, type CinderApi } from '@/hooks/use-cinder';
 import { useKeptWords } from '@/lib/use-kept-words';
@@ -392,7 +393,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           a={{
             className: 's-convo', label: 'Conversation', children: <>
-              <StaleNotice thing={threadStale.thing} read={threadStale.read} />
+              <div className="s-convo__top"><ThreadHead slug={slug} project={p} /><StaleNotice thing={threadStale.thing} read={threadStale.read} /></div>
               <Thread turn={!!interview.open || interview.reading}><Interview project={p} setView={setView} onShow={() => setTab('panel')} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope data-ask={wordsAsked ? '' : undefined}>
                 <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} point={mode !== 'none' ? { aiming: pointing.aiming, onToggle: pointing.aiming ? pointing.stop : pointing.start } : undefined} notesSend={mode === 'change' || mode === 'wake'} notes={mode !== 'none' ? pointing.notes.map((x) => ({ ...x, onOpen: () => pointing.note.edit(x.id), onRemove: () => pointing.note.remove(x.id) })) : undefined} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={open && open.control?.kind !== 'words' && open.control?.kind !== 'number' ? open.options.length : undefined} approve={approving} placeholder={pointing.aiming ? 'Click what you mean, or drag a box' : mode === 'answer' && wordsAsked ? WORDS_HERE : mode === 'answer' && (interview.turn?.you || (interview.reading && !interview.open)) ? READS_NEXT : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />

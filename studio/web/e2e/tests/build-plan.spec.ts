@@ -1227,7 +1227,7 @@ test.describe('one run: the plan and its build together', () => {
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'done');
     // the plan is done: its one line, then the build's steps in the same turn; a page card is written (one at a time), then ready, and the head's Pages counts them
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages', { timeout: 40_000 });
-    await expect(thread(page).locator('.k-steps')).toHaveCount(2, { timeout: 15_000 });
+    await expect(thread(page).locator('.k-steps:not([aria-label="Pages"])')).toHaveCount(2, { timeout: 15_000 });   // (the build's pages are one step: their own list is folded in it)
     await expect(writing(page)).toHaveCount(1, { timeout: 15_000 });
     await expect(page.locator('.s-bc [data-key^="page:"][data-state="ready"]').first()).toBeVisible({ timeout: 30_000 });
     await expect(scene(page, 'Pages')).toHaveText(/^Pages[1-8] \/ 8$/);
@@ -1247,7 +1247,7 @@ test.describe('one run: the plan and its build together', () => {
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages');   // replayed, not watched: folded
-    await expect(thread(page).locator('.k-steps')).toHaveCount(1);   // the build's
+    await expect(thread(page).locator('.k-steps:not([aria-label="Pages"])')).toHaveCount(1);   // the build's (its pages' own list is folded in its pages' step)
     await expect(tbl(page, 'Patient')).toBeVisible();
     await expect(page.locator('.s-bc [data-key^="page:"][data-state="ready"]').first()).toBeVisible();
     await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());

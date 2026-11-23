@@ -272,6 +272,8 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-answered:active, .k-answered.is-active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { .k-answered:hover, .k-answered.is-hover { background: var(--surface-hover); } }
 .k-answered > .k-i { margin-top: 2px; color: var(--text-muted); }
+.k-answered__mark { display: grid; place-items: center; height: 18px; }
+.k-answered__mark > .k-mark[data-s="done"] { background: var(--text-muted); }   /* what was answered is past: its mark is quiet */
 .k-answered__q { display: block; color: var(--text-muted); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* one line; the full question is in the tooltip */
 .k-answered--full .k-answered__q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }   /* a question shown whole takes two lines, not one cut after a few words */
 .k-answered__a { display: block; color: var(--text); }

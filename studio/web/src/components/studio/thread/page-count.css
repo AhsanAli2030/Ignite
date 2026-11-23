@@ -1,0 +1,42 @@
+/* A build's pages as one step (page-count.tsx): Kiln's step row, pressable, with a field of marks under its line; the line per page folds out under it. */
+/* a build's steps (thread/build.tsx): the lines before the pages, the pages' step, the lines after, as one list of Kiln's (each list keeps Kiln's own inset; the pages' step takes the same) */
+.s-build-steps { display: flex; flex-direction: column; gap: 2px; }
+.s-pages { display: flex; flex-direction: column; gap: 2px; }
+.s-pages--enter { animation: k-step-in var(--dur-enter) var(--ease-out) both; }
+
+/* (unlayered, so it says nothing of the ground: Kiln's step, in its layer, gives a live or failed step its own) */
+.s-pages__head { width: calc(100% - 8px); margin: 0 4px; text-align: left; cursor: pointer; transition: background-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.s-pages__head:active { transform: scale(.99); }
+@media (hover: hover) and (pointer: fine) {
+  .s-pages__head:is([data-s="next"], [data-s="done"], [data-s="stopped"]):hover { background: var(--surface-hover); }
+}
+.s-pages__top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.s-pages__label { flex: 1; min-width: 0; animation: k-ask-swap var(--dur-base) var(--ease-out) backwards; }
+.s-pages__n { flex: none; color: var(--text-muted); font: 400 13px/20px var(--font-sans); }
+.s-pages__made { color: var(--text); font-weight: 500; }
+.s-pages__caret { flex: none; align-self: center; color: var(--text-muted); transition: transform var(--dur-base) var(--ease-out); }
+.s-pages[data-open] .s-pages__caret { transform: rotate(90deg); }
+
+/* the field: a mark per page, shaped as a page is (taller than wide), in its role's colour (--c) once it is made */
+.s-pages__field { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
+.s-pages__m {
+  width: 10px; height: 13px; border-radius: 2.5px; box-shadow: inset 0 0 0 1px var(--line-control);
+  transition: background-color var(--dur-enter) var(--ease-out), box-shadow var(--dur-base) ease;
+}
+.s-pages__m[data-s="done"] { background: var(--c, var(--ink)); box-shadow: none; }
+/* the page being written is lit with heat; made, it cools to its colour */
+.s-pages__m[data-s="live"] { background: var(--ember); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ember) 22%, transparent); }
+.s-pages__m[data-s="failed"] { background: var(--danger-soft); box-shadow: inset 0 0 0 1.5px var(--danger); }
+.s-pages__m[data-s="stopped"] { background: var(--text-muted); box-shadow: none; }
+
+/* the line per page, under the step, as Kiln's thought folds out */
+.s-pages__more { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) ease; }
+.s-pages[data-open] .s-pages__more { grid-template-rows: 1fr; opacity: 1; }
+.s-pages__clip { min-height: 0; overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .s-pages--enter, .s-pages__label { animation-name: k-ask-fade; }
+  .s-pages__head:active { transform: none; }
+  .s-pages__caret { transition: none; }
+  .s-pages__more { transition-property: opacity; }
+}

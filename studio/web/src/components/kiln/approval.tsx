@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
+import { Mark } from './steps';
 import { Kbds } from './kbd';
 import { tip } from './tooltip-attrs';
 import { useSwap } from './use-swap';
@@ -87,7 +88,7 @@ export function ApprovalCard({ kind, state, title, facts, detail, approveLabel, 
       </div>
       <div className="k-approval__done">
         <button type="button" className="k-answered k-approval__line" {...tip('Open it')} onClick={onOpen}>
-          <Icon name="check" size="sm" />
+          <span className="k-answered__mark"><Mark s="done" /></span>
           <span><span className="k-answered__a">{line}{done?.rest && <span className="k-approval__rest"> · {done.rest}</span>}</span></span>
         </button>
       </div>

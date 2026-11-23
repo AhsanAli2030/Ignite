@@ -3,8 +3,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { followWork, workOver } from '@/components/studio/workspace/follow-work';
 
-/** What is being done in the conversation now: a step that runs, a thought that is written, a change that is applied. */
-const LIVE = '.k-step[data-s="live"], .k-msg__think[data-state="live"], .k-change[data-state="applying"]';
+/** What is being done in the conversation now: a step that runs (not one folded away: a build's pages are their one step then), a thought that is written, a change that is applied. */
+const LIVE = '.k-step[data-s="live"]:not([inert] *), .k-msg__think[data-state="live"], .k-change[data-state="applying"]';
 
 /**
  * The conversation's scroll (`.s-thread`), newest at the bottom. It follows what is added (a message, a streamed word) and
