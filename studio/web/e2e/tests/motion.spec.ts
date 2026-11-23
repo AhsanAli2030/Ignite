@@ -20,6 +20,9 @@ import { animated, changesAt, easesOut, filmed, frameOf, longWhileMoving, midway
 const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, status: string, over: object = {}) =>
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true, onePlan: true, ...over } })).ok()).toBe(true);
+/** The Build view in the two states its map is drawn in (every check on Build runs on both): `waiting`, an old project's plan at Ready to build (`SPEC_READY`), and `live`, the built app. */
+type Build = 'waiting' | 'live';
+const inBuild = (request: APIRequestContext, b: Build) => (b === 'live' ? scenario(request, 'LIVE', { changes: true }) : scenario(request, 'SPEC_READY'));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** The crossfade's trough (its regions dip to this), and how far above it a region's picture may still change: it is made in the frame that is 56 ms into the dip, drawn at about .41 to .5. */
 const TROUGH = 0.4, SLACK = 0.15;
@@ -420,21 +423,21 @@ test.describe('the splitter', () => {
 });
 
 /**
- * The edge between the map and the spec or checks panel (Plan and Build in Technical) is the hand's like the outer one. A view's own stylesheet must never
+ * The edge between the map and the spec or checks panel (Build in Technical: the checks and the log, or the spec) is the hand's like the outer one. A view's own stylesheet must never
  * out-specify the split's (frame.css reads `--split-live` for every `[data-split]`): the edge then stays put for the whole drag and fold and jumps when the state lands.
  * A hand exactly as fast as the script says (one pointer event per animation frame), and the edge read in the frame of that event, after everything that draws in it has run (after-frame.ts).
  */
-test.describe('the splitter inside the panel (Plan and Build, Technical)', () => {
-  const LIMITS = { plan: { lo: 560, b: 320 }, build: { lo: 480, b: 320 } };   // the map's minimum and the panel's, as each view sets them
+test.describe('the splitter inside the panel (Build, Technical: the checks and the log, and the spec)', () => {
+  const LIMITS = { lo: 480, b: 320 };   // the map's minimum and the panel's, as the view sets them
   const RAIL = 40;
   type Row = { dx: number | null; left: number };
   type Geom = { base: number; a0: number; room: number };
-  const geom = (page: Page, view: 'plan' | 'build') => page.evaluate((view): Geom => {
+  const geom = (page: Page, view: 'build') => page.evaluate((view): Geom => {
     const m = document.querySelector(`.s-${view}-map`)!.getBoundingClientRect(), b = document.querySelector(`.s-${view}-body`)!.getBoundingClientRect();
     return { base: m.left, a0: m.width, room: b.width };
   }, view);
   /** Presses the edge in frame 0, takes the pointer `dx[i]` from where it pressed in frame i + 1, lets go the frame after the last (`dx` is null from then on), and reads `after` more frames. */
-  const handOn = async (page: Page, view: 'plan' | 'build', dx: number[], after: number) => {
+  const handOn = async (page: Page, view: 'build', dx: number[], after: number) => {
     await page.evaluate(AFTER_FRAME);
     return page.evaluate(([view, dx, after]) => new Promise<Row[]>((done) => {
       const w = window as unknown as AfterFrames;
@@ -477,15 +480,20 @@ test.describe('the splitter inside the panel (Plan and Build, Technical)', () =>
   };
   const split = (rows: Row[]) => { const at = rows.findIndex((r) => r.dx === null); return { held: rows.slice(0, at), after: rows.slice(at - 1) }; };   // `after` begins with the last held frame
 
-  for (const view of ['plan', 'build'] as const) {
-    test.describe(view, () => {
-      const { lo, b } = LIMITS[view];
+  for (const pane of ['checks', 'spec'] as const) {
+    const view = 'build';
+    test.describe(`${view}, ${pane}`, () => {
+      const { lo, b } = LIMITS;
       test.beforeEach(async ({ page, request }) => {
-        await scenario(request, view === 'plan' ? 'SPEC_READY' : 'LIVE', view === 'plan' ? {} : { changes: true });
+        await inBuild(request, pane === 'spec' ? 'waiting' : 'live');
         await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
         await page.goto(`/p/harbour?view=${view}`);
         await expect(page.locator(`.s-${view}-body > .k-split`)).toBeVisible();
         await expect(page.locator(`.s-${view}-map .s-fm-board`)).toBeVisible();
+        if (pane === 'spec') {   // the pane's own Seg turns it to the spec
+          await page.locator('.s-build-side__head').getByRole('button', { name: 'Spec', exact: true }).click();
+          await expect(page.locator('.s-build-side--spec')).toBeVisible();
+        }
         await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over
         await page.mouse.move(2, 700);
       });
@@ -1229,7 +1237,7 @@ test.describe('press feedback', () => {
 
   test('the bar: the project name, a view, Simple or Technical, Search; and Kiln\u2019s answered line, button and icon button', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
-    await page.goto('/p/harbour?view=plan');
+    await page.goto('/p/harbour?view=build');
     await ready(page);
     await check(page, BAR);
     await page.goto('/dev/kiln');
@@ -1874,15 +1882,15 @@ test.describe('reduced motion', () => {
     expect(drawn[drawn.length - 1]).toBe(1);
   });
 
-  test('a swap of sides on Plan and on Build dips the map once: its veil does not dip again inside the body that dips (the map is drawn as deep as the body and no deeper, not .4 x .4)', async ({ page, request }) => {
+  test('a swap of sides on Build, waiting and live, dips the map once: its veil does not dip again inside the body that dips (the map is drawn as deep as the body and no deeper, not .4 x .4)', async ({ page, request }) => {
     test.setTimeout(120_000);
-    for (const view of ['plan', 'build'] as const) {
-      await scenario(request, view === 'build' ? 'LIVE' : 'SPEC_READY', view === 'build' ? { changes: true } : {});
-      await page.goto(`/p/harbour?view=${view}`);
-      await expect(page.locator(`.s-${view}-map .s-fm-board`)).toBeVisible();
+    for (const view of ['waiting', 'live'] as const) {
+      await inBuild(request, view);
+      await page.goto('/p/harbour?view=build');
+      await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await sleep(1800);   // the map's own cooling is over
-      await watch(page, { map: `.s-${view}-map`, body: '.s-body' });   // each one's drawn opacity: its own times that of everything that holds it (the map's veil counted in)
+      await watch(page, { map: '.s-build-map', body: '.s-body' });   // each one's drawn opacity: its own times that of everything that holds it (the map's veil counted in)
       await page.getByRole('button', { name: 'Layout' }).click();
       await page.getByRole('menuitem', { name: 'Swap sides' }).click();
       await sleep(900);
@@ -2108,21 +2116,21 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
   const rectOf = (page: Page) => page.evaluate((sel) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, THUMB);
   const detail = (page: Page, n: string) => page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: n, exact: true });
   const tab = (page: Page, n: string) => page.locator('.k-topbar').getByText(n, { exact: true }).first();
-  /** `live`: the app is built, so the tabs of every view are open (Plan to Build needs it). */
-  const open = async (page: Page, request: APIRequestContext, view: 'plan' | 'build', from: 'simple' | 'technical', live = view === 'build') => {
-    await scenario(request, live ? 'LIVE' : 'SPEC_READY', live ? { changes: true } : {});
+  /** Opens the Build view in `state` (a plan that waits, or the built app), Simple or Technical. */
+  const open = async (page: Page, request: APIRequestContext, state: Build, from: 'simple' | 'technical') => {
+    await inBuild(request, state);
     await page.addInitScript((v) => localStorage.setItem('studio.view', v), from);   // (the last one set is the one a page load reads)
-    await page.goto(`/p/harbour?view=${view}`);
-    await expect(page.locator(`.s-${view}-map .s-fm-board`)).toBeVisible();
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     await expect(page.locator(THUMB)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over: the picture is settled
     await page.mouse.move(2, 700);
   };
 
-  test('every region whose picture changes with Simple and Technical dips with the thread and changes at the trough, in the frame where the thread’s change lands: the thread, the map, the spec or checks panel coming and going, the counts; what does not change stays at 1 (Plan and Build, both ways)', async ({ page, request }) => {
+  test('every region whose picture changes with Simple and Technical dips with the thread and changes at the trough, in the frame where the thread’s change lands: the thread, the map, the spec or checks panel coming and going, the counts; what does not change stays at 1 (Build, a plan that waits and the built app, both ways)', async ({ page, request }) => {
     test.setTimeout(240_000);
-    for (const view of ['plan', 'build'] as const) {
+    for (const view of ['waiting', 'live'] as const) {
       await open(page, request, view, 'simple');
       for (const to of ['Technical', 'Simple']) {   // one round trip that is not measured: the dev server compiles what a view has not shown yet, and that is a long frame in the swap
         await detail(page, to).click();
@@ -2131,7 +2139,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       }
       for (const [dir, to] of [['Simple to Technical', 'Technical'], ['Technical to Simple', 'Simple']] as const) {
         const say = `${view}, ${dir}`;
-        await watch(page, { thread: '.s-thread', map: `.s-${view}-map`, panel: view === 'plan' ? '.s-plan-spec' : '.s-build-side', edge: `.s-${view}-body > .k-split`, counts: `.s-${view}-counts`, head: `.s-${view}-head`, bar: '.k-topbar', composer: '.s-composer', thumb: THUMB });
+        await watch(page, { thread: '.s-thread', map: '.s-build-map', panel: '.s-build-side', edge: '.s-build-body > .k-split', counts: '.s-build-counts', head: '.s-build-head', bar: '.k-topbar', composer: '.s-composer', thumb: THUMB });
         await sleep(100);
         await detail(page, to).click();
         await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
@@ -2156,9 +2164,9 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     }
   });
 
-  test('a press in the middle of the rise turns it round from where the regions are drawn: the thread goes on down from its value, not back up and not to the trough in one frame, and comes up again to 1 (Plan)', async ({ page, request }) => {
+  test('a press in the middle of the rise turns it round from where the regions are drawn: the thread goes on down from its value, not back up and not to the trough in one frame, and comes up again to 1 (Build, a plan that waits)', async ({ page, request }) => {
     test.setTimeout(90_000);
-    await open(page, request, 'plan', 'simple');
+    await open(page, request, 'waiting', 'simple');
     for (const to of ['Technical', 'Simple']) {   // one round trip that is not measured: the dev server compiles what a view has not shown yet
       await detail(page, to).click();
       await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
@@ -2195,18 +2203,20 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     expect(o[o.length - 1], 'and it comes back to 1').toBe(1);
   });
 
-  test('the Plan spec whose reads finish after the swap fades in from the drawn value over the blank panel: no frame shows the document at more than the trough on its first frame, and it rises to 1 (slow reads)', async ({ page, request }) => {
+  test('the spec whose reads finish after Technical’s Spec is pressed fades in from the drawn value over the blank panel: no frame shows the document at more than the trough on its first frame, and it rises to 1 (slow reads)', async ({ page, request }) => {
     test.setTimeout(90_000);
-    await page.route((u) => u.pathname.startsWith(`${MOCK}/projects/harbour/spec`), async (route) => {   // the list and the file: one after the other, each a long beat late (the press starts them, the swap is long over)
+    await page.route((u) => u.pathname.startsWith(`${MOCK}/projects/harbour/spec`), async (route) => {   // the list and the file: one after the other, each a long beat late (the press of Spec starts them, the swap is long over)
       const res = await route.fetch();
       await sleep(600);
       await route.fulfill({ response: res });
     });
-    await open(page, request, 'plan', 'simple');
-    await watch(page, { thread: '.s-thread', panel: '.s-plan-spec', doc: '.s-plan-spec .k-specdoc__h1' });
+    await open(page, request, 'waiting', 'simple');
+    await watch(page, { thread: '.s-thread', panel: '.s-build-side', doc: '.s-build-side .s-plan-doc .k-specdoc__h1' });
     await sleep(100);
     await detail(page, 'Technical').click();
-    await expect(page.locator('.s-plan-spec .k-specdoc__h1')).toBeVisible({ timeout: 20_000 });
+    await sleep(700);   // the swap is over and the panel (the checks and the log) has risen: the spec's reads begin when it is first shown
+    await page.locator('.s-build-side__head').getByRole('button', { name: 'Spec', exact: true }).click();
+    await expect(page.locator('.s-build-side .s-plan-doc .k-specdoc__h1')).toBeVisible({ timeout: 20_000 });
     await sleep(700);
     const fs = await stopWatching(page);
     const came = changesAt(fs, 'panel', 'thread').find((c) => c.what === 'came'), doc = changesAt(fs, 'doc', 'thread').find((c) => c.what === 'came');
@@ -2219,19 +2229,19 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     expect(o[o.length - 1], 'to full opacity').toBe(1);
   });
 
-  test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%), and Build and Plan (no frame under 85% of it)', async ({ page, request }) => {
+  test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%)', async ({ page, request }) => {
     test.setTimeout(240_000);
     // `fade`: a crossfade, the map dips with the thread, so the floor is the picture at the opacity it is drawn at; a tab is not a crossfade, the map is never dimmer than 85% of its picture
-    const switches: { name: string; view: 'plan' | 'build'; from: 'simple' | 'technical'; live?: boolean; fade?: boolean; act: () => Promise<void> }[] = [
-      { name: 'Plan, Simple to Technical', view: 'plan', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
-      { name: 'Plan, Technical to Simple', view: 'plan', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
-      { name: 'Build, Simple to Technical', view: 'build', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
-      { name: 'Build, Technical to Simple', view: 'build', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
-      { name: 'Build tab to Plan tab', view: 'build', from: 'simple', act: () => tab(page, 'Plan').click() },
-      { name: 'Plan tab to Build tab', view: 'plan', from: 'simple', live: true, act: () => tab(page, 'Build').click() },
+    // (no tab is measured here now: the Plan and Build tabs were two maps of lit pages, and the Brief map draws a strip for each page, not a picture to hold at 85%; the tabs'
+    // colour is held by 'a map made again' below)
+    const switches: { name: string; build: Build; from: 'simple' | 'technical'; fade?: boolean; act: () => Promise<void> }[] = [
+      { name: 'Build, waiting, Simple to Technical', build: 'waiting', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
+      { name: 'Build, waiting, Technical to Simple', build: 'waiting', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
+      { name: 'Build, Simple to Technical', build: 'live', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
+      { name: 'Build, Technical to Simple', build: 'live', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
     ];
     for (const s of switches) {
-      await open(page, request, s.view, s.from, s.live);
+      await open(page, request, s.build, s.from);
       const before = await rectOf(page);
       // when the click lands, and when the page has changed (the thumbnail is another element, or in another box), read right after the callback that makes the change (the after-frame hook, a
       // microtask behind each callback of a frame) and stamped with the time of that frame, not of the reading: no frame drawn before that can show the new picture (the change is made in a
@@ -2264,7 +2274,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
           const r = d.getBoundingClientRect();
           return { x: r.left + 6, y: r.top + 6, w: 16, h: 16 };
         });
-      }, `.s-${s.view}-map`) : [];
+      }, '.s-build-map') : [];
       const shots = await film(page, async () => { await s.act(); await sleep(1500); }, 120);
       await expect(page.locator(THUMB)).toBeVisible();
       const after = await rectOf(page), at = await page.evaluate(() => (window as unknown as { __sw: { click: number; swap: number } }).__sw);
@@ -2298,18 +2308,20 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
 
   test('a map made again (Simple and Technical, a tab) starts no colour transition: it is drawn as it stands, not eased from the neutrals it was built in', async ({ page, request }) => {
     test.setTimeout(90_000);
-    for (const view of ['plan', 'build'] as const) {
-      await open(page, request, view, 'simple', true);
+    for (const view of ['waiting', 'live'] as const) {
+      await open(page, request, view, 'simple');
       await detail(page, 'Technical').click();
       await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
       await sleep(120);
       const eased = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
       expect(eased, `${view}: map colours easing after the switch`).toEqual([]);
-      await tab(page, view === 'plan' ? 'Build' : 'Plan').click();
-      await expect(page.locator(`.s-${view === 'plan' ? 'build' : 'plan'}-map .s-fm-board`)).toBeVisible();
-      await sleep(120);
-      const eased2 = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
-      expect(eased2, `${view} to the other tab: map colours easing after the switch`).toEqual([]);
+      for (const [to, at] of [['Brief', 'brief'], ['Build', 'build']] as const) {   // each map is made again by the tab that comes back to it
+        await tab(page, to).click();
+        await expect(page.locator(`.s-${at}-map .s-fm-board`)).toBeVisible();
+        await sleep(120);
+        const eased2 = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
+        expect(eased2, `${view} to the ${to} tab: map colours easing after the switch`).toEqual([]);
+      }
     }
   });
 
@@ -2337,13 +2349,13 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     ? test.extend<object, { browser: Browser }>({ browser: [async ({ playwright }, use) => { const b = await playwright.chromium.launch({ channel: GPU_DRAW.channel, args: GPU_DRAW.launchOptions.args }); await use(b); await b.close(); }, { scope: 'worker' }] })
     : test;
 
-  drawn('Simple to Technical and back, on Plan and on Build: the thread holds at the trough for under 50 ms, and no frame of its rise is over 20 ms', async ({ page, request }) => {
+  drawn('Simple to Technical and back, on Build waiting and live: the thread holds at the trough for under 50 ms, and no frame of its rise is over 20 ms', async ({ page, request }) => {
     test.setTimeout(240_000);
     if (drawsWithGpu()) {   // (a browser that fell back to software would be measured at the software renderer's time, and nothing would say so)
       const why = drawProblem(await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl'), info = gl?.getExtension('WEBGL_debug_renderer_info'); return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''; }));
       if (why) throw new Error(`This gate did not measure: ${why}`);
     }
-    for (const view of ['plan', 'build'] as const) {
+    for (const view of ['waiting', 'live'] as const) {
       await open(page, request, view, 'simple');
       const got: Record<string, { hold: number; worst: number; frames: string }[]> = { 'Simple to Technical': [], 'Technical to Simple': [] };
       for (let round = 0; round < 6; round++) {   // the first round is the page warming up (fonts, the first draw of Technical); the next five are measured

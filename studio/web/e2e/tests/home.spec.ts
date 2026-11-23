@@ -451,8 +451,9 @@ test.describe('Home', () => {
     mended = true;   // the next list carries good pictures
     for (const name of ['Tidemark', 'Harbour Clinics']) await expect(tile(page, name).locator('.s-build-page')).toBeAttached({ timeout: 15_000 });
     await expect(tile(page, 'Copperleaf Lettings').locator('.s-home-m--sketch .m-row > p > span').first()).toHaveText('My homes', { timeout: 15_000 });
-    // the broken drawings are all that's logged: React reports the errors the tiles' guards caught
-    const caught = errors.filter((e) => /nodes|not in its map|boundary|above error/i.test(e));
+    // the broken drawings are all that's logged: React reports the errors the tiles' guards caught. A development build says so ("above error"); a production build reports the
+    // error itself: the page that is not in its map, and the map with no pages (a null `nodes` is read as a list: "reading 'filter'")
+    const caught = errors.filter((e) => /nodes|not in its map|reading 'filter'|boundary|above error/i.test(e));
     expect(caught.length).toBeGreaterThan(0);
     expect(errors.filter((e) => !caught.includes(e))).toEqual([]);
   });

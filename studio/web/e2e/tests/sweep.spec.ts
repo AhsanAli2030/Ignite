@@ -47,21 +47,20 @@ const SCENES: Scene[] = [
   { name: 'project-missing', url: '/p/nowhere?view=brief', ready: [['.s-gone', /This project isn’t here/]], allow: NOT_THERE },
   { name: 'harbour-drafting', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], post: harbour('DRAFTING'), pair: { art: 'interview-v3' } },
   { name: 'harbour-brief-ready', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /Ready to plan/], ['.k-approval', /The brief is ready to plan/]], post: harbour('DRAFTING', { finished: true }), pair: { art: 'brief-ready' } },
-  { name: 'harbour-ready', url: '/p/harbour', ready: [['.s-plan-counts', /^0 (pages|routes)/], ['.k-approval', /Brief approved/]], post: harbour('READY') },
-  { name: 'harbour-planning', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="running"]']], post: harbour('SPECCING'), pair: { art: 'planning' } },
-  { name: 'harbour-plan-ready', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], post: harbour('SPEC_READY', { finished: true }), pair: { art: 'plan-ready', tech: 'technical-plan' } },
-  { name: 'harbour-plan-failed', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="failed"]'], ['.k-err', /didn’t pass its checks/]], post: harbour('SPEC_FAILED') },
+  { name: 'harbour-ready', url: '/p/harbour', ready: [['.s-build-counts', /^0 of \d+ (pages|routes)/], ['.k-approval', /Brief approved/]], post: harbour('READY') },
+  { name: 'harbour-planning', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="running"]']], post: harbour('SPECCING'), pair: { art: 'planning' } },
+  { name: 'harbour-plan-ready', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], post: harbour('SPEC_READY', { finished: true }), pair: { art: 'plan-ready', tech: 'technical-plan' } },
+  { name: 'harbour-plan-failed', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="failed"]'], ['.k-err', /didn’t pass its checks/]], post: harbour('SPEC_FAILED') },
   { name: 'harbour-building', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 8 (pages|routes)/]], post: harbour('BUILDING', { at: 70 }), pair: { art: 'building', query: 'at=70', tech: 'technical-build', techQuery: 'at=70' } },
   { name: 'harbour-failed', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="failed"]'], ['.k-err', /Patients page/]], post: harbour('FAILED'), pair: { art: 'needs-help' } },
   { name: 'harbour-live', url: '/p/harbour?view=app', ready: [['.s-live-frame[data-state="live"]'], ['.k-change']], post: harbour('LIVE', { changes: true }), pair: { art: 'live' } },
   { name: 'harbour-live-brief', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /approved/], ['.k-change']], post: harbour('LIVE', { changes: true }) },
-  { name: 'harbour-live-plan', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /Plan approved/]], post: harbour('LIVE', { changes: true }) },
-  { name: 'harbour-live-build', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="done"]'], ['.s-build-counts', /8 (pages|routes)/]], post: harbour('LIVE', { changes: true }) },
+  { name: 'harbour-live-build', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="done"]'], ['.s-build-counts', /8 (pages|routes)/], ['.k-approval', /Planned/]], post: harbour('LIVE', { changes: true }) },
   { name: 'harbour-asleep', url: '/p/harbour?view=app', ready: [['.s-live-frame[data-state="asleep"]'], ['.s-live-sleep', /The preview is asleep/]], post: harbour('STOPPED'), pair: { art: 'asleep' } },
   { name: 'harbour-archived', url: '/p/harbour', ready: [['.s-live-frame']],   // an archived project reads as a running one: only the project menu says "Unarchive", so `put` checks the status was applied
      post: harbour('ARCHIVED') },
   { name: 'site-drafting', url: '/p/northfieldarchitecture?view=brief', ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }] },
-  { name: 'site-plan-ready', url: '/p/marrowgrain?view=plan', ready: [['.s-plan-state[data-state="ready"]'], ['.s-plan-counts', /4 (pages|routes) · 12 sections · 2 forms/]], post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], pair: { art: 'site-plan' } },
+  { name: 'site-plan-ready', url: '/p/marrowgrain?view=build', ready: [['.s-build-state[data-state="ready"]'], ['.s-build-counts', /4 (pages|routes) · 12 sections · 2 forms/]], post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], pair: { art: 'site-plan' } },
   { name: 'site-building', url: '/p/lumenweddings?view=build', ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 4 (pages|routes)/]], post: [{ slug: 'lumenweddings', status: 'BUILDING' }] },
   { name: 'site-live', url: '/p/ateliertejo?view=app', ready: [['.s-live-frame[data-state="live"]'], ['.s-inbox']], post: [{ slug: 'ateliertejo', status: 'LIVE' }] },
 ];
@@ -386,10 +385,11 @@ test.describe('Kiln variants the app wears', () => {
     }
   });
 
-  test('the Plan’s spec is flush with its pane; the Build’s checks and log are flush with their column', async ({ page, request }) => {
+  test('the spec is flush with its pane; the Build’s checks and log are flush with their column', async ({ page, request }) => {
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await put(request, { post: harbour('SPEC_READY', { finished: true }) });
-    await page.goto('/p/harbour?view=plan');
+    await page.goto('/p/harbour?view=build');
+    await page.locator('.s-build-side__head').getByRole('button', { name: 'Spec', exact: true }).click();
     await expect(page.locator('.k-specdoc--flush').first()).toBeVisible();
     await expect(page.locator('.k-specdoc--flush').first()).toHaveCSS('border-radius', '0px');
     await put(request, { post: harbour('BUILDING', { at: 70 }) });
@@ -461,7 +461,7 @@ test.describe('Kiln variants the app wears', () => {
 /** site-plan.html lists the few answers a website's brief took; once the plan is approved they fold into one line, as the other screens draw them. */
 test('three answers are listed while the plan waits, and fold into one line once it is approved', async ({ page, request }) => {
   await put(request, { post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }] });
-  await page.goto('/p/marrowgrain?view=plan');
+  await page.goto('/p/marrowgrain?view=build');
   const thread = page.locator('.s-thread');
   await expect(thread.locator('button.k-answered', { hasText: 'Both, but wholesale pays the bills' })).toBeVisible();
   await expect(thread.locator('button.k-answered').filter({ has: page.locator('.k-answered__q') })).toHaveCount(3);

@@ -1624,7 +1624,7 @@ test.describe('keyboard only', () => {
 
 test.describe('screenshots', () => {
   /** Nothing in the map's pieces or the thread runs past its edge. */
-  const fits = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.s-fm-node, .s-fm-rec, .s-thread .k-approval, .s-thread .k-steps, .k-topbar, .s-plan-head, .s-build-head')].every((el) => el.scrollWidth <= el.clientWidth + 1));
+  const fits = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.s-fm-node, .s-fm-rec, .s-thread .k-approval, .s-thread .k-steps, .k-topbar, .s-build-head')].every((el) => el.scrollWidth <= el.clientWidth + 1));
   const plan = async (page: Page, request: APIRequestContext) => {
     await scenario(request, MARROW, 'SPEC_READY');
     await open(page, MARROW);
@@ -1738,7 +1738,7 @@ test.describe('Technical', () => {
     await expect(rec(page, 'wholesale').locator('.s-fm-rec__name')).toHaveText('wholesale');
     await expect(steps(page).first().locator('.k-step__detail')).toContainText('write_pages');
     await expect(page.getByRole('group', { name: 'The plan is ready' })).toContainText('plan v1 · 4 pages · 12 sections · 2 forms');
-    await expect(page.locator('.s-plan-spec')).toHaveCount(0);   // a website's plan is the map: no file to open
+    await expect(page.locator('.s-build-side__head, .s-build-side .s-plan-doc')).toHaveCount(0);   // a website's plan is the map: no spec to open, and so no Seg to show it
   });
 
   test('Build: the four checks and the log beside the map', async ({ page, request }) => {

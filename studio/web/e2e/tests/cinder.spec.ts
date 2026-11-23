@@ -831,7 +831,7 @@ const seated = (page: Page) => page.evaluate(() => {
 const VIEWS = [
   { name: 'Home', status: 'DRAFTING', url: '/', mood: 'idle' },
   { name: 'Brief', status: 'DRAFTING', url: '/p/harbour?view=brief', mood: 'idle' },
-  { name: 'Plan', status: 'SPEC_READY', url: '/p/harbour?view=plan', mood: 'idle' },
+  { name: 'Build, ready to build', status: 'SPEC_READY', url: '/p/harbour?view=build', mood: 'idle' },
   { name: 'Build, working', status: 'BUILDING', url: '/p/harbour?view=build', mood: 'working' },
   { name: 'Build, failed', status: 'FAILED', url: '/p/harbour?view=build', mood: 'help' },
   { name: 'App', status: 'LIVE', url: '/p/harbour?view=app', mood: 'idle' },
@@ -873,8 +873,8 @@ test.describe('Cinder: every workspace view and Home', () => {
 });
 
 test.describe('Cinder in the app: hops, and where its perch moves', () => {
-  test('a hop to a node of the Plan map: no long task, only transform and opacity, apex above both ends', async ({ page, request }) => {
-    await app(page, request, 'SPEC_READY', '/p/harbour?view=plan');
+  test('a hop to a node of the Build map (a plan that waits): no long task, only transform and opacity, apex above both ends', async ({ page, request }) => {
+    await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
     await record(page);
     await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="patients"]')!, { mood: 'idle' }); });
     await expect.poll(() => perchOf(page).then(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? '')), { timeout: 10_000 }).toBe('patients');
@@ -894,8 +894,8 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     expect(await covered(page)).toEqual([]);
   });
 
-  test('a hop to a node of the Plan map is a push, not a throw: from its seat and again from the stone it lands on', async ({ page, request }) => {
-    await app(page, request, 'SPEC_READY', '/p/harbour?view=plan');
+  test('a hop to a node of the Build map (a plan that waits) is a push, not a throw: from its seat and again from the stone it lands on', async ({ page, request }) => {
+    await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
     await record(page);
     await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="patients"]')!, { mood: 'idle' }); });
     await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? ''), { timeout: 10_000 }).toBe('patients');
@@ -915,7 +915,7 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
 
   test('scrolling the map: Cinder on a node rides it 1:1 and fades when the node leaves the map; it is back when it returns', async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 560 });
-    await app(page, request, 'SPEC_READY', '/p/harbour?view=plan');
+    await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
     await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="patients"]')!, { mood: 'idle' }); });
     await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? ''), { timeout: 10_000 }).toBe('patients');
     await still(page);
@@ -937,7 +937,7 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
   });
 
   test('window resize: the map lays out again and the perches move; Cinder rides its node, never jumps, and ends on it', async ({ page, request }) => {
-    await app(page, request, 'SPEC_READY', '/p/harbour?view=plan');
+    await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
     await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="today"]')!, { mood: 'idle' }); });
     await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? ''), { timeout: 10_000 }).toBe('today');
     await still(page);
@@ -1018,13 +1018,13 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     expect((await seated(page)).ok).toBe(true);
   });
 
-  test('a view switch takes its perches away: Cinder was working on a node of Build; Plan has no such node lit, so it goes home, continuous', async ({ page, request }) => {
+  test('a view switch takes its perches away: Cinder was working on a node of Build; Brief has no such node lit, so it goes home, continuous', async ({ page, request }) => {
     await app(page, request, 'BUILDING', '/p/harbour?view=build');
     // the first page of the mock build is lit about three seconds after the page opens: on a quiet machine `app()` is back before that, on a loaded one after it
     await expect.poll(() => page.evaluate(() => !!window.Kiln.cinder.live().state().work), { timeout: 15_000 }).toBe(true);
     await record(page);
-    await viewBtn(page, 'Plan').click();
-    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await viewBtn(page, 'Brief').click();
+    await expect(viewBtn(page, 'Brief')).toHaveAttribute('aria-pressed', 'true');
     await sleep(2500);
     await still(page, 15_000);
     const { frames: fs } = await stopRecording(page);

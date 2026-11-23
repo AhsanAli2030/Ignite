@@ -48,7 +48,7 @@ const sizeOf = (page: Page) => page.evaluate(() => { const g = document.querySel
 type Probe = { h: number; top: number; above: number; aboveKey: string | null; x: number; y: number };
 /** The hit box when it stands on a map piece that has another piece above it (not the top of its column): its height, its top, the piece above's bottom and `data-key`. */
 const onLower = (page: Page) => page.evaluate((): Probe | null => {
-  const hit = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pieces = [...document.querySelectorAll('.s-plan-map [data-cinder-perch]')].map((e) => ({ e, r: e.getBoundingClientRect() }));
+  const hit = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pieces = [...document.querySelectorAll('.s-build-map [data-cinder-perch]')].map((e) => ({ e, r: e.getBoundingClientRect() }));
   const on = pieces.find((p) => Math.abs(p.r.top - hit.bottom) <= 3 && hit.left + hit.width / 2 >= p.r.left && hit.left + hit.width / 2 <= p.r.right);
   const up = on && pieces.filter((p) => p !== on && p.r.bottom <= on.r.top + 1 && p.r.left < hit.right && p.r.right > hit.left).sort((a, c) => c.r.bottom - a.r.bottom)[0];
   return up ? { h: hit.height, top: hit.top, above: up.r.bottom, aboveKey: up.e.getAttribute('data-key'), x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 } : null;
@@ -543,9 +543,9 @@ test.describe('a perch in a scroller', () => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 500 });
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
-    await page.goto('/p/harbour?view=plan');
-    await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
-    await expect(page.locator('.s-plan-counts'), 'the run has made something: its pieces are being followed').toContainText(/[1-9]\d* kinds? of thing/);
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.s-build-state[data-state="running"]')).toBeVisible();
+    await expect(page.locator('.s-fm [data-rec][data-state="planned"]').first(), 'the run has made something: its pieces are being followed').toBeVisible();
     await expect(followSwitch(page)).toHaveAttribute('aria-checked', 'true');
     await page.locator('.s-fm [data-node="appointments"]').click();
     await expect(page.locator('.s-pm')).toHaveAttribute('data-open', '');
@@ -559,7 +559,7 @@ test.describe('a perch in a scroller', () => {
   });
 
   for (const head of ['plan', 'build', 'brief'] as const) {
-    test(`the ${head} head has the Follow switch: on, named "Follow the work", and "Paused" after the person's hand`, async ({ page, request }) => {
+    test(`${head === 'plan' ? 'the Build head, while its plan leads, has' : `the ${head} head has`} the Follow switch: on, named "Follow the work", and "Paused" after the person's hand`, async ({ page, request }) => {
       test.setTimeout(120_000);
       await page.setViewportSize({ width: 1440, height: 500 });
       const sw = followSwitch(page), headBar = page.locator('.k-briefpanel__head');
@@ -570,8 +570,8 @@ test.describe('a perch in a scroller', () => {
         await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
       } else if (head === 'plan') {
         expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
-        await page.goto('/p/harbour?view=plan');
-        await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+        await page.goto('/p/harbour?view=build');
+        await expect(page.locator('.s-build-state[data-state="running"]')).toBeVisible();
       } else {
         expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', finished: true, onePlan: true, at: 45 } })).ok()).toBe(true);
         await page.goto('/p/harbour?view=build');
@@ -709,7 +709,7 @@ test.describe('a perch in a scroller', () => {
 test.describe('Gather peeks', () => {
   test('peeks: with little room above its perch it stands behind the edge (smaller where its eyes would not show), whole when carried, behind it again when let go', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
-    await page.goto('/p/harbour?view=plan');
+    await page.goto('/p/harbour?view=build');
     await expect(page.locator('.k-approval').filter({ hasText: /The plan is ready/ })).toBeVisible();
     await isShown(page, CREATURE, 30_000);
     await page.mouse.move(2, 2);
@@ -740,8 +740,8 @@ test.describe('Gather peeks', () => {
 
     // between map pieces 37 to 41 px apart a full-size head would show only its dome: it is smaller, and what shows is seen and is not over the piece above
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
-    await page.goto('/p/harbour?view=plan');
-    await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.s-build-state[data-state="running"]')).toBeVisible();
     await isShown(page, CREATURE, 30_000);
     await page.mouse.move(2, 2);
     const rest = await restOnLower(page);
@@ -757,11 +757,11 @@ test.describe('Gather peeks', () => {
     await page.mouse.up();
   });
 
-  test('reduced motion: on Plan ready it ends sunk, and from the swap on it moves no more than 40 px between two frames drawn above 0.5', async ({ page, request }) => {
+  test('reduced motion: on Ready to build it ends sunk, and from the swap on it moves no more than 40 px between two frames drawn above 0.5', async ({ page, request }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(sampleHit);
     await scenario(request, 'SPEC_READY');
-    await page.goto('/p/harbour?view=plan');
+    await page.goto('/p/harbour?view=build');
     await expect(page.locator('.k-approval').filter({ hasText: /The plan is ready/ })).toBeVisible();
     await isShown(page, CREATURE, 30_000);
     await page.mouse.move(2, 2);
@@ -779,8 +779,8 @@ test.describe('Gather peeks', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(sampleHit);
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
-    await page.goto('/p/harbour?view=plan');
-    await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.s-build-state[data-state="running"]')).toBeVisible();
     await isShown(page, CREATURE, 30_000);
     await page.mouse.move(2, 2);
     // at rest on a lower piece, the piece above it moves down 6 px (at once: the page's own transitions would make the room change over several beats): the room over it is less, and its size or its sinking has to follow, while it is drawn

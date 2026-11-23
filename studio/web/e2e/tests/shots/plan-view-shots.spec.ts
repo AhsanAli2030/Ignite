@@ -2,18 +2,18 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, shot } from '../../fixtures';
 import { settled } from '../../settle-kit';
 
-/** The Plan view beside plan-ready.html and technical-plan.html (`bun run shots`). They check nothing; the checks are in ../plan-view.spec.ts. */
+/** The Build view of a plan that waits (an old project at Ready to build) beside plan-ready.html and technical-plan.html (`bun run shots`). They check nothing; the checks are in ../build-plan.spec.ts. */
 const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, status: string) =>
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, onePlan: true } })).ok()).toBe(true);
 
-async function open(page: Page, path = '/p/harbour') {
+async function open(page: Page, path = '/p/harbour?view=build') {
   await page.goto(path);
-  await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+  await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
 
-test.describe('the Plan view beside its artifacts', () => {
+test.describe('the Build view of a plan that waits, beside its artifacts', () => {
   test('plan-ready', async ({ page, request, artifact }) => {
     await scenario(request, 'SPEC_READY');
     await open(page);

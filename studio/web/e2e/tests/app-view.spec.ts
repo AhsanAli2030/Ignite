@@ -712,7 +712,8 @@ test.describe('"Add images" in the App composer', () => {
     const keys = (await mine(request)).map((a) => a.key);
     expect(keys).toHaveLength(2);
     await ask(page, WORDS);
-    await expect.poll(() => changes(sent)[0]?.body).toEqual({ prompt: WORDS, page: '/today', assets: keys });
+    // the two uploads run at once and the server may take them in either order, so which chip holds which key is not fixed: both keys go, whichever way round
+    await expect.poll(() => { const b = changes(sent)[0]?.body; return b && { ...b, assets: [...(b.assets as string[])].sort() }; }).toEqual({ prompt: WORDS, page: '/today', assets: [...keys].sort() });
     await expect(chips(page)).toHaveCount(0);   // they went with the message
     await expect(input(page)).toHaveValue('');
     const bubble = thread(page).locator('.k-msg--you', { hasText: WORDS });
