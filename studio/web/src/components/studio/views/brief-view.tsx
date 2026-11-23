@@ -23,7 +23,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type AskKind, type AskedQuestion, type Brief, type Extras, type MapData, type MapLook, type MapNode, type MapRecord, type PieceState, holdPlaces, lookFromTokens, mapFromBrief, nodeOfRef, questionNotes, withDetails } from 'studio-shared';
+import { type AskKind, type AskedQuestion, type Brief, type Extras, type MapData, type MapLook, type MapNode, type MapRecord, type PieceState, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
@@ -44,11 +44,9 @@ import { FollowSwitch } from '@/components/studio/workspace/follow-switch';
 import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { keys, useBrief, useJobs, useSiteBrief } from '@/lib/studio/api';
-import { demoStateOf, lookStateOf } from '@/lib/studio/brief-prep';
 import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
-import { askMatch, briefBase } from '@/lib/studio/brief/map-notes';
-import { settledOf } from '@/lib/studio/brief/settled';
-import { compileSkeleton } from '@/lib/studio/skeleton';
+import { baseOf, modelOf, useCanvas } from '@/lib/studio/brief/canvas';
+import { askMatch } from '@/lib/studio/brief/map-notes';
 import { useRead } from '@/lib/studio/reads';
 import { readOnly, type View } from '@/lib/studio/views';
 import '@/components/studio/thread/play.css';
@@ -56,6 +54,8 @@ import '@/components/studio/thread/play-bisque.css';
 import '@/components/studio/thread/fling.css';
 import './brief-view.css';
 
+const NO_EXTRAS: Extras = {};
+const NOTHING: ReadonlySet<string> = new Set();
 const SPLIT_AT = 820;   // a narrower panel (a ~1100px window) opens with the map folded, the first time
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shown = (el: Element | null | undefined): el is Element => !!el && el.getClientRects().length > 0;
@@ -117,23 +117,6 @@ const piecesOf = (d: MapData) => new Map([...d.nodes.map((n): [string, string] =
 /** The piece of the map a mention ref lands on: a record where the map draws what it keeps, else the screen it names (`nodeOfRef`). */
 const pieceAt = (d: MapData, ref: string | null | undefined) => (ref?.startsWith('rec:') && d.records.some((r) => `rec:${r.id}` === ref) ? ref : nodeOfRef(d, ref));
 
-/** The data model an app's skeleton compiles to (compiled here, as Approve will: `compileSkeleton`); none while it does not compile, or the Brief has none. */
-function modelOf(b: Brief): Extras {
-  const c = compileSkeleton(b);
-  return c?.ok ? { model: { entities: c.entities } } : {};
-}
-/** The demo rows made for the Brief as it is (`demoStateOf`), by model, as a plan's seed shows them; none before, or for an earlier brief. */
-function rowsOf(b: Brief): Extras {
-  const seed = b.demo.seed;
-  if (!seed || !demoStateOf(b).ready) return {};
-  return { seed: { counts: seed.counts, sample: Object.fromEntries(Object.entries(seed.catalog).filter(([, v]) => Array.isArray(v))) as Record<string, Record<string, unknown>[]> } };
-}
-/**
- * The map of a brief before its notes. A website's at the brief stage: its pages (their sections are written in the build). An app's at the plan stage: each page with
- * its parts, the Sign in gate and what it keeps, each record with its details (`made`: the compiled data model's, else the Brief's own fields) and its demo rows once made.
- */
-const baseOf = (b: AnyBrief, site: boolean, made: Extras): MapData => (site ? briefBase(b, true) : withDetails(mapFromBrief(b as Brief, made)));
-
 /**
  * The questions left, as the artifact says it (`setLeft`): "About 3 more questions", then "One more question". The element stays in the
  * head (a live region has to be there before its words change), empty when there is no count; a new number changes the text in place
@@ -154,16 +137,6 @@ function Left({ n }: { n: number | null }) {
       {n !== null && n >= 1 && (n > 1 ? <>About <span className="k-num">{n}</span> more questions</> : 'One more question')}
     </span>
   );
-}
-
-/**
- * The map as the interview left it (`baseOf`), with a dashed note for each question it left open (`questionNotes`). An app's keeps its records in their lane, as
- * the plan stage draws them; a website's brief stage has none, so its pages get the room.
- */
-function briefMap(b: AnyBrief, site: boolean, open: AskedQuestion | null, made: Extras): MapData {
-  const d = baseOf(b, site, made);
-  const q = questionNotes(b, d, open, askMatch(b, site, d));
-  return { ...d, notes: q.notes, edges: [...d.edges, ...q.edges], cols: q.cols };
 }
 
 /**
@@ -272,9 +245,13 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const brief: AnyBrief | undefined = p ? iv.live ?? view?.data : undefined;   // until the project says which it is, there is no brief to draw
   const { said: qText, label: qLabel, about: qAbout } = iv.open ?? { said: '', label: '', about: '' };   // the question waiting for an answer: by its words, so a new Line of the same one redraws nothing
   const asked = useMemo(() => (qText ? { text: qText, label: qLabel, about: qAbout } : null), [qText, qLabel, qAbout]);
-  // what is made from an app's Brief before Approve, once per revision of it: the data model its skeleton compiles to, the demo rows made for it
-  const made = useMemo(() => (brief && !site ? { ...modelOf(brief as Brief), ...rowsOf(brief as Brief) } : {}), [brief, site]);
-  const data = useMemo(() => (brief ? briefMap(brief, site, asked, made) : null), [brief, site, asked, made]);
+  const app = p?.kind === 'APP';
+  const { data: jobs } = useJobs(slug, app && (!!p?.briefReady || !!p?.briefApproved));   // a LOOK job runs only once the brief is open for review
+  // the Brief's canvas (lib/studio/brief/canvas.ts, which the Build view starts from at Approve): what is made from an app's Brief before Approve (the data model
+  // its skeleton compiles to, the demo rows made for it), the map, what the Brief says enough about to be planned (a website's brief stage draws every page planned,
+  // as it always has), and the look made for the Brief as it is (one being made, or made for an earlier brief, shows none)
+  const canvas = useCanvas(brief, site, asked, jobs);
+  const made = canvas?.made ?? NO_EXTRAS, data = canvas?.data ?? null;
   // the answer being pointed at: the brief with its patches applied (none that apply, or none that change anything, is no preview)
   const ghostBrief = useMemo(() => {
     if (!brief || !iv.ghost) return null;
@@ -287,8 +264,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const hot = hotIds.size > 0;
   const ghost = useMemo(() => (ghostBrief && data ? previewMap(data, ghostBrief, site, asked, ghostMade) : null), [ghostBrief, data, site, asked, ghostMade]);
   const heat = useRef(new Map<string, number>());   // a piece being made, and the round that fired it last
-  // what the Brief says enough about to be planned; the rest is raw (a website's brief stage draws every page planned, as it always has)
-  const settled = useMemo(() => (!data || !brief ? new Set<string>() : site ? new Set(piecesOf(data).keys()) : settledOf(brief as Brief, data)), [data, brief, site]);
+  const settled = canvas?.settled ?? NOTHING;   // what the Brief says enough about to be planned; the rest is raw
   /** The map as it is drawn: the preview's when it differs from the real one; and the pieces it adds, changes or takes out, and the lines it adds. */
   const [shownMap, ghostIds] = useMemo(() => {
     if (!data || !ghost || JSON.stringify({ ...ghost.map, held: undefined }) === JSON.stringify(data)) return [data, null] as const;
@@ -668,12 +644,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   }, [cinder, lookAt, busy]);
 
   /* ---- the look: only one made for the Brief as it is (`lookStateOf` ready) goes on the map; one being made, or made for an earlier brief, shows none ---- */
-  const app = p?.kind === 'APP';
   const qc = useQueryClient();
-  const { data: jobs } = useJobs(slug, app && (!!p?.briefReady || !!p?.briefApproved));   // a LOOK job runs only once the brief is open for review
-  const look = useMemo(() => (app && brief ? lookStateOf(brief as Brief, jobs) : null), [app, brief, jobs]);
-  const tokens = look?.kind === 'ready' ? look.tokens : null;
-  const worn = useMemo((): MapLook | null => (tokens ? lookFromTokens(tokens) ?? null : null), [tokens]);
+  const tokens = canvas?.tokens ?? null, worn = canvas?.look ?? null;
   useGoogleFonts([tokens?.fonts.headingFamily, tokens?.fonts.bodyFamily]);   // the pages are drawn in the app's own faces, as the Build view draws them
   // the look (and the demo rows) a LOOK job made are written into the brief: it is read again when one is done
   const madeLooks = jobs?.filter((j) => j.kind === 'LOOK' && j.status === 'PASSED').length, sawLooks = useRef(madeLooks);

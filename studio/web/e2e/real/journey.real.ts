@@ -37,8 +37,11 @@ const secsOf = (j?: { startedAt: string | null; endedAt: string | null }) => (j?
 type Brief = { roles: unknown[]; records: unknown[]; screens: unknown[] };
 type Turn = { n: number; question: string; secs: number; control: string; answer: string };
 type Job = { id: string; number: number; kind: string; status: string; startedAt: string | null; endedAt: string | null; costUsd: number; error: string | null };
-/** What the page's own watcher (`watch`) keeps from the moment the project's page opens. */
-type Watched = { trans: Record<string, [string, number][]>; count: [number, number][]; firstPage: number | null; bad: { t: number; view: string; what: string }[]; clock: [number, string][] };
+/**
+ * What the page's own watcher (`watch`) keeps from the moment the project's page opens. `brief`: the Brief map's pieces as they last were before the Build
+ * map was drawn (state, worn look); `first`: the Build map's first frame, the same way.
+ */
+type Watched = { trans: Record<string, [string, number][]>; count: [number, number][]; firstPage: number | null; bad: { t: number; view: string; what: string }[]; clock: [number, string][]; brief: Record<string, [string, boolean]>; first: Record<string, [string, boolean]> | null };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -387,13 +390,27 @@ test('the journey: a sentence to a live app, brief to build', async ({ page, con
       const pages = all.filter(([, l]) => l.at(-1)![0] !== 'gone');   // the pages the map ends with
       const recs = Object.entries(w.trans).filter(([k]) => k.startsWith('rec:'));
       const states = (l: [string, number][]) => l.map(([s]) => s).join('>');
+      // the Build map starts as the Brief's canvas: its first frame is what the Brief view drew a moment before the press (each piece's state, the pages in the look),
+      // nothing planned there is ever raw on Build, a record the plan tells as the brief made it does not fire, and only the pages new to the plan fire in as it plans
+      const planned = Object.entries(w.brief).filter(([, [s]]) => s === 'planned').map(([k]) => k);
+      out.briefPlanned = planned.length;
+      if (!planned.length) problem('build', 'nothing was planned on the Brief map before the press');
+      for (const k of planned) {
+        const was = w.brief[k], first = w.first?.[k], l = w.trans[k] ?? [];
+        if (first && (first[0] !== was[0] || first[1] !== was[1])) problem('build', `${k} was ${was[0]}${was[1] ? ' in the look' : ''} on the Brief map and ${first[0]}${first[1] ? ' in the look' : ''} in the first frame of Build`);
+        if (l.some(([s]) => s === 'raw')) problem('build', `${k} was planned on the Brief map and drawn raw on Build (${states(l)})`);
+      }
+      const fired = recs.filter(([, l]) => l.some(([s]) => s === 'firing')).map(([k]) => k);
+      console.log(`${planned.length} pieces planned on the Brief map; records that fired on Build (the plan changed them): ${fired.join(', ') || 'none'}`);
+      const fresh = pages.filter(([k]) => !(k in w.brief));
+      for (const [k, l] of fresh) if (!l.some(([s]) => s === 'firing')) problem('build', `page ${k} is new to the plan and was never seen firing (${states(l)})`);
+      console.log(`${fresh.length} pages new to the plan; ${all.length - pages.length} of the Brief's screens left the map`);
       out.pressToFirstPageSecs = w.firstPage ? secs(w.firstPage - tPress) : null;
       out.pages = pages.length;
       const landed = { first: w.count[0]?.[1] ?? 0, final: w.count.at(-1)?.[1] ?? 0, left: all.length - pages.length };
       out.mapPages = { ...landed, counts: w.count.map(([t, n]) => `${secs(t - tPress)} s: ${n}`) };
       console.log(`first page written ${out.pressToFirstPageSecs} s after the press; the map had ${landed.first} pages when it opened, ${landed.final} at the end (${landed.left} of the first left it), ${recs.length} records`);
       if (!w.firstPage) problem('build', 'no page was ever seen being written on the map');
-      if (!recs.some(([, l]) => l.some(([s]) => s === 'firing'))) problem('build', `no record was seen firing on the Build map (${recs.map(([k, l]) => `${k} ${states(l)}`).join('; ')})`);
       for (const [k, l] of recs) if (!['planned', 'built'].includes(l.at(-1)![0])) problem('build', `record ${k} ends ${l.at(-1)![0]} (${states(l)})`);
       const filled = pages.filter(([, l]) => /firing/.test(states(l)) && l.at(-1)![0] === 'built');
       console.log(`${filled.length} of ${pages.length} pages were seen firing and then built`);
@@ -459,11 +476,17 @@ test('the journey: a sentence to a live app, brief to build', async ({ page, con
         await expect(file).toHaveAttribute('data-full', /\S/, { timeout: 60_000 });
         const first = await file.getAttribute('data-full');
         await shot(page, 'journey-06-technical-spec');
+        // a real spec folder has no documents: a page opens screens.json at it, a record the manifest at its model (plan-spec-panel.tsx `fileOf`). MOCK: the mock's
+        // folder has the documents, a page's module (or screens.json for a page with none) and data-model.md
         await pageNodes.nth(1).click();
-        await expect(file).toHaveAttribute('data-full', /modules\/|\.md$|\.json$/, { timeout: 30_000 });
-        out.specFiles = [first, await file.getAttribute('data-full')];
-        console.log(`the spec opened ${out.specFiles}`);
+        await expect(file).toHaveAttribute('data-full', MOCK ? /\/(modules\/.+\.md|screens\.json)$/ : /\/screens\.json$/, { timeout: 30_000 });
+        const pageFile = await file.getAttribute('data-full');
         await shot(page, 'journey-06-technical-page');
+        await page.locator('.s-build-map .s-fm-rec').first().click();
+        await expect(file).toHaveAttribute('data-full', MOCK ? /\/data-model\.md$/ : /\.manifest\.json$/, { timeout: 30_000 });
+        out.specFiles = [first, pageFile, await file.getAttribute('data-full')];
+        console.log(`the spec opened ${out.specFiles}`);
+        await shot(page, 'journey-06-technical-record');
       });
       await page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Simple' }).click();
     });
@@ -549,10 +572,14 @@ async function watch(page: Page) {
   await page.evaluate(() => {
     const w = window as unknown as { __jr?: Watched };
     if (w.__jr) return;
-    const jr: Watched = { trans: {}, count: [], firstPage: null, bad: [], clock: [] };
+    const jr: Watched = { trans: {}, count: [], firstPage: null, bad: [], clock: [], brief: {}, first: null };
     w.__jr = jr;
+    const pieces = (board: Element) => Object.fromEntries([...board.querySelectorAll<HTMLElement>(':scope > .s-fm-node, :scope > .s-fm-rec')].map((e): [string, [string, boolean]] => [e.dataset.key!, [e.dataset.state ?? '', e.hasAttribute('data-look')]]));
     const scan = () => {
       const t = Date.now();
+      const board = document.querySelector('.s-build-map .s-fm-board'), briefBoard = document.querySelector('.s-brief-map .s-fm-board');
+      if (!board && briefBoard) jr.brief = pieces(briefBoard);
+      if (board && !jr.first) jr.first = pieces(board);
       const here = new Set<string>();
       document.querySelectorAll<HTMLElement>('.s-build-map [data-key]').forEach((e) => {
         const l = (jr.trans[e.dataset.key!] ??= []), s = e.dataset.state ?? '';
@@ -565,7 +592,7 @@ async function watch(page: Page) {
       if (nodes && jr.count.at(-1)?.[1] !== nodes) jr.count.push([t, nodes]);
       if (jr.firstPage === null && document.querySelector('.s-build-map .s-fm-node[data-state="firing"] .s-build-page, .s-build-map .s-fm-node[data-state="built"] .s-build-page')) jr.firstPage = t;
     };
-    new MutationObserver(scan).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+    new MutationObserver(scan).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state', 'data-look'] });
     const never = (view: string, what: string) => { if (!jr.bad.some((b) => b.what === what && b.view === view)) jr.bad.push({ t: Date.now(), view, what }); };
     setInterval(() => {
       const text = document.body.innerText, build = document.querySelector<HTMLElement>('.s-build-panel');

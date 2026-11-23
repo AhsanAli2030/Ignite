@@ -8,6 +8,8 @@ import { settled } from '../settle-kit';
  * conversation, and the build follows (one run). "Approve the plan and build" waits only for a plan that truly waits (an old project
  * at SPEC_READY, 5 seconds after its plan ended: views.ts `shown`). Each test puts Harbour in a status with `_scenario` first (`play`:
  * the Plan job starts now and runs to its end, about 25 seconds, instead of holding half way; SPECCING is a plan alone, before its build).
+ * A first plan starts from the Brief's canvas (what the brief made is on the map already): the plan that writes every table and page
+ * one after another is the plan of a Brief without a skeleton and with no screens of the plan's (`fromScratch`).
  */
 const MOCK = '/api/mock/studio';
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
@@ -20,7 +22,15 @@ const rec = (page: Page, id: string) => page.locator(`.s-fm [data-rec="${id}"]`)
 const steps = (page: Page) => thread(page).locator('.k-steps').last().locator('.k-step');
 const card = (page: Page) => page.getByRole('group', { name: 'The plan is ready' });
 const params = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
-const DONE = ['Set up what the app keeps', 'Planned the eight pages', 'Chose a look', 'Checked that it all fits together'];
+const DONE = ['Set up what the app keeps', 'Chose a look', 'Planned the eight pages', 'Checked that it all fits together'];
+/**
+ * The brief is read as a Brief without a skeleton whose screens are none of the plan's pages: the plan writes every table and every page itself, one after
+ * another, as agents write them (the canvas it starts from has the Brief's records, which the plan's tables differ from, and only the Sign in gate).
+ */
+const fromScratch = (page: Page) => page.route(BRIEF, async (route) => {
+  const res = await route.fetch(), body = await res.json();
+  await route.fulfill({ response: res, json: { ...body, data: { ...body.data, skeleton: 0, screens: [] } } });
+});
 
 type Seen = { most: number; back: string[]; fired: Record<string, number> };
 /** Watches every piece of the map from now on: the most firing at once, any piece that went from made back to raw, how often each fired. */
@@ -60,6 +70,7 @@ test.describe('the plan on the Build view', () => {
     test.setTimeout(90_000);
     const errors = consoleErrors(page);
     await scenario(request, 'SPECCING', true);
+    await fromScratch(page);
     await open(page);
     const seen = await watchPieces(page);
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
@@ -67,9 +78,10 @@ test.describe('the plan on the Build view', () => {
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live', { timeout: 10_000 });
     await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText('Setting up what the app keeps');
     await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'firing', { timeout: 10_000 });
-    await expect(steps(page).nth(1)).toHaveAttribute('data-s', 'live', { timeout: 20_000 });
-    await expect(steps(page).nth(1).locator('.k-step__label')).toHaveText('Planning the eight pages');
-    await expect(steps(page).nth(1).locator('.k-step__sub')).toContainText('of 8', { timeout: 15_000 });
+    await expect(steps(page).nth(1)).toHaveAttribute('data-s', 'done', { timeout: 20_000 });   // the look: worn as soon as what it keeps is set up
+    await expect(steps(page).nth(2)).toHaveAttribute('data-s', 'live', { timeout: 20_000 });
+    await expect(steps(page).nth(2).locator('.k-step__label')).toHaveText('Planning the eight pages');
+    await expect(steps(page).nth(2).locator('.k-step__sub')).toContainText('of 8', { timeout: 15_000 });
     await expect(steps(page).locator('.k-step__label')).toHaveText(DONE, { timeout: 30_000 });
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');   // the gap a build that starts by itself comes in
     await expect(card(page)).toHaveCount(0);
@@ -89,6 +101,7 @@ test.describe('the plan on the Build view', () => {
   test('a run goes on easing the pieces it makes while its data changes: a piece that is lighting or cooling is never cut to its end (a map is dressed at once only the first time a run draws on it)', async ({ page, request }) => {
     test.setTimeout(90_000);
     await scenario(request, 'SPECCING', true);
+    await fromScratch(page);
     await open(page);
     // every colour or opacity transition on a piece (or its glow); one that is cancelled with nothing taking its place was cut (a map drawn on with its transitions off ends them all, whatever it changed)
     await page.evaluate(() => {
@@ -119,9 +132,11 @@ test.describe('the plan on the Build view', () => {
     let replays = 0;
     await page.route(/\/jobs\/[^/]+\/events\?after=\d+$/, (route) => { replays++; return route.continue({ url: route.request().url().replace(/\?after=\d+$/, '') }); });
     await scenario(request, 'SPECCING', true);
+    await fromScratch(page);
     await open(page);
     const seen = await watchPieces(page);
-    await expect(rec(page, 'clinic')).toHaveAttribute('data-state', 'planned', { timeout: 15_000 });
+    await expect.poll(async () => (await seen()).fired['rec:clinic'] ?? 0, { timeout: 15_000 }).toBe(1);   // mid-run: a record has been made
+    await expect(rec(page, 'clinic')).toHaveAttribute('data-state', 'planned', { timeout: 5000 });
     await page.evaluate(() => {
       const es = (window as unknown as { __es: EventSource[] }).__es.filter((e) => e.url.includes('/events') && e.readyState !== EventSource.CLOSED).at(-1)!;
       es.close();
@@ -134,8 +149,8 @@ test.describe('the plan on the Build view', () => {
     const { most, back, fired } = await seen();
     expect(back).toEqual([]);
     expect(most).toBe(1);
-    // a record is made once, a page twice (planned, then dressed in the look): a replayed event would make them again
-    for (const [key, n] of Object.entries(fired)) expect([key, n]).toEqual([key, key.startsWith('rec:') ? 1 : 2]);
+    // a piece is made once (a page in the look, which was chosen before it): a replayed event would make it again
+    for (const [key, n] of Object.entries(fired)) expect([key, n]).toEqual([key, 1]);
   });
 
   test('a record lights the pages that show it and dims the rest', async ({ page, request }) => {
@@ -244,6 +259,7 @@ test.describe('the plan on the Build view', () => {
   test('a run that ends without finishing, with no check that failed, stops where it was and says so', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'SPECCING');
+    await fromScratch(page);   // the plan writes the tables itself
     const at = new Date().toISOString();
     const ev = [
       { type: 'phase', phase: 'plan', label: 'Reading the brief' },
@@ -262,7 +278,7 @@ test.describe('the plan on the Build view', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Carry on runs the plan again from where the map was: nothing goes back to raw', async ({ page, request }) => {
+  test('Carry on runs the plan again from where the map was: nothing goes back to raw, and what the brief made is not made again', async ({ page, request }) => {
     test.setTimeout(60_000);
     await scenario(request, 'SPECCING');
     await open(page);
@@ -273,18 +289,20 @@ test.describe('the plan on the Build view', () => {
     const seen = await watchPieces(page);
     await thread(page).locator('.k-notice').getByRole('button', { name: 'Carry on' }).click();
     await expect.poll(() => retried).toBe(true);
-    await expect(thread(page).locator('.k-steps')).toHaveCount(2, { timeout: 10_000 });   // the new run's steps, after the stopped one's
-    await expect(thread(page).locator('.k-notice')).toHaveCount(0);
+    // the plan again is Approve's one run (its build beside it): once it builds, the stopped plan is put away and the new one's steps are the plan's
+    await expect(thread(page).locator('.k-notice')).toHaveCount(0, { timeout: 10_000 });
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', /live|done/, { timeout: 10_000 });
-    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'firing', { timeout: 15_000 });   // made again, from where it was
+    await expect(steps(page).nth(2)).toHaveAttribute('data-s', /live|done/, { timeout: 20_000 });   // on to the pages: the tables are told by now
     await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned');
-    const { back } = await seen();
+    const { back, fired } = await seen();
     expect(back).toEqual([]);
+    expect(Object.keys(fired).filter((k) => k.startsWith('rec:')), 'the plan again (Approve’s, from the brief’s skeleton) tells the tables the brief made').toEqual([]);
   });
 
   test('switching views mid-run, Build to Brief to Build, keeps one run in the thread: no step and no card twice', async ({ page, request }) => {
     test.setTimeout(90_000);
     await scenario(request, 'SPECCING', true);
+    await fromScratch(page);
     await open(page);
     const views = page.getByRole('group', { name: 'View' });
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live', { timeout: 10_000 });
@@ -1078,9 +1096,10 @@ test.describe('screenshots', () => {
   test('plan-planning', async ({ page, request, artifact }) => {
     test.setTimeout(60_000);
     await scenario(request, 'SPECCING', true);
+    await fromScratch(page);
     await open(page);
     await page.mouse.move(0, 0);
-    await expect(steps(page).nth(1).locator('.k-step__sub')).toContainText('3 of 8', { timeout: 40_000 });   // the artifact's moment: a page being planned
+    await expect(steps(page).nth(2).locator('.k-step__sub')).toContainText('3 of 8', { timeout: 40_000 });   // the artifact's moment: a page being planned
     await shot(page, 'plan-planning');
     await artifact('planning', { as: 'plan-planning' });
   });
@@ -1128,7 +1147,7 @@ test.describe('one run: the plan and its build together', () => {
     await page.getByRole('group', { name: 'The brief is ready to build' }).getByRole('button', { name: /Approve and build/ }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
-    const seen = await watchRun(page);
+    const seen = await watchRun(page), pieces = await watchPieces(page);
     // the jobs as the worker makes them: the plan approved at its creation, its build beside it
     const jobs = (await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { id: string; kind: string; ref: string | null; approvedAt: string | null }[];
     const spec = jobs.find((j) => j.kind === 'SPEC')!;
@@ -1138,10 +1157,10 @@ test.describe('one run: the plan and its build together', () => {
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
     await expect(page.locator('.s-build-state__run')).toContainText('Building');
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' }).locator('.k-live')).toHaveCount(1);
-    // what the app keeps fires and cools as it is planned, on this map
-    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'firing', { timeout: 15_000 });
-    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned', { timeout: 10_000 });
-    await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText(/what the app keeps/);
+    // what the app keeps was made from the brief: it is planned on this map from the start, and the plan, which tells the same tables, does not make it again
+    for (const id of ['patient', 'appointment', 'clinic', 'invoice']) await expect(rec(page, id)).toHaveAttribute('data-state', 'planned');
+    await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText('Set up what the app keeps');
+    await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'done');
     // the plan is done: its one line, then the build's steps in the same turn; a page fills as it is written, in the app's own look
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages', { timeout: 40_000 });
     await expect(thread(page).locator('.k-steps')).toHaveCount(2, { timeout: 15_000 });
@@ -1151,6 +1170,7 @@ test.describe('one run: the plan and its build together', () => {
     const { card, back } = await seen();
     expect(card, 'Approve the plan and build never shows in a run that builds by itself').toBe(false);
     expect(back, 'a page the build has made is never drawn by the plan again').toEqual([]);
+    expect(Object.keys((await pieces()).fired).filter((k) => k.startsWith('rec:')), 'a table the brief made never fires').toEqual([]);
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('placeholder', 'Tell me what to change while I work');
     expect(errors).toEqual([]);
   });
@@ -1190,6 +1210,143 @@ test.describe('one run: the plan and its build together', () => {
     await page.goto('about:blank');
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'marrowgrain', status: 'SPEC_READY' } })).ok()).toBe(true);   // as the mock seeds it
   });
+});
+
+/**
+ * The Build view starts as the Brief's canvas (brief-to-build §3.3, lib/studio/brief/canvas.ts): at Approve the map is what the Brief view drew a moment
+ * before, planned and wearing its look, and the plan changes only what changes. A trace kept in the page from its load (`traceMaps`) sees every frame the
+ * pieces are drawn in, which polling from outside cannot.
+ */
+type Piece = { s: string; look: boolean; text: string };
+type Trace = { brief: Record<string, Piece>; first: Record<string, Piece> | null; build: Record<string, string[]>; atWritten: Record<string, string[]> | null; pending: string[] };
+/**
+ * From the page's load: the Brief map's pieces as they last were before the Build map was drawn (state, look, a record's words), the Build map's first frame,
+ * every state each piece of the Build map goes through (`gone`: it left the map), the same as it stood when the first page was written, and every time the
+ * plan's turn listed what the brief makes (what it keeps, the look) as still to do.
+ */
+async function traceMaps(page: Page) {
+  await page.addInitScript(() => {
+    const tr: Trace = { brief: {}, first: null, build: {}, atWritten: null, pending: [] };
+    (window as unknown as { __tr: Trace }).__tr = tr;
+    // a record's words: its count and every row it has, shown or not (a narrower pane shows fewer)
+    const words = (e: Element) => (e.matches('.s-fm-rec') ? [e.querySelector('.s-fm-rec__n'), ...e.querySelectorAll('.s-fm-row1__n, .s-fm-row1__x')].map((x) => x?.textContent?.trim()).join('|') : '');
+    const pieces = (board: Element): Record<string, Piece> => Object.fromEntries([...board.querySelectorAll<HTMLElement>(':scope > .s-fm-node, :scope > .s-fm-rec')].map((e) => [
+      e.dataset.key!.replace(/^node:/, ''), { s: e.dataset.state ?? '', look: e.hasAttribute('data-look'), text: words(e) },
+    ]));
+    const scan = () => {
+      const build = document.querySelector('.s-build-map .s-fm-board'), brief = document.querySelector('.s-brief-map .s-fm-board');
+      if (!build) { if (brief) tr.brief = pieces(brief); return; }
+      const now = pieces(build);
+      tr.first ??= now;
+      for (const [k, v] of Object.entries(now)) { const l = (tr.build[k] ??= []); if (l.at(-1) !== v.s) l.push(v.s); }
+      for (const [k, l] of Object.entries(tr.build)) if (!now[k] && l.at(-1) !== 'gone') l.push('gone');
+      for (const st of document.querySelectorAll<HTMLElement>('.s-thread .k-step[data-s="next"] .k-step__label')) if (/what the app keeps|look$/.test(st.textContent ?? '')) tr.pending.push(st.textContent!);
+      if (!tr.atWritten && build.querySelector('.s-fm-node .s-build-page')) tr.atWritten = JSON.parse(JSON.stringify(tr.build));
+    };
+    new MutationObserver(scan).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state', 'data-look', 'data-s'] });
+  });
+  return () => page.evaluate(() => (window as unknown as { __tr: Trace }).__tr);
+}
+type Brief = { skeleton?: number; screens: { key: string; title: string; roles: string[]; purpose: string; kind: string }[] };
+/** Harbour's brief, ready to build with its look and demo rows made for it, changed by `edit` (as an answer would have changed it) before the page opens. */
+async function readyBrief(request: APIRequestContext, edit: (b: Brief) => void) {
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true, look: 'ready' } })).ok()).toBe(true);
+  const b = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()).data as Brief;
+  edit(b);
+  expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { data: b } })).ok()).toBe(true);
+}
+const approve = (page: Page) => page.getByRole('group', { name: 'The brief is ready to build' }).getByRole('button', { name: /Approve and build/ }).click();
+const planned = (tr: Trace) => Object.entries(tr.brief).filter(([, v]) => v.s === 'planned').map(([k]) => k);
+
+test.describe('the Build view starts as the Brief’s canvas', () => {
+  test('Approve: the first frame of Build is the Brief’s map, planned and in its look, with its records’ details and example rows; what the plan tells as it is stays, its new page fires in, and none of the Brief’s screens blinks', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const errors = consoleErrors(page);
+    // a real plan names its pages afresh (the Brief's `invoiceList` is its `invoices`), has pages the Brief does not (`appointments`) and none for some it has (`reports`)
+    await readyBrief(request, (b) => {
+      b.screens = b.screens.flatMap((x) => (x.key === 'appointments' ? [] : x.key === 'invoices' ? [{ ...x, key: 'invoiceList' }] : [x]));
+      b.screens.push({ key: 'reports', title: 'Reports', roles: ['manager'], purpose: 'Booked minutes and missed visits, by clinic and week', kind: 'dashboard' });
+    });
+    const trace = await traceMaps(page);
+    await page.goto('/p/harbour?view=brief');
+    await expect(page.locator('.s-brief-map [data-node="invoice-list"][data-look]')).toHaveAttribute('data-state', 'planned');
+    await expect(page.locator('.s-brief-map [data-rec="clinic"]')).toContainText('Harbour Quay');   // its demo rows, as example rows
+    await approve(page);
+    await expect.poll(async () => !!(await trace()).atWritten, { timeout: 60_000 }).toBe(true);
+    const tr = await trace(), was = planned(tr), first = tr.first!, seen = tr.atWritten!;
+    expect(was.length, 'pieces planned on the Brief view').toBeGreaterThan(10);
+    for (const k of was) expect([k, seen[k] ?? tr.build[k]], 'a piece planned on the Brief view is never raw on Build').not.toContainEqual([k, expect.arrayContaining(['raw'])]);
+    // the first frame of Build: every piece as the Brief view drew it, the pages in its look, every record with the same details and rows
+    for (const k of was) expect([k, first[k]], 'the first frame of Build').toEqual([k, tr.brief[k]]);
+    for (const k of was.filter((x) => x.startsWith('rec:'))) expect(seen[k], `${k} is the table the brief made: it does not fire`).toEqual(['planned']);
+    // the site map: the page named afresh takes the Brief's screen's place as it was, the new one fires in, the one with no page leaves
+    expect(seen['invoice-list']).toEqual(['planned', 'gone']);
+    expect(seen.invoices).toEqual(['planned']);
+    expect(seen.appointments).toEqual(expect.arrayContaining(['firing', 'planned']));
+    expect(seen.reports).toEqual(['planned', 'gone']);
+    for (const k of ['patients', 'clinics', 'my-day', 'sign-in']) expect([k, seen[k]], 'a page that was the Brief’s screen does not blink').toEqual([k, ['planned']]);
+    await expect(page.locator('.s-build-map [data-node="appointments"]')).toHaveAttribute('data-look', '');   // the new page wears the look too
+    // the thread: what the brief made is done from the start, never to do
+    expect(tr.pending).toEqual([]);
+    const plan = thread(page).locator('.k-steps').first().locator('.k-step');   // the plan's, above the build's
+    await expect(plan.nth(0).locator('.k-step__label')).toHaveText('Set up what the app keeps');
+    await expect(plan.nth(1).locator('.k-step__label')).toHaveText('Chose a look');
+    await expect(plan.nth(0)).toHaveAttribute('data-s', 'done');
+    expect(errors).toEqual([]);
+  });
+
+  test('a Brief without a skeleton: the Build starts from the Brief’s own fields, and the plan’s tables fire where they differ', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await readyBrief(request, (b) => { b.skeleton = 0; });
+    const trace = await traceMaps(page);
+    await page.goto('/p/harbour?view=brief');
+    await expect(page.locator('.s-brief-map [data-rec="appointment"]')).toContainText('status');   // the Brief's own fields
+    await approve(page);
+    await expect.poll(async () => !!(await trace()).atWritten, { timeout: 60_000 }).toBe(true);
+    const tr = await trace(), seen = tr.atWritten!;
+    for (const k of planned(tr)) expect([k, seen[k] ?? tr.build[k]]).not.toContainEqual([k, expect.arrayContaining(['raw'])]);
+    for (const k of planned(tr).filter((x) => x.startsWith('rec:'))) expect([k, tr.first![k]]).toEqual([k, tr.brief[k]]);
+    for (const k of ['rec:patient', 'rec:appointment', 'rec:clinic', 'rec:invoice']) expect(seen[k], `${k} fires and settles`).toEqual(['planned', 'firing', 'planned']);
+    expect(tr.pending.filter((x) => /look/.test(x)), 'the look was made with the brief').toEqual([]);
+    await expect(thread(page).locator('.k-steps').first().locator('.k-step').nth(0)).toHaveAttribute('data-s', 'done');   // set up by the plan, as it ran
+  });
+
+  test('Approve while the look is still being made: the plan waits for it, and its turn says that is what it waits for, not that what it keeps is to do', async ({ page, request }) => {
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true, look: 'preparing' } })).ok()).toBe(true);
+    const trace = await traceMaps(page);
+    await page.goto('/p/harbour?view=brief');
+    await approve(page);
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    const plan = thread(page).locator('.k-steps').first().locator('.k-step');
+    await expect(plan.locator('.k-step__label')).toHaveText(['Set up what the app keeps', 'Choosing a look', 'Plan the eight pages', 'Check that it all fits together']);
+    await expect(plan.nth(0)).toHaveAttribute('data-s', 'done');
+    await expect(plan.nth(1)).toHaveAttribute('data-s', 'live');
+    await page.waitForTimeout(3000);
+    await expect(plan.nth(1), 'still what it waits for').toHaveAttribute('data-s', 'live');
+    const tr = await trace();
+    expect(tr.pending.filter((x) => /what the app keeps/.test(x))).toEqual([]);
+    for (const k of planned(tr)) expect([k, tr.build[k]]).not.toContainEqual([k, expect.arrayContaining(['raw'])]);
+    expect(Object.values(tr.first!).some((p) => p.look), 'no look is worn while it is being made').toBe(false);
+  });
+
+  for (const [what, data] of [
+    ['a reload in the middle of a one run', { status: 'BUILDING', oneRun: true, at: 45 }],
+    ['a second visit to a finished one run', { status: 'BUILDING', oneRun: true, play: true, from: 900 }],
+    ['the old plan waiting at Ready to build', { status: 'SPEC_READY' }],
+    ['a plan that failed', { status: 'SPEC_FAILED' }],
+    ['a build made the old way, in two steps, half way', { status: 'BUILDING' }],
+    ['a live app built the old way, in two steps', { status: 'LIVE' }],
+  ] as const) {
+    test(`${what}: no piece is ever drawn raw on the Build map, from its first frame`, async ({ page, request }) => {
+      expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', ...data } })).ok()).toBe(true);
+      const trace = await traceMaps(page);
+      await open(page, '/p/harbour?view=build');
+      await page.waitForTimeout(3000);   // the runs' events are read and told
+      const tr = await trace();
+      expect(Object.keys(tr.build).length).toBeGreaterThan(8);
+      expect(Object.entries(tr.build).filter(([, l]) => l.includes('raw')).map(([k, l]) => `${k}: ${l.join(' > ')}`)).toEqual([]);
+    });
+  }
 });
 
 /**

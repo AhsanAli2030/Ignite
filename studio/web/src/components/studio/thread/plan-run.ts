@@ -6,13 +6,19 @@
  * so the steps tick in the order the thread lists them. An edit starts from the plan as it was (`spec.snapshot`) and re-plans
  * only what it touched.
  *
+ * An app's first plan starts from the Brief's canvas (`Board.canvas`, lib/studio/brief/canvas.ts): what the brief made is on the
+ * map already, so it is not made again. What the app keeps and the look are listed first, done from the start when the brief made
+ * them; a table the plan tells as the map holds it stays as it is, one that differs fires and cools; the look ripples only when it
+ * is not the one worn; when the site map lands, a page that was one of the Brief's screens takes that screen's state and look (none
+ * blinks), the new ones fire one by one, wearing the look, and a screen the plan has no page for leaves the map.
+ *
  * Events that were already there when the stream opened (a reload, a reconnect's gap) are applied at once, with no motion;
  * the rest play. The pieces' states live here, not in the map, so a map mounted later (another view, Simple ↔ Technical) shows
  * the run as it stands: `attach()` it. On the Build view it shares the map with its build: what the build has (`held`) is not
  * drawn from here, and the character and the view follow only the run that `leads`. No React here: the host (plan.tsx)
  * re-renders on `subscribe`.
  */
-import { clause, type DesignTokens, LOOK_REQUEST, lookFromTokens, type MapData, type MapLook, type PieceState, plural, type RawEntity, type ScreensPlan, snake, type StoredJobEvent } from 'studio-shared';
+import { clause, type DesignTokens, fieldInfo, LOOK_REQUEST, lookFromTokens, type MapData, type MapLook, type PieceState, plural, type RawEntity, type ScreensPlan, snake, type StoredJobEvent } from 'studio-shared';
 import type { StepState } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
@@ -63,8 +69,19 @@ export function editStep(before: RawEntity | undefined, after: RawEntity, thing:
   return { words: [`Change ${thing}`, `Changing ${thing}`, `Changed ${thing}`], tool: `put_table ${table}` };
 }
 
-/** What the run needs from the host: the map's pieces, and which record an entity model is. */
-export type Board = { data: () => MapData | null; recOf: (model: string) => string | null };
+/** The Brief's canvas an app's first plan starts from: each piece's state, the look its planned pages wear, the data model compiled from the Brief (none without a skeleton that compiles), and whether a look is being made for it. */
+export type Start = { pieces: Record<string, PieceState>; look: MapLook | null; entities: RawEntity[]; preparing: boolean };
+
+/**
+ * What the run needs from the host: the map's pieces, and which record an entity model is. An app's also gives the Brief's canvas a first plan starts from
+ * (`canvas`), and the piece of it a plan's page was (`was`: the Brief's screen it was made for).
+ */
+export type Board = { data: () => MapData | null; recOf: (model: string) => string | null; canvas?: () => Start | null; was?: (page: { id: string; title: string }) => string | null };
+
+/** A table's fields as the map draws them and the app keeps them: each by its name and kind, whatever order they are written in. */
+const fieldsOf = (e: RawEntity) => JSON.stringify(Object.keys(e.fields).sort().map((k) => fieldInfo(k, e.fields[k])));
+/** Two looks the same to the eye (the name a plan gives its direction is not on the map). */
+const sameLook = (a: MapLook, b: MapLook) => JSON.stringify({ ...a, name: undefined }) === JSON.stringify({ ...b, name: undefined });
 
 export class PlanRun {
   readonly id: string;
@@ -87,6 +104,10 @@ export class PlanRun {
   error: string | null = null;
   /** The plan's pages, in the plan's order, once they are known. */
   screens: ScreensPlan | null = null;
+  /** It started from the Brief's canvas (an app's first plan): what the brief made is on the map already. */
+  readonly canvas: boolean;
+  /** What the app keeps was made from the brief (its skeleton compiled, every record planned): its step is done from the start. */
+  readonly kept: boolean;
 
   private seen = new Set<number>();
   private q: (() => void | Promise<void>)[] = [];
@@ -111,13 +132,23 @@ export class PlanRun {
   constructor(id: string, prompt: string | null | undefined, protected board: Board, from: Record<string, PieceState> = {}, worn: Record<string, MapLook> = {}, protected onChange?: () => void) {
     this.id = id;
     this.kind = !prompt ? 'first' : prompt === LOOK_REQUEST ? 'look' : 'edit';
-    const step = (key: StepKey, w: RunStep['words'], tool: string): RunStep => ({ key, words: w, tool, state: 'todo', sub: null });
-    this.steps = this.kind === 'first'
-      ? [step('keeps', KEEPS, 'add_table'), step('pages', pagesWords(board.data()?.nodes.length ?? 0), 'plan_page'), step('look', LOOK, 'set_look'), step('check', CHECK, 'check_spec')]
-      : this.kind === 'look' ? [step('relook', RELOOK, 'set_look'), step('check', CHECK, 'check_spec')]
-      : [step('edit', EDIT, 'put_table'), step('check', CHECK, 'check_spec')];
-    this.pieces = { ...from };
+    const step = (key: StepKey, w: RunStep['words'], tool: string, state: StepState = 'todo'): RunStep => ({ key, words: w, tool, state, sub: null });
+    const pages = step('pages', pagesWords(board.data()?.nodes.length ?? 0), 'plan_page'), check = step('check', CHECK, 'check_spec');
+    // an app's first plan starts from the Brief's canvas: what the app keeps and the look come first, done when the brief made them, the look under way while it is
+    // still being made for the brief (what the plan waits for). One run again ("Carry on") starts from where the one before left the map
+    const start = this.kind === 'first' ? board.canvas?.() ?? null : null, fresh = !Object.keys(from).length;
+    this.canvas = !!start;
+    this.kept = !!start?.entities.length && Object.entries(start.pieces).every(([id, s]) => !id.startsWith('rec:') || s === 'planned');
+    this.steps = start ? [step('keeps', KEEPS, 'add_table', this.kept ? 'done' : 'todo'), step('look', LOOK, 'set_look', start.look ? 'done' : start.preparing ? 'doing' : 'todo'), pages, check]
+      : this.kind === 'first' ? [step('keeps', KEEPS, 'add_table'), pages, step('look', LOOK, 'set_look'), check]
+      : this.kind === 'look' ? [step('relook', RELOOK, 'set_look'), check]
+      : [step('edit', EDIT, 'put_table'), check];
+    this.pieces = { ...(start && fresh ? start.pieces : from) };
     this.worn = { ...worn };
+    if (!start) return;
+    for (const e of start.entities) this.before[e.model] = e;
+    this.look = start.look;
+    if (start.look && fresh) for (const n of board.data()?.nodes ?? []) if (start.pieces[n.id] === 'planned') this.worn[n.id] = start.look;   // each planned page wears it, the gate too, as on the Brief view
   }
 
   /* ---------------- for React: `subscribe` on every tick (steps, pieces), `onChange` on what the frame needs ---------------- */
@@ -152,6 +183,7 @@ export class PlanRun {
     if (this.seen.has(e.seq)) return;
     this.seen.add(e.seq);
     this.events.push(e);
+    if (e.type === 'spec.screens' && this.canvas && !this.halted) this.carry(e.plan);   // now: before the map is drawn again with the plan's pages
     this.q.push(() => this.take(e, instant));
     this.coarse();   // the plan it draws may have changed
     if (!this.running) void this.run();
@@ -217,7 +249,7 @@ export class PlanRun {
     switch (e.type) {
       case 'spec.snapshot': return this.baseline(e.entities, e.screens ?? null, e.look ?? null, e.direction ?? '');
       case 'spec.plan': this.expect = e.entities.length; return;
-      case 'lane': return this.lane(e.lane, e.state, this.at(e));
+      case 'lane': return this.lane(e.lane, e.state, this.at(e), instant);
       case 'spec.entity': if (e.op === 'put' && e.entity) return this.entity(e.entity, e.by === 'editor', instant); return;
       case 'spec.screens': this.screens = e.plan; return this.pages(instant);
       case 'spec.look': return this.lookLands(e.design, e.direction, instant, this.at(e));
@@ -236,28 +268,35 @@ export class PlanRun {
     this.emit();
   }
 
-  protected lane(lane: string, state: string, at?: number) {
+  protected lane(lane: string, state: string, at?: number, instant = false) {
     const k: StepKey | null = lane === 'schema' ? (this.kind === 'edit' ? 'edit' : this.kind === 'first' ? 'keeps' : null)
       : lane === 'screens' ? 'pages' : lane === 'look' ? (this.kind === 'look' ? 'relook' : 'look') : lane === 'check' ? 'check' : null;
     const s = k && this.step(k);
     if (!s) return;
     if (state === 'working') {
       s.t0 ??= at;
-      // the look is chosen beside the rest: its step is live only while the pages wear it
-      if (k !== 'look' && !(k === 'pages' && this.step('keeps')?.state !== 'done')) this.go(k);
+      // the look is chosen beside the rest: its step is live only while the pages wear it (on the Brief's canvas its pages are there to wear it as soon as
+      // it is being made); what follows what the app keeps waits for it
+      if ((k !== 'look' || this.canvas) && !((k === 'pages' || k === 'look') && this.step('keeps')?.state !== 'done')) this.go(k);
     } else if (state === 'done') {
       s.t1 = at;
       if (k === 'keeps') s.tool = `add_table ×${Object.keys(this.before).length}`;
-      if (k === 'keeps' || k === 'edit' || k === 'check') { this.finish(k); this.landed(); }
+      if (k === 'keeps' || k === 'edit' || k === 'check') {
+        const was = s.state;
+        this.finish(k);
+        if (was !== 'done') this.landed();   // (what the brief made was done from the start: nothing lands)
+        if (k === 'keeps' && this.pendingLook) return this.letLook(instant);
+      }
     } else if (state === 'failed') {
       s.state = 'failed';
       this.emit();
     }
   }
 
-  /** A table written: its record fills (an edit's also re-plans the pages that show it). */
+  /** A table written: its record fills (an edit's also re-plans the pages that show it); one the map holds as it is told (a first plan's, on the Brief's canvas) stays as it is. */
   private async entity(x: RawEntity, edit: boolean, instant: boolean) {
     const r = this.board.recOf(x.model), key = r && 'rec:' + r, d = this.board.data();
+    const was = this.before[x.model], same = this.kind !== 'edit' && !!key && this.pieces[key] === 'planned' && !!was && fieldsOf(was) === fieldsOf(x);
     if (this.kind === 'edit') {
       if (!this.changed.includes(x.model)) this.changed.push(x.model);
       const s = this.step('edit')!, rec = d?.records.find((y) => y.id === r);
@@ -269,6 +308,7 @@ export class PlanRun {
       this.go('keeps', { name: d?.records.find((y) => y.id === r)?.name ?? plural(x.model), i, n: Math.max(i, this.expect) });
     }
     this.before[x.model] = x;
+    if (same) return;
     const pages = edit ? (this.screens?.pages ?? []).filter((p) => p.entity === x.model).map((p) => p.id) : [];
     if (instant) { if (key) this.made(key); pages.forEach((id) => this.made(id)); return; }
     if (edit) {
@@ -297,30 +337,58 @@ export class PlanRun {
     return true;
   }
 
-  /** The pages, planned one after another; then the look, if it came first. */
+  /**
+   * The pages, planned one after another; then the look, if it came first. A page the map holds planned already (on the Brief's canvas, the screen it was) stays
+   * as it is; on the Brief's canvas a new one wears the look as it is planned, once the look is chosen.
+   */
   protected async pages(instant: boolean) {
     const ids = this.pageIds(), s = this.step('pages');
     if (s) { s.words = pagesWords(ids.length); s.tool = `plan_page ×${ids.length}`; }
     const keeps = this.step('keeps');
     if (keeps && keeps.state !== 'done') { keeps.state = 'done'; }
+    if (this.canvas && this.pendingLook) await this.letLook(instant);
     const d = this.board.data();
     for (const [i, id] of ids.entries()) {
-      if (this.pieces[id] === 'planned' && this.kind !== 'first') continue;
+      if (this.pieces[id] === 'planned') continue;
       this.go('pages', { name: d?.nodes.find((n) => n.id === id)?.name ?? id, i: i + 1, n: ids.length });
+      const L = this.canvas && this.step('look')?.state === 'done' ? this.look : null;
+      if (L) this.wear(id, L);
       if (instant) { this.made(id); continue; }
       if (!(await this.make(id, this.parts(id), SECTIONS))) return;
     }
     if (s) { s.sub = null; this.finish('pages'); }
-    if (this.pendingLook) { const L = this.pendingLook; this.pendingLook = null; await this.ripple(L, 'look', instant); }
+    if (this.pendingLook) await this.letLook(instant);
+  }
+
+  /** The pages that were the Brief's screens take those screens' states and looks (a real plan names its pages afresh), so the map draws them as they were: none blinks. */
+  private carry(plan: ScreensPlan) {
+    const taken = new Set<string>();
+    for (const p of plan.pages) {
+      const was = this.board.was?.(p);
+      if (!was || was === p.id || taken.has(was) || this.pieces[p.id] || this.pieces[was] !== 'planned') continue;
+      taken.add(was);
+      this.set(p.id, 'planned');
+      if (this.worn[was]) this.wear(p.id, this.worn[was]);
+    }
   }
 
   private lookLands(design: DesignTokens, direction: string, instant: boolean, at?: number) {
     const L = this.named(design, direction), k: StepKey = this.kind === 'look' ? 'relook' : 'look', s = this.step(k);
     if (s) s.t1 = at;
+    const worn = this.look;
     this.look = L;
     if (!L) { this.finish(k); return; }
-    if (this.kind === 'first' && this.step('pages')?.state !== 'done') { this.pendingLook = L; return; }
+    if (this.canvas && worn && sameLook(worn, L)) { this.finish(k); return; }   // the look the Brief's canvas wears: nothing changes
+    if (this.kind === 'first') { this.pendingLook = L; return this.letLook(instant); }
     return this.ripple(L, k, instant);
+  }
+
+  /** A first plan's look, once the steps the thread lists above it are done (so they tick in that order): the pages wear it. */
+  protected async letLook(instant: boolean) {
+    const L = this.pendingLook, at = this.steps.findIndex((x) => x.key === 'look');
+    if (!L || this.steps.slice(0, at).some((x) => x.state !== 'done')) return;
+    this.pendingLook = null;
+    await this.ripple(L, 'look', instant);
   }
 
   /** The pages wear the look one after another: a ripple of heat across the map, one page at a time. */

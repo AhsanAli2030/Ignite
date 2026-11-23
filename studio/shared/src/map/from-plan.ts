@@ -6,6 +6,9 @@ import type { MapData, RecordRow } from './types';
 import { roleName } from '../contract';
 import { buildMap, clause, kebab, lookFromTokens, pascal, recOfName, type Screen, type Seed } from './from-brief';
 
+/** The Brief's screen a plan's page was made for: the one with its id, else its title (a real plan names its pages afresh: "My repairs" is `my-repairs`, not the screen's `my-repairs-list`). */
+export const screenOf = (b: Brief, page: { id: string; title: string }) => b.screens.find((s) => kebab(s.key) === page.id) ?? b.screens.find((s) => s.title === page.title);
+
 /**
  * The same map from the plan: a node per planned page (its id is the page's id, so the Build's page states and the
  * SPEC job's events address nodes directly), landing pages from `auth.landing`, columns from the data model, example
@@ -20,7 +23,7 @@ export function mapFromPlan(b: Brief, plan: ScreensPlan, model: Partial<SpecMode
   });
   const screens = plan.pages.map((p): Screen => {
     const named = recOfName(b, p.id, p.title);
-    const screen = b.screens.find((s) => kebab(s.key) === p.id) ?? b.screens.find((s) => s.title === p.title);
+    const screen = screenOf(b, p);
     const about = b.records.find((r) => pascal(r.label) === p.entity || pascal(r.key) === p.entity)?.key;
     return {
       id: p.id, title: p.title, route: p.path, kind: p.kind, iconKind: screen?.kind, sub: clause(p.about), named, rec: about ?? named,

@@ -4,7 +4,8 @@
  * The Build view (building.html, first-build.html, needs-help.html, technical-build.html; planning.html and technical-plan.html,
  * now that the plan is made in the build): the map from the interview, where Studio plans and builds in one turn of work. The
  * newest plan (thread/plan.tsx) and the build that follows it (thread/build.tsx: `?job=` one of them, else the newest) drive one
- * map: what the app keeps fires and cools as it is planned, the pages take their places as the site map lands, and each page
+ * map. It starts as the Brief's canvas (lib/studio/brief/canvas.ts: what the Brief view drew at Approve, planned and wearing its
+ * look); what the plan changes fires and cools, the pages take their places as the site map lands, and each page
  * then fills with the page in the app's own look as it is written, part by part, then cools; a page it couldn't finish keeps the
  * danger edge. Which run draws a piece is build-run.ts `buildHas`; the character is the plan's until the first page is written,
  * then the build's. The head says what Studio is doing (Building and one clock from Approve, Ready to build for a plan that waits,
@@ -119,7 +120,11 @@ export default function BuildView() {
   const ahead = !!newestPlan && !asked && (!entry || newestPlan.job.number > entry.job.number);
   const planned = newestPlan && (ahead || turn?.runs[0].job.ref === newestPlan.job.id) ? newestPlan : null;
   const shownBuild = ahead ? null : entry;
-  const run = shownBuild?.run ?? null, pr = planned?.run ?? null, data = plan.map;
+  // an app's build made the old way, in two steps, keeps its picture: the plan it was made from draws only what the build has not begun (as the plan left it,
+  // never raw), and is not this turn's (its clock, its cost)
+  const beside = planned ?? (site || asked ? null : newestPlan);
+  const run = shownBuild?.run ?? null, pr = beside?.run ?? null, data = plan.map;
+  useGoogleFonts(site ? [] : [data?.look?.head, data?.look?.body]);   // the pages wear the app's look in its own faces from the first frame, as the Brief view drew them
   // the map's engine as state, not a ref: a map made again (a remount, StrictMode's second mount) brings everything to the new one
   const [map, setMap] = useState<FlowMapEngine | null>(null);
   const spec = useRef<SpecPick>(null);

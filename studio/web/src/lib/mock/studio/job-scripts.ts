@@ -87,12 +87,17 @@ const EDITS: [RegExp, { title: string; say: string }][] = [[/emergency contact/i
 /**
  * The Plan job of an app (a SPEC job): the data model, workflows, screens and look written side by side, the demo
  * data, then the checker. With `prev` it is an edit: it starts from that plan and writes only what differs
- * (`lookOnly`: just a new look). `fail`: the checker keeps finding errors and the job stops.
+ * (`lookOnly`: just a new look). `fail`: the checker keeps finding errors and the job stops. `compiled`: the plan of a
+ * Brief whose skeleton compiles (store.ts `fromBrief`): its data model, workflows and look are told within the first
+ * second, as spec-run compiles them and takes the Brief's look, and the pages of the site map land as late as ever.
  */
-export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly?: boolean; fail?: boolean } = {}): Scripted[] {
+export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly?: boolean; fail?: boolean; compiled?: boolean } = {}): Scripted[] {
   const { prev, lookOnly } = opts;
   const { model } = plan;
   const out: Scripted[] = [];
+  let k = 0;
+  // `soon(o)`: when it is told, `o` seconds in, or at once (a twentieth of a second after the one before) for a compiled plan
+  const soon = (o: number) => (opts.compiled && !prev ? 0.1 + 0.05 * k++ : o);
   const at = (o: number, e: JobEvent) => out.push([o, e]);
   const lane = (o: number, l: 'schema' | 'workflows' | 'screens' | 'look' | 'seed' | 'check', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) => at(o, { type: 'lane', lane: l, state, text });
   const wfKey = (w: RawWorkflow) => w.name ?? w.kind;
@@ -106,28 +111,28 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
     at(1, { type: 'note', text: opts.edit ? `Changing the plan: “${opts.edit}”` : 'Designing another look; the data and the pages stay' });
   } else {
     at(0, { type: 'spec.base', erd: baseTables(model.roles.map((r) => r.name)) });
-    at(1, { type: 'note', text: 'Read the approved brief and three golden specs for the house format' });
-    at(1, { type: 'spec.plan', roles: model.roles, entities: model.entities.map((e) => ({ model: e.model, label: e.label, fields: {} })), machines: model.workflows.map((w) => ({ kind: w.kind, name: w.name, subject: w.subject })) });
+    at(opts.compiled ? 0 : 1, { type: 'note', text: 'Read the approved brief and three golden specs for the house format' });
+    at(opts.compiled ? 0 : 1, { type: 'spec.plan', roles: model.roles, entities: model.entities.map((e) => ({ model: e.model, label: e.label, fields: {} })), machines: model.workflows.map((w) => ({ kind: w.kind, name: w.name, subject: w.subject })) });
   }
-  at(2, { type: 'phase', phase: 'design', label: 'Designing the data and workflows' });
+  at(opts.compiled && !prev ? 0 : 2, { type: 'phase', phase: 'design', label: 'Designing the data and workflows' });
   let t = 3;
   if (writeData) {
-    lane(2, 'schema', 'working', 'Writing the tables');
-    if (model.workflows.length) lane(2, 'workflows', 'working', 'Writing the workflows');
-    if (!prev) at(3, { type: 'spec.roles', roles: model.roles });
-    for (const e of changedEntities) at((t += 2), { type: 'spec.entity', op: 'put', model: e.model, entity: e, by: prev ? 'editor' : 'schema' });
-    lane(t + 1, 'schema', 'done', `${model.entities.length} tables`);
-    for (const w of changedFlows) at((t += 2), { type: 'spec.workflow', op: 'put', key: wfKey(w), workflow: w, by: prev ? 'editor' : 'workflows' });
-    if (model.workflows.length) lane(t + 1, 'workflows', 'done', `${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}`);
+    lane(soon(2), 'schema', 'working', 'Writing the tables');
+    if (model.workflows.length) lane(soon(2), 'workflows', 'working', 'Writing the workflows');
+    if (!prev) at(soon(3), { type: 'spec.roles', roles: model.roles });
+    for (const e of changedEntities) at(soon((t += 2)), { type: 'spec.entity', op: 'put', model: e.model, entity: e, by: prev ? 'editor' : 'schema' });
+    lane(soon(t + 1), 'schema', 'done', `${model.entities.length} tables`);
+    for (const w of changedFlows) at(soon((t += 2)), { type: 'spec.workflow', op: 'put', key: wfKey(w), workflow: w, by: prev ? 'editor' : 'workflows' });
+    if (model.workflows.length) lane(soon(t + 1), 'workflows', 'done', `${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}`);
   }
   if (!prev || lookOnly) {
-    lane(2, 'look', 'working', 'Choosing colours and type');
-    at(4, { type: 'spec.direction', ...plan.direction });
-    at(Math.max(8, t - 2), { type: 'spec.look', design: plan.look, direction: plan.direction.summary });
-    lane(Math.max(8, t - 2) + 1, 'look', 'done', [plan.look.fonts.headingFamily, plan.look.fonts.bodyFamily].filter(Boolean).join(' & '));
+    if (!opts.compiled) lane(2, 'look', 'working', 'Choosing colours and type');   // (the Brief's look is put in place, not chosen)
+    at(soon(4), { type: 'spec.direction', ...plan.direction });
+    at(soon(Math.max(8, t - 2)), { type: 'spec.look', design: plan.look, direction: plan.direction.summary });
+    lane(soon(Math.max(8, t - 2) + 1), 'look', 'done', [plan.look.fonts.headingFamily, plan.look.fonts.bodyFamily].filter(Boolean).join(' & '));
   }
   if (!prev) {
-    lane(t + 1, 'screens', 'working', 'Planning the pages');
+    lane(opts.compiled ? 1 : t + 1, 'screens', 'working', 'Planning the pages');   // a compiled plan's site map is begun at once, and takes as long
     at((t += 3), { type: 'spec.screens', plan: plan.screens });
     lane(t + 1, 'screens', 'done', `${plan.screens.pages.length} pages · ${Object.keys(plan.screens.surfaces).length} areas`);
     lane(t + 1, 'seed', 'working', 'Making the demo people');

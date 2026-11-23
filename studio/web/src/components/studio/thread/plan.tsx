@@ -8,11 +8,12 @@
  *
  * `usePlanHost` (the frame, once) follows every Plan job of the project: one subscription each, told by a PlanRun
  * (plan-run.ts). So the run goes on, and stays in the thread, whatever view the panel shows; the Build view draws the newest
- * run's map and attaches it to that run, beside the build's.
+ * run's map and attaches it to that run, beside the build's. An app's map is the Brief's canvas (lib/studio/brief/canvas.ts,
+ * what the Brief view drew) until the plan has pages of its own, and an app's first plan starts from it.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { type Brief, type MapData, mapFromBrief, mapFromPlan, pascal, readSiteMap, type SiteBrief, type Target, withDetails } from 'studio-shared';
+import { type Brief, type DesignTokens, type Extras, kebab, lookFromTokens, type MapData, mapFromPlan, type PieceState, pascal, readSiteMap, screenOf, type SiteBrief, type Target, withDetails } from 'studio-shared';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
@@ -28,25 +29,28 @@ import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
 import { versionSaid } from '@/lib/studio/spec/versions';
 import type { View } from '@/lib/studio/views';
+import { briefMap, useCanvas } from '@/lib/studio/brief/canvas';
 import { withOpenQuestions } from '@/lib/studio/brief/map-notes';
-import { PlanRun, type RunStep } from './plan-run';
+import { PlanRun, type RunStep, type Start } from './plan-run';
 import { fresh, followJob, Line, Runs, Streamed, useQueuedWords } from './runs';
 import { queuedKey } from '@/lib/use-kept-words';
 import { SitePlanRun } from './site-plan-run';
 import { detailsOf } from './build-run';
 
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
+const INTRO_KEPT = 'I’m planning each page where it sits on your map.';   // what the app keeps was made from the brief
 const SITE_INTRO = 'I’m writing each page where it sits on your map, and choosing the look beside it.';
 
 /**
- * The map of a plan as it stands: the brief's screens until the plan has pages, then the plan's, in the same places. A record
- * with no example rows yet (they come with the finished plan) lists its details instead, so what it keeps still fills in.
+ * The map of a plan as it stands: the Brief's canvas until the plan has pages (lib/studio/brief/canvas.ts: what the Brief view drew, from `made`, the data model and
+ * the demo rows made from the Brief, wearing its look), then the plan's pages, in the same places. What the plan has told of the data model, the demo rows and the look
+ * is drawn over what the Brief made. A record with no example rows lists its details instead, so what it keeps still fills in.
  */
-function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, unknown>[]>): MapData {
-  const d = s.screens
-    ? mapFromPlan(b, s.screens, { roles: s.roles, entities: s.order.map((m) => s.entities[m]) }, { seed: { counts: s.seed?.counts, sample }, look: s.look?.design })
-    : mapFromBrief(b);
-  return withOpenQuestions(withDetails(d), b, false);   // what the interview left undecided stays on the map (spec §11.1: the same map, from the Brief on)
+function planMap(b: Brief, s: SpecState, made: Extras, look: DesignTokens | null, sample?: Record<string, Record<string, unknown>[]>): MapData {
+  const entities = [...(made.model?.entities ?? []).filter((e) => !s.entities[e.model]), ...s.order.map((m) => s.entities[m])];
+  const x = { seed: { counts: s.seed?.counts ?? made.seed?.counts, sample: sample ?? made.seed?.sample }, look: s.look?.design ?? look ?? undefined };
+  if (!s.screens) return briefMap(b, false, null, { model: { entities }, seed: x.seed, look: x.look && lookFromTokens(x.look) });
+  return withOpenQuestions(withDetails(mapFromPlan(b, s.screens, { roles: s.roles, entities }, x)), b, false);   // what the interview left undecided stays on the map (spec §11.1: the same map, from the Brief on)
 }
 
 /**
@@ -98,11 +102,19 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` stands for the events
   const siteFold = useMemo(() => (site ? foldSitePlan(from?.events ?? []) : null), [from, seen, site]);
   const brief = site ? siteBrief?.data : app ? appBrief?.data : undefined, sample = model?.seed.sample;   // until the project says which it is, there is no brief to draw
-  
+  // what the Brief view drew for the approved Brief: an app's map until the plan has pages of its own, and where its first plan starts
+  const canvas = useCanvas(app ? (brief as Brief | undefined) : undefined, false, null, jobs);
+  const made = canvas?.made, tokens = canvas?.tokens ?? null, known = !!jobs;
   const shape = useMemo(() => JSON.stringify(fold ? [fold.screens, fold.roles, fold.order.map((m) => fold.entities[m]), fold.seed?.counts, fold.look?.design] : null), [fold]);
   const unwritten = !list.some((x) => x.run.outcome?.ok);   // until a plan has passed, it may still reach the pages it has not written
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is everything an app's map is made of
-  const appMap = useMemo(() => (brief && fold ? planMap(brief as Brief, fold, sample) : null), [brief, sample, shape]);
+  // drawn once the jobs are read too, so the run the map is drawn for is there on its first frame (it is made as the jobs are read: below)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is everything of the plan's that an app's map is made of
+  const appMap = useMemo(() => (brief && fold && made && known ? planMap(brief as Brief, fold, made, tokens, sample) : null), [brief, sample, shape, made, tokens, known]);
+  // the canvas's pieces as the Brief view draws them (planned once the Brief says enough about them), and its look, for the first plan to start from
+  const start = useMemo((): Start | null => (canvas ? {
+    pieces: Object.fromEntries([...canvas.data.nodes.map((n) => n.id), ...canvas.data.records.map((r) => `rec:${r.id}`)].map((id): [string, PieceState] => [id, canvas.settled.has(id) ? 'planned' : 'raw'])),
+    look: canvas.look, entities: canvas.made.model?.entities ?? [], preparing: canvas.preparing,
+  } : null), [canvas?.data, canvas?.settled, canvas?.look, canvas?.made, canvas?.preparing]);   // eslint-disable-line react-hooks/exhaustive-deps -- its parts are what it is made of
   // a website's map is made again when its plan, its look or its brief change (an event, an edit), never on a render; and it is the
   // same map while what it draws is the same (a layout only the composers see changes nothing on it)
   const siteRead = useMemo(() => (brief && siteFold ? readSiteMap(brief as SiteBrief, siteFold.plan, siteFold.look, unwritten) : null), [brief, siteFold, unwritten]);
@@ -114,16 +126,21 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const siteMap = useMemo(() => (siteStable && brief ? withOpenQuestions(siteStable.data, brief as SiteBrief, true) : siteStable?.data ?? null), [siteStable, brief]);
   const map = site ? siteMap : appMap;
 
-  const latest = useRef({ map, brief });
-  useLayoutEffect(() => { latest.current = { map, brief }; });
+  const latest = useRef({ map, brief, start });
+  useLayoutEffect(() => { latest.current = { map, brief, start }; });
 
-  // one subscription per Plan job, made once (once the brief is there to name the records), kept for the page's life
+  // one subscription per Plan job, made once (once the brief is there to name the records), kept for the page's life. Made before the frame is painted, so the
+  // Build view's map is drawn for its run from its first frame (a map with no run would be drawn raw)
   const ids = specs.map((j) => j.id).join(' ');
   const ready = !!brief;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return;
     store.sync(specs, (j, prev, changed) => {
-      const board = { data: () => latest.current.map, recOf: (m: string) => (latest.current.brief as Brief | undefined)?.records?.find((r) => pascal(r.label) === m || pascal(r.key) === m)?.key ?? null };
+      const b = () => latest.current.brief as Brief | undefined;
+      const board = {
+        data: () => latest.current.map, recOf: (m: string) => b()?.records?.find((r) => pascal(r.label) === m || pascal(r.key) === m)?.key ?? null,
+        canvas: () => latest.current.start, was: (page: { id: string; title: string }) => { const at = b() && screenOf(b()!, page); return at ? kebab(at.key) : null; },
+      };
       const run = site ? new SitePlanRun(j.id, j.prompt, board, prev?.pieces, prev?.worn, changed) : new PlanRun(j.id, j.prompt, board, prev?.pieces, prev?.worn, changed);
       const off = followJob(j.id, (e, burst) => {
         run.push(e, burst);
@@ -293,7 +310,7 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
   return (
     <>
       {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} target={job.target ?? undefined} />}
-      {run.kind === 'first' && run.watched && <Streamed text={site ? SITE_INTRO : INTRO} />}
+      {run.kind === 'first' && run.watched && <Streamed text={site ? SITE_INTRO : run.kept ? INTRO_KEPT : INTRO} />}
       {say && <Line text={say} stream={run.watched} />}
       <Steps steps={stepItems(run.steps)} enter={run.watched} />
       {stopped && !next && (

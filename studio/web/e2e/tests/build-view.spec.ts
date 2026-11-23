@@ -6,7 +6,7 @@ import { test, expect, shot, consoleErrors, answered } from '../fixtures';
  * building.html, first-build.html, needs-help.html and technical-build.html draw it: Studio builds on the plan's map, each page
  * node filling with the page in the app's own look, the steps tick in the conversation, and the first build ends with Open the
  * app. Each test puts Harbour in a status with `_scenario` first (`play`: the build starts now, `from` seconds into its run,
- * and runs to its end instead of holding at 40%).
+ * and runs to its end instead of holding at 40%). A page the build has not begun is as the plan it was made from left it: planned.
  */
 const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, status: string, opts: { play?: boolean; from?: number; stop?: 'cost' | 'time' } = {}) =>
@@ -84,7 +84,7 @@ test.describe('the Build view', () => {
     await expect(page.locator('.s-build-counts')).toContainText('of 8 pages');
     await expect(steps(page)).toHaveCount(10);
     await expect(thread(page)).toContainText(LEAD);
-    for (const id of PAGES.slice(1)) await expect(node(page, id)).toHaveAttribute('data-state', 'raw');
+    for (const id of PAGES.slice(1)) await expect(node(page, id)).toHaveAttribute('data-state', 'planned');   // not begun: as the plan left it, never raw
     // Today is written part by part: its slot holds the page, the part being written has the ember edge
     await expect(node(page, 'today')).toHaveAttribute('data-state', 'firing', { timeout: 10_000 });
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live');
@@ -342,7 +342,7 @@ test.describe('the Build view', () => {
     expect(await page.locator('.s-fm-verb[data-cramped]').evaluateAll((vs) => vs.every((v) => getComputedStyle(v).visibility === 'hidden'))).toBe(true);
   });
 
-  test('(Review Focus 2) a build with no page written yet: every node raw, no error', async ({ page, request }) => {
+  test('(Review Focus 2) a build with no page written yet: every node as its plan left it, no page of the build drawn, no error', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'BUILDING');
     const at = new Date().toISOString();
@@ -354,9 +354,9 @@ test.describe('the Build view', () => {
     await page.route(/\/jobs\/[^/]+\/events/, (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: ev.map((e) => `id: ${e.seq}\ndata: ${JSON.stringify(e)}\n\n`).join('') }));
     await open(page);
     await expect(page.locator('.s-build-counts')).toContainText('0 of 8 pages');
-    for (const id of PAGES) await expect(node(page, id)).toHaveAttribute('data-state', 'raw');
-    await expect(page.locator('.s-build-part:not([data-b="raw"])')).toHaveCount(0);   // every page is its plan, dashed
-    await expect(thread(page).locator('.k-step[data-s="done"], .k-step[data-s="live"]')).toHaveCount(0);
+    for (const id of PAGES) await expect(node(page, id)).toHaveAttribute('data-state', 'planned');
+    await expect(page.locator('.s-build-part:not([data-b="raw"])')).toHaveCount(0);   // every page is its plan
+    await expect(lists(page).locator('.k-step[data-s="done"], .k-step[data-s="live"]')).toHaveCount(0);   // the build's (its plan's first step, what the app keeps, the brief made)
     expect(errors).toEqual([]);
   });
 

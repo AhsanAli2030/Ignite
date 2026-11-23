@@ -11,6 +11,7 @@ import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
 import { forgetSite, previewOrigin, siteContainers } from './site/store';
 import { forJob, type Bag } from './assets';
+import { compileSkeleton } from '@/lib/studio/skeleton';
 import { shotsOf, stopOf } from './home-tiles';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
 
@@ -209,14 +210,30 @@ export const planFor = (slug: string): Plan | null => {
 export const hasPlan = (slug: string) => jobsFor(slug).some((j) => (j.kind === 'SPEC' || j.kind === 'BUILD') && j.status === 'PASSED');
 
 /**
+ * The plan a Spec writes from a Brief whose skeleton compiles, as spec-run does (`fromSkeleton`, `applyBriefLook`): the data model and the workflows compiled from
+ * the skeleton, and the look the Brief holds when it was made for the Brief as it is. Null for any other Brief: its plan is written by agents.
+ */
+function fromBrief(plan: Plan, b: Brief): Plan | null {
+  const c = compileSkeleton(b);
+  if (!c?.ok) return null;
+  const look = b.look?.key === lookKey(b) ? b.look : null, d = look?.direction;
+  return { ...plan, model: { roles: c.roles, entities: c.entities, workflows: c.workflows }, ...(look && d ? { look: look.tokens as DesignTokens, direction: { summary: d.summary, fromPerson: d.fromPerson, facets: d.facets } } : {}) };
+}
+
+/**
  * Approving the brief builds the app in one run, as the API does for a Brief with its skeleton: the plan (a SPEC job approved at its
  * creation) and, beside it, its Build (`ref` = the plan, on the same clock), which hears nothing until the plan's site map has its pages.
+ * From a Brief whose skeleton compiles, the plan has its data model and its look within the first second (`fromBrief`); from any other, they are written one by one.
+ * A look still being made for the brief is waited for, as the worker queues the plan behind it: both start once it is made (behind a look that holds, a day later).
  */
 export function startSpec(slug: string): Job {
   const brief = latestBrief(slug)!;
-  const plan = (db().plans[slug] = planOf(slug, brief.data));
-  const script = specRun(plan);
-  const spec = queue(slug, 'SPEC', script, { approvedAt: iso(Date.now()) });
+  const compiled = fromBrief(planOf(slug, brief.data), brief.data);
+  const plan = (db().plans[slug] = compiled ?? planOf(slug, brief.data));
+  const script = specRun(plan, { compiled: !!compiled });
+  const making = db().jobs.find((j) => j.slug === slug && j.kind === 'LOOK' && activeJob(jobView(j)));
+  const after = making && (making.hold === undefined ? making.startedAt + scriptLength(making.script) * 1000 + 1500 : Date.now() + 24 * H);
+  const spec = queue(slug, 'SPEC', script, { approvedAt: iso(Date.now()), ...(after ? { startedAt: after } : {}) });
   const row = projectRow(slug);
   if (row) row.previewAwake = true;
   queue(slug, 'BUILD', buildRun(plan, brief.data, spec.port, { after: screensAt(script) + 1 }), { ref: spec.id, startedAt: spec.startedAt, port: spec.port });
@@ -702,11 +719,12 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
       break;
     }
     case 'BUILDING': {
-      if (oneRun) {
-        const b = buildRun(plan, brief.data, port, { after: screensAt(spec) + 1 });
+      if (oneRun) {   // as Approve starts it (`startSpec`)
+        const compiled = fromBrief(plan, brief.data), one = compiled ? (s.plans[slug] = compiled) : plan, sp = compiled ? specRun(one, { compiled: true }) : spec;
+        const b = buildRun(one, brief.data, port, { after: screensAt(sp) + 1 });
         const when: Partial<JobRow> = play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4);
-        add('SPEC', spec, 0, { ...when, approvedAt: iso(when.startedAt!) });
-        add('BUILD', b, 0, { ...when, ref: s.jobs[s.jobs.length - 1].id });
+        add('SPEC', sp, 0, { ...when, approvedAt: iso(when.startedAt!), spec: { brief: brief.data, plan: one } });
+        add('BUILD', b, 0, { ...when, ref: s.jobs[s.jobs.length - 1].id, spec: { brief: brief.data, plan: one } });
         break;
       }
       planned(); const b = buildRun(plan, brief.data, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break;
