@@ -86,8 +86,11 @@ const GAP_STACK = 220;
 export const PAGE_W = 320;
 export const PAGE_H = 228;
 const PAGE_GAP = 28;
-/** Between two rows of page cards, and under an area's head: room for the character standing on a card's top edge, clear of the card above. */
-const PAGE_GAP_Y = 72;
+/**
+ * Between two rows of page cards, and under an area's head: room for the character standing whole on a card's top edge, clear of the card above (at its
+ * smallest it is about 61 px tall with its hover; 84 is 67 px at the canvas's zoom floor). The data model's tables are as far apart (erd-model.ts).
+ */
+const PAGE_GAP_Y = 84;
 const COLS = 10;
 export const LOOK_W = 1240;
 export const LOOK_H = 720;
@@ -97,8 +100,8 @@ const LOOK_NARROW_H = 1240;
 const SEED_W = 460;
 const PERSON_W = 236;
 const PERSON_H = 118;
-/** A workflow card's head: its 28 px title, the 15 px line under it, its roles as chips. */
-export const MACHINE_HEAD = 136;
+/** A workflow card's head: its 28 px title, its roles as a legend, and two lines for its line under them (or what the roles shown can do). */
+export const MACHINE_HEAD = 166;
 const MACHINE_GAP = 120;
 /** A sign-up or action in the list beside the workflows. */
 const FLOW_ITEM = 84;
@@ -251,7 +254,7 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
             const k = moveKey(key, mv.from, mv.t.to, mv.t.action);
             edges.push({
               id: `mv${k.slice(4)}`, type: 'move', source: `s:${key}:${mv.from}`, target: `s:${key}:${mv.t.to}`,
-              data: { key: k, machine: key, from: mv.from, route: { points: r.points.map(shift), ...(r.label ? { label: { ...r.label, x: r.label.x + ox, y: r.label.y + oy } } : {}) }, style: styleOf(mv.t, path), label: mv.labelled ? mv.t.label : null, t: mv.t },
+              data: { key: k, machine: key, from: mv.from, route: { ...r, points: r.points.map(shift), at: { x: ox, y: oy }, ...(r.label ? { label: { ...r.label, x: r.label.x + ox, y: r.label.y + oy } } : {}) }, style: styleOf(mv.t, path), label: mv.labelled ? mv.t.label : null, t: mv.t },
             });
           });
           if (i.stack) cy += slot.h + MACHINE_GAP; else cx += slot.w + MACHINE_GAP;

@@ -92,7 +92,7 @@ export function AgentsRail({ tracks, t, until, className, groups = GROUPS }: { t
               {now.length > 0 && <ul className="m-0 list-none divide-y divide-border pl-0">{now.map((tr) => <Working key={tr.id} tr={tr} t={t} />)}</ul>}
               {(done.length > 0 || failed.length > 0 || stopped.length > 0) && (
                 <ul className="m-0 flex list-none flex-wrap gap-1 pt-1.5 pl-0" aria-label={`${title}: finished`}>
-                  {done.map((tr) => <li key={tr.id} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[12px] text-muted-foreground"><Icon name="check" size="sm" className="text-success" />{tr.label}</li>)}
+                  {done.map((tr) => <li key={tr.id} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[12px] text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />{tr.label}</li>)}
                   {stopped.map((tr) => <li key={tr.id} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[12px] text-muted-foreground"><Icon name="stop" size="sm" className="text-faint" />{tr.label}</li>)}
                   {failed.map((tr) => <li key={tr.id} className="inline-flex items-center gap-1 rounded-full border border-danger/40 px-2 py-0.5 text-[12px] text-danger"><Icon name="warning-circle" size="sm" />{tr.label}</li>)}
                 </ul>

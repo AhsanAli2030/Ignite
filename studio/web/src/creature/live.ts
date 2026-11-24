@@ -112,7 +112,7 @@ async function start(o: LiveOptions): Promise<CreatureLive> {
   return (current = build(o, mod, stage, hooks));
 }
 
-type Seat = { el: Element; /** Its middle, as an offset from the edge's left. */ px: number; /** The clear height above the edge there (place.ts `roomAt`), and the size it is drawn at there (`sizeAt`). */ room: number; size: number; /** What the last look at it saw (its box, size and room): the search for a better spot runs when this changes. */ key: string; chain: Element[]; /** How far the window and its scrollers are scrolled, as a sum: a change is a scroll, and the perch is followed 1:1. */ sig: number };
+type Seat = { el: Element; /** Its middle, as an offset from the edge's left. */ px: number; /** The clear height above the edge there (place.ts `roomAt`), and the size it is drawn at there (`sizeAt`). */ room: number; size: number; /** It stands whole here, never sunk behind the edge (`sizeAt`). */ whole: boolean; /** What the last look at it saw (its box, size and room): the search for a better spot runs when this changes. */ key: string; chain: Element[]; /** How far the window and its scrollers are scrolled, as a sum: a change is a scroll, and the perch is followed 1:1. */ sig: number };
 const scrollSig = (chain: Element[]) => chain.reduce((a, e) => a + e.scrollTop + e.scrollLeft, scrollX + scrollY);
 type Trip = { el: Element; res: (ok: boolean) => void; viaHome: boolean };
 const noop = () => {};
@@ -232,8 +232,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
    * The room it has beyond a whole body, in px, where it stands: negative, and it sits lower by that much, behind the edge (nothing of it is drawn under the edge). In the air (carried, on a trip to another perch): none (it is whole; a press alone does not lift it). A shuffle along the same edge keeps it; so does a fade out (under reduced motion, a trip: `sit` sets it again where it comes in).
    */
   const slack = () => (!seat || mode === 'drag' || (mode === 'glide' && trip) ? Infinity : seat.room - foot().hh);
-  /** How far it sits lower, and how big it is drawn, where it is now. */
-  const sunk = () => Math.max(0, -slack());
+  /** How far it sits lower (never on a perch it stands whole on), and how big it is drawn, where it is now. */
+  const sunk = () => (seat?.whole ? 0 : Math.max(0, -slack()));
   const sizeNow = () => (seat && (slack() !== Infinity || (mode === 'glide' && seat.el.hasAttribute('data-cinder-small'))) ? seat.size : 1);   // in the air it is whole, unless it is on its way to a spot the page marks small: it shrinks on the way, not after it lands
   const setMood = (m: CinderMood) => {
     if (m !== mood) drv.wobble();
@@ -263,16 +263,18 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
    * The size at a spot `px` along el's edge (the smallest, on a perch marked `data-cinder-small`): the largest of 1, .9, .8, .7 and .6 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
    * standing where it would stand at that size), else .6; and the room there. A `kept` size, and only that, stays until the room passes its threshold by 3 px (a size picked
    * fresh needs the exact threshold); only that size and the next are measured: a bigger footprint never has more room than a smaller one.
+   * A perch inside `[data-cinder-whole]` (the app's canvas: its cards are what it stands on, never what it hides behind) has it whole: never sunk behind its edge, at the
+   * largest size all of it fits above the edge there (`room >= hh`), else the smallest (`whole`).
    */
   function sizeAt(el: Element, px: number, chain: Element[], kept?: number) {
-    const r = touch.rectOf(el), c = clipOf(chain), slop = kept === undefined ? 0 : 3;
-    const at = (s: number) => roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el), need = (s: number) => L.peek * s + 6;
-    if (el.hasAttribute('data-cinder-small')) return { size: SIZES[SIZES.length - 1], room: at(SIZES[SIZES.length - 1]) };   // a perch the page marks small (a spot the person put it on, over what they are writing about): the smallest size, whatever the room
+    const r = touch.rectOf(el), c = clipOf(chain), slop = kept === undefined ? 0 : 3, whole = !!el.closest('[data-cinder-whole]');
+    const at = (s: number) => roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el), need = (s: number) => (whole ? foot(s).hh : L.peek * s + 6);
+    if (el.hasAttribute('data-cinder-small')) return { size: SIZES[SIZES.length - 1], room: at(SIZES[SIZES.length - 1]), whole };   // a perch the page marks small (a spot the person put it on, over what they are writing about): the smallest size, whatever the room
     let i = kept === undefined ? 0 : SIZES.indexOf(kept), room = at(SIZES[i]);
     const start = i;
     if (room < need(SIZES[i]) - slop) while (i < SIZES.length - 1) { room = at(SIZES[++i]); if (room >= need(SIZES[i])) break; }
     while (i === start && i > 0 && room >= need(SIZES[i - 1]) + slop) { const up = at(SIZES[i - 1]); if (up < need(SIZES[i - 1]) + slop) break; room = up; i--; }
-    return { size: SIZES[i], room };
+    return { size: SIZES[i], room, whole };
   }
   /** The spot on el's edge nearest `from` with room for all of it, else the one with most (place.ts `seatFor`), and the size and the room there. */
   const fit = (el: Element, from: number, chain: Element[]) => { const s = seatFor(el, from, foot(1), chain); return { px: s.px, ...sizeAt(el, s.px, chain) }; };

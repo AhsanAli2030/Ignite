@@ -210,7 +210,8 @@
 /* ---- The canvas (components/studio/theater): one world where the app is drawn, then painted in its own colours ----
  * The written exception to Studio's motion rule, on the canvas only (one-canvas design §3.3): things are drawn (strokes,
  * 400–900 ms), typed (a stepped reveal), filled, washed in the app's colours (one sweep), changed (a ring passes, a line
- * redraws in its new colour), leave (they fade, their line undraws) and are flown to by the camera. Transforms, opacity,
+ * redraws in its new colour, its surface steps and fades back), leave (they fade, their line undraws) and are flown to by the camera; a token walks a changed
+ * workflow's line. Nothing on the canvas is marked with a coloured ring or edge (Kiln's focus ring apart). Transforms, opacity,
  * stroke and clip-path only. Reduced motion (`data-motion="reduce"`, or the person's setting) shows every end state at once:
  * what leaves fades in a moment and the camera cuts under a short crossfade. The accent is the heat of something being
  * made (Kiln's ember) until the look washes in; then it is the app's own primary. */
@@ -243,7 +244,7 @@
 .world-fade { animation: studio-rise 600ms var(--ease-quiet) both; }
 .world-show { animation: world-show 320ms ease 560ms both; }
 .world-bar { transform-origin: left center; animation: world-bar 900ms var(--ease-quiet) both; }
-.world-token { animation: world-token 900ms var(--ease-quiet) infinite alternate; }
+/* .world-token: the station the token stands on (a marker: the token is drawn on its dot, theater/nodes.tsx) */
 @keyframes world-draw { to { stroke-dashoffset: 0; } }
 @keyframes world-show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes world-fill { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -252,14 +253,10 @@
 @keyframes world-wash { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes world-grow { from { opacity: 0.2; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes world-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes world-token {
-  from { box-shadow: 0 0 0 2px color-mix(in oklab, var(--theater-accent) 70%, transparent); }
-  to { box-shadow: 0 0 0 9px color-mix(in oklab, var(--theater-accent) 12%, transparent); }
-}
+/* a change: a short step of the neutral surface on the piece, fading back (never a coloured ring: the token walking the line is the change's mark) */
 @keyframes world-change {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--theater-accent) 70%, transparent); }
-  45% { box-shadow: 0 0 0 8px color-mix(in oklab, var(--theater-accent) 22%, transparent); }
-  100% { box-shadow: 0 0 0 12px transparent; }
+  0% { box-shadow: inset 0 0 0 100vmax color-mix(in oklab, var(--text) 9%, transparent); }
+  100% { box-shadow: inset 0 0 0 100vmax transparent; }
 }
 @keyframes world-leave { to { opacity: 0; transform: scale(0.96); } }
 @keyframes world-undraw { to { stroke-dashoffset: 1; } }

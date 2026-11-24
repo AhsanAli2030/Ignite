@@ -43,6 +43,29 @@ const markOf = (page: Page, key: string) => page.evaluate((k) => {
   const el = document.querySelector(`.s-brief-canvas [data-key="${CSS.escape(k)}"]`);
   return el ? getComputedStyle(el).getPropertyValue('--mark').trim() : 'absent';
 }, key);
+/**
+ * Brings a piece into the canvas's frame as a person would, for the pointer to be put on it: its region flown to with the canvas's own button (pressed
+ * without taking the focus from what is being written), then what the frame cuts brought in with a drag (`whole`: all of it; else its corner is enough).
+ */
+async function reach(page: Page, region: string, key: string, whole = true) {
+  await page.locator('.s-brief-canvas').getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: region }).dispatchEvent('click');
+  let last = '', since = Date.now();
+  await expect.poll(async () => {
+    const now = await page.locator('.s-brief-canvas .react-flow__viewport').evaluate((el) => (el as HTMLElement).style.transform);
+    if (now !== last) { last = now; since = Date.now(); }
+    return Date.now() - since;
+  }, { timeout: 10_000, intervals: [150] }).toBeGreaterThanOrEqual(600);
+  const pane = (await page.locator('.s-brief-canvas').boundingBox())!, box = (await piece(page, key).boundingBox())!;
+  const dx = Math.max(0, Math.round(box.x + box.width - (pane.x + pane.width - 24))), dy = Math.max(0, Math.round(box.y + box.height - (pane.y + pane.height - 96)));
+  if (whole && (dx || dy)) {
+    const x = pane.x + pane.width - 24, y = pane.y + pane.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - dx, y - dy, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect(piece(page, key)).toBeInViewport({ ratio: whole ? 0.9 : 0.1 });
+}
 /** The canvas has framed its world (before that it is not shown). */
 const fitted = (page: Page) => expect(page.locator('.s-brief-canvas .theater[data-fitted]')).toBeVisible();
 /** A question's note: `q-open` is the one being asked, `q-<i>` the brief's own `openQuestions[i]` (on the canvas for an app, on the flow map for a website). */
@@ -294,14 +317,17 @@ test.describe('the Brief view', () => {
     // the workflow's own sentence lights the workflow
     await doc(page).locator('[data-line="flow-appointment"] .k-briefpiece__text').hover();
     await lit('flow:appointmentFlow').toBe('lit');
-    // a screen lights its sentences, and where the brief names it; so does a table, and a workflow its own sentence
+    // a screen lights its sentences, and where the brief names it; so does a table, and a workflow its own sentence (each brought into the frame first)
+    await reach(page, 'Site map', 'page:today');
     await piece(page, 'page:today').hover();
     await expect(doc(page).locator('[data-line="screen-today"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
     await expect(today).toHaveClass(/is-lit/);
     await expect(doc(page).locator('[data-line="rule-1"] > .k-briefpiece__text')).not.toHaveClass(/is-lit/);
     await lit('page:today').toBe('lit');
+    await reach(page, 'Data model', 'table:Clinic');
     await piece(page, 'table:Clinic').hover();
     await expect(doc(page).locator('.k-mention[data-ref="rec:clinic"]').first()).toHaveClass(/is-lit/);
+    await reach(page, 'Workflows', 'flow:appointmentFlow', false);   // (wider than the pane: its corner is pointed at)
     await piece(page, 'flow:appointmentFlow').hover({ position: { x: 8, y: 8 } });
     await expect(doc(page).locator('[data-line="flow-appointment"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
     await page.mouse.move(0, 0);
@@ -333,7 +359,10 @@ test.describe('the Brief view', () => {
     await rule.focus();
     await page.keyboard.press('ControlOrMeta+End');
     const before = await page.evaluate(() => ({ top: document.querySelector('.s-brief-body')!.scrollTop, at: getSelection()!.focusOffset }));
-    await piece(page, 'page:appointments').hover();
+    // (no drag to bring it in: a press would take the cursor; the pointer goes to the part of the card the frame shows)
+    await reach(page, 'Site map', 'page:appointments', false);
+    const pane = (await page.locator('.s-brief-canvas').boundingBox())!, card = (await piece(page, 'page:appointments').boundingBox())!;
+    await page.mouse.move(card.x + card.width / 2, (Math.max(card.y, pane.y) + Math.min(card.y + card.height, pane.y + pane.height)) / 2);
     await expect(doc(page).locator('[data-line="screen-appointments"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
     await page.mouse.move(0, 0);
     await expect(rule).toBeFocused();

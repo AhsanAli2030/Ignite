@@ -45,12 +45,36 @@ export type StageState = {
   thinking: string | null;
   /** page id → the mapper mapping it now ("Mapper 3") */
   mappers: Record<string, string>;
+  /** What the person is looking at (the canvas's own, not the run's): the piece under the pointer, and the piece whose facts are open (pressed) */
+  hover: string | null;
+  open: string | null;
+  /**
+   * workflow key → the roles pressed on its card (who can do what), and the role the pointer is on (`peek`, until it is pressed or left): on a card's role,
+   * or (`machine: '*'`) on a role named outside the canvas (the thread's role chips: the `studio:role-focus` event), shown on every workflow it acts in
+   */
+  roleFocus: Record<string, string[]>;
+  peek: { machine: string; role: string } | null;
+  /** Each workflow's moves (key, words, roles) and each state's roles (the roles of the moves in and out of it), from the world */
+  roleMoves: Record<string, { key: string; label: string; roles: string[] }[]>;
+  stateRoles: Record<string, string[]>;
 };
 
 export const useStage = create<StageState>(() => ({
   t: 0, reveal: {}, changed: {}, leaving: {}, reduced: false, detail: 'simple', roles: {}, design: null, accent: false, grown: false, mapPhase: 'waiting',
   pages: {}, drafts: {}, mapped: {}, paths: {}, focus: null, thinking: null, mappers: {},
+  hover: null, open: null, roleFocus: {}, peek: null, roleMoves: {}, stateRoles: {},
 }));
+
+/** The roles shown on a workflow's card: those pressed, and the one the pointer is on. None: the workflow is drawn as it is. */
+export function activeRoles(s: Pick<StageState, 'roleFocus' | 'peek' | 'roleMoves'>, machine: string): string[] {
+  const on = s.roleFocus[machine] ?? [], p = s.peek;
+  // (a role named outside the canvas, by the workflow's own name for it: `FRONT_DESK` is its `FRONT_DESK`, `@owner` its `OWNER`)
+  const same = (r: string) => p && r.replace(/^@/, '').toUpperCase() === p.role.replace(/^@/, '').toUpperCase();
+  const role = !p ? null : p.machine === machine ? p.role : p.machine === '*' ? s.roleMoves[machine]?.flatMap((m) => m.roles).find(same) ?? null : null;
+  return role && !on.includes(role) ? [...on, role] : on;
+}
+/** The roles a workflow shows, as one string (a selector's result that only changes when they do). */
+export const useActiveRoles = (machine: string) => useStage((s) => activeRoles(s, machine).join('|'));
 
 /** How long a thing counts as "just arrived" or "just changed" (its entrance or its change plays), in ms. */
 export const ENTER_MS = 1400;

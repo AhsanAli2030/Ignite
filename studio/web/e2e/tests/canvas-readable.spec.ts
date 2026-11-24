@@ -110,3 +110,75 @@ test.describe('the Build view’s canvas can be read, and its head and foot fit'
     });
   }
 });
+
+/**
+ * The canvas's pieces can be pressed (theater/inspect.tsx, nodes.tsx): a role on a workflow's card shows what it can do (its moves stay in its colour, the
+ * others dim, a line lists them), a press on a piece opens what there is to know about it beside it, never over it, and the brief still opens on its sentence.
+ */
+test.describe('the canvas’s pieces answer a press', () => {
+  /** How strongly a move is drawn: the opacity of its line, found by the words on its label. */
+  const strength = (page: Page, words: string) => page.locator('.s-brief-canvas div[data-key^="move:"]', { hasText: words }).first()
+    .evaluate((el) => Number(getComputedStyle(document.querySelector(`g[data-key="${CSS.escape(el.getAttribute('data-key')!)}"]`)!).opacity));
+
+  test('a role pressed on a workflow’s card: its moves stay, the others dim, and a line says what it can do; a second compares; Esc lets go', async ({ page, request }) => {
+    await harbour(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    const pane = page.locator('.s-brief-canvas');
+    await expect(pane.locator('.theater[data-fitted]')).toBeVisible({ timeout: 15_000 });
+    const card = pane.locator('[data-key="flow:appointmentFlow"]');
+    const role = (name: string) => card.getByRole('group', { name: 'Who can do what' }).getByRole('button', { name: `What ${name} can do` });
+    await role('Physio').click();
+    await expect(role('Physio')).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.getByRole('status')).toHaveText('Physio can: Finish');
+    await expect.poll(() => strength(page, 'Finish')).toBe(1);
+    await expect.poll(() => strength(page, 'Check in'), 'a move another role makes dims').toBeLessThan(0.5);
+    await role('Front desk').click();
+    await expect(card.getByRole('status')).toContainText('Front desk can: Check in');
+    await expect.poll(() => strength(page, 'Check in'), 'the second role’s moves are back').toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(role('Physio')).toHaveAttribute('aria-pressed', 'false');
+    await expect(role('Front desk')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => strength(page, 'Finish')).toBe(1);
+  });
+
+  test('a press on a move opens what there is to know about it beside it, not over it, and the brief opens on its sentence; Esc closes it', async ({ page, request }) => {
+    await harbour(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    const pane = page.locator('.s-brief-canvas');
+    await expect(pane.locator('.theater[data-fitted]')).toBeVisible({ timeout: 15_000 });
+    const label = pane.locator('div[data-key^="move:"]', { hasText: 'Check in' }).first();
+    await label.click();
+    const pop = pane.getByRole('dialog', { name: 'Check in' });
+    await expect(pop).toContainText('Who makes it');
+    await expect(pop).toContainText('Front desk');
+    const a = (await label.boundingBox())!, b = (await pop.boundingBox())!;
+    expect(Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) <= 0 || Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) <= 0, 'the popover is beside the move, not over it').toBe(true);
+    await expect(page.locator('.s-brief-doc .is-lit').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+  });
+});
+
+/** The character on the canvas stands whole in front of the card it is on (creature/live.ts `sizeAt`, `data-cinder-whole`): never sunk behind its edge, never under it. */
+test.describe('the character on the canvas', () => {
+  test.use({ body: 'gather' });
+  test('on the page being written: what is at its middle is the character, all of it is drawn, and it stands on the card’s edge', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await harbour(request, 'BUILDING', { at: 45 });
+    await page.goto('/p/harbour?view=build');
+    const writing = '.s-bc [data-key^="page:"]:is([data-state="writing"], [data-state="checking"], [data-state="fixing"])';
+    await expect(page.locator(writing)).toHaveCount(1, { timeout: 15_000 });
+    // at rest on the card: its box has held still for a moment
+    let last = '', since = Date.now();
+    await expect.poll(async () => {
+      const now = await page.evaluate(() => { const r = document.querySelector('.k-creature__hit')?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : ''; });
+      if (now !== last) { last = now; since = Date.now(); }
+      return now && Date.now() - since;
+    }, { message: 'the character is at rest', timeout: 30_000, intervals: [200] }).toBeGreaterThanOrEqual(800);
+    expect(await page.evaluate((sel) => {
+      const hit = document.querySelector('.k-creature__hit')!, r = hit.getBoundingClientRect(), card = document.querySelector(sel)!.getBoundingClientRect();
+      const s = Number(/scale\(([\d.]+)\)/.exec((document.querySelector('.k-creature') as HTMLElement).style.transform)?.[1] ?? 1), mid = r.left + r.width / 2;
+      return { front: document.elementFromPoint(mid, r.top + r.height / 2) === hit, whole: r.height >= (76 + 8) * s - 1.5, on: r.bottom <= card.top + 2 && mid >= card.left && mid <= card.right };
+    }, writing)).toEqual({ front: true, whole: true, on: true });
+  });
+});

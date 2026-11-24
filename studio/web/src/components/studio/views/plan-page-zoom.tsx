@@ -20,6 +20,8 @@
  * app's map goes past the edges of the pane. Both ride one camera move, so the piece and the frame it becomes keep the same
  * corner and width all the way. Zooming out is the same move back. ← and → turn to the next page at this depth. A part or a
  * step that is pressed is what the next words are about, and the composer takes the cursor.
+ * Minimized (`minimized`, `onMinimize`), the page is a chip in the pane's foot (its name, and Show) and the app's map is the person's again, as it was;
+ * shown again, the page is back as it was left (the same page, what was pressed, what was open). Esc closes it, minimized or not.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { fieldInfo, machineOf, roleName, type FieldInfo, type MachineTransition, type MapData, type MapNode, type MapSection, type RawRole, type SecKind } from 'studio-shared';
@@ -94,7 +96,7 @@ function Ghost({ kind, says }: { kind: SecKind; /** What the part is, in the pla
   }
 }
 
-export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, piece, mapRoot, instant, onClose, onOpen }: {
+export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, piece, mapRoot, instant, onClose, onOpen, minimized = false, onMinimize }: {
   slug: string;
   data: MapData;
   node: MapNode;
@@ -114,6 +116,9 @@ export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, p
   onClose: () => void;
   /** Another page at this depth: the next or the one before, or a page beside this one on the journey. */
   onOpen: (id: string) => void;
+  /** Minimized to a chip at the pane's foot, the app's map given back; and the person minimizing it or showing it again. */
+  minimized?: boolean;
+  onMinimize?: (min: boolean) => void;
 }) {
   const root = useRef<HTMLDivElement>(null), plane = useRef<HTMLDivElement>(null), big = useRef<HTMLDivElement>(null), leaving = useRef(false);
   const board = useRef<HTMLDivElement>(null), diagram = useRef<HTMLDivElement>(null);
@@ -185,14 +190,25 @@ export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, p
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, []);
 
-  /** Back to the app's map: the camera moves out of the page shown now, onto its piece. */
+  // minimized: the app's map is given back as it was (a fade); shown again, it is put away under the page again
+  const was = useRef(minimized);
+  useLayoutEffect(() => {
+    if (was.current === minimized) return;
+    was.current = minimized;
+    const m = mapRoot();
+    if (m) { m.inert = !minimized; m.style.transition = reduced() ? 'none' : `opacity ${FADE}ms var(--ease-out)`; m.style.transform = 'none'; m.style.opacity = minimized ? '1' : '0'; }
+    (minimized ? root.current?.querySelector<HTMLElement>('.s-pm__min button') : root.current)?.focus({ preventScroll: true });   // (on Show, or on the page again)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when it is minimized or shown again
+  }, [minimized]);
+
+  /** Back to the app's map: the camera moves out of the page shown now, onto its piece (minimized, the map is already back: it simply goes). */
   const close = () => {
     if (leaving.current) return;
     leaving.current = true;
     const o = root.current!, q = plane.current!, m = mapRoot();
     if (m) m.inert = false;
     piece()?.focus({ preventScroll: true });
-    if (instant) { onClose(); return; }
+    if (instant || minimized) { onClose(); return; }
     const c = reduced() ? null : camera();
     if (m) {
       m.style.transition = 'none'; m.style.transform = c ? c.near : 'none'; m.style.opacity = '0';
@@ -212,14 +228,14 @@ export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, p
     root.current!.toggleAttribute('data-quiet', byKey);
     onOpen(id);
   };
-  const keys = useRef({ close, go, order, at, asking });
-  useLayoutEffect(() => { keys.current = { close, go, order, at, asking }; });
+  const keys = useRef({ close, go, order, at, asking, minimized });
+  useLayoutEffect(() => { keys.current = { close, go, order, at, asking, minimized }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = keys.current, typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-      if (e.key === 'Escape') { e.preventDefault(); if (k.asking) setAsking(null); else k.close(); }   // an open mark closes first
-      else if (!typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); k.go(k.order[k.at + (e.key === 'ArrowLeft' ? -1 : 1)]?.id, true); }
+      if (e.key === 'Escape') { e.preventDefault(); if (k.asking && !k.minimized) setAsking(null); else k.close(); }   // an open mark closes first
+      else if (!typing && !k.minimized && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); k.go(k.order[k.at + (e.key === 'ArrowLeft' ? -1 : 1)]?.id, true); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -343,15 +359,23 @@ export function PlanPageZoom({ slug, data, node, model, picked, onPick, onSay, p
 
   return (
     <div
-      ref={root} className="s-pm" data-page={node.id} role="region" aria-label={`${node.name}, a page of the plan`} tabIndex={-1} data-instant={instant ? '' : undefined}
+      ref={root} className="s-pm" data-page={node.id} role="region" aria-label={`${node.name}, a page of the plan${minimized ? ', minimized' : ''}`} tabIndex={-1} data-instant={instant ? '' : undefined} data-min={minimized ? '' : undefined}
       onPointerDown={(e) => { if (asking && !(e.target as Element).closest('.s-pg__asks, .s-pg__q')) setAsking(null); }}   // a press anywhere else closes an open mark
     >
+      {minimized && onMinimize && (
+        <div className="s-pm__min">
+          <Icon name={node.icon} size="sm" className="s-pg__ico" />
+          <span>{node.name}</span>
+          <button type="button" className="k-iconbtn k-iconbtn--xs" aria-label={`Show the ${node.name} page`} onClick={() => onMinimize(false)} {...tip('Show the page')}><Icon name="arrows-out-simple" size="sm" /></button>
+        </div>
+      )}
       <div ref={plane} className="s-pm__plane">
         <div className="s-pm__ways">
           <button type="button" className="s-pm__way" onClick={close} {...tip('Back to the whole app', 'Esc')}><Icon name="arrows-in-simple" size="sm" />{data.name}</button>
           <span>
             <button type="button" className="k-iconbtn k-iconbtn--xs" aria-label="The page before" {...tip(at > 0 ? order[at - 1].name : null, '←')} disabled={at <= 0} onClick={() => go(order[at - 1]?.id)}><Icon name="caret-left" size="sm" /></button>
             <button type="button" className="k-iconbtn k-iconbtn--xs" aria-label="The next page" {...tip(at < order.length - 1 ? order[at + 1].name : null, '→')} disabled={at >= order.length - 1} onClick={() => go(order[at + 1]?.id)}><Icon name="caret-right" size="sm" /></button>
+            {onMinimize && <button type="button" className="k-iconbtn k-iconbtn--xs" aria-label="Minimize the page" {...tip('Minimize')} onClick={() => onMinimize(true)}><Icon name="minus" size="sm" /></button>}
           </span>
         </div>
 
