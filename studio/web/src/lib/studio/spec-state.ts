@@ -44,6 +44,8 @@ export type SpecState = {
   live: boolean;
   /** the data model was settled once (its lane done): the built-in tables join the diagram and stay */
   schemaSettled: boolean;
+  /** A change or a new look: the run started from the plan as it was (`spec.snapshot`), so every part is the plan's from its first event. */
+  snapshot?: boolean;
   /** Agents of their own beside the lanes (the site map's mappers), in the order they appeared. */
   agents: { id: string; label: string; model: string; state: LaneState; text?: string }[];
 };
@@ -122,6 +124,7 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
       case 'spec.snapshot':
         // a change or a new look starts from a data model that is already settled
         s.schemaSettled = true;
+        s.snapshot = true;
         s.roles = e.roles;
         if (e.look) s.previousLook = e.look;
         if (e.look && !s.look) s.look = { design: e.look, direction: e.direction ?? '' };

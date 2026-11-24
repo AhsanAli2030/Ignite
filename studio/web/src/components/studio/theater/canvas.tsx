@@ -51,8 +51,8 @@
  * - `still`: the world changes without playing it (an answer's preview on the Brief view): nothing arrives, changes or leaves,
  *   nothing glides, the camera cuts (to where it differs, when what is framed is too big to read whole); and the world is not kept (what comes after is compared with, and grows from, the world before
  *   it). Keep it on until the first world laid out after the preview has been applied.
- * - `onApply(at)`: a world laid out from a new `input` is on the canvas, at `at` on the canvas's clock (a director times what
- *   follows from it).
+ * - `onApply(at, keys)`: a world laid out from a new `input` is on the canvas, at `at` on the canvas's clock (a director times what
+ *   follows from it), with the keys of what arrived, changed and left in it (none for the first world or a preview's): where a director shows the change.
  * - `overlay(world)`: what the caller draws over the world, in the world's own coordinates (the Brief view's question notes).
  * Every piece carries `data-key` (its key above) and `data-cinder-perch` (the character sits on it). The canvas is `data-cinder-whole`: the character
  * stands whole on its pieces, in front of them, never sunk behind a card's edge (creature/live.ts `sizeAt`).
@@ -95,7 +95,7 @@ export type CanvasProps = {
   onOpen?: (page: string, el: HTMLElement) => void;
   reduced?: boolean;
   still?: boolean;
-  onApply?: (at: number) => void;
+  onApply?: (at: number, keys: string[]) => void;
   overlay?: (world: World) => ReactNode;
   className?: string;
 };
@@ -345,7 +345,10 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
   // the clock: the caller's, else the page's own, ticking only while something moves
   const [own, setOwn] = useState(0);
   const until = useRef(0);
-  const now = useCallback(() => (t ?? performance.now()), [t]);
+  // (read when a layout lands, which may be a flight after it was asked for: the caller's clock as it is then, not as it was)
+  const tNow = useRef(t);
+  tNow.current = t;
+  const now = useCallback(() => tNow.current ?? performance.now(), []);
   const clock = t ?? own;
 
   // the world: the same in every pane (the pane changes what the camera frames, not where anything is). The first layout at once, later ones settle for
@@ -372,12 +375,14 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
       if (flyingRef.current && !stillRef.current) { timer = setTimeout(() => apply(w), 300); return; }
       // a preview's world is drawn, not kept
       // (where it differs from the world kept is where the camera looks, when what it frames is too big to read whole: the preview's pieces)
-      if (stillRef.current) { if (last.current) addHot(hotOf(last.current, w, diffWorlds(last.current, w, 0))); setWorld(w); onApplyRef.current?.(now()); return; }
+      if (stillRef.current) { if (last.current) addHot(hotOf(last.current, w, diffWorlds(last.current, w, 0))); setWorld(w); onApplyRef.current?.(now(), []); return; }
       const prev = last.current;
       last.current = w;
+      let keys: string[] = [];
       if (prev) {
         const at = now();
         const d = diffWorlds(prev, w, at);
+        keys = [...Object.keys(d.arrived), ...Object.keys(d.changed), ...d.gone.map((p) => (p.type === 'region' ? `region:${p.data.region}` : p.data.key))];
         // a workflow that changed: its token walks the new way through once the change has drawn
         const paths = pathsOf(full);
         for (const m of d.touched) if (paths[m]) d.arrived[`token:${m}`] = at + 900;
@@ -386,10 +391,10 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
         addHot(hotOf(prev, w, d));
         setChanged((x) => ({ ...x, ...d.changed }));
         setGone((x) => [...x.filter((g) => at - g.at < LEAVE_MS && !w.nodes.some((n) => n.id === g.piece.id) && !w.edges.some((e) => e.id === g.piece.id)), ...d.gone.map((piece) => ({ piece, at }))]);
-        if (t === undefined) setOwn(at);
+        if (tNow.current === undefined) setOwn(at);
       }
       setWorld(w);
-      onApplyRef.current?.(now());
+      onApplyRef.current?.(now(), keys);
     };
     timer = setTimeout(() => { void layoutWorld(full, last.current?.reserve).then(apply); }, last.current ? 250 : 0);
     return () => { off = true; if (timer) clearTimeout(timer); };

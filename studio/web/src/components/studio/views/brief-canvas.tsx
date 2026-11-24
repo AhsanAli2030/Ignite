@@ -9,8 +9,10 @@
  * changed, else its region). The world is laid out wide in every pane: the camera flies along it from region to region.
  * The regions are a row of buttons at its foot (Workflows, Data model, Site map, the Look and the Demo data once they are drawn, Overview: the
  * whole, small on purpose; scrolled sideways where they do not all fit): a press flies there, until the next change plays. The person's own pan or
- * zoom holds the camera where they put it until they press a region or the next change plays. A Brief that changes while a turn streams plays once Studio writes (its answer's own pick waits for that too) and
+ * zoom holds the camera where they put it until they press a region: a change then plays where it is. A Brief that changes while a turn streams plays once Studio writes (its answer's own pick waits for that too) and
  * its writes have landed (it holds still for a moment first: a turn's writes come in a burst); while Studio is thinking nothing moves.
+ * The character goes with the camera to each act's piece and shows its change as it lands (`onShow`, components/studio/theater/show.ts), and goes home when
+ * the canvas is at rest again.
  * A load shows the end state and plays nothing.
  * Reduced motion: the same acts as end states, the camera cutting.
  *
@@ -56,6 +58,8 @@ type Props = {
   onPress: (key: string) => void;
   /** Shown while the Brief draws nothing yet. */
   empty: ReactNode;
+  /** Where the character goes with the camera, and the piece it shows a change on as it lands (`useDirector`); null once the canvas is at rest again. While the person holds the camera it only shows what lands where they look. */
+  onShow?: (key: string | null, spark: boolean) => void;
 };
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -69,19 +73,35 @@ const tokensOf = (s: Stage) => (s.brief?.look ? JSON.stringify(s.brief.look.toke
 /** The key a node of the world is known by (canvas.tsx `keyOf`). */
 const keyOf = (n: World['nodes'][number]) => ('key' in n.data ? n.data.key : n.type === 'region' ? `region:${n.data.region}` : n.id);
 
-/** Plays each change of `target` as acts (lib/studio/brief/stage.ts `actsOf`), one after another, and says what the canvas is given meanwhile. */
-function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: boolean) {
+/** The keys of an act's own section of the canvas, for the region its camera aims at (the workflows, the data model, the site map, the look, the demo data). */
+const SECTION: Partial<Record<RegionKey, RegExp>> = { workflows: /^(state|move|flow|flows):/, data: /^(table|base)/, pages: /^(page|area):/, look: /^look/, demo: /^(counts|demo|person)/ };
+/** What the character shows of an act: the first piece that arrived, changed or left in the act's own section (`keys`: the canvas's, as it landed), else the piece it aims at. */
+function showOf(aim: CameraAim, keys: string[]): string | null {
+  const region = regionOf(aim), re = region && region !== 'storyboard' ? SECTION[region] : undefined, own = re ? keys.filter((k) => re.test(k)) : [];
+  const first = ['state:', 'table:', 'page:', 'move:', 'flow:', 'area:', 'look', 'counts', 'person:'].map((p) => own.find((k) => k.startsWith(p))).find(Boolean);
+  return first ?? (aim !== 'fit' && 'key' in aim ? aim.key : aim !== 'fit' && aim.focus && aim.region === 'data' ? `table:${aim.focus}` : null);
+}
+
+/**
+ * Plays each change of `target` as acts (lib/studio/brief/stage.ts `actsOf`), one after another, and says what the canvas is given meanwhile (the Brief view's,
+ * and the Build view's for a change to the plan's workflows and tables). `onShow` moves the character with the camera (components/studio/theater/show.ts): as an
+ * act begins, the piece it goes to (`spark` false: it goes over as the camera brings it into view; null: none, it leaves the piece it was on); as the act's world
+ * lands, the piece that changed (`spark`: its spark is thrown at it, then it stands there); null once the canvas is at rest again. `now`: the canvas's clock (the
+ * Build view's is the theater's); waits are in real time.
+ */
+export function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: boolean, opts: { now?: () => number; onShow?: (key: string | null, spark: boolean) => void } = {}) {
   const [shown, setShown] = useState(target);
   const [aim, setAim] = useState<CameraAim>('fit');
   // where the last change began: what the canvas frames at rest when the whole world is too small to read
   const [rest, setRest] = useState<CameraAim | undefined>(undefined);
   const [reveal, setReveal] = useState<Record<string, number>>({});
+  const [playing, setPlaying] = useState(false);
   const played = useRef(target);
   const playedLook = useRef(tokensOf(target));
-  const latest = useRef({ target, detail, reduced, paused });
-  latest.current = { target, detail, reduced, paused };
+  const latest = useRef({ target, detail, reduced, paused, opts });
+  latest.current = { target, detail, reduced, paused, opts };
   const busy = useRef(false);
-  const landed = useRef<((at: number) => void) | null>(null);
+  const landed = useRef<((at: number, keys: string[]) => void) | null>(null);
   const run = useRef(0);   // a newer run (or leaving) ends what an older one waits on
   const shownRef = useRef(shown);
 
@@ -96,25 +116,33 @@ function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: bo
     if (look) playedLook.current = look;
     if (!acts.length) { give(next); return; }
     busy.current = true;
+    setPlaying(true);
     const id = ++run.current;
     setRest(acts[0].aim);
+    const now = () => latest.current.opts.now?.() ?? performance.now();
     for (const act of still_ ? still(acts) : acts) {
       // what the act times is hidden until its world is on the canvas, then drawn in on its own clock
       setReveal(Object.fromEntries(Object.keys(act.reveal).map((k) => [k, Number.POSITIVE_INFINITY])));
       const reshaped = reshapes(shownRef.current, act.stage, latest.current.detail);
-      const land = reshaped ? new Promise<number>((done) => { landed.current = done; setTimeout(() => done(performance.now()), LAND_MS); }) : Promise.resolve(performance.now());
+      const land = reshaped ? new Promise<[number, string[]]>((done) => { landed.current = (at, keys) => done([at, keys]); setTimeout(() => done([now(), []]), LAND_MS); }) : Promise.resolve<[number, string[]]>([now(), []]);
       setAim(act.aim);
       give(act.stage);
-      const at = await land;
+      latest.current.opts.onShow?.(showOf(act.aim, []), false);
+      const [at, keys] = await land;
       landed.current = null;
       if (run.current !== id) return;
+      const real = performance.now();
       setReveal(Object.fromEntries(Object.entries(act.reveal).map(([k, t]) => [k, at + t])));
-      for (const [t, a] of act.aims) void sleep(Math.max(0, at + t - performance.now())).then(() => { if (run.current === id) setAim(a); });
-      await sleep(Math.max(0, at + act.ms - performance.now()));
+      // the camera is there and the change is playing: the character shows it
+      latest.current.opts.onShow?.(showOf(act.aim, keys), true);
+      for (const [t, a] of act.aims) void sleep(Math.max(0, real + t - performance.now())).then(() => { if (run.current === id) setAim(a); });
+      await sleep(Math.max(0, real + act.ms - performance.now()));
       if (run.current !== id) return;
     }
     setAim('fit');
+    latest.current.opts.onShow?.(null, false);
     busy.current = false;
+    setPlaying(false);
     // the Brief changed again while this played: that is played next
     if (latest.current.target !== played.current) setTimeout(() => void play(), SETTLE_MS);
   }, []);
@@ -126,24 +154,24 @@ function useDirector(target: Stage, detail: Detail, reduced: boolean, paused: bo
     return () => clearTimeout(t);
   }, [target, paused, play]);
   useEffect(() => () => { ++run.current; }, []);
-  /** The Brief as it is now was seen already (an answer's preview that was picked): it is what the canvas has, with nothing to play. */
+  /** The target as it is now was seen already (an answer's preview that was picked, a run the Build view opens): it is what the canvas has, with nothing to play. Says whether there was a change. */
   const adopt = useCallback((): boolean => {
     const { target: next } = latest.current;
-    const acts = busy.current || next === played.current ? [] : actsOf(played.current, next, { was: playedLook.current, now: tokensOf(next) });
-    if (!acts.length) return false;
-    setRest(acts[0].aim);   // (at rest the canvas frames where it changed, as after a change it played)
+    if (busy.current || next === played.current) return false;
+    const acts = actsOf(played.current, next, { was: playedLook.current, now: tokensOf(next) });
+    if (acts.length) setRest(acts[0].aim);   // (at rest the canvas frames where it changed, as after a change it played)
     played.current = next;
     const look = tokensOf(next);
     if (look) playedLook.current = look;
     give(next);
-    return true;
+    return acts.length > 0;
   }, []);
 
-  return { shown, aim, rest, reveal, adopt, onApply: (at: number) => landed.current?.(at) };
+  return { shown, aim, rest, reveal, playing, adopt, onApply: (at: number, keys: string[]) => landed.current?.(at, keys) };
 }
 
-/** Where the camera is aimed, in a word (`fit`, `region:data`, `flow:appointmentFlow`, `data:Appointment`): the checks read it. */
-const aimWords = (a: CameraAim) => (a === 'fit' ? 'fit' : 'key' in a ? a.key : a.focus ? `${a.region}:${a.focus}` : `region:${a.region}`);
+/** Where the camera is aimed, in a word (`fit`, `region:data`, `flow:appointmentFlow`, `data:Appointment`): the checks read it (`data-aim`, on the Build view's canvas too). */
+export const aimWords =(a: CameraAim) => (a === 'fit' ? 'fit' : 'key' in a ? a.key : a.focus ? `${a.region}:${a.focus}` : `region:${a.region}`);
 /** The regions as the buttons at the canvas's foot name them. */
 const REGIONS: [RegionKey, string][] = [['workflows', 'Workflows'], ['data', 'Data model'], ['pages', 'Site map'], ['look', 'Look'], ['demo', 'Demo data']];
 /** The region an aim is in (the whole world: `storyboard`). */
@@ -214,13 +242,14 @@ function Notes({ world, brief, open, box, onNear }: { world: World; brief: Brief
   );
 }
 
-export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanvas({ stage: real, preview, brief, open, detail, hold, onLight, onPress, empty }, ref) {
+export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanvas({ stage: real, preview, brief, open, detail, hold, onLight, onPress, empty, onShow }, ref) {
   const reduced = useReducedMotion();
   // a preview holds the canvas still, and so does the first world laid out after it (it is the real one coming back). A preview that ends because its answer
   // was picked leaves the Brief with what it showed: its pieces are real now, and nothing is played again; the world makes room for them where they belong
   const [after, setAfter] = useState(false);
   const was = useRef(!!preview);
-  const { shown, aim, rest, reveal, adopt, onApply } = useDirector(real, detail, reduced, !!preview || hold);
+  const held = useRef(false);   // the person holds the camera (`taken`, below): the character does not go where it does not fly
+  const { shown, aim, rest, reveal, adopt, onApply } = useDirector(real, detail, reduced, !!preview || hold, { onShow: (k, spark) => { if (spark || !k || !held.current) onShow?.(k, spark); } });
   useEffect(() => {
     const ended = was.current && !preview;
     was.current = !!preview;
@@ -237,9 +266,9 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   const aimKey = aimWords(aim);
   useEffect(() => { setPicked(null); }, [aimKey]);
   const camera = picked ?? aim;
-  // the person moved the camera themselves: it stays there until they press a region, or the next change plays (`rest` is new then)
+  // the person moved the camera themselves: it stays there until they press a region (a change plays where it is, and the camera stays)
   const [taken, setTaken] = useState(false);
-  useEffect(() => { setTaken(false); }, [rest]);
+  held.current = taken;
   const there = regionOf(camera === 'fit' ? rest ?? { region: 'workflows' } : camera);
   const drawn = useMemo(() => {
     const x = sectionsOf(input);
@@ -293,7 +322,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
       <Canvas
         input={input} detail={detail} reveal={reveal} camera={camera} rest={rest} follow={!taken} onTakeOver={() => setTaken(true)} insets={INSETS} live={live} reduced={reduced} still={!!preview || after}
         // the real world back: held a frame or two longer, so its camera cuts to it rather than flying
-        onApply={(at) => { if (after && !preview) requestAnimationFrame(() => requestAnimationFrame(() => setAfter(false))); onApply(at); }} overlay={overlay} onPress={(k) => onPress(k)}
+        onApply={(at, keys) => { if (after && !preview) requestAnimationFrame(() => requestAnimationFrame(() => setAfter(false))); onApply(at, keys); }} overlay={overlay} onPress={(k) => onPress(k)}
       />
       <Seg label="Show on the canvas" size="sm" className="s-brief-canvas__regions">
         {drawn.map(([k, label]) => <SegItem key={k} pressed={there === k} onClick={() => { setPicked({ region: k }); setTaken(false); }}>{label}</SegItem>)}

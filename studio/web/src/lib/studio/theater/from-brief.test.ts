@@ -35,6 +35,17 @@ describe('the Build view starts from the Brief’s world', () => {
     expect(told.wfOrder).toEqual(w.wfOrder);   // its workflows not yet: the Brief's stay
   });
 
+  test('a change to the plan starts from the plan as it was: its workflow is drawn as the change writes it, never the Brief’s again', () => {
+    const w = briefSpec(H)!;
+    const flow = { kind: 'stateMachine', name: 'visitFlow', subject: 'Appointment', initial: 'A', states: ['A', 'B'], final: ['B'], transitions: [{ action: 'go', from: 'A', to: 'B' }] } as const;
+    const at = '2026-11-24T05:49:11.000Z';
+    const plan = foldSpec([
+      { type: 'spec.snapshot', roles: [], entities: [], workflows: [flow], seq: 1, at },
+      { type: 'lane', lane: 'workflows', state: 'working', seq: 2, at },
+    ] as Parameters<typeof foldSpec>[0]);
+    expect(overBrief(plan, w).wfOrder).toEqual(['visitFlow']);   // its lane still working: the plan's all the same
+  });
+
   test('only what the plan brings is revealed: its pages and areas that are not the Brief’s screens', () => {
     const r = newOnly({ 'table:Patient': 5, 'page:today': 10, 'page:reports': 12, 'area:frontDesk': 9, 'area:staff': 9, 'region:pages': 0 }, H);
     expect(r).toEqual({ 'page:reports': 12, 'area:staff': 9 });

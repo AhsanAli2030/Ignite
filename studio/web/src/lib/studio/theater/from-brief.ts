@@ -35,9 +35,12 @@ export function briefSpec(b: Brief, jobs?: Job[]): SpecState | null {
   };
 }
 
-/** The plan's picture over the Brief's: each part the plan's once its lane is done (or it has told it), the Brief's before. */
+/**
+ * The plan's picture over the Brief's: each part the plan's once its lane is done (or it has told it), the Brief's before. A change to the plan starts from the
+ * plan as it was (`snapshot`): every part is the plan's from then, so what the change writes is drawn as it is written, and nothing goes back to the Brief's.
+ */
 export function overBrief(plan: SpecState, brief: SpecState): SpecState {
-  const schema = plan.lanes.schema.state === 'done', flows = plan.lanes.workflows.state === 'done';
+  const schema = !!plan.snapshot || plan.lanes.schema.state === 'done', flows = !!plan.snapshot || plan.lanes.workflows.state === 'done';
   return {
     ...plan,
     base: schema ? plan.base : brief.base,

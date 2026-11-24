@@ -249,16 +249,37 @@ export function startSpec(slug: string): Job {
   return jobView(spec);
 }
 
-/** A change to the plan in the person's words, or a new look only. Needs a plan to start from. */
+/**
+ * A change to the plan in the person's words, or a new look only. Needs a plan to start from. A change a live app's change asked for (it needed new data: the
+ * CHANGE job's `needsSpec`) builds by itself once it passes, as the API's does with no plan gate (`buildAfterPlan`); any other waits for Approve, as before.
+ */
 export function editSpec(slug: string, prompt: string, lookOnly = false, target?: Target): Job | string {
   if (busy(slug)) return 'Something is already running for this project';
   if (!hasPlan(slug)) return 'There is no plan to change yet';
   const prev = planFor(slug)!;
   const brief = latestBrief(slug)!;
-  // the one change the prototype knows how to make to the data (Harbour's version 2)
-  const next = lookOnly ? shiftLook(prev) : /emergency contact/i.test(prompt) && slug === 'harbour' ? planOf(slug, brief.data, 2) : prev;
+  // the changes the prototype knows how to make to the data: Harbour's version 2, and a step added to its appointments' workflow
+  const next = lookOnly ? shiftLook(prev) : slug !== 'harbour' ? prev : /emergency contact/i.test(prompt) ? planOf(slug, brief.data, 2) : CONFIRM.test(prompt) ? withConfirm(prev) : prev;
   db().plans[slug] = next;
-  return jobView(queue(slug, 'SPEC', specRun(next, { prev, edit: lookOnly ? undefined : prompt, lookOnly }), { prompt: lookOnly ? LOOK_REQUEST : prompt, target }));
+  const asked = !lookOnly && jobsFor(slug).some((j) => j.kind === 'CHANGE' && j.needsSpec === prompt);
+  const script = specRun(next, { prev, edit: lookOnly ? undefined : prompt, lookOnly });
+  const row = queue(slug, 'SPEC', script, { prompt: lookOnly ? LOOK_REQUEST : prompt, target });
+  if (asked) setTimeout(() => { if (db().jobs.includes(row) && jobView(row).status === 'PASSED' && !busy(slug)) startBuild(slug); }, Math.max(0, row.startedAt + scriptLength(script) * 1000 - Date.now() + 200));
+  return jobView(row);
+}
+
+/** A change that adds a step to a workflow (the prototype's): appointments wait for the front desk to confirm them before they can be checked in. */
+const CONFIRM = /\bconfirmation step\b/i;
+function withConfirm(plan: Plan): Plan {
+  const next = structuredClone(plan), flow = next.model.workflows.find((w) => w.name === 'appointmentFlow');
+  if (!flow?.states || !flow.transitions || !flow.initial || flow.states.includes('CONFIRMED')) return next;
+  const first = flow.initial;
+  flow.states = [first, 'CONFIRMED', ...flow.states.filter((x) => x !== first)];
+  flow.transitions = [
+    { action: 'confirm', label: 'Confirm', from: 'BOOKED', to: 'CONFIRMED', roles: '@FRONT' },
+    ...flow.transitions.map((t) => (t.action === 'checkIn' ? { ...t, from: 'CONFIRMED' } : t.from === 'BOOKED' ? { ...t, from: ['BOOKED', 'CONFIRMED'] } : t)),
+  ];
+  return next;
 }
 
 /** The change a live Harbour's plan has had: what plan-spec.js's version 2 holds. */
@@ -338,7 +359,9 @@ export function requestChange(slug: string, prompt: string, pagePath?: string | 
   const pages = planFor(slug)!.screens.pages;
   const page = pages.find((p) => p.path === pagePath) ?? pages[0];
   const said = prompt || notes.map((n) => n.text).join('. ');   // the words the mock reads a change from: the person's own, else their notes'
-  const needsData = /emergency contact|\bnew (field|record|table)\b/i.test(said) ? (/emergency contact/i.test(said) ? 'Keep each patient’s emergency contact' : said) : undefined;
+  const needsData = /emergency contact/i.test(said) ? 'Keep each patient’s emergency contact'
+    : slug === 'harbour' && CONFIRM.test(said) ? 'Appointments need a confirmation step before check in'
+    : /\bnew (field|record|table)\b/i.test(said) ? said : undefined;
   const images = forJob(db(), slug, assets).map((a) => a.label);
   return jobView(queue(slug, 'CHANGE', changeRun(said, page, { needsData, shots: SHOTS[slug], images }), { prompt, pagePath: pagePath ?? null, target, ...(notes.length ? { notes } : {}), ...(assets.length ? { assets } : {}) }));
 }

@@ -240,4 +240,55 @@ test.describe('the character on the canvas', () => {
       return { front: document.elementFromPoint(mid, r.top + r.height / 2) === hit, whole: r.height >= (76 + 8) * s - 1.5, on: r.bottom <= card.top + 2 && mid >= card.left && mid <= card.right };
     }, writing)).toEqual({ front: true, whole: true, on: true });
   });
+
+  /**
+   * A change is shown where it happens (views/brief-canvas.tsx `useDirector`, build-canvas.tsx `useChanges`): a live app's change that needs new data goes to
+   * the plan, and the plan's edit adds a step to a workflow. The camera goes to that workflow before the pages, the new state is in the frame when it arrives,
+   * and the character ends on (or beside) it; then the camera is back on the pages.
+   */
+  test('a plan edit that adds a workflow step: the camera and the character go to the workflow first, and the new state arrives in the frame', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await harbour(request, 'LIVE', { onePlan: false });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/p/harbour');
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Appointments need a confirmation step');
+    await input.press('Enter');
+    const card = page.locator('.s-thread .k-change').last();
+    await expect(card).toHaveAttribute('data-state', 'data', { timeout: 15_000 });
+    // kept in the page from now on: each aim of the Build canvas, how the new state first was, and whether the character stood on (or by) its workflow's card
+    await page.evaluate(() => {
+      const KEY = 'state:appointmentFlow:CONFIRMED', CARD = 'flow:appointmentFlow';
+      const rec = { aims: [] as string[], arrived: null as null | { inside: boolean; aim: string }, by: false };
+      (window as unknown as { __ch: typeof rec }).__ch = rec;
+      const look = () => {
+        const pane = document.querySelector('.s-bc__canvas');
+        const aim = pane?.getAttribute('data-aim') ?? '';
+        if (aim && rec.aims.at(-1) !== aim) rec.aims.push(aim);
+        const st = pane?.querySelector(`[data-key="${KEY}"]:not(g)`);
+        if (pane && st && !rec.arrived) {
+          // the pane less the agents' fold over its right edge
+          const p = pane.getBoundingClientRect(), right = document.querySelector('.s-bc__agents')?.getBoundingClientRect().left ?? p.right, r = st.getBoundingClientRect();
+          rec.arrived = { inside: r.left >= p.left - 1 && r.right <= right + 1 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1, aim };
+        }
+        const hit = document.querySelector('.k-creature__hit')?.getBoundingClientRect(), c = pane?.querySelector(`[data-key="${CARD}"]:not(g)`)?.getBoundingClientRect();
+        if (hit && c && hit.width) {
+          const mid = hit.left + hit.width / 2;
+          if (Math.abs(hit.bottom - c.top) < 40 && mid >= c.left - 20 && mid <= c.right + 20) rec.by = true;
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await card.getByRole('button', { name: 'Change the plan' }).click();
+    await expect(page.locator('.s-bc__canvas')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.s-bc [data-key="state:appointmentFlow:CONFIRMED"]')).toBeVisible({ timeout: 30_000 });
+    const rec = () => page.evaluate(() => (window as unknown as { __ch: { aims: string[]; arrived: { inside: boolean; aim: string } | null; by: boolean } }).__ch);
+    // the camera is back on the pages once the change has played
+    await expect.poll(async () => { const r = await rec(); return r.aims.slice(r.aims.indexOf('flow:appointmentFlow')).some((a) => /^(region:pages|pages:)/.test(a)); }, { timeout: 20_000 }).toBe(true);
+    const r = await rec();
+    expect(r.aims, 'the camera went to the workflow the plan changed').toContain('flow:appointmentFlow');
+    expect(r.arrived, 'the new state arrived with the camera on its workflow, in the frame').toEqual({ inside: true, aim: 'flow:appointmentFlow' });
+    expect(r.by, 'the character stood on its workflow’s card').toBe(true);
+  });
 });
