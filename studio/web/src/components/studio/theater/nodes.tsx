@@ -6,16 +6,16 @@
  * moves, its name retypes, its surface steps and fades back), or leaving (it fades, its line undraws) — then settled, so a node that
  * comes into view later is simply there, never performed twice. Every piece carries `data-key` (the world's key, for the
  * Brief view to light it from a sentence) and `data-cinder-perch` (the character sits on it). Quiet everywhere but the workflows:
- * neutral surfaces, hairlines, ink, and no coloured edge for any state. A role's colour is the same everywhere it appears: its line
- * on a workflow (the one rich thing on the canvas, a transit map), its dot in a legend, on a page, a demo person, the thin top edge of its area.
+ * neutral surfaces, hairlines, ink, and no coloured edge for any state. A role's colour is the same everywhere it appears: the moves
+ * it makes on a workflow (the one rich thing on the canvas), its dot in a legend, on a page, a demo person, the thin top edge of its area.
  */
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { EdgeLabelRenderer, Handle, Position, getSmoothStepPath, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
+import { EdgeLabelRenderer, Handle, Position, getSmoothStepPath, useStore, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
 import type { MachineTransition, PageMapSection, Sketch } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { HEAD, ROW, columnWords, shownColumns } from '@/components/studio/spec/erd-model';
-import { DOT_Y, chevron, rounded } from '@/components/studio/spec/workflow-model';
+import { ARROW, boxWidth } from '@/components/studio/spec/workflow-model';
 import { srcUrl } from '@/lib/studio/api';
 import { roleVars, toneOf } from '@/lib/studio/theater/roles';
 import type {
@@ -80,7 +80,7 @@ export function RoleTag({ role, size = 'sm' }: { role: string; size?: 'sm' | 'md
 }
 
 /**
- * A role in a workflow's legend, as a button (who can do what): pressed, the workflow keeps that role's stretches and stations at full strength and the
+ * A role in a workflow's legend, as a button (who can do what): pressed, the workflow keeps that role's moves and boxes at full strength and the
  * rest fade back, and the card says what the role can do; the pointer on it shows the same until it leaves. Pressed again (or Esc), it lets go.
  * Several pressed are compared, each in its colour.
  */
@@ -110,7 +110,7 @@ function RoleToggle({ machine, role }: { machine: string; role: string }) {
   );
 }
 
-/** What each role shown on a workflow's card can do there, a line a role: each move's name lights its stretch when the pointer is on it. */
+/** What each role shown on a workflow's card can do there, a line a role: each move's name lights its move when the pointer is on it. */
 function RoleLines({ machine, roles }: { machine: string; roles: string[] }) {
   const moves = useStage((s) => s.roleMoves[machine]);
   const book = useStage((s) => s.roles);
@@ -230,8 +230,8 @@ export function RelationEdge({ sourceX, sourceY, targetX, targetY, sourcePositio
 /* ---------- the workflows ---------- */
 
 /**
- * A workflow's card: its title, its roles as a legend (each a button: who can do what), then its line, or, while roles are shown, what each of them can
- * do. Quiet: a hairline and the card's surface; the diagram under its head (a transit map: spec/workflow-model.ts) is what has colour.
+ * A workflow's card: its title, its line under it, its roles as a legend (each a button: who can do what), what the roles shown can do, then its diagram
+ * (spec/workflow-model.ts): boxes and the moves between them, the one thing on the card with colour. Quiet: a hairline and the card's surface.
  */
 export const MachineNode = memo(function MachineNode({ data }: NodeProps<Node<MachineData, 'machine'>>) {
   const ph = usePhase(data.key);
@@ -240,13 +240,13 @@ export const MachineNode = memo(function MachineNode({ data }: NodeProps<Node<Ma
   if (ph === 'hidden') return null;
   return (
     <article data-key={data.key} data-cinder-perch aria-label={`${data.label}: ${data.summary}`} className={cn('h-full w-full rounded-2xl border border-[color:var(--line)] bg-card transition-[width,height,background-color] duration-500', phaseClass(ph, 'world-fade'))}>
+      {/* (its padding is the drawing's, spec/workflow-model.ts `PAD_X`: the first box stands under the title) */}
       <header className="px-7 pt-7">
-        <h3 key={data.label} className={cn('m-0 text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]', ph === 'change' && 'world-type')}>{data.label}</h3>
-        {data.roles.length > 0 && <div className="mt-3 flex w-fit flex-wrap gap-1.5" role="group" aria-label="Who can do what" data-own-hover>{data.roles.map((r) => <RoleToggle key={r} machine={machine} role={r} />)}</div>}
-        {/* its line, or what the roles shown can do (read out as it changes) */}
-        <div className="mt-3 min-h-11" role="status" aria-live="polite">
-          {active ? <RoleLines machine={machine} roles={active.split('|')} /> : <p className="m-0 text-[15px] leading-[22px] text-[var(--text-muted)]">{data.summary}</p>}
-        </div>
+        <h3 key={data.label} className={cn('m-0 truncate text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]', ph === 'change' && 'world-type')}>{data.label}</h3>
+        <p className="m-0 mt-1 truncate text-[15px] leading-[22px] text-[var(--text-muted)]">{data.summary}</p>
+        {data.roles.length > 0 && <div className="mt-4 flex w-fit flex-wrap gap-1.5" role="group" aria-label="Who can do what" data-own-hover>{data.roles.map((r) => <RoleToggle key={r} machine={machine} role={r} />)}</div>}
+        {/* what the roles shown can do (read out as it changes): the drawing leaves room over its boxes for a line a role */}
+        <div className="mt-3" role="status" aria-live="polite">{active && <RoleLines machine={machine} roles={active.split('|')} />}</div>
       </header>
     </article>
   );
@@ -275,6 +275,7 @@ export const FlowsListNode = memo(function FlowsListNode({ data }: NodeProps<Nod
   );
 });
 
+
 const TOKEN_STEP = 450;
 /** Where the token walking a machine's happy path is: the state it is on, and the move it is making (from>to). */
 function tokenOf(s: Pick<StageState, 't' | 'reveal' | 'paths'>, machine: string): { at: string | null; move: string | null } {
@@ -290,9 +291,9 @@ function tokenOf(s: Pick<StageState, 't' | 'reveal' | 'paths'>, machine: string)
 export const tokenSpan = (n: number) => (n + 3) * TOKEN_STEP;
 
 /** The token: a small solid dot in ink, ringed by the card. It marks what is live or what just changed, and nothing else does. */
-const TOKEN = { r: 5.5, ring: 2.5 };
+const TOKEN = { r: 4.5, ring: 2 };
 
-/** The token travelling a stretch, from one end to the other in one step of its walk. */
+/** The token travelling a move, from the edge of one box to the edge of the next in one step of its walk (and resting there). */
 function Token({ d }: { d: string }) {
   const motion = useRef<SVGAnimateMotionElement>(null);
   useEffect(() => { motion.current?.beginElement(); }, [d]);
@@ -303,10 +304,16 @@ function Token({ d }: { d: string }) {
   );
 }
 
+/** The roles of the moves out of a state (who moves it on), as one string. */
+const useMovedOnBy = (machine: string, state: string) => useStage((s) => [...new Set((s.roleMoves[machine] ?? []).filter((m) => m.key.startsWith(`move:${machine}:${state}>`)).flatMap((m) => m.roles))].join('|'));
+
 /**
- * A station: its dot on the line (the first a little larger, an end a ring, a bad end a muted ring) and its name set beside it, over the dot on the track
- * and under it on a way out. Its name sits on the card's surface, so a line passing behind it never crosses its words. While roles are shown on its
- * workflow, a station none of them moves to or from fades back. The token rests on it as it walks.
+ * A state: a box on the card's raised surface with a hairline of ink round it, its name, and one quiet line under it saying what happens there: it
+ * starts here, it ends here, it stops here, else it waits for whoever moves it on (their dots, their names read out; its facts name them). The first has a small ink dot
+ * before its name, a good end an ink edge inside its hairline, a bad end its name muted. Every box of a workflow is as wide as its widest: the world
+ * gives a state's node its own name's width, and the box is drawn around the same middle as wide as the workflow's widest node. While roles are shown
+ * on its workflow, a box none of them moves to or from fades back. The pointer on it, or on one of its moves, lights it with a step of the surface
+ * (app/globals.css); the token marks the box it is on the same way.
  */
 export const StateNode = memo(function StateNode({ data, width = 0 }: NodeProps<Node<StateNodeData, 'state'>>) {
   const ph = usePhase(data.key);
@@ -314,127 +321,137 @@ export const StateNode = memo(function StateNode({ data, width = 0 }: NodeProps<
   const current = useStage((s) => tokenOf(s, data.machine).at === raw);
   const active = useActiveRoles(data.machine);
   const on = useStage((s) => (active ? !!s.stateRoles[data.key]?.some((r) => active.split('|').includes(r)) : true));
-  const track = data.along >= 0;
-  const y = track ? DOT_Y.track : DOT_Y.branch;
-  const size = data.initial ? 16 : data.final ? 16 : 12;
+  const technical = useStage((s) => s.detail === 'technical');
+  // lit: the pointer on it or its facts open; softer, the pointer on one of its moves (`move:<machine>:<from>><to>:<action>`)
+  const lit = useStage((s) => {
+    if (s.hover === data.key || s.open === data.key) return 'on';
+    const [kind, machine, ends = ''] = (s.hover ?? '').split(':');
+    return kind === 'move' && machine === data.machine && ends.split('>').includes(raw) ? 'soft' : undefined;
+  });
+  const by = useMovedOnBy(data.machine, raw);
+  const book = useStage((s) => s.roles);
+  // (as wide as the layout made every box of its workflow: spec/workflow-model.ts `boxWidth` of the workflow's states, read from the world's nodes)
+  const w = useStore((s) => {
+    const states: string[] = [];
+    let initial = '';
+    for (const x of s.nodeLookup.values()) {
+      const d = x.data as StateNodeData, name = d.key?.split(':').slice(2).join(':');
+      if (x.type !== 'state' || d.machine !== data.machine || !name) continue;
+      states.push(name);
+      if (d.initial) initial = name;
+    }
+    return boxWidth({ states, initial });
+  });
+  const who = by ? by.split('|') : [];
+  const said = technical ? raw : data.initial ? 'Start' : data.final ? (data.bad ? 'Stops here' : 'Ends here') : null;
+  const dots = !technical && !data.initial && !data.final && who.length > 0;
   return (
-    <div className="h-full w-full">
+    <div className="relative h-full w-full">
       <Handle type="target" position={Position.Top} className={HIDDEN_HANDLE} />
       <Handle type="source" position={Position.Bottom} className={HIDDEN_HANDLE} />
       {ph !== 'hidden' && (
         <div
-          data-key={data.key} data-cinder-perch
-          // (a mark on a station steps the ground of its name, `--station-bg`, never its whole box: the line runs on through its dot)
-          className={cn('relative h-full w-full cursor-pointer !bg-transparent transition-opacity duration-[var(--dur-base)]', phaseClass(ph, 'world-pop'), current && 'world-token')}
-          style={{ opacity: on ? 1 : 0.25 }}
+          data-key={data.key} data-cinder-perch data-lit={lit}
+          // (its ground is a class, so a mark from elsewhere, a step of the surface, is drawn over it; `left`, not a transform: it arrives with a scale)
+          className={cn('wf-box absolute top-0 flex h-full cursor-pointer flex-col justify-center rounded-xl border px-4 transition-[opacity,background-color] duration-[var(--dur-base)]', data.final && !data.bad && 'wf-box--end', phaseClass(ph, 'world-pop'), current && 'world-token')}
+          style={{ width: w, left: (width - w) / 2, opacity: on ? undefined : 0.2 }}
         >
-          <span
-            className={cn('absolute left-1/2 max-w-full -translate-x-1/2 truncate whitespace-nowrap rounded-md px-1.5 text-[15px] font-medium leading-5 transition-[background-color] duration-[var(--dur-base)]', track ? 'top-0' : 'bottom-0', data.final && data.bad ? 'text-[var(--text-secondary)]' : 'text-[var(--text)]', ph === 'change' && 'world-type')}
-            style={{ background: 'var(--station-bg, var(--card))', maxWidth: width }}
-          >
-            {data.label}
+          <span className={cn('flex min-w-0 items-center gap-2 text-[15px] font-medium leading-5', data.final && data.bad ? 'text-[var(--text-muted)]' : 'text-[var(--text)]', ph === 'change' && 'world-type')}>
+            {data.initial && <span role="img" aria-label="Starts here" className="size-2 shrink-0 rounded-full bg-[var(--text)]" />}
+            <span className="truncate">{data.label}</span>
           </span>
-          <span
-            role={data.initial ? 'img' : undefined} aria-label={data.initial ? 'Starts here' : undefined}
-            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition-[background-color,box-shadow] duration-300"
-            style={{
-              left: '50%', top: y, width: size, height: size,
-              background: data.final ? 'var(--card)' : 'var(--text)',
-              boxShadow: data.final ? `inset 0 0 0 ${data.bad ? 2.5 : 3}px ${data.bad ? 'var(--text-muted)' : 'var(--text)'}, 0 0 0 3px var(--card)` : '0 0 0 3px var(--card)',
-            }}
-          />
-          {current && <span aria-hidden className="world-pop absolute -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: '50%', top: y, width: TOKEN.r * 2, height: TOKEN.r * 2, background: 'var(--text)', boxShadow: `0 0 0 ${TOKEN.ring}px var(--card)` }} />}
-          {data.loops.length > 0 && (
-            <span className="absolute flex gap-2 whitespace-nowrap text-[12px] text-[var(--text-muted)]" style={{ left: `calc(50% + ${size / 2 + 8}px)`, top: y - (track ? -8 : 9) }}>
-              {data.loops.slice(0, 2).map((l) => <span key={l}>↻ {l}</span>)}
-            </span>
-          )}
+          <span className="mt-1 flex h-4 min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] leading-4 text-[var(--text-muted)]">
+            {said && <span className={cn('truncate', technical && 'font-mono text-[11px]')}>{said}</span>}
+            {dots && (
+              <>
+                <span aria-hidden>Waits for</span>
+                <span className="flex shrink-0 items-center gap-1">{who.map((r) => <RoleDot key={r} role={r} />)}</span>
+                <span className="k-sr">Waits for {who.map((r) => toneOf(book, r)?.label ?? human(r.replace(/^@/, '').toLowerCase())).join(', ')}</span>
+              </>
+            )}
+            {data.loops.length > 0 && <span className="min-w-0 truncate">↻ {data.loops.join(', ')}</span>}
+          </span>
         </div>
       )}
     </div>
   );
 });
 
-/** What a move sets off that is worth a mark (every move changes its record: that one goes without saying). */
-const EFFECT_ICON: Record<string, string> = { notify: 'bell', create: 'plus' };
-
-/**
- * A move's name as it is set along its stretch: its words in ink, its marks muted (by itself, checks a rule, what it does, a wait: the facts on a press
- * say them in words), a colour dot per role that makes it, and their names while the pointer is on the move.
- */
-function MoveName({ moveKey, t }: { moveKey: string; t: MachineTransition }) {
-  const lit = useStage((s) => s.hover === moveKey);
+/** A move's name on its line: its words, then a dot per role that makes it (faded for a role not shown while roles are), and their names read out. */
+function MoveName({ t, shown }: { t: MachineTransition; shown: string[] | null }) {
   const book = useStage((s) => s.roles);
-  const marks = [t.system && ['gear-six', 'Happens by itself'], t.guarded && ['shield-check', 'Checks a rule first'], ...[...new Set(t.effects)].slice(0, 3).map((k) => EFFECT_ICON[k] && [EFFECT_ICON[k], k]), t.timeout && ['hourglass', t.timeout]].filter(Boolean) as [string, string][];
   return (
     <>
-      <span className="text-[var(--text)]">{t.label}</span>
-      {marks.map(([icon, say]) => <span key={icon + say} role="img" aria-label={say} className="text-[var(--text-muted)]"><Icon name={icon} size="sm" /></span>)}
+      <span>{t.label}</span>
       {t.roles.length > 0 && (
-        <span className="ml-0.5 flex items-center gap-1">
-          {t.roles.map((r) => <RoleDot key={r} role={r} size={7} />)}
-          {/* who makes it, in words: shown while the pointer is on the move, read out always */}
-          <span className={lit ? 'ml-0.5 text-[12px] text-[var(--text-muted)]' : 'k-sr'}>{t.roles.map((r) => toneOf(book, r)?.label ?? human(r.replace(/^@/, '').toLowerCase())).join(', ')}</span>
+        <span className="flex items-center gap-1">
+          {t.roles.map((r) => <span key={r} className="flex transition-opacity duration-[var(--dur-base)]" style={{ opacity: shown && !shown.includes(r) ? 0.3 : undefined }}><RoleDot role={r} size={7} /></span>)}
         </span>
       )}
+      <span className="k-sr">{t.system ? 'Happens by itself' : t.roles.map((r) => toneOf(book, r)?.label ?? human(r.replace(/^@/, '').toLowerCase())).join(', ')}</span>
     </>
   );
 }
 
 /**
- * A move: a stretch of its role's line, in that role's colour; a move several roles make runs as their lines side by side, like a shared track; a move
- * that happens by itself is a dotted stretch in muted ink; a move back carries a small chevron where it arrives. Its name is set along it (under the
- * stretch on the track, on it elsewhere). While roles are shown on its workflow, a move none of them makes fades back. The token travels it.
+ * A move: a connector from the edge of one box to the edge of another, in the colour of the role that makes it (the first of several, whose others are dots
+ * on its name; while roles are shown, the first of them that makes it), dotted in muted ink for a move that happens by itself, with a small solid arrowhead
+ * on the edge of the box it arrives at. Its name sits on it, on a plate of the card's surface, the line passing behind. The pointer on it, on its name or on
+ * one of its boxes, or its facts open, lights it (a step wider, in ink for a dotted one: app/globals.css); while roles are shown on its workflow, a move none
+ * of them makes fades back. The token travels it, and rests at the end of the last.
  */
 export function MoveEdge({ data }: EdgeProps<Edge<MoveEdgeData, 'move'>>) {
   const ph = usePhase(data?.key ?? '');
-  const hot = useStage((s) => !!data && tokenOf(s, data.machine).move === `${data.from}>${data.t.to}`);
+  const token = useStage((s) => {
+    if (!data) return null;
+    const k = tokenOf(s, data.machine), p = s.paths[data.machine];
+    return k.move === `${data.from}>${data.t.to}` ? 'travel' : !k.move && k.at === data.t.to && p?.[p.length - 2] === data.from ? 'rest' : null;
+  });
+  const lit = useStage((s) => !!data && [data.key, `state:${data.machine}:${data.from}`, `state:${data.machine}:${data.t.to}`].includes(s.hover ?? '') || (!!data && s.open === data.key));
   const reduced = useStage((s) => s.reduced);
   const book = useStage((s) => s.roles);
   const active = useActiveRoles(data?.machine ?? '');
   if (!data || ph === 'hidden' || data.route.points.length < 2) return null;
-  const t = data.t, r = data.route, label = r.label;
+  const t = data.t, r = data.route, label = r.label, at = r.at ?? { x: 0, y: 0 };
   const shown = active ? active.split('|') : null, mine = shown ? t.roles.filter((x) => shown.includes(x)) : t.roles, dim = !!shown && !mine.length;
-  const colours = t.system || !t.roles.length ? [null] : (mine.length ? mine : t.roles).slice(0, 3).map((x) => { const tone = toneOf(book, x); return tone ? roleVars(tone).line : null; });
-  const at = r.at ?? { x: 0, y: 0 };
-  const [a, b] = [{ x: r.points[0].x - at.x, y: r.points[0].y - at.y }, { x: r.points[r.points.length - 1].x - at.x, y: r.points[r.points.length - 1].y - at.y }];
-  const d = r.d ?? rounded(r.points.map((p) => ({ x: p.x - at.x, y: p.y - at.y })));
-  // the lines side by side: offset across the stretch's way, centred on it
-  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len }, GAP = 3.5;
+  const lead = t.system ? null : mine[0] ?? t.roles[0];
+  const tone = lead ? toneOf(book, lead) : null;
+  const colour = tone ? roleVars(tone).line : lit ? 'var(--text)' : 'var(--text-muted)';
+  // the arrowhead: its tip on the box's edge, its foot where the line ends
+  const { tip, dir } = r, f = { x: tip.x - dir.x * ARROW.len, y: tip.y - dir.y * ARROW.len }, [nx, ny] = [-dir.y * ARROW.half, dir.x * ARROW.half];
   const drawing = ph === 'enter' || ph === 'change';
-  const into = a.y === b.y ? -1 : Math.sign(a.y - b.y);   // a move back arrives from over the track (an arc), or from under it (a way back up)
   return (
-    <g data-key={data.key} className={ph === 'leave' ? 'world-leave' : undefined} transform={`translate(${at.x} ${at.y})`} style={{ opacity: dim ? 0.2 : 1, transition: 'opacity var(--dur-base) var(--ease-out)' }}>
-      {colours.map((c, i) => {
-        const o = (i - (colours.length - 1) / 2) * GAP;
-        return (
-          <path
-            key={i} data-line d={d} fill="none" transform={o ? `translate(${n.x * o} ${n.y * o})` : undefined}
-            stroke={c ?? 'var(--text-muted)'} strokeWidth={colours.length > 1 ? 2.5 : 3} strokeLinecap="round" strokeDasharray={drawing || ph === 'leave' ? undefined : t.system ? '0.1 6' : undefined}
-            pathLength={drawing || ph === 'leave' ? 1 : undefined} className={drawing ? 'world-draw' : ph === 'leave' ? 'world-undraw' : undefined}
-            style={{ transition: 'stroke 500ms var(--ease-out), stroke-width 200ms var(--ease-out)' }}
-          />
-        );
-      })}
-      {r.back && <path d={chevron({ x: b.x, y: b.y + into * 22 }, { x: b.x, y: b.y + into * 12 })} fill="none" stroke={colours[0] ?? 'var(--text-muted)'} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className={drawing ? 'world-show' : undefined} />}
-      {/* the stretch takes the pointer along all of it, wider than it is drawn */}
-      <path data-hit d={d} fill="none" stroke="transparent" strokeWidth={18} style={{ pointerEvents: 'stroke', cursor: 'pointer' }} />
-      {hot && !reduced && <Token d={d} />}
-      {label && data.label && (
-        <EdgeLabelRenderer>
-          <div
-            data-key={data.key}
-            className={cn(
-              // (a name takes the pointer: it lights its move and opens its facts, and the character sees its words)
-              'nodrag nopan pointer-events-auto absolute flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 text-[13px] leading-[22px] transition-[background-color,opacity] duration-[var(--dur-base)]',
-              drawing && 'world-show', ph === 'leave' && 'world-leave',
-            )}
-            style={{ transform: `translate(-50%, -50%) translate(${label.x + label.w / 2}px, ${label.y + label.h / 2}px)`, background: 'var(--station-bg, var(--card))', opacity: dim ? 0.25 : undefined }}
-          >
-            <MoveName moveKey={data.key} t={t} />
-          </div>
-        </EdgeLabelRenderer>
-      )}
+    // (the drawing's place is the outer group's: a move that leaves shrinks a little about its own middle, and that transform would replace it)
+    <g transform={`translate(${at.x} ${at.y})`}>
+      <g data-key={data.key} data-move data-lit={lit || undefined} className={ph === 'leave' ? 'world-leave' : undefined} style={{ opacity: dim ? 0.2 : undefined, transition: 'opacity var(--dur-base) var(--ease-out)', transformBox: 'fill-box', transformOrigin: 'center' }}>
+        <path
+          data-line d={r.d} fill="none" stroke={colour} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={drawing || ph === 'leave' ? undefined : t.system ? '0.1 5' : undefined}
+          pathLength={drawing || ph === 'leave' ? 1 : undefined} className={drawing ? 'world-draw' : ph === 'leave' ? 'world-undraw' : undefined}
+        />
+        <path d={`M ${tip.x} ${tip.y} L ${f.x + nx} ${f.y + ny} L ${f.x - nx} ${f.y - ny} Z`} fill={colour} className={drawing ? 'world-show' : undefined} style={{ transition: 'fill 500ms var(--ease-out)' }} />
+        {/* the line takes the pointer along all of it, wider than it is drawn */}
+        <path data-hit d={r.d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: 'stroke', cursor: 'pointer' }} />
+        {token === 'travel' && !reduced && <Token d={`${r.d} L ${tip.x} ${tip.y}`} />}
+        {token === 'rest' && <circle cx={tip.x} cy={tip.y} r={TOKEN.r} fill="var(--text)" stroke="var(--card)" strokeWidth={TOKEN.ring} style={{ pointerEvents: 'none' }} />}
+        {label && data.label && (
+          <EdgeLabelRenderer>
+            {/* (its place is the wrapper's: a name that leaves shrinks a little, and that transform would replace it) */}
+            <div className="pointer-events-none absolute" style={{ transform: `translate(-50%, -50%) translate(${label.x + label.w / 2}px, ${label.y + label.h / 2}px)` }}>
+              <div
+                data-key={data.key}
+                className={cn(
+                  // (a name takes the pointer: it lights its move and opens its facts, and the character sees its words)
+                  'nodrag nopan pointer-events-auto flex h-6 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13px] font-medium leading-6 text-[var(--text)] transition-[background-color,opacity] duration-[var(--dur-base)]',
+                  drawing && 'world-show', ph === 'leave' && 'world-leave',
+                )}
+                style={{ background: 'var(--station-bg, var(--card))', opacity: dim ? 0.2 : undefined }}
+              >
+                <MoveName t={t} shown={shown} />
+              </div>
+            </div>
+          </EdgeLabelRenderer>
+        )}
+      </g>
     </g>
   );
 }

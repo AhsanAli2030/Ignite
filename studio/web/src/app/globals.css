@@ -244,7 +244,17 @@
 .world-fade { animation: studio-rise 600ms var(--ease-quiet) both; }
 .world-show { animation: world-show 320ms ease 560ms both; }
 .world-bar { transform-origin: left center; animation: world-bar 900ms var(--ease-quiet) both; }
-/* .world-token: the station the token stands on (a marker: the token is drawn on its dot, theater/nodes.tsx) */
+/* a workflow's state (theater/nodes.tsx StateNode): a box on the card's raised surface, a hairline of ink round it; a good end an ink edge inside its
+   hairline. Lit (the pointer on it, softer on one of its moves) and the box the token is on (.world-token): a step of ink over its surface, which reads
+   in the dark too, where the raised surface and the hover surface are a shade apart */
+.theater .wf-box { background-color: var(--surface-raised); border-color: color-mix(in oklab, var(--text) 12%, transparent); box-shadow: var(--shadow-control); }
+.theater .wf-box--end { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 45%, transparent), var(--shadow-control); }
+.theater .wf-box[data-lit='soft'] { background-color: color-mix(in oklab, var(--text) 4%, var(--surface-raised)); }
+.theater .wf-box:is([data-lit='on'], .world-token) { background-color: color-mix(in oklab, var(--text) 7%, var(--surface-raised)); }
+/* a workflow's move (MoveEdge): 2 px, a step wider lit (the pointer on it or on one of its boxes, its facts open); a mark from elsewhere (a sentence
+   pointing at it) steps its name's plate, never its weight */
+.theater g[data-move] > path[data-line] { stroke-width: 2px !important; transition: stroke 500ms var(--ease-out), stroke-width var(--dur-hover) var(--ease-out); }
+.theater g[data-move][data-lit] > path[data-line] { stroke-width: 3px !important; }
 @keyframes world-draw { to { stroke-dashoffset: 0; } }
 @keyframes world-show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes world-fill { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
