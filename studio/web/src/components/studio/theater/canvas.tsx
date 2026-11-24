@@ -37,13 +37,16 @@
  *   laid out again during one. A pane that changes size frames the same thing again at once, where it was, as it moves (no flight). With reduced
  *   motion flights cut, with a short crossfade.
  * - `rest`: what `'fit'` frames when the whole world is too small to read (the Brief view: where its last turn's change began).
+ * - `clear`: what the camera keeps clear of besides `insets` for a while (the Build view's close-up): it moves the frame, never the layout.
  * - `follow` and `onTakeOver`: the camera follows its aim until the person moves it themselves (a drag or a scroll); then
  *   `onTakeOver` is called. Without `follow` the canvas decides: it follows again when its aim or the world changes.
  * - `live`: what a running build adds, many times a second: the app's `design` (else the Spec's look, else the Brief's),
  *   whether the canvas has taken the app's `accent`, whether the page cards have `grown` into frames, the site map's
  *   `mapPhase`, the Build's `pages` by id (else `input.built`), the writers' `drafts`, `mapped` times, the page in
  *   `focus`, the look agent's `thinking`, the `mappers` on pages.
- * - `onPress(key, el)`: a press on a piece (a page card opens its zoom from `el`'s box; a piece opens its sentence).
+ * - `onPress(key, el)`: a press on a piece (a piece opens its sentence on the Brief view, its file in Technical on the Build view). The press also opens
+ *   the piece's facts beside it (./inspect.tsx), and the pointer on a piece lights it with what it is joined to; the camera never moves for either.
+ * - `onOpen(page, el)`: a page's facts offer Open (the Build view's page zoom, from the card `el`).
  * - `reduced`: hold still (end states, camera cuts). The caller reads the person's setting (`useReducedMotion`).
  * - `still`: the world changes without playing it (an answer's preview on the Brief view): nothing arrives, changes or leaves,
  *   nothing glides, the camera cuts (to where it differs, when what is framed is too big to read whole); and the world is not kept (what comes after is compared with, and grows from, the world before
@@ -51,7 +54,8 @@
  * - `onApply(at)`: a world laid out from a new `input` is on the canvas, at `at` on the canvas's clock (a director times what
  *   follows from it).
  * - `overlay(world)`: what the caller draws over the world, in the world's own coordinates (the Brief view's question notes).
- * Every piece carries `data-key` (its key above) and `data-cinder-perch` (the character sits on it).
+ * Every piece carries `data-key` (its key above) and `data-cinder-perch` (the character sits on it). The canvas is `data-cinder-whole`: the character
+ * stands whole on its pieces, in front of them, never sunk behind a card's edge (creature/live.ts `sizeAt`).
  */
 import '@xyflow/react/dist/style.css';
 
@@ -62,10 +66,12 @@ import { machineOf, workflowKey, type DesignTokens } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
 import { happyPath } from '@/components/studio/spec/workflow-model';
 import type { Detail } from '@/lib/studio/detail';
+import { roleIndex } from '@/lib/studio/theater/links';
 import { roleBook } from '@/lib/studio/theater/roles';
 import type { PageDraft, RegionKey } from '@/lib/studio/theater/types';
 import { REGION_TITLE, ROWS, layoutWorld, worldShape, type Rect, type World, type WorldEdge, type WorldInput, type WorldNode } from '@/lib/studio/theater/world';
 import { cn } from '@/lib/utils';
+import { Lights, PiecePopover, pieceOf } from './inspect';
 import { edgeTypes, nodeTypes, tokenSpan } from './nodes';
 import { ENTER_MS, LEAVE_MS, useStage, type StageState } from './store';
 
@@ -83,8 +89,10 @@ export type CanvasProps = {
   follow?: boolean;
   onTakeOver?: () => void;
   insets?: Insets;
+  clear?: Insets;
   live?: Partial<Live>;
   onPress?: (key: string, el: HTMLElement) => void;
+  onOpen?: (page: string, el: HTMLElement) => void;
   reduced?: boolean;
   still?: boolean;
   onApply?: (at: number) => void;
@@ -103,6 +111,8 @@ const MAX_ZOOM: Record<Target['zoom'], number> = { fit: 1, storyboard: 0.55, reg
 export const FLOOR = 0.8;
 const INSETS: Insets = { top: 32, right: 32, bottom: 32, left: 32 };
 const NO_DRAFTS: Record<string, PageDraft> = {};
+/** (React Flow lets a node or a move take the pointer only when something listens for its press) */
+const noop = () => {};
 
 /** A node's key: what `reveal`, `data-key` and the store know it by. */
 const keyOf = (n: WorldNode) => ('key' in n.data ? n.data.key : n.type === 'region' ? `region:${n.data.region}` : n.id);
@@ -308,7 +318,9 @@ function hubOf(world: World): Rect | undefined {
 
 /* ---------- the canvas ---------- */
 
-function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, follow, onTakeOver, insets = INSETS, live, onPress, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
+function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, follow, onTakeOver, insets = INSETS, clear, live, onPress, onOpen, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
+  // the frame: the pane less `insets` and `clear` (the layout reads `insets` alone)
+  const frame = clear ? { top: Math.max(insets.top, clear.top), right: Math.max(insets.right, clear.right), bottom: Math.max(insets.bottom, clear.bottom), left: Math.max(insets.left, clear.left) } : insets;
   const { resolvedTheme } = useTheme();
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -408,6 +420,7 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
   const book = useMemo(() => roleBook(input.brief, input.spec.roles), [input.brief, input.spec.roles]);
   const paths = useMemo(() => pathsOf(full), [full]);
   const pages = useMemo(() => Object.fromEntries(input.built.map((p) => [p.id, p])), [input.built]);
+  const roleOf = useMemo(() => (world ? roleIndex(world) : null), [world]);
   const design = live?.design ?? input.spec.look?.design ?? (input.brief?.look?.tokens as DesignTokens | undefined) ?? null;
   useEffect(() => {
     useStage.setState({
@@ -429,8 +442,49 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
       focus: live?.focus ?? null,
       thinking: live?.thinking ?? null,
       mappers: live?.mappers ?? {},
+      roleMoves: roleOf?.moves ?? {},
+      stateRoles: roleOf?.states ?? {},
     });
   });
+
+  // what the person points at and presses (./inspect.tsx): a press opens a piece's facts (again: closes them); Esc closes them, then lets go of the roles
+  // pressed on a workflow's card; a press outside the canvas closes them. All of it is the canvas's own: gone with it
+  const kbd = useRef(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || box.current?.closest('[inert]')) return;   // (under a page zoomed into, Esc is the zoom's)
+      const s = useStage.getState();
+      if (s.open) { e.preventDefault(); useStage.setState({ open: null }); }
+      else if (Object.values(s.roleFocus).some((x) => x.length) || s.peek) { e.preventDefault(); useStage.setState({ roleFocus: {}, peek: null }); }
+    };
+    const away = (e: PointerEvent) => { if (useStage.getState().open && !box.current?.contains(e.target as Element)) useStage.setState({ open: null }); };
+    // a role named outside the canvas (the thread's role chips) is shown on every workflow it acts in, until it is let go
+    const roleFrom = (e: Event) => { const role = (e as CustomEvent<{ role: string | null }>).detail?.role ?? null; useStage.setState((s) => (role ? { peek: { machine: '*', role } } : s.peek?.machine === '*' ? { peek: null } : {})); };
+    window.addEventListener('studio:role-focus', roleFrom);
+    // (the capture phase: a view's own Esc, the page zoom's or the brief's, hears it after the canvas has had it)
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', away);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('studio:role-focus', roleFrom);
+      useStage.setState({ hover: null, open: null, roleFocus: {}, peek: null });
+    };
+  }, []);
+  const onPointerOver = (e: React.PointerEvent) => {
+    if ((e.target as Element).closest?.('[data-own-hover]')) return;   // the popover's and a card's roles light what they name themselves
+    const k = pieceOf(e.target, box.current)?.key ?? null;
+    if (k !== useStage.getState().hover) useStage.setState({ hover: k });
+  };
+  const onClick = (e: React.MouseEvent) => {
+    const t = e.target as Element;
+    if (t.closest?.('[data-own-hover]')) return;
+    const p = pieceOf(t, box.current), ctl = t.closest?.('button, a, summary');
+    if (!p || (ctl && ctl !== p.el && p.el.contains(ctl))) return;   // a control inside a piece is its own
+    kbd.current = window.Kiln.byKey();
+    onPress?.(p.key, p.el);
+    useStage.setState((s) => ({ open: s.open === p.key ? null : p.key }));
+  };
 
   // the camera: its aim, until the person takes it; without `follow` from the caller, following again when the aim or the world changes
   const aimKey = JSON.stringify(camera), restKey = JSON.stringify(rest ?? null);
@@ -446,6 +500,8 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
     <div
       ref={box}
       className={cn('theater relative isolate h-full w-full overflow-hidden bg-background', flying && 'world-flying', still && 'world-still', className)}
+      data-cinder-whole
+      onPointerOver={onPointerOver} onPointerLeave={() => useStage.setState({ hover: null })} onClick={onClick}
       data-accent={live?.accent ? 'app' : 'studio'}
       data-fitted={fitted || undefined}
       data-motion={reduced ? 'reduce' : undefined}
@@ -468,14 +524,19 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
           // the person moved the camera themselves: stop following until they ask (or, left to the canvas, until its aim changes)
           // (a flight begun while a wheel is still turning is told with that wheel's event: older than the flight, it is not the person's)
           onMove={(e) => { if (e && e.timeStamp >= flewAt.current) { setTakenAt(`${aimKey}|${shape}`); onTakeOver?.(); } }}
-          onNodeClick={onPress ? (e, n) => { const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-key]') ?? (e.currentTarget as HTMLElement); onPress(keyOf(n as unknown as WorldNode), el); } : undefined}
+          // (a press on a piece is the canvas's own, `onClick` above: a node and a move's label alike; a press on the canvas between them closes the facts)
+          onNodeClick={noop}
+          onEdgeClick={noop}
+          onPaneClick={() => useStage.setState({ open: null })}
           colorMode={resolvedTheme === 'dark' ? 'dark' : 'light'}
           proOptions={{ hideAttribution: true }}
           onInit={() => setReady(true)}
         >
           <Background variant={BackgroundVariant.Dots} gap={26} size={1.1} color="var(--line-strong)" />
-          <Camera target={target} hots={hots} follow={following} insets={insets} reduced={reduced} box={box} size={size} onFlying={setFlying} onFitted={() => setFitted(true)} ready={ready} still={still} flewAt={flewAt} />
+          <Camera target={target} hots={hots} follow={following} insets={frame} reduced={reduced} box={box} size={size} onFlying={setFlying} onFitted={() => setFitted(true)} ready={ready} still={still} flewAt={flewAt} />
           {overlay && <ViewportPortal>{overlay(world)}</ViewportPortal>}
+          <Lights world={world} spec={input.spec} />
+          <PiecePopover world={world} spec={input.spec} box={box} kbd={kbd} room={frame} onOpen={onOpen} />
         </ReactFlow>
       ) : (
         <div className="grid h-full place-items-center text-[14px] text-muted-foreground">Laying out the canvas</div>

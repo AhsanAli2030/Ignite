@@ -13,7 +13,9 @@
  * launch's steps, and the agents in a fold at its right edge (open from 1280 px in Simple, a button otherwise). The scenes are the view's head
  * (`SceneRail`, build-view.tsx). The person can pan and zoom at any time; Follow gives the camera back to the build. The character sits on what is being
  * made: the workflow or table being drawn, the site map's areas while it is planned, the page being written; it flares at the end, attends a page that
- * failed. A press on a piece is the view's (`onPress`): a page card opens its zoom from the card's box, a piece in Technical its file.
+ * failed. A press on a piece opens its facts beside it (theater/inspect.tsx), and is the view's too (`onPress`: a piece in Technical opens its file); a
+ * page's facts offer Open (`onOpen`: its zoom, from the card's box). The close-up keeps clear of the page being written: the camera frames it in the room the
+ * close-up leaves (on the side that leaves more); minimized, the close-up is a chip in its corner and the camera has the whole canvas again.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
@@ -212,12 +214,13 @@ type Props = {
   failedPage: string | null;
   cinder: CinderApi | null;
   onPress: (key: string, el: HTMLElement) => void;
+  onOpen?: (page: string, el: HTMLElement) => void;
   /** The element the page zoom moves and fades (the canvas's own), for the view to hand it. */
   rootRef: RefObject<HTMLDivElement | null>;
   className?: string;
 };
 
-export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollow, outcome, current, watched, failedPage, cinder, onPress, rootRef, className }: Props) {
+export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollow, outcome, current, watched, failedPage, cinder, onPress, onOpen, rootRef, className }: Props) {
   const { th, input, reveal, live, name } = stage;
   const router = useRouter();
   const q = useSearchParams();
@@ -226,6 +229,16 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
   const [agents, setAgents] = useState<boolean | null>(null);   // the person's choice; until then, open where there is room
   const open = agents ?? (wide && detail === 'simple');
   useCharacter(rootRef, stage, cinder, current, outcome, watched, failedPage);
+  // the close-up: whether the person minimized it, and its size and the canvas's while it is drawn (the camera keeps clear of it)
+  const [mini, setMini] = useState(false);
+  const [closeUp, setCloseUp] = useState<{ w: number; h: number; W: number; H: number } | null>(null);
+  const seeCloseUp = useCallback((el: HTMLDivElement | null) => {
+    const pane = rootRef.current;
+    if (!el || !pane) return;
+    const ro = new ResizeObserver(() => setCloseUp(el.offsetHeight ? { w: el.offsetWidth, h: el.offsetHeight, W: pane.clientWidth, H: pane.clientHeight } : null));
+    ro.observe(el); ro.observe(pane);
+    return () => { ro.disconnect(); setCloseUp(null); };
+  }, [rootRef]);
 
   // a page named in the thread: the camera flies to it, and Follow gives it back
   useEffect(() => {
@@ -247,20 +260,28 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
   const working = th?.tracks.filter((x) => x.state === 'working' && x.kind === 'ai').length ?? 0;
   const until = th ? (th.m.done ?? th.m.stopped ?? th.t) + 4000 : 0;
   const RAIL_W = 304;
+  // the room the camera keeps clear of: the foot's controls and the agents' fold; and, while it is drawn, the close-up (on its side or above it, whichever
+  // leaves the larger frame), which moves the frame but never the layout
+  const ins = { top: 24, right: open ? RAIL_W + 32 : 24, bottom: 72, left: 24 };
+  let clear: typeof ins | undefined;
+  if (closeUp && !mini && th?.frame.scene === 'pages') {
+    const { W, H } = closeUp, side = { ...ins, right: ins.right + closeUp.w }, above = { ...ins, bottom: 64 + closeUp.h + 16 };
+    clear = (W - side.left - side.right) * (H - side.top - side.bottom) >= (W - above.left - above.right) * (H - above.top - above.bottom) ? side : above;
+  }
   return (
     <div className={cn('s-bc', className)} data-agents={open ? 'open' : 'folded'}>
       <div className="s-bc__canvas" ref={rootRef}>
         <Canvas
           input={input} detail={detail} reduced={reduced} t={th?.t} reveal={reveal}
           camera={aimOf(stage, picked, current)} follow={follow} onTakeOver={() => setFollow(false)}
-          insets={{ top: 24, right: open ? RAIL_W + 32 : 24, bottom: 72, left: 24 }}
-          live={live} onPress={onPress}
+          insets={ins} clear={clear}
+          live={live} onPress={onPress} onOpen={onOpen}
         />
       </div>
       {th && (
         <div className="s-bc__hud" style={{ right: open ? RAIL_W + 12 : 0 }}>
           {th.frame.scene === 'launch' && !ended && <LaunchSteps step={th.frame.launch} name={name} className="s-bc__launch" />}
-          {th.frame.scene === 'pages' && <CloseUp titleOf={titleOf} className="s-bc__closeup" />}
+          {th.frame.scene === 'pages' && <div ref={seeCloseUp} className="s-bc__closeup pointer-events-none [&>*]:pointer-events-auto"><CloseUp titleOf={titleOf} minimized={mini} onMinimize={setMini} className="w-full" /></div>}
           <Controls
             className="s-bc__foot"
             follow={follow && !picked} onFollow={() => { setPicked(null); setFollow(true); }} onOverview={() => { setPicked('overview'); setFollow(true); }}

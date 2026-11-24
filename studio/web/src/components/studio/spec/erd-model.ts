@@ -79,11 +79,14 @@ export function erdDoc(state: SpecState, { showBase }: { showBase: boolean }): E
   return { tables, relations: relations.filter((r) => ids.has(r.from) && ids.has(r.to) && r.from !== r.to) };
 }
 
-/** ELK's options for the data model: layered left to right, orthogonal links, the model's own order kept. */
+/**
+ * ELK's options for the data model: layered left to right, orthogonal links, the model's own order kept. Tables one over another are as far apart as page cards
+ * are (theater/world.ts `PAGE_GAP_Y`): the character stands whole on a table's edge, clear of the table above.
+ */
 export const ERD_LAYOUT = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
-  'elk.spacing.nodeNode': '44',
+  'elk.spacing.nodeNode': '84',
   'elk.layered.spacing.nodeNodeBetweenLayers': '90',
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',

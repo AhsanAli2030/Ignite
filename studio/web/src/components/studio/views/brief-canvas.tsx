@@ -161,15 +161,21 @@ const pointedAt = (t: Element) => t.closest<HTMLElement>('[data-note]')?.dataset
 const sel = (k: string) => `[data-key="${CSS.escape(k)}"]`;
 /** A length on screen, whatever the camera's zoom (`--cv-z`, written by the notes' layer). */
 const px = (n: number) => `calc(${n}px / var(--cv-z, 1))`;
-/** What each mark looks like: on a piece (its outline), and on a line (its stroke); the same on screen at any zoom. */
+/**
+ * What each mark looks like: on a piece, and on a line (its stroke); the same on screen at any zoom. Lit and hot (a sentence pointing at it, a spark landed
+ * on it) are steps of the neutral surface under the piece, never a coloured edge; an answer's preview is drawn dashed in muted ink, what it would take away
+ * dashed and faint.
+ */
 const LOOK: Record<'lit' | 'hot' | Mark, [string, string]> = {
-  lit: [`outline: ${px(2.5)} solid var(--theater-accent); outline-offset: ${px(3)};`, `stroke-width: ${px(3.5)} !important;`],
-  hot: [`box-shadow: 0 0 0 ${px(3)} color-mix(in oklab, var(--ember) 60%, transparent), 0 0 ${px(18)} color-mix(in oklab, var(--ember) 40%, transparent);`, 'stroke: var(--ember) !important;'],
-  ghost: [`outline: ${px(2)} dashed var(--ember); outline-offset: ${px(3)}; opacity: 0.72;`, `stroke-dasharray: ${px(6)} ${px(5)} !important; opacity: 0.72;`],
-  gone: [`outline: ${px(2)} dashed var(--line-strong); outline-offset: ${px(3)}; opacity: 0.38;`, `stroke-dasharray: ${px(6)} ${px(5)} !important; opacity: 0.38;`],
+  lit: ['background-color: var(--surface-hover); --station-bg: var(--surface-hover);', `stroke-width: ${px(4.5)};`],
+  hot: ['background-color: color-mix(in oklab, var(--text) 8%, var(--card)); --station-bg: color-mix(in oklab, var(--text) 8%, var(--card));', `stroke-width: ${px(4.5)};`],
+  ghost: [`outline: ${px(1.5)} dashed var(--text-muted); outline-offset: ${px(3)}; opacity: 0.72;`, `stroke-dasharray: ${px(6)} ${px(5)} !important; opacity: 0.72;`],
+  gone: [`outline: ${px(1.5)} dashed var(--line-strong); outline-offset: ${px(3)}; opacity: 0.38;`, `stroke-dasharray: ${px(6)} ${px(5)} !important; opacity: 0.38;`],
 };
+/** A workflow's card lit or hot keeps its ground (its stations' names are set on it): its hairline steps and it lifts a little. */
+const CARD = 'border-color: var(--line-strong); box-shadow: var(--shadow-md);';
 function marksCss(marks: [string, keyof typeof LOOK][]): string {
-  return marks.map(([k, m]) => `.s-brief-canvas ${sel(k)}:not(g){${LOOK[m][0]}--mark:${m}}.s-brief-canvas g${sel(k)}>path{${LOOK[m][1]}}.s-brief-canvas g${sel(k)}{--mark:${m}}`).join('\n');
+  return marks.map(([k, m]) => `.s-brief-canvas ${sel(k)}:not(g){${k.startsWith('flow:') && (m === 'lit' || m === 'hot') ? CARD : LOOK[m][0]}--mark:${m}}.s-brief-canvas g${sel(k)}>path[data-line]{${LOOK[m][1]}}.s-brief-canvas g${sel(k)}{--mark:${m}}`).join('\n');
 }
 
 /** The open questions' notes on their pieces: a pin far off, its words close up; the one being asked brighter. Several on one piece are one note that counts them. */

@@ -124,8 +124,9 @@ export function Controls({ follow, onFollow, onOverview, canSkip, onSkip, replay
 /* ---------- the close-up ---------- */
 
 /** The page in focus, large: its picture once photographed, else what its writer has written so far. It rises once, then
- *  takes each page in place (in a replay with its waits shortened the focus can move several times a second). */
-export function CloseUp({ titleOf, className }: { titleOf: (id: string) => { title: string; path: string } | null; className?: string }) {
+ *  takes each page in place (in a replay with its waits shortened the focus can move several times a second). With `onMinimize` it can be
+ *  minimized: then it is a chip in its corner (the page's name, how it is going, and Show), until the person shows it again. */
+export function CloseUp({ titleOf, className, minimized = false, onMinimize }: { titleOf: (id: string) => { title: string; path: string } | null; className?: string; minimized?: boolean; onMinimize?: (min: boolean) => void }) {
   const focus = useStage((s) => s.focus);
   const page = useStage((s) => (s.focus ? s.pages[s.focus] : undefined));
   const draft = useStage((s) => (s.focus ? s.drafts[s.focus] : undefined));
@@ -137,6 +138,15 @@ export function CloseUp({ titleOf, className }: { titleOf: (id: string) => { tit
   const who = writing ? draft!.writer : page?.by;
   const label = page?.state === 'ready' ? 'Ready' : page?.state === 'fixing' ? 'Fixing' : page?.state === 'checking' ? 'Checking' : 'Writing';
   const title = meta ? plainTitle({ title: meta.title, id: focus }) : focus;
+  if (minimized && onMinimize) {
+    return (
+      <div className="studio-rise ml-auto flex h-[var(--control-sm)] w-fit max-w-full items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--surface)] pr-0.5 pl-2.5 shadow-[inset_0_0_0_1px_var(--line-strong),var(--shadow-control)]" role="group" aria-label={`The ${title} page, ${label.toLowerCase()}, minimized`}>
+        {label !== 'Ready' ? <span className="k-spinner size-2.5 shrink-0 border text-[var(--ember-text)]" aria-hidden /> : <Icon name="check" size="sm" className="shrink-0 text-success" />}
+        <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{title}</span>
+        <button type="button" className="k-iconbtn k-iconbtn--xs" aria-label={`Show the ${title} page`} onClick={() => onMinimize(false)} {...tip('Show the page')}><Icon name="arrows-out-simple" size="sm" /></button>
+      </div>
+    );
+  }
   return (
     <figure className={cn('studio-rise m-0 w-[min(26rem,40vw)] overflow-hidden rounded-xl border border-border-strong bg-card shadow-[var(--shadow-lift)]', className)}>
       <div className="flex h-9 items-center gap-2 border-b border-border px-3">
@@ -146,6 +156,7 @@ export function CloseUp({ titleOf, className }: { titleOf: (id: string) => { tit
         <span className={cn('ml-auto flex shrink-0 items-center gap-1.5 text-[12px] font-medium', label === 'Ready' ? 'text-success' : 'text-[var(--ember-text)]')}>
           {label !== 'Ready' && <span className="k-spinner size-2.5 border" aria-hidden />}{label}{who && /^w\d+$/.test(who) ? ` · Writer ${who.slice(1)}` : ''}
         </span>
+        {onMinimize && <button type="button" className="k-iconbtn k-iconbtn--xs -mr-1.5 shrink-0" aria-label="Minimize the page" onClick={() => onMinimize(true)} {...tip('Minimize')}><Icon name="minus" size="sm" /></button>}
       </div>
       {(() => {
         const drawn = sketch.length ? <PageSketch sketch={sketch} design={design} building={label !== 'Ready'} /> : <div className="build-shimmer aspect-[16/10] w-full bg-muted" />;

@@ -10,8 +10,8 @@
  * and each page then fills with its sections as it is written; a page it couldn't finish keeps the danger edge (which run draws a
  * piece is build-run.ts `buildHas`; the character is the plan's until the first page is written, then the build's). The head says
  * what Studio is doing (Building and one clock from Approve, Ready to build for a plan that waits, Stopped, Didn't finish, Live)
- * and offers Open the app once it runs. In Simple a press on a page zooms into it (plan-page-zoom.tsx), starting from its card:
- * the page's diagram, and what is said next is about that page. Technical puts a pane beside the canvas in one split (key
+ * and offers Open the app once it runs. In Simple a page's Open (in what the canvas says of it when it is pressed) zooms into it (plan-page-zoom.tsx), starting
+ * from its card: the page's diagram, and what is said next is about that page; minimized, it is a chip at the canvas's foot. Technical puts a pane beside the canvas in one split (key
  * `tbuild`) whose panes widen or fold: the checks and the log, or the spec (an app's), switched in its head; a piece pressed opens
  * its file in the spec.
  */
@@ -193,8 +193,8 @@ export default function BuildView() {
     if (b.left < a.left || b.right > a.right) ol.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
   }, [scene]);
 
-  // in Simple a press on a page zooms the map into it (plan-page-zoom.tsx), and the composer's chip says the words are about it
-  const [drill, setDrill] = useState<{ id: string; key: boolean; pick?: Picked | null } | null>(null);
+  // in Simple a page's Open zooms the map into it (plan-page-zoom.tsx), and the composer's chip says the words are about it (`min`: minimized to a chip)
+  const [drill, setDrill] = useState<{ id: string; key: boolean; pick?: Picked | null; min?: boolean } | null>(null);
   if (drill && detail !== 'simple') setDrill(null);
   const opened = drill ? data?.nodes.find((n) => n.id === drill.id) : undefined;
   const openedId = opened?.id, openedName = opened?.name, sec = (opened && drill?.pick?.id) || null, part = (opened && drill?.pick?.label) || '';
@@ -239,12 +239,9 @@ export default function BuildView() {
     if (tech) { if (specs) { setSpecShown(true); setPick(key); } }
     else if (key.startsWith('node:')) setDrill({ id: key.slice(5), key: window.Kiln.byKey() });
   };
-  // a press on the canvas: a page opens its zoom from its card (Simple), any piece its file (Technical)
-  const onPress = (key: string) => {
-    if (tech) { setSpecShown(true); setPick(key); return; }
-    const n = key.startsWith('page:') ? nodeOf(key.slice(5)) : undefined;
-    if (n) setDrill({ id: n.id, key: window.Kiln.byKey() });
-  };
+  // a press on the canvas opens the piece's facts beside it (the canvas's own); in Technical any piece also opens its file. A page's facts offer Open: its zoom from its card (Simple)
+  const onPress = (key: string) => { if (tech) { setSpecShown(true); setPick(key); } };
+  const onOpenPage = (id: string) => { const n = !tech ? nodeOf(id) : undefined; if (n) setDrill({ id: n.id, key: window.Kiln.byKey() }); };
   const state = stateOf(run, planned?.run, project);
   const failed = run?.pages.find((x) => x.show === 'failed')?.id ?? null;
   const flow = site
@@ -252,7 +249,7 @@ export default function BuildView() {
     : <BuildCanvas
         stage={stage} detail={detail} picked={aim} setPicked={setAim} follow={follow} setFollow={setFollow} rootRef={canvasRoot}
         outcome={state === 'done' || state === 'ready' ? 'ok' : state === 'failed' ? 'failed' : state === 'stopped' ? 'stopped' : 'running'}
-        current={run?.current ?? null} watched={!!run?.watched} failedPage={failed} cinder={cinder} onPress={onPress}
+        current={run?.current ?? null} watched={!!run?.watched} failedPage={failed} cinder={cinder} onPress={onPress} onOpen={tech ? undefined : onOpenPage}
       />;
   const onSpec = specs && side === 'spec';
   return (
@@ -267,9 +264,9 @@ export default function BuildView() {
           key: 'tbuild', label: onSpec ? 'Resize the map and the spec' : 'Resize the map and the checks', kind: 'line', def: 'calc(100% - 361px)', min: { a: 480, b: 320 },
           fold: { a: { icon: 'flow-arrow', label: site ? 'Map' : 'Canvas' }, b: onSpec ? { icon: 'file-text', label: 'Spec' } : { icon: 'list-checks', label: 'Checks and log' } },
         }}
-        a={{ className: opened ? 's-build-map s-build-map--zoom' : 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, live: !!(pr?.live || run?.live), fade: 'veil', children: <>
+        a={{ className: opened && !drill?.min ? 's-build-map s-build-map--zoom' : 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, live: !!(pr?.live || run?.live), fade: 'veil', children: <>
           {flow}{site && <Unreadable open={plan.unreadable} />}
-          {opened && drill && <PlanPageZoom slug={slug} data={data} node={opened} model={site ? null : model} picked={drill.pick ?? null} onPick={(p) => { setDrill({ ...drill, pick: p }); if (p) focusComposer(); }} onSay={say} piece={() => (site ? map?.node(opened.id) ?? null : pieceOf(opened.id))} mapRoot={() => (site ? map?.root ?? null : canvasRoot.current)} instant={drill.key} onClose={() => setDrill(null)} onOpen={(id) => setDrill({ id, key: drill.key })} />}
+          {opened && drill && <PlanPageZoom slug={slug} data={data} node={opened} model={site ? null : model} picked={drill.pick ?? null} onPick={(p) => { setDrill({ ...drill, pick: p }); if (p) focusComposer(); }} onSay={say} piece={() => (site ? map?.node(opened.id) ?? null : pieceOf(opened.id))} mapRoot={() => (site ? map?.root ?? null : canvasRoot.current)} instant={drill.key} onClose={() => setDrill(null)} onOpen={(id) => setDrill({ id, key: drill.key })} minimized={!!drill.min} onMinimize={(min) => setDrill({ ...drill, min })} />}
         </> }}
         b={tech ? {
           className: onSpec ? 's-build-side s-build-side--spec' : 's-build-side', label: onSpec ? 'Spec' : 'Checks and log', live: !!run?.live, fade: true, children: <>
