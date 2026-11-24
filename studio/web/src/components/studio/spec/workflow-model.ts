@@ -1,18 +1,22 @@
 /**
- * A workflow as a diagram, without React, drawn as a transit map: each role is a line in its own colour, each state a station, each move a stretch
- * of a line. The usual way through (the happy path) is one straight track, left to right, its stations evenly spaced; the ways out (a cancel, a
- * no-show) branch off below it to their own end stations; a move back or past a station arcs over the track. A track that would make the drawing
- * wider than `MAX_W` turns back on a second row under it, as a map's line does: a workflow framed whole stays readable. Here: its moves and loops, the happy path, the size of each station and of each move's name,
- * and where each goes. The canvas's world (lib/studio/theater/world.ts) lays its workflows out with it; theater/nodes.tsx draws them.
+ * A workflow as a diagram, without React: each state a box, each move a connector from the edge of one box to the edge of another. The usual way
+ * through (the happy path) is one straight row of boxes, left to right, evenly spaced, each move a straight line between neighbours; the ways out (a
+ * cancel, a no-show) drop from the bottom of the box they leave to their own boxes under the row; a move back or past a box arcs over the row. A row
+ * that would make the drawing wider than `MAX_W` turns back on a second row under it: a workflow framed whole stays readable. Every box of a workflow
+ * is as wide as its widest name asks (`boxWidth`) and as tall as the others: a row of equals. Here: its moves and loops, the happy path, the size of
+ * each box and of each move's name, and where each goes. The canvas's world (lib/studio/theater/world.ts) lays its workflows out with it;
+ * theater/nodes.tsx draws them.
  */
 import type { Machine, MachineTransition } from 'studio-shared';
 
 export type Pt = { x: number; y: number };
+export type Rect = { x: number; y: number; w: number; h: number };
 /**
- * One move's route: its two ends (`points`), its path (`d`), where its name is set (only a move's first edge has one: `side` 'under' its stretch on the
- * track, 'on' it elsewhere), and whether it goes back (it carries a chevron where it arrives).
+ * One move's route: its line from the edge of the box it leaves to the foot of its arrowhead (`points`, the corners of a line that bends; `d`, its
+ * path), the arrowhead's tip on the edge of the box it arrives at and the way it points (`tip`, `dir`), and where its name is set (only a move's first
+ * edge has one).
  */
-export type Route = { points: Pt[]; d?: string; label?: { x: number; y: number; w: number; h: number }; side?: 'under' | 'on'; back?: boolean; /** where `d`'s origin is (the world moves a drawing as a whole) */ at?: Pt };
+export type Route = { points: Pt[]; d: string; tip: Pt; dir: Pt; label?: Rect; /** where `d` and `tip` are measured from (the world moves a drawing as a whole) */ at?: Pt };
 export type Style = 'main' | 'happy' | 'exit' | 'auto';
 /** One drawn move: a transition from one of its states (a move from several states is labelled on its first). */
 export type Move = { t: MachineTransition; from: string; labelled: boolean };
@@ -20,11 +24,24 @@ export type Move = { t: MachineTransition; from: string; labelled: boolean };
 export const BAD_END = /CANCEL|REJECT|DECLIN|FAIL|EXPIR|VOID|LOST|WITHDR|NO_SHOW|MISSED|ABANDON|DIED|DECEASED|REFUSED/;
 export const human = (s: string) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-/** A station's box: its name over its dot on the track (under it on a branch), as wide as its name. */
-export const NODE_H = 44;
-export const nodeWidth = (s: string) => Math.max(88, Math.round(human(s).length * 8.4 + 28));
-/** Where a station's dot is in its box: near its foot on the track (its name above), near its head off it (its name below). */
-export const DOT_Y = { track: NODE_H - 10, branch: 10 } as const;
+/** A box: its name (15 px) over one quiet line (12 px), 12 px above and below. */
+export const NODE_H = 64;
+const BOX_MIN = 112;
+const BOX_MAX = 232;
+/** The first box's dot before its name, and the room it takes. */
+const FIRST_DOT = 16;
+/** What a name asks for: 8 px a letter (the widest letters' measure, so no name is cut short below `BOX_MAX`), 16 px each side and the hairline. */
+const need = (s: string) => Math.round(Math.max(human(s).length * 8, s.length * 7)) + 34;
+/**
+ * The width a state's box asks for: its name (15 px), or its name in code (11 px mono, Technical), within reason (a longer name is cut short in its box,
+ * whole in its facts). The world gives a state's node this width; theater/nodes.tsx draws its box as wide as the workflow's widest (`boxWidth`), around
+ * the same middle.
+ */
+export const nodeWidth = (s: string) => Math.min(BOX_MAX, Math.max(BOX_MIN, need(s)));
+/** The width of every box of a workflow: its widest name decides (the first's with room for its dot). */
+export const boxWidth = (m: Pick<Machine, 'states' | 'initial'>) => Math.min(BOX_MAX, Math.max(BOX_MIN, ...m.states.map((s) => need(s) + (s === m.initial ? FIRST_DOT : 0))));
+/** The arrowhead: from its foot to its tip, and half its width. */
+export const ARROW = { len: 8, half: 4.5 } as const;
 
 /** The moves from the initial state to a good final state (not a cancel or a rejection), shortest first. */
 export function happyPath(m: Machine): MachineTransition[] {
@@ -65,10 +82,9 @@ export function machineLoops(m: Machine): Record<string, string[]> {
 
 export const styleOf = (t: MachineTransition, path: MachineTransition[]): Style => (path.includes(t) ? 'happy' : t.system ? 'auto' : BAD_END.test(t.to) ? 'exit' : 'main');
 
-/** A move's name as it is set along its stretch: its words (13 px), its marks (by itself, checks a rule, what it does, a wait), a dot per role. */
-export const labelWidth = (t: MachineTransition) =>
-  Math.min(300, Math.round(16 + t.label.length * 7.2 + ((t.system ? 1 : 0) + (t.guarded ? 1 : 0) + Math.min(2, new Set(t.effects.filter((e) => e === 'notify' || e === 'create')).size) + (t.timeout ? 1 : 0)) * 16 + t.roles.length * 11));
-export const LABEL_H = 22;
+/** A move's name as it is set on its line: its words (13 px), a dot per role that makes it, on a plate a little wider. */
+export const labelWidth = (t: MachineTransition) => Math.min(280, Math.round(16 + t.label.length * 6.8 + (t.roles.length ? 2 + t.roles.length * 11 : 0)));
+export const LABEL_H = 24;
 
 /** An orthogonal route with softened corners. */
 export function rounded(points: Pt[], r = 10): string {
@@ -86,106 +102,162 @@ export function rounded(points: Pt[], r = 10): string {
   return `${d} L ${end.x} ${end.y}`;
 }
 
-/** A small open chevron arriving at `tip` from `from` (a move that goes back: on the track, the way is the track's own). */
-export function chevron(from: Pt, tip: Pt, size = 7): string {
-  const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
-  const [ux, uy] = [(tip.x - from.x) / len, (tip.y - from.y) / len];
-  const b = { x: tip.x - ux * size, y: tip.y - uy * size }, w = size * 0.7;
-  return `M ${b.x - uy * w} ${b.y + ux * w} L ${tip.x} ${tip.y} L ${b.x + uy * w} ${b.y - ux * w}`;
-}
-
-/* ---------- the map's measures (world px, in the drawing's own box) ---------- */
-const PAD_X = 40;
-/** The first row's track: the line through its dots. */
-const TRACK_Y = 64;
-/** A row's ways out end this far under its track. */
-const BRANCH_DY = 150;
-/** From one row's track to the next (a long track turned back). */
-const ROW_DY = 300;
-/** The fewest px between two stations on the track (a move's name and the two stations' names may ask for more). */
-const STEP_MIN = 210;
-/** The drawing's widest (world px): a longer track turns back on a row under it (the canvas frames a workflow whole at its zoom floor). */
+/* ---------- the drawing's measures (world px, in the drawing's own box) ---------- */
+/** Left and right of the boxes: the card's own padding (the first box stands under the card's title). */
+const PAD_X = 28;
+/** Over the first row: room for what the roles pressed on the card can do (its lines run on just over the drawing). */
+const PAD_TOP = 56;
+const PAD_BOTTOM = 36;
+/** From a row's boxes to its ways out (middle to middle). */
+const BRANCH_DY = 156;
+/** From one row to the next (a long row turned back). */
+const ROW_DY = 312;
+/** The least room between two boxes of a row; a move's name asks for more (its line shows on both sides of it). */
+const GAP_MIN = 80;
+const LINE_MIN = 20;
+/** The drawing's widest (world px): a longer row turns back on a row under it (the canvas frames a workflow whole at its zoom floor). */
 export const MAX_W = 1100;
-/** How far a second or third way out of one station is set to the right of the first (which drops straight down). */
-const SPREAD = 190;
+/** The least room between two ways out on a row (their names may ask for more). */
+const SPREAD_GAP = 56;
 /** The drawing's least width: room for its card's head (its title, its roles, what a role can do). */
 const MIN_W = 640;
+/** An arc over the row: how far over the boxes it rises, and how much higher each next one on that row. */
+const ARC_UP = 40;
+const ARC_STEP = 28;
+/** Where a line that bends or arcs leaves a box's top or bottom (off its middle, toward where it goes), and how far out of its side a turn to the next row goes. */
+const PORT = 24;
+const TURN = 36;
 
-/** A soft curve from `a` to `b`, leaving and arriving upright. */
-const drop = (a: Pt, b: Pt) => {
-  if (Math.abs(a.x - b.x) < 0.5) return `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
-  const k = Math.abs(b.y - a.y) * 0.6, s = Math.sign(b.y - a.y) || 1;
-  return `M ${a.x} ${a.y} C ${a.x} ${a.y + s * k} ${b.x} ${b.y - s * k} ${b.x} ${b.y}`;
+/** An arc from `a` up to `peak` and down to `b`, leaving and arriving upright. */
+const arc = (a: Pt, b: Pt, peak: number) => {
+  const cy = (peak - (a.y + b.y) / 8) / 0.75;
+  return `M ${a.x} ${a.y} C ${a.x} ${cy} ${b.x} ${cy} ${b.x} ${b.y}`;
 };
 
 /**
- * Where each station's box goes (its top left), each move's route (`e<i>`, in `machineMoves` order), and the drawing's size. Laid out here, not by
- * a layout engine: the track is one straight row (rows, turned back, for a long one), the ways out drop below the station they leave to their own end
- * stations, and what goes back or past a station arcs over the track. Async, as a layout engine's answer is (world.ts caches it as one).
+ * Where each state's node goes (its top left, as wide as `nodeWidth`, its box around the same middle), each move's route (`e<i>`, in `machineMoves`
+ * order), and the drawing's size. Laid out here, not by a layout engine: the happy path is one straight row (rows, turned back, for a long one), the
+ * ways out drop under the box they leave to their own boxes, and what goes back or past a box arcs over the row. Async, as a layout engine's answer is
+ * (world.ts caches it as one).
  */
 export async function layoutMachine(m: Machine, moves: Move[] = machineMoves(m)): Promise<{ positions: Record<string, Pt>; routes: Record<string, Route>; width: number; height: number }> {
   const path = happyPath(m);
   const track = [m.initial, ...path.map((t) => t.to)].filter((s, i, a) => m.states.includes(s) && a.indexOf(s) === i);
-  const on = new Set(track);
-  const dot: Record<string, Pt> = {};
-  // the track: each station a step after the last, as wide as the move's name and the two stations' names ask; where the next would take the drawing
-  // past `MAX_W`, the line turns back on a row under it (the next station under the last, the row running the other way)
-  const row: number[] = [], across: number[] = [];
-  const h0 = nodeWidth(track[0]) / 2, right = MAX_W - 2 * PAD_X - h0;
-  let x = 0, r = 0;
-  track.forEach((s, i) => {
-    if (i > 0) {
-      const mv = path[i - 1], need = Math.max(STEP_MIN, (mv ? labelWidth(mv) : 0) + 48, (nodeWidth(track[i - 1]) + nodeWidth(s)) / 2 + 36), half = nodeWidth(s) / 2;
-      const nx = x + (r % 2 ? -need : need);
-      if (nx + half > right || nx - half < -h0) r += 1; else x = nx;
-    }
-    row[i] = r; across[i] = x;
-  });
-  const rows = r + 1;
-  // the arcs over the first row ask for room over it
-  const over = moves.filter((mv) => { const ia = track.indexOf(mv.from), ib = track.indexOf(mv.t.to); return ia >= 0 && ib >= 0 && ib !== ia + 1 && row[ia] === 0 && row[ib] === 0; }).length;
-  const top = TRACK_Y + (over ? 64 + (over - 1) * 28 : 0);
-  track.forEach((s, i) => { dot[s] = { x: across[i], y: top + row[i] * ROW_DY }; });
-  // the ways out: a station off the track hangs under the first station on it that leads there (a second way out of one station is set to its right),
-  // never closer to the one before than its name allows; what nothing on the track leads to goes after them on the last row
+  const W = boxWidth(m), hw = W / 2, hh = NODE_H / 2;
+  const c: Record<string, Pt> = {};
+  // the row: each box a step after the last, as far as the move's name between them asks; where the next would take the drawing past `MAX_W`, the row
+  // turns back on a row under it (the next box under the last, the row running the other way). Rows that turn keep room past their ends for the turn
+  // and its name.
+  const R = MAX_W - 2 * PAD_X - W, reach = TURN + Math.max(0, ...path.map(labelWidth)) / 2;
+  const place = (lo: number, hi: number) => {
+    const row: number[] = [], across: number[] = [];
+    let x = 0, r = 0;
+    track.forEach((s, i) => {
+      if (i > 0) {
+        const mv = path[i - 1], nx = x + (r % 2 ? -1 : 1) * (W + Math.max(GAP_MIN, (mv ? labelWidth(mv) : 0) + 2 * LINE_MIN));
+        if (nx > hi || nx < lo) r += 1; else x = nx;
+      }
+      row[i] = r; across[i] = x;
+    });
+    return { row, across, rows: r + 1 };
+  };
+  let laid = place(0, R);
+  if (laid.rows > 1) laid = place(reach, R - reach);
+  const { row, across, rows } = laid;
   const firstFrom = (s: string) => track.find((t) => moves.some((mv) => mv.from === t && mv.t.to === s));
+  const backTo = (s: string) => track.find((t) => moves.some((mv) => mv.from === s && mv.t.to === t));
+  // a detour: a state off the first row that leads back onto it (rescheduled, on hold) is drawn over the row, a bridge from the box that leads there to
+  // the box it leads back to (over and right of the box it leaves, when it leads back there)
+  const detour = new Map<string, { from: string; to: string }>();
+  for (const s of m.states) {
+    const from = firstFrom(s), to = backTo(s);
+    if (!track.includes(s) && !m.final.includes(s) && from && to && row[track.indexOf(from)] === 0 && row[track.indexOf(to)] === 0) detour.set(s, { from, to });
+  }
+  // the detours and the arcs over the first row ask for room over it
+  // ponytail: a workflow with both draws its arcs through its detours' lines; set the arcs over the detours if one ever has both
+  const over = moves.filter((mv) => { const ia = track.indexOf(mv.from), ib = track.indexOf(mv.t.to); return ia >= 0 && ib >= 0 && ib !== ia + 1 && row[ia] === 0 && row[ib] === 0; }).length;
+  const top = PAD_TOP + hh + Math.max(detour.size ? BRANCH_DY : 0, over ? ARC_UP + LABEL_H / 2 + (over - 1) * ARC_STEP : 0);
+  track.forEach((s, i) => { c[s] = { x: across[i], y: top + row[i] * ROW_DY }; });
+  let before = -Infinity;
+  for (const [s, { from, to }] of detour) {
+    c[s] = { x: Math.min(R, Math.max(from === to ? c[from].x + W + SPREAD_GAP : (c[from].x + c[to].x) / 2, before)), y: top - BRANCH_DY };
+    before = c[s].x + W + SPREAD_GAP;
+  }
+  // the ways out: a box off the row hangs under the first box on it that leads there (a second way out of one box is set to its right, as far as their
+  // names ask); what nothing on the row leads to goes after them on the last row
   const at = (s: string) => { const f = firstFrom(s); return f ? track.indexOf(f) : track.length; };
-  const free = new Map<number, number>(), count = new Map<string, number>();
-  for (const s of m.states.filter((st) => !on.has(st)).sort((a, b) => at(a) - at(b))) {
-    const from = firstFrom(s), src = from ? dot[from] : null, br = src ? Math.round((src.y - top) / ROW_DY) : rows - 1;
+  const named = (s: string) => { const mv = moves.find((x) => x.t.to === s && x.labelled); return mv ? labelWidth(mv.t) : 0; };
+  const last = new Map<number, { x: number; w: number }>(), count = new Map<string, number>();
+  for (const s of m.states.filter((st) => !c[st]).sort((a, b) => at(a) - at(b))) {
+    const from = firstFrom(s), src = from ? c[from] : null, br = src ? Math.round((src.y - top) / ROW_DY) : rows - 1;
     const j = from ? count.get(from) ?? 0 : 0;
     if (from) count.set(from, j + 1);
-    // ponytail: a way out pushed past the drawing's widest is pulled back in, even onto the last one's name; spread them on a second row if a workflow ever has that many
-    const bx = Math.min(right - nodeWidth(s) / 2 + h0, Math.max(src ? src.x + j * SPREAD : -Infinity, (free.get(r) ?? -Infinity) + nodeWidth(s) / 2));
-    dot[s] = { x: Number.isFinite(bx) ? bx : 0, y: top + br * ROW_DY + BRANCH_DY };
-    free.set(br, dot[s].x + Math.max(nodeWidth(s) / 2 + 28, 120));
+    const prev = last.get(br), lw = named(s);
+    // ponytail: a way out pushed past the drawing's widest is pulled back in, even onto the last one; spread them on a second row if a workflow ever has that many
+    const bx = Math.min(R, Math.max(src ? src.x + j * (W + SPREAD_GAP) : -Infinity, prev ? prev.x + Math.max(W + SPREAD_GAP, (prev.w + lw) / 2 + 20) : -Infinity));
+    c[s] = { x: Number.isFinite(bx) ? bx : 0, y: top + br * ROW_DY + BRANCH_DY };
+    last.set(br, { x: c[s].x, w: lw });
   }
-  // the drawing's box: from the leftmost name to the rightmost, the names over the first row to the names under the last ways out
-  const shift = PAD_X - Math.min(...m.states.map((s) => dot[s].x - nodeWidth(s) / 2));
-  for (const s of m.states) dot[s] = { x: dot[s].x + shift, y: dot[s].y };
-  const width = Math.max(MIN_W, Math.max(...m.states.map((s) => dot[s].x + nodeWidth(s) / 2)) + PAD_X);
-  const height = Math.max(top + 72, ...m.states.map((s) => dot[s].y + (on.has(s) ? 52 : NODE_H + 8)));
-  const positions = Object.fromEntries(m.states.map((s) => [s, { x: dot[s].x - nodeWidth(s) / 2, y: dot[s].y - (on.has(s) ? DOT_Y.track : DOT_Y.branch) }]));
 
-  // along the track a straight stretch (its name under it); to the next row a bend past the row's end; a way out a curve down (its name on it, near its
-  // end); back or past a station an arc over the track (its name at its top, each arc on a row a little higher); anything else a curve
-  const arcs = new Map<number, number>();
-  const routes = Object.fromEntries(moves.map((mv, i): [string, Route] => {
-    const a = dot[mv.from], b = dot[mv.t.to], w = labelWidth(mv.t), ia = track.indexOf(mv.from), ib = track.indexOf(mv.t.to);
-    const with_ = (r: Route, cx: number, cy: number): Route => (mv.labelled ? { ...r, label: { x: cx - w / 2, y: cy - LABEL_H / 2, w, h: LABEL_H } } : r);
-    if (ia >= 0 && ib === ia + 1 && a.y === b.y) return [`e${i}`, with_({ points: [a, b], d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, side: 'under' }, (a.x + b.x) / 2, a.y + 22)];
-    if (ia >= 0 && ib === ia + 1) {
-      const dir = row[ia] % 2 ? -1 : 1, out = a.x + dir * 56;
-      return [`e${i}`, with_({ points: [a, b], d: `M ${a.x} ${a.y} L ${out} ${a.y} C ${out + dir * 70} ${a.y} ${out + dir * 70} ${b.y} ${out} ${b.y} L ${b.x} ${b.y}`, side: 'on' }, out + dir * 52, (a.y + b.y) / 2)];
-    }
+  // each move from the edge of one box to the edge of the other: along the row a straight line from side to side (its name in its middle); to the next
+  // row out of the side and down past the row's end; back or past a box an arc over the row (its name at its top, each next arc on a row a little
+  // higher); a way out down from the bottom of one box to the top of the other, straight where one is over the other, else bent with rounded corners
+  // (its name just over the box it arrives at); a detour's bridge up from its box's top and across into the detour's side, then across out of its other
+  // side and down onto the box it leads back to (their names on their upright parts); anything else as a way out, up or down, or side to side
+  type Geo = { pts: Pt[]; tip: Pt; dir: Pt; lc: Pt; peak?: number; r?: number };
+  const foot = (tip: Pt, dir: Pt) => ({ x: tip.x - dir.x * ARROW.len, y: tip.y - dir.y * ARROW.len });
+  const arcs = new Map<number, number>(), bends = new Map<string, number>();
+  const geos = moves.map((mv): Geo => {
+    const a = c[mv.from], b = c[mv.t.to], ia = track.indexOf(mv.from), ib = track.indexOf(mv.t.to), k = Math.sign(b.x - a.x) || 1;
+    const across = (): Geo => { const p = { x: a.x + k * hw, y: a.y }, tip = { x: b.x - k * hw, y: b.y }, dir = { x: k, y: 0 }; return { pts: [p, foot(tip, dir)], tip, dir, lc: { x: (p.x + tip.x) / 2, y: a.y } }; };
+    if (ia >= 0 && ib >= 0 && a.y === b.y && ib === ia + 1) return across();
     if (ia >= 0 && ib >= 0 && a.y === b.y) {
-      const n = arcs.get(row[ia]) ?? 0, top = a.y - 78 - n * 28;
+      const n = arcs.get(row[ia]) ?? 0, peak = a.y - hh - ARC_UP - n * ARC_STEP;
       arcs.set(row[ia], n + 1);
-      return [`e${i}`, with_({ points: [a, b], d: `M ${a.x} ${a.y} C ${a.x} ${top - 14} ${b.x} ${top - 14} ${b.x} ${b.y}`, side: 'on', back: ib < ia }, (a.x + b.x) / 2, top - 4)];
+      const p = { x: a.x + k * PORT, y: a.y - hh }, tip = { x: b.x - k * PORT, y: b.y - hh }, dir = { x: 0, y: 1 };
+      return { pts: [p, foot(tip, dir)], tip, dir, lc: { x: (p.x + tip.x) / 2, y: peak }, peak };
     }
-    // (its name on the upright part near where it arrives: two ways out of one station keep their names apart)
-    const up = b.y > a.y;
-    return [`e${i}`, with_({ points: [a, b], d: drop(a, b), side: 'on', back: !up }, b.x, up ? b.y - 48 : b.y + 48)];
+    if (a.y === b.y) return across();
+    if (ia >= 0 && ib === ia + 1) {
+      const out = row[ia] % 2 ? -1 : 1, sx = a.x + out * (hw + TURN), tip = { x: b.x + out * hw, y: b.y }, dir = { x: -out, y: 0 };
+      return { pts: [{ x: a.x + out * hw, y: a.y }, { x: sx, y: a.y }, { x: sx, y: b.y }, foot(tip, dir)], tip, dir, lc: { x: sx, y: (a.y + b.y) / 2 }, r: 16 };
+    }
+    const into = detour.get(mv.t.to), back = detour.get(mv.from);
+    if (into?.from === mv.from) {
+      const tip = { x: b.x - k * hw, y: b.y }, dir = { x: k, y: 0 };
+      return { pts: [{ x: a.x, y: a.y - hh }, { x: a.x, y: b.y }, foot(tip, dir)], tip, dir, lc: { x: a.x, y: (a.y - hh + b.y + hh) / 2 }, r: 12 };
+    }
+    if (back?.to === mv.t.to && back.from !== back.to) {
+      const tip = { x: b.x, y: b.y - hh }, dir = { x: 0, y: 1 };
+      return { pts: [{ x: a.x + k * hw, y: a.y }, { x: b.x, y: a.y }, foot(tip, dir)], tip, dir, lc: { x: b.x, y: (a.y + hh + b.y - hh) / 2 }, r: 12 };
+    }
+    if (back?.to === mv.t.to) {
+      // (back into the box it left: down from its bottom and across onto that box's top, off its middle, clear of the line that left it)
+      const tip = { x: b.x + hw - 14, y: b.y - hh }, dir = { x: 0, y: 1 }, bus = b.y - hh - 24;
+      return { pts: [{ x: a.x, y: a.y + hh }, { x: a.x, y: bus }, { x: tip.x, y: bus }, foot(tip, dir)], tip, dir, lc: { x: a.x, y: (a.y + hh + bus) / 2 }, r: 12 };
+    }
+    const s = b.y > a.y ? 1 : -1, tip = { x: b.x, y: b.y - s * hh }, dir = { x: 0, y: s }, lc = { x: b.x, y: tip.y - s * (LABEL_H / 2 + 18) };
+    if (Math.abs(b.x - a.x) < 1) return { pts: [{ x: a.x, y: a.y + s * hh }, foot(tip, dir)], tip, dir, lc };
+    // (one that bends leaves the box off its middle, turns halfway to its name and runs on over the box it arrives at; a second from one box leaves a
+    // little further along and turns a little sooner, so two lines never start on one point or cross)
+    const n = bends.get(mv.from) ?? 0;
+    bends.set(mv.from, n + 1);
+    const p = { x: a.x + k * Math.min(hw - 12, PORT + n * 16), y: a.y + s * hh }, bus = p.y + s * Math.max(10, Math.abs(lc.y - s * LABEL_H / 2 - p.y) / 2 - n * 8);
+    return { pts: [p, { x: p.x, y: bus }, { x: b.x, y: bus }, foot(tip, dir)], tip, dir, lc, r: 12 };
+  });
+
+  // the drawing's box: from the leftmost box, line or name to the rightmost; from the top of its first row to the foot of its lowest box or name
+  const lw = moves.map((mv) => (mv.labelled ? labelWidth(mv.t) : 0));
+  const xs = [...m.states.flatMap((s) => [c[s].x - hw, c[s].x + hw]), ...geos.flatMap((g, i) => [...g.pts.map((p) => p.x), g.lc.x - lw[i] / 2, g.lc.x + lw[i] / 2])];
+  const dx = PAD_X - Math.min(...xs);
+  const width = Math.max(MIN_W, Math.max(...xs) + dx + PAD_X);
+  const height = Math.max(...m.states.map((s) => c[s].y + hh), ...geos.map((g) => g.lc.y + LABEL_H / 2)) + PAD_BOTTOM;
+  const sh = (p: Pt) => ({ x: p.x + dx, y: p.y });
+  const positions = Object.fromEntries(m.states.map((s) => [s, { x: c[s].x + dx - nodeWidth(s) / 2, y: c[s].y - hh }]));
+  const routes = Object.fromEntries(geos.map((g, i): [string, Route] => {
+    const pts = g.pts.map(sh), w = lw[i];
+    const d = g.peak !== undefined ? arc(pts[0], pts[1], g.peak) : rounded(pts, g.r);
+    return [`e${i}`, { points: pts, d, tip: sh(g.tip), dir: g.dir, ...(moves[i].labelled ? { label: { x: g.lc.x + dx - w / 2, y: g.lc.y - LABEL_H / 2, w, h: LABEL_H } } : {}) }];
   }));
   return { positions, routes, width, height };
 }
