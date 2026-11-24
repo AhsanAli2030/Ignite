@@ -12,7 +12,8 @@
  * The page's character (any of them) plays through a turn (interview-v3 §5, thread/play.ts): it catches the answer, plays with a spark for each thought while
  * Studio thinks, throws one at each piece Studio writes (`turn.made`: the piece takes its heat edge as the spark lands), goes home when Studio starts the
  * next question, and lets its sparks go when the question comes. With a question open it is at home, on the composer, and looks at the piece an answer is
- * about while that answer is pointed at. It never hops onto a piece Studio wrote.
+ * about while that answer is pointed at. It never hops onto a piece Studio writes while it writes: once the canvas plays the change (an app's), it throws a
+ * spark at the changed piece and stands there, then goes home (`onShow`).
  *
  * Pointing at an answer of the open question (or focusing it) previews it (interview-v2's `syncPreview`): the brief with the answer's stored patches applied
  * (`iv.ghost`) is drawn on the map, what it adds or changes dashed and what it takes out dashed and faded (an app's canvas: `previewOf`; a website's map: the
@@ -33,6 +34,7 @@ import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line, type Made } from '@/components/studio/thread/interview';
 import { catchAt, fling } from '@/components/studio/thread/fling';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
+import { inPane, perchEl, showOn, standOf } from '@/components/studio/theater/show';
 import { clipOf, scrollersOf } from '@/creature/place';
 import { LIVE_HIT, cinderNow, type CinderApi } from '@/hooks/use-cinder';
 import { readCharacter } from '@/lib/studio/character';
@@ -302,8 +304,9 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     return () => workOver(`brief:${mine}`);
   }, [busy]);
   const note = iv.turn?.note ?? '';   // what Studio says it wrote down for this answer, when it says so
-  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note, settled });
-  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note, settled }; });
+  const hold = busy && !iv.turn?.choosing && !iv.turn?.asked;   // Studio is thinking or writing: the canvas plays nothing yet, and the play has the character
+  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, hold, note, settled });
+  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, hold, note, settled }; });
 
   /*
    * The map's pieces, whichever map it is: an app's canvas by its keys (`page:<key>`, `table:<Model>`, `flow:<workflow>`, …), a website's flow map by its
@@ -495,6 +498,27 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     shelve();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the play reads the turn as it changes; the rest is read through refs and what the render holds
   }, [iv.turn]);
+
+  /**
+   * The character goes with the camera as the canvas plays a change (brief-canvas.tsx `useDirector`): to the piece an act flies to (`spark` false), then, as the
+   * change lands, its spark is thrown at the changed piece and it stands there (theater/show.ts); once the canvas is at rest it goes home, listening when a
+   * question is open. Not on a phone, not while an answer is previewed (it only looks then), and no spark for a piece the camera does not show (the person
+   * moved it). While Studio thinks or writes the play has the character.
+   */
+  const showing = useRef(0);
+  const onShow = (key: string | null, spark: boolean, n = 0, id = ++showing.current) => {
+    const c = cinderNow(), root = cv.current?.root();
+    if (!c || !root || id !== showing.current || latest.current.hold) return;
+    const on = !!c.state().perch?.closest('.s-brief-canvas') || !!c.state().work?.closest('.s-brief-canvas');
+    if (!key) { if (on) { c.mood(latest.current.open ? 'listening' : 'idle'); void c.home(); } return; }   // (as an act begins with nothing to go to: it leaves the piece, which the camera is leaving)
+    if (narrow() || latest.current.previewing) return;
+    const el = cv.current?.piece(key), at = perchEl(root, standOf(key));
+    if ((!el || !at) && n < 15) { setTimeout(() => onShow(key, spark, n + 1, id), 100); return; }   // the canvas draws what landed a frame or two later
+    if (!el || !at) return;
+    // (under reduced motion it fades out and in there: creature/live.ts; out of sight it waits, and goes over as the camera brings the piece in)
+    if (!spark) void c.work(at, { mood: 'working' });
+    else if (inPane(el, root)) showOn(c, el, () => void c.work(at, { mood: 'working' }));
+  };
 
   /* ---- linked both ways: what one side names, the other lights. Lighting adds classes only: it never moves the caret or scrolls ---- */
   // A row of what an answer became was pressed in the rail (`iv.spot`): the place in the brief that tells that piece comes into view and is lit for a moment. A frame
@@ -775,7 +799,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
             : (
               <BriefCanvas
                 ref={cv} stage={stage!} preview={preview} brief={(ghostBrief ?? brief) as Brief} open={asked} detail={detail} onLight={onMapLight} onPress={onMapPick}
-                hold={busy && !iv.turn?.choosing && !iv.turn?.asked}
+                hold={hold} onShow={(k, spark) => onShow(k, spark)}
                 empty={<p className="s-brief-empty">The workflows show here as you answer.</p>}
               />
             ),

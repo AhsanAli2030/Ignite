@@ -86,7 +86,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * What the spec editor says of a change (the real editor writes both; the prototype knows the one edit it can make): its name in the version
  * list, and the sentence the app's owner reads when it is in (plan-run.js). Any other edit has neither.
  */
-const EDITS: [RegExp, { title: string; say: string }][] = [[/emergency contact/i, { title: 'Added an emergency contact', say: 'Patients now keep an emergency contact, and a patient’s page shows it.' }]];
+const EDITS: [RegExp, { title: string; say: string }][] = [
+  [/emergency contact/i, { title: 'Added an emergency contact', say: 'Patients now keep an emergency contact, and a patient’s page shows it.' }],
+  [/\bconfirmation step\b/i, { title: 'Added a confirmation step', say: 'New appointments now wait for the front desk to confirm them, and Check in is only offered once one is confirmed.' }],
+];
 
 /** A page as the planner first writes it: what it is and where, before a mapper has mapped its sections. */
 const unmapped = (p: ScreenPage): ScreenPage => ({ ...p, map: undefined });

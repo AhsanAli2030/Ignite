@@ -13,7 +13,8 @@
  * launch's steps, and the agents in a fold at its right edge (open from 1280 px in Simple, a button otherwise). The scenes are the view's head
  * (`SceneRail`, build-view.tsx). The person can pan and zoom at any time; Follow gives the camera back to the build. The character sits on what is being
  * made: the workflow or table being drawn, the site map's areas while it is planned, the page being written; it flares at the end, attends a page that
- * failed. A press on a piece opens its facts beside it (theater/inspect.tsx), and is the view's too (`onPress`: a piece in Technical opens its file); a
+ * failed. A change to the workflows or the tables (a plan edit on a live app) is shown where it happens before the director goes on (`useChanges`): the camera
+ * and the character go to it, its spark lands on what changed, the change plays; `data-aim` says where the camera is aimed (brief-canvas.tsx `aimWords`). A press on a piece opens its facts beside it (theater/inspect.tsx), and is the view's too (`onPress`: a piece in Technical opens its file); a
  * page's facts offer Open (`onOpen`: its zoom, from the card's box). The close-up keeps clear of the page being written: the camera frames it in the room the
  * close-up leaves (on the side that leaves more); minimized, the close-up is a chip in its corner and the camera has the whole canvas again.
  */
@@ -25,10 +26,12 @@ import { AgentsRail } from '@/components/studio/theater/agents-rail';
 import { Canvas, type CameraAim, type CanvasProps } from '@/components/studio/theater/canvas';
 import { CloseUp, Controls, LaunchSteps } from '@/components/studio/theater/hud';
 import { STOPPED } from '@/components/studio/theater/pages';
+import { inPane, perchEl, pieceEl, showOn, standOf } from '@/components/studio/theater/show';
 import { followWork, workOver } from '@/components/studio/workspace/follow-work';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { useBrief, useJobs } from '@/lib/studio/api';
+import { sectionsOf } from '@/lib/studio/brief/stage';
 import type { Detail } from '@/lib/studio/detail';
 import { emptySpec, foldSpec } from '@/lib/studio/spec-state';
 import { foldBuilds } from '@/lib/studio/theater/fold';
@@ -39,6 +42,10 @@ import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import { runJobsOf, type RunJobs } from '@/lib/studio/theater/use-run-events';
 import { useTheater, type Theater } from '@/lib/studio/theater/use-theater';
 import { cn } from '@/lib/utils';
+import { aimWords, useDirector } from './brief-canvas';
+import '@/components/studio/thread/play.css';
+import '@/components/studio/thread/play-bisque.css';
+import '@/components/studio/thread/fling.css';
 
 /** Where a scene of the rail flies the camera. */
 const REGION: Record<SceneKey, RegionKey | 'storyboard'> = { intro: 'workflows', workflows: 'workflows', data: 'data', look: 'look', demo: 'demo', sitemap: 'pages', pages: 'pages', launch: 'storyboard' };
@@ -139,6 +146,43 @@ export function aimOf(stage: BuildStage, picked: Picked, current: string | null 
   return th.frame.scene === 'pages' && cam.region === 'pages' && cam.zoom === 'region' && page ? { ...cam, focus: page } : cam;
 }
 
+/** The piece the character goes to with the camera (`spark` false), or shows a change on as it lands (`spark`): `useChanges`, theater/show.ts. */
+type Showing = { key: string; spark: boolean } | null;
+/** What the canvas is given before there is anything to draw (`useChanges` needs a stage to start from). */
+const NO_STAGE: NonNullable<CanvasProps['input']> = { spec: emptySpec(), brief: null, drafted: null, built: [], name: '', sample: null };
+
+/**
+ * A change to the workflows or the tables the canvas draws (a plan edit, the plan's picture taking the Brief's place) is shown where it happens, as the Brief view
+ * plays a turn (brief-canvas.tsx `useDirector`, lib/studio/brief/stage.ts `actsOf`): the canvas keeps them as they were, then takes the changes one at a time,
+ * workflows first, the camera flown to each (`aim`, unless the person moved it: `follow`) and the character showing it (`showing`), then the director's camera
+ * again, back to the pages. Over the Brief's world and live only (a replay and a plan from nothing are performed by the director), from a run's first events on: a
+ * run first seen, or another run, is taken as it is (`adopt`), and while a run's events are on their way the canvas keeps what it had.
+ */
+function useChanges(stage: BuildStage, detail: Detail, reduced: boolean, follow: boolean) {
+  const { th, input } = stage;
+  const on = !!input && stage.fromBrief && !!th && th.mode === 'live' && th.ev.spec.events.length > 0;
+  const x = input ? sectionsOf(input) : null;
+  const sig = x ? JSON.stringify([...x.flows, ...x.tables]) : '';
+  // (only the workflows and the tables start an act: the rest of the input is the live one, below)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `sig` stands for what the acts play
+  const target = useMemo(() => input ?? NO_STAGE, [sig]);
+  const clock = useRef(0);
+  clock.current = th?.t ?? 0;
+  const [showing, setShowing] = useState<Showing>(null);
+  const following = useRef(follow);
+  following.current = follow;
+  // (the person holds the camera: the character does not go where it does not fly, and shows only what lands where they look)
+  const d = useDirector(target, detail, reduced, !on, { now: () => clock.current, onShow: (key, spark) => setShowing(key && (spark || following.current) ? { key, spark } : null) });
+  const epoch = on ? th!.run.spec.id : null;
+  const { adopt } = d;
+  // (from then on the canvas draws the workflows and the tables as played: while another run's events are on their way too)
+  const held = useRef(false);
+  useEffect(() => { if (epoch) { adopt(); held.current = true; } }, [epoch, adopt]);
+  const was = d.shown.spec;
+  const shown = input && stage.fromBrief && held.current ? { ...input, spec: { ...input.spec, workflows: was.workflows, wfOrder: was.wfOrder, entities: was.entities, order: was.order } } : input;
+  return { input: shown, aim: d.playing ? d.aim : null, reveal: d.reveal, playing: d.playing, onApply: d.onApply, showing };
+}
+
 /** The piece the character sits on now: what is being drawn, planned or written. */
 function perchOf(th: Theater, current: string | null): { key: string; say: string } | null {
   const f = th.frame;
@@ -156,25 +200,35 @@ function perchOf(th: Theater, current: string | null): { key: string; say: strin
   }
 }
 
-/** The element the character stands on for a key: the piece's own perch (a node's head, a table's card), else the piece. */
-const perchEl = (root: HTMLElement | null, key: string) => {
-  const el = root?.querySelector<HTMLElement>(key.endsWith(':') ? `[data-key^="${CSS.escape(key)}"]` : `[data-key="${CSS.escape(key)}"]`);
-  return el ? (el.matches('[data-cinder-perch]') ? el : el.querySelector<HTMLElement>('[data-cinder-perch]') ?? el) : null;
-};
-
-/** The character on the canvas: it works on the piece being made, flares when the build passes while it is watched, attends a page that failed, rests when it is stopped. */
-function useCharacter(root: RefObject<HTMLElement | null>, stage: BuildStage, cinder: CinderApi | null, current: string | null, live: Props['outcome'], watched: boolean, failedPage: string | null) {
+/**
+ * The character on the canvas: it works on the piece being made, flares when the build passes while it is watched, attends a page that failed, rests when it is stopped.
+ * A change being shown (`showing`, `useChanges`): it goes with the camera to the piece, its spark is thrown at what changed as it lands, it stands there (theater/show.ts),
+ * and back to the work after.
+ */
+function useCharacter(root: RefObject<HTMLElement | null>, stage: BuildStage, cinder: CinderApi | null, current: string | null, live: Props['outcome'], watched: boolean, failedPage: string | null, showing: Showing) {
   const th = stage.th;
   // a replay is watched as it was built: the character works on what is being drawn until the replay reaches its end
   const outcome: Props['outcome'] = th && th.mode !== 'live' ? (th.end.kind === 'running' ? 'running' : th.end.kind === 'ready' ? 'ok' : 'stopped') : live;
   const perch = th ? perchOf(th, current) : null;
   const runId = th?.run.spec.id ?? '';
   // (the first area is another one once the planner's draft, then the site map, replace the Brief's screens)
-  const key = `${perch?.key ?? ''}${perch?.key === 'area:' ? (th?.spec.screens ? 'frame' : th?.ev.drafts.screens?.length ? 'draft' : 'brief') : ''}`;
+  const key = `${perch?.key ?? ''}${perch?.key === 'area:' ? (th?.spec.screens ? 'frame' : th?.ev.drafts.screens?.length ? 'draft' : 'brief') : ''}|${showing ? `${showing.key}:${showing.spark}` : ''}`;
   const [tries, setTries] = useState(0);
-  // a piece not drawn yet (its time has not come, or the canvas is laid out again) is looked for again in a moment
+  const shown = useRef<string | null>(null);
+  // a piece not drawn yet (its time has not come, the canvas is laid out again, or React Flow draws the change a frame after it lands) is looked for again in a moment
   useEffect(() => {
-    if (!cinder || !perch || outcome !== 'running') return;
+    if (!cinder || outcome !== 'running') return;
+    // a change shown with the camera: it goes over as the camera brings the piece in (creature/live.ts: out of sight, it waits), and once it has landed its spark goes to
+    // what changed, then it stands there; once each (one that lands where the person is not looking is not shown: the work goes on)
+    const pane = root.current, k = showing?.key, piece = k ? pieceEl(pane, k) : null, at = k ? perchEl(pane, standOf(k)) : null;
+    if (k && (!piece || !at)) { const id = setTimeout(() => setTries((n) => n + 1), 150); return () => clearTimeout(id); }
+    if (showing && k && pane && piece && at && (!showing.spark || inPane(piece, pane))) {
+      const stand = () => void followWork(at, { run: runId, key: standOf(k), say: 'Changing the plan' }), once = `${k}:${showing.spark}`;
+      if (shown.current !== once) { shown.current = once; if (showing.spark) showOn(cinder, piece, stand); else stand(); }
+      return;
+    }
+    shown.current = null;
+    if (!perch) return;
     const el = perchEl(root.current, perch.key);
     if (!el) { const id = setTimeout(() => setTries((n) => n + 1), 400); return () => clearTimeout(id); }
     void followWork(el, { run: runId, key: perch.key, say: perch.say });
@@ -228,7 +282,10 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
   const wide = useWide();
   const [agents, setAgents] = useState<boolean | null>(null);   // the person's choice; until then, open where there is room
   const open = agents ?? (wide && detail === 'simple');
-  useCharacter(rootRef, stage, cinder, current, outcome, watched, failedPage);
+  const ch = useChanges(stage, detail, reduced, follow);
+  useCharacter(rootRef, stage, cinder, current, outcome, watched, failedPage, ch.showing);
+  // a change takes the camera from a scene the person picked, as the Brief view's does (their own pan it does not take: `follow`)
+  useEffect(() => { if (ch.playing) setPicked(null); }, [ch.playing, setPicked]);
   // the close-up: whether the person minimized it, and its size and the canvas's while it is drawn (the camera keeps clear of it)
   const [mini, setMini] = useState(false);
   const [closeUp, setCloseUp] = useState<{ w: number; h: number; W: number; H: number } | null>(null);
@@ -253,7 +310,8 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
     router.replace(`?${p.toString()}`, { scroll: false });
   }, [q, router]);
 
-  if (!input) return <div className={cn('s-bc', className)} ref={rootRef}><div className="grid h-full place-items-center text-[14px] text-muted-foreground">Opening the build</div></div>;
+  if (!input || !ch.input) return <div className={cn('s-bc', className)} ref={rootRef}><div className="grid h-full place-items-center text-[14px] text-muted-foreground">Opening the build</div></div>;
+  const camera = ch.aim ?? aimOf(stage, picked, current);
   const replay = !!th && th.mode !== 'live';
   const ended = !!th && (th.frame.launch === 'ready' || th.frame.launch === 'stopped');
   const titleOf = (id: string) => { const p = input.spec.screens?.pages.find((x) => x.id === id) ?? th?.build?.pages.find((x) => x.id === id); return p ? { title: p.title, path: p.path ?? '' } : null; };
@@ -270,12 +328,12 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
   }
   return (
     <div className={cn('s-bc', className)} data-agents={open ? 'open' : 'folded'}>
-      <div className="s-bc__canvas" ref={rootRef}>
+      <div className="s-bc__canvas" ref={rootRef} data-aim={aimWords(camera)}>
         <Canvas
-          input={input} detail={detail} reduced={reduced} t={th?.t} reveal={reveal}
-          camera={aimOf(stage, picked, current)} follow={follow} onTakeOver={() => setFollow(false)}
+          input={ch.input} detail={detail} reduced={reduced} t={th?.t} reveal={reveal === 'shown' ? reveal : { ...reveal, ...ch.reveal }}
+          camera={camera} follow={follow} onTakeOver={() => setFollow(false)}
           insets={ins} clear={clear}
-          live={live} onPress={onPress} onOpen={onOpen}
+          live={live} onPress={onPress} onOpen={onOpen} onApply={ch.onApply}
         />
       </div>
       {th && (
