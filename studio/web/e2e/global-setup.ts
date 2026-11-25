@@ -23,6 +23,7 @@ const WRITES: [string, string][] = [
   ['POST', '/jobs/none/cancel'], ['POST', '/jobs/none/continue'], ['POST', '/jobs/none/retry'],
   ['POST', '/projects/none/changes'], ['POST', '/projects/none/changes/none/undo'], ['POST', '/projects/none/assets'], ['DELETE', '/projects/none/assets/none'], ['PATCH', '/projects/none/assets/none'],
   ['POST', '/projects'], ['POST', '/projects/none/messages'], ['POST', '/projects/none/brief/approve'], ['POST', '/projects/none/brief/edits'], ['PATCH', '/projects/none/brief'],
+  ['POST', '/projects/none/answers'], ['POST', '/projects/none/interview/retry'],   // an app's round and Try again (plan mode)
   ['POST', '/projects/none/spec/approve'], ['POST', '/projects/none/spec/edit'], ['POST', '/projects/none/spec/look'], ['POST', '/projects/none/preview/wake'],
   ['PATCH', '/projects/none'], ['POST', '/admin/containers/none/stop'], ['POST', '/site-preview/none/__forms/none'],
   ['POST', '/first-read'], ['POST', '/_firstread'], ['POST', '/_scenario'],   // (the last two are refused for want of what they are told, and change nothing)

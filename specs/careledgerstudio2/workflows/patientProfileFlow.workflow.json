@@ -1,0 +1,11 @@
+{"kind": "stateMachine", "name": "patientProfileFlow", "label": "Patient lifecycle", "subject": "PatientProfile", "initial": "PENDING", "states": ["PENDING", "APPROVED", "SUSPENDED"], "final": [], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING", "SUSPENDED"], "to": "APPROVED", "roles": "FRONT_DESK", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["PATIENT"]},
+      "title": "Your account is approved. You can now book visits.",
+      "kind": "patientProfiles"
+    }}
+  ]},
+  {"action": "suspend", "label": "Suspend", "from": ["APPROVED"], "to": "SUSPENDED", "roles": "FRONT_DESK", "effects": [{"set": {"suspendedAt": "$now"}}], "ui": {"confirm": "Suspend this patient's account?", "danger": true}}
+]}

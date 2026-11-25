@@ -1,0 +1,1982 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for everyone, with a link to sign up for patients only",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Enter email and password to reach your own home, whatever your role.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-patient",
+            "title": "New patient?",
+            "intent": "Patients without an account go to register; staff are invited by the manager.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your patient account",
+      "kind": "auth",
+      "about": "Patients register themselves with name, email, date of birth and password",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "A new patient registers by entering their name, email, date of birth and a password, which creates their account and patient file.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "dateOfBirth"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-today",
+      "surface": "manage",
+      "path": "/manage",
+      "title": "Clinic today",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Launcher home of section tiles (visits, patients, doctors, invoices, notes, reports, people) with today's visits, unpaid invoices and each doctor's workload",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-visits",
+            "title": "Today's visits",
+            "intent": "See every visit booked for today across the clinic and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "doctor.fullName",
+                "reason",
+                "durationMinutes"
+              ],
+              "filter": "today's appointments, by start time"
+            },
+            "links": [
+              "manager-appointment",
+              "manager-appointments"
+            ]
+          },
+          {
+            "id": "unpaid-invoices",
+            "title": "Unpaid invoices",
+            "intent": "Spot invoices still waiting for payment and open one to record payment or void it.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "amount",
+                "issuedOn"
+              ],
+              "filter": "issued invoices not yet paid or void, oldest first"
+            },
+            "links": [
+              "manager-invoice",
+              "manager-invoices"
+            ]
+          },
+          {
+            "id": "doctor-workload",
+            "title": "Doctor workload",
+            "intent": "See how many visits each doctor has today and open a doctor.",
+            "shows": {
+              "entity": "Practitioner",
+              "fields": [
+                "fullName",
+                "specialty",
+                "active",
+                "lastAppointmentAt"
+              ],
+              "filter": "active doctors, with their count of today's visits"
+            },
+            "links": [
+              "manager-doctor",
+              "manager-doctors"
+            ]
+          },
+          {
+            "id": "clinic-sections",
+            "title": "Sections",
+            "intent": "Jump to any area of the clinic from launcher tiles.",
+            "links": [
+              "manager-appointments",
+              "manager-patients",
+              "manager-doctors",
+              "manager-invoices",
+              "manager-consultations",
+              "manager-reports",
+              "manager-people"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-appointments",
+      "surface": "manage",
+      "path": "/manage/appointments",
+      "title": "Appointments",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment, newest first: filter by state and doctor, search by reference or patient, open one",
+      "lead": "Every visit booked at the clinic",
+      "empty": "No appointments yet. They appear when patients or the front desk book visits."
+    },
+    {
+      "id": "manager-appointment",
+      "surface": "manage",
+      "path": "/manage/appointments/[id]",
+      "title": "Appointment",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One visit with its state moves (cancel), consultation note and invoice",
+      "lead": "A visit, its note and its bill"
+    },
+    {
+      "id": "manager-patients",
+      "surface": "manage",
+      "path": "/manage/patients",
+      "title": "Patients",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "All patients: search by name, reference or email, open a file",
+      "lead": "Everyone registered with the clinic",
+      "empty": "No patients yet. They appear when they sign up or the front desk adds them."
+    },
+    {
+      "id": "manager-patient",
+      "surface": "manage",
+      "path": "/manage/patients/[id]",
+      "title": "Patient file",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Profile, allergies, visits, consultation notes and invoices of one patient",
+      "lead": "Profile, visits, notes and bills of one patient"
+    },
+    {
+      "id": "manager-doctors",
+      "surface": "manage",
+      "path": "/manage/doctors",
+      "title": "Doctors",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Practitioner",
+      "about": "Doctors with specialty, fee and whether they accept patients",
+      "lead": "Who sees patients here, and at what fee",
+      "empty": "No doctors yet. Add the first one."
+    },
+    {
+      "id": "manager-doctor",
+      "surface": "manage",
+      "path": "/manage/doctors/[id]",
+      "title": "Doctor",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Practitioner",
+      "about": "One doctor with fee, availability and their upcoming visits",
+      "lead": "A doctor and their visits"
+    },
+    {
+      "id": "manager-doctor-new",
+      "surface": "manage",
+      "path": "/manage/doctors/new",
+      "title": "Add a doctor",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Practitioner",
+      "about": "Create or edit a doctor: name, specialty, email, fee, accepting patients",
+      "lead": "Add a doctor to the clinic"
+    },
+    {
+      "id": "manager-invoices",
+      "surface": "manage",
+      "path": "/manage/invoices",
+      "title": "Invoices",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices with unpaid first; filter by state, search by reference or patient",
+      "lead": "What the clinic has billed and collected",
+      "empty": "No invoices yet. One is made when a doctor completes a visit."
+    },
+    {
+      "id": "manager-invoice",
+      "surface": "manage",
+      "path": "/manage/invoices/[id]",
+      "title": "Invoice",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice with record payment and void moves",
+      "lead": "A bill for one visit"
+    },
+    {
+      "id": "manager-consultations",
+      "surface": "manage",
+      "path": "/manage/notes",
+      "title": "Consultation notes",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Consultation",
+      "about": "Notes written after visits, search by patient or diagnosis",
+      "lead": "What doctors recorded after visits",
+      "empty": "No notes yet. Doctors write them after a visit."
+    },
+    {
+      "id": "manager-consultation",
+      "surface": "manage",
+      "path": "/manage/notes/[id]",
+      "title": "Consultation note",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Consultation",
+      "about": "One note: symptoms, diagnosis, prescription, follow-up",
+      "lead": "One doctor's note on one visit"
+    },
+    {
+      "id": "manager-reports",
+      "surface": "manage",
+      "path": "/manage/reports",
+      "title": "Reports",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Clinic activity (visits per doctor, no-shows, cancellations by week) and revenue (invoiced, collected, unpaid by month) charts",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "clinic-activity",
+            "title": "Clinic activity",
+            "intent": "Read visits per doctor, no-shows and cancellations by week to see how busy the clinic is.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "doctor.fullName",
+                "startsAt",
+                "noShowAt",
+                "cancelledAt",
+                "completedAt"
+              ],
+              "filter": "appointments grouped by week and by doctor, counting no-shows and cancellations"
+            },
+            "links": [
+              "manager-appointments"
+            ]
+          },
+          {
+            "id": "revenue",
+            "title": "Revenue",
+            "intent": "Compare invoiced, collected and unpaid amounts by month.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "issuedOn",
+                "amount",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "invoices grouped by month of issue: total invoiced, collected (paid) and unpaid"
+            },
+            "links": [
+              "manager-invoices"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-people",
+      "surface": "manage",
+      "path": "/manage/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Accounts and invitations for front desk and doctors, using userAdmin",
+      "lead": "Who can sign in, and who is invited",
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Staff accounts",
+            "intent": "See the front desk and doctor accounts and manage their access, using the user administration tools."
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "Invite new front desk staff and doctors, and follow up on pending invitations, using the user administration tools."
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-profile",
+      "surface": "manage",
+      "path": "/manage/profile",
+      "title": "Your settings",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-details",
+            "title": "Password and email",
+            "intent": "Change your password and your sign-in email using the account settings."
+          },
+          {
+            "id": "two-step",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of the ones you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "Close your manager account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-inbox",
+      "surface": "manage",
+      "path": "/manage/inbox",
+      "title": "Notifications",
+      "roles": "MANAGER",
+      "kind": "inbox",
+      "about": "Notifications for the manager"
+    },
+    {
+      "id": "desk-schedule",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's schedule",
+      "roles": "FRONT_DESK",
+      "kind": "home",
+      "about": "Launcher home of section tiles plus today's schedule with a row per doctor (resourceSchedule), with check-in and no-show buttons on each visit",
+      "custom": true,
+      "components": [
+        "resourceSchedule"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-schedule",
+            "title": "Today's schedule",
+            "intent": "See today's visits with a row per doctor, check patients in when they arrive or mark no-shows.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "patient.fullName",
+                "doctor.fullName",
+                "reason",
+                "durationMinutes"
+              ],
+              "filter": "today's appointments, one row per doctor, by start time"
+            },
+            "actions": [
+              "checkIn",
+              "markNoShow"
+            ],
+            "links": [
+              "desk-appointment",
+              "desk-book"
+            ]
+          },
+          {
+            "id": "desk-sections",
+            "title": "Sections",
+            "intent": "Jump to any area of the front desk from launcher tiles.",
+            "links": [
+              "desk-appointments",
+              "desk-book",
+              "desk-patients",
+              "desk-doctors",
+              "desk-invoices",
+              "desk-inbox"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments: filter by state and doctor, search, open one, cancel booked ones",
+      "lead": "Every visit, past and coming",
+      "empty": "No appointments yet. Book the first one."
+    },
+    {
+      "id": "desk-appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One visit with check in, no-show and cancel moves, plus its invoice",
+      "lead": "A visit and what to do with it"
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/appointments/new",
+      "title": "Book an appointment",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Book a visit for a patient with a doctor at a date and time, with a reason (bookAppointment)",
+      "lead": "Pick patient, doctor and time"
+    },
+    {
+      "id": "desk-patients",
+      "surface": "desk",
+      "path": "/desk/patients",
+      "title": "Patients",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Find a patient by name, reference or email and open their file",
+      "lead": "Find a patient",
+      "empty": "No patients yet. Add one."
+    },
+    {
+      "id": "desk-patient",
+      "surface": "desk",
+      "path": "/desk/patients/[id]",
+      "title": "Patient file",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Profile, visits and invoices of one patient",
+      "lead": "Contact details, visits and bills"
+    },
+    {
+      "id": "desk-patient-new",
+      "surface": "desk",
+      "path": "/desk/patients/new",
+      "title": "Add a patient",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Create or edit a patient profile",
+      "lead": "Register a new patient"
+    },
+    {
+      "id": "desk-doctors",
+      "surface": "desk",
+      "path": "/desk/doctors",
+      "title": "Doctors",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Practitioner",
+      "about": "Doctors with specialty and fee, to choose from when booking",
+      "lead": "Who is seeing patients",
+      "empty": "No doctors yet."
+    },
+    {
+      "id": "desk-invoices",
+      "surface": "desk",
+      "path": "/desk/invoices",
+      "title": "Invoices",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices with unpaid first; record payments",
+      "lead": "What is waiting to be paid",
+      "empty": "No invoices yet. One is made when a visit is completed."
+    },
+    {
+      "id": "desk-invoice",
+      "surface": "desk",
+      "path": "/desk/invoices/[id]",
+      "title": "Invoice",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice with payment method and the record payment move",
+      "lead": "Take payment for one visit"
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your settings",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your email and password, and close your account if needed (accountSettings).",
+            "links": []
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off to protect the front desk account.",
+            "links": []
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of devices you don't recognise.",
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Notifications",
+      "roles": "FRONT_DESK",
+      "kind": "inbox",
+      "about": "New bookings and cancellations"
+    },
+    {
+      "id": "doctor-queue",
+      "surface": "clinic",
+      "path": "/doctor",
+      "title": "My patients today",
+      "roles": "DOCTOR",
+      "kind": "home",
+      "about": "Launcher home of section tiles plus a board (kanban) of checked-in patients waiting and visits in progress, with start and complete moves",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "section-tiles",
+            "title": "Your clinic",
+            "intent": "Jump to the doctor's areas: visits, patients, notes, colleagues, inbox and profile.",
+            "links": [
+              "doctor-appointments",
+              "doctor-patients",
+              "doctor-consultations",
+              "doctor-doctors",
+              "doctor-inbox",
+              "doctor-profile"
+            ]
+          },
+          {
+            "id": "waiting-room",
+            "title": "Waiting to be seen",
+            "intent": "See checked-in patients in the order they arrived and start their consultation.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "startsAt",
+                "durationMinutes",
+                "reason",
+                "checkedInAt",
+                "patient.allergies"
+              ],
+              "filter": "checked-in visits (not yet started) for this doctor, by check-in time"
+            },
+            "actions": [
+              "startConsultation"
+            ],
+            "links": [
+              "doctor-appointment",
+              "doctor-patient"
+            ]
+          },
+          {
+            "id": "in-progress",
+            "title": "In consultation",
+            "intent": "See visits in progress, write the note and complete the visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "startsAt",
+                "reason",
+                "inConsultationAt",
+                "patient.allergies"
+              ],
+              "filter": "visits in consultation for this doctor, by start of consultation"
+            },
+            "actions": [
+              "complete"
+            ],
+            "links": [
+              "doctor-appointment",
+              "doctor-consultation-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "doctor-appointments",
+      "surface": "clinic",
+      "path": "/doctor/appointments",
+      "title": "Appointments",
+      "roles": "DOCTOR",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All visits: filter by state, search by patient",
+      "lead": "Visits past and coming",
+      "empty": "No visits yet."
+    },
+    {
+      "id": "doctor-appointment",
+      "surface": "clinic",
+      "path": "/doctor/appointments/[id]",
+      "title": "Appointment",
+      "roles": "DOCTOR",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One visit with start consultation and complete moves and a link to write the note",
+      "lead": "The visit and its note"
+    },
+    {
+      "id": "doctor-patients",
+      "surface": "clinic",
+      "path": "/doctor/patients",
+      "title": "Patients",
+      "roles": "DOCTOR",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Find a patient and open their file",
+      "lead": "Find a patient",
+      "empty": "No patients yet."
+    },
+    {
+      "id": "doctor-patient",
+      "surface": "clinic",
+      "path": "/doctor/patients/[id]",
+      "title": "Patient file",
+      "roles": "DOCTOR",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Profile, allergies, visit history and consultation notes",
+      "lead": "History and allergies at a glance"
+    },
+    {
+      "id": "doctor-consultations",
+      "surface": "clinic",
+      "path": "/doctor/notes",
+      "title": "Consultation notes",
+      "roles": "DOCTOR",
+      "kind": "list",
+      "entity": "Consultation",
+      "about": "Notes written after visits, search by patient or diagnosis",
+      "lead": "Your notes after visits",
+      "empty": "No notes yet. Write one after a visit."
+    },
+    {
+      "id": "doctor-consultation",
+      "surface": "clinic",
+      "path": "/doctor/notes/[id]",
+      "title": "Consultation note",
+      "roles": "DOCTOR",
+      "kind": "record",
+      "entity": "Consultation",
+      "about": "One note with edit",
+      "lead": "What was found and prescribed"
+    },
+    {
+      "id": "doctor-consultation-new",
+      "surface": "clinic",
+      "path": "/doctor/notes/new",
+      "title": "Write a note",
+      "roles": "DOCTOR",
+      "kind": "form",
+      "entity": "Consultation",
+      "about": "Write or edit a consultation note for a visit: symptoms, diagnosis, prescription, follow-up",
+      "lead": "Record the visit"
+    },
+    {
+      "id": "doctor-doctors",
+      "surface": "clinic",
+      "path": "/doctor/doctors",
+      "title": "Doctors",
+      "roles": "DOCTOR",
+      "kind": "list",
+      "entity": "Practitioner",
+      "about": "Colleagues with specialty",
+      "lead": "Doctors at the clinic",
+      "empty": "No doctors yet."
+    },
+    {
+      "id": "doctor-profile",
+      "surface": "clinic",
+      "path": "/doctor/profile",
+      "title": "Your settings",
+      "roles": "DOCTOR",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in (required), closing the account (accountSettings) and sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your email and password, and close your account if needed (accountSettings).",
+            "links": []
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in (required)",
+            "intent": "Set up two-step sign-in, which is required for doctors because they handle patient notes.",
+            "links": []
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of devices you don't recognise.",
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "doctor-inbox",
+      "surface": "clinic",
+      "path": "/doctor/inbox",
+      "title": "Notifications",
+      "roles": "DOCTOR",
+      "kind": "inbox",
+      "about": "Notifications for the doctor"
+    },
+    {
+      "id": "patient-home",
+      "surface": "me",
+      "path": "/me",
+      "title": "My health",
+      "roles": "PATIENT",
+      "kind": "home",
+      "about": "Launcher home of section tiles plus next appointment, a book-a-visit button and recent invoices",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "section-tiles",
+            "title": "My care",
+            "intent": "Jump to my visits, doctors, notes, invoices, details, inbox and profile.",
+            "links": [
+              "patient-appointments",
+              "patient-doctors",
+              "patient-notes",
+              "patient-invoices",
+              "patient-details",
+              "patient-inbox",
+              "patient-profile"
+            ]
+          },
+          {
+            "id": "next-appointment",
+            "title": "My next visit",
+            "intent": "See my upcoming booked visit and book a new one or cancel this one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "doctor.fullName",
+                "doctor.specialty",
+                "startsAt",
+                "durationMinutes",
+                "reason"
+              ],
+              "filter": "my next upcoming booked visit"
+            },
+            "actions": [
+              "bookAppointment"
+            ],
+            "links": [
+              "patient-appointment",
+              "patient-book",
+              "patient-appointments"
+            ]
+          },
+          {
+            "id": "recent-invoices",
+            "title": "Recent invoices",
+            "intent": "Check what I have been billed and whether it is paid.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "issuedOn",
+                "amount",
+                "paymentMethod",
+                "paidAt"
+              ],
+              "filter": "my most recent invoices, unpaid first"
+            },
+            "links": [
+              "patient-invoice",
+              "patient-invoices"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-appointments",
+      "surface": "me",
+      "path": "/me/appointments",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "My visits, with cancelling of booked ones",
+      "lead": "Your visits at the clinic",
+      "empty": "You have no visits yet. Book one.",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-filters",
+            "title": "Filter my visits",
+            "intent": "Switch between upcoming, completed and cancelled visits by state.",
+            "links": []
+          },
+          {
+            "id": "my-visits",
+            "title": "My visits",
+            "intent": "See my visits, newest first, open one, and cancel a booked visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "doctor.fullName",
+                "doctor.specialty",
+                "startsAt",
+                "durationMinutes",
+                "reason",
+                "endsAt"
+              ],
+              "filter": "my own appointments, newest first, narrowed by the chosen state"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "patient-appointment"
+            ]
+          },
+          {
+            "id": "no-visits",
+            "title": "No visits yet",
+            "intent": "When I have no visits, invite me to book one.",
+            "actions": [],
+            "links": [
+              "patient-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-appointment",
+      "surface": "me",
+      "path": "/me/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of my visits with cancel (needs a note), its note and invoice",
+      "lead": "Your visit",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-summary",
+            "title": "My visit",
+            "intent": "See when, with which doctor and why, and where the visit stands.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "doctor.fullName",
+                "doctor.specialty",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "reason",
+                "checkedInAt",
+                "inConsultationAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt",
+                "stateNote"
+              ],
+              "filter": "this appointment, only if it is mine"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "patient-appointments",
+              "patient-book"
+            ]
+          },
+          {
+            "id": "visit-note",
+            "title": "Notes from this visit",
+            "intent": "Read the consultation note the doctor wrote for this visit, once there is one.",
+            "shows": {
+              "entity": "Consultation",
+              "fields": [
+                "reference",
+                "symptoms",
+                "diagnosis",
+                "prescription",
+                "followUpOn"
+              ],
+              "filter": "the note for this appointment"
+            },
+            "links": [
+              "patient-note"
+            ]
+          },
+          {
+            "id": "visit-invoice",
+            "title": "Invoice for this visit",
+            "intent": "See what this visit cost and whether it is paid.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "issuedOn",
+                "amount",
+                "paymentMethod",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "the invoice for this appointment"
+            },
+            "links": [
+              "patient-invoice"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-book",
+      "surface": "me",
+      "path": "/me/appointments/new",
+      "title": "Book a visit",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Choose a doctor, date and time and give a reason (bookAppointment)",
+      "lead": "Pick a doctor and a time",
+      "map": {
+        "sections": [
+          {
+            "id": "choose-doctor",
+            "title": "Choose a doctor",
+            "intent": "Pick the doctor you want to see, with their specialty and fee.",
+            "shows": {
+              "entity": "Practitioner",
+              "fields": [
+                "fullName",
+                "specialty",
+                "consultationFee"
+              ],
+              "filter": "active doctors, by name"
+            },
+            "links": [
+              "patient-doctors"
+            ]
+          },
+          {
+            "id": "visit-details",
+            "title": "When and why",
+            "intent": "Choose the date and time and say the reason for the visit, then book it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "doctor",
+                "startsAt",
+                "reason"
+              ]
+            },
+            "actions": [
+              "bookAppointment"
+            ],
+            "links": [
+              "patient-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-doctors",
+      "surface": "me",
+      "path": "/me/doctors",
+      "title": "Doctors",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Practitioner",
+      "about": "Doctors with specialty and fee",
+      "lead": "Who you can see",
+      "empty": "No doctors are listed yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "doctor-list",
+            "title": "Our doctors",
+            "intent": "Browse the clinic's doctors, see specialty and fee, and choose one to book with.",
+            "shows": {
+              "entity": "Practitioner",
+              "fields": [
+                "fullName",
+                "specialty",
+                "consultationFee"
+              ],
+              "filter": "active doctors, by name"
+            },
+            "links": [
+              "patient-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-notes",
+      "surface": "me",
+      "path": "/me/notes",
+      "title": "My notes",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Consultation",
+      "about": "My consultation notes",
+      "lead": "What your doctors wrote after your visits",
+      "empty": "No notes yet. They appear after a visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-notes",
+            "title": "My consultation notes",
+            "intent": "Browse the notes my doctors wrote after my visits and open one to read it.",
+            "shows": {
+              "entity": "Consultation",
+              "fields": [
+                "reference",
+                "appointment.startsAt",
+                "appointment.doctor.fullName",
+                "diagnosis",
+                "followUpOn"
+              ],
+              "filter": "only my own consultation notes, newest visit first"
+            },
+            "links": [
+              "patient-note"
+            ]
+          },
+          {
+            "id": "no-notes",
+            "title": "No notes yet",
+            "intent": "When the list is empty, explain that notes appear here after a doctor finishes a visit, and point to booking one.",
+            "links": [
+              "patient-book",
+              "patient-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-note",
+      "surface": "me",
+      "path": "/me/notes/[id]",
+      "title": "Consultation note",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Consultation",
+      "about": "One of my notes: diagnosis, prescription, follow-up",
+      "lead": "Your note",
+      "map": {
+        "sections": [
+          {
+            "id": "note-summary",
+            "title": "About this note",
+            "intent": "Show which visit and doctor the note belongs to.",
+            "shows": {
+              "entity": "Consultation",
+              "fields": [
+                "reference",
+                "appointment.reference",
+                "appointment.startsAt",
+                "appointment.doctor.fullName",
+                "appointment.doctor.specialty"
+              ],
+              "filter": "this note, only if it is mine"
+            },
+            "links": [
+              "patient-appointment",
+              "patient-notes"
+            ]
+          },
+          {
+            "id": "note-details",
+            "title": "Diagnosis and prescription",
+            "intent": "Read what the doctor found, what was prescribed and when to come back.",
+            "shows": {
+              "entity": "Consultation",
+              "fields": [
+                "symptoms",
+                "diagnosis",
+                "prescription",
+                "followUpOn"
+              ],
+              "filter": "this note"
+            },
+            "links": [
+              "patient-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-invoices",
+      "surface": "me",
+      "path": "/me/invoices",
+      "title": "My invoices",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "My invoices, unpaid first",
+      "lead": "What you owe and have paid",
+      "empty": "No invoices yet. One arrives after a completed visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-invoices",
+            "title": "My invoices",
+            "intent": "See what I owe and what I have paid, with unpaid invoices first, and open one.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "appointment.startsAt",
+                "appointment.doctor.fullName",
+                "issuedOn",
+                "amount",
+                "paymentMethod",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "only my own invoices, unpaid (issued) first, then newest first"
+            },
+            "links": [
+              "patient-invoice"
+            ]
+          },
+          {
+            "id": "no-invoices",
+            "title": "No invoices yet",
+            "intent": "When the list is empty, explain that an invoice appears after a visit is finished.",
+            "links": [
+              "patient-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-invoice",
+      "surface": "me",
+      "path": "/me/invoices/[id]",
+      "title": "Invoice",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One of my invoices with amount and payment status",
+      "lead": "Your bill",
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-summary",
+            "title": "Invoice",
+            "intent": "See the amount, issue date and whether this invoice is paid, so I know what I owe.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "issuedOn",
+                "amount",
+                "paymentMethod",
+                "paidAt",
+                "voidAt",
+                "stateNote"
+              ],
+              "filter": "this invoice, only if it is mine"
+            }
+          },
+          {
+            "id": "invoice-visit",
+            "title": "The visit it covers",
+            "intent": "Check which visit and doctor this invoice is for.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "doctor.fullName",
+                "startsAt",
+                "reason"
+              ],
+              "filter": "the appointment this invoice was issued for"
+            },
+            "links": [
+              "patient-appointment"
+            ]
+          },
+          {
+            "id": "invoice-back",
+            "title": "My invoices",
+            "intent": "Go back to the full list of my invoices.",
+            "links": [
+              "patient-invoices"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-details",
+      "surface": "me",
+      "path": "/me/details",
+      "title": "My details",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Edit my profile: contact, allergies, emergency contact, insurance number",
+      "lead": "Keep your details up to date",
+      "map": {
+        "sections": [
+          {
+            "id": "contact-details",
+            "title": "Contact details",
+            "intent": "Keep my name, email and phone up to date so the clinic can reach me.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth",
+                "gender"
+              ],
+              "filter": "my own profile"
+            }
+          },
+          {
+            "id": "health-details",
+            "title": "Health and emergency details",
+            "intent": "Tell the clinic about my allergies, emergency contact and insurance number, then save.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "allergies",
+                "emergencyContact",
+                "insuranceNumber"
+              ],
+              "filter": "my own profile"
+            },
+            "links": [
+              "patient-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-profile",
+      "surface": "me",
+      "path": "/me/profile",
+      "title": "Your settings",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-security",
+            "title": "Password and email",
+            "intent": "Change my password and sign-in email, and set up two-step sign-in (accountSettings)."
+          },
+          {
+            "id": "sessions",
+            "title": "Where I'm signed in",
+            "intent": "Review my active sessions and sign out of any I don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close my account",
+            "intent": "Close my account permanently after confirming (accountSettings)."
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-inbox",
+      "surface": "me",
+      "path": "/me/inbox",
+      "title": "Notifications",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "Visit completed and payment received notices"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "manage": {
+      "layout": "console",
+      "access": "MANAGER",
+      "basePath": "/manage",
+      "home": "manager-today",
+      "menu": "manage"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK",
+      "basePath": "/desk",
+      "home": "desk-schedule",
+      "menu": "desk"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "DOCTOR",
+      "basePath": "/doctor",
+      "home": "doctor-queue",
+      "menu": "clinic"
+    },
+    "me": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/me",
+      "home": "patient-home",
+      "menu": "me"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+      "page": "patient-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Stethoscope"
+        }
+      ],
+      "byRole": {
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "manager-profile",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "KeyRound"
+          }
+        ],
+        "DOCTOR": [
+          {
+            "label": "Your settings",
+            "page": "doctor-profile",
+            "icon": "BadgeCheck"
+          }
+        ],
+        "PATIENT": [
+          {
+            "label": "My details",
+            "page": "patient-details",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Your settings",
+            "page": "patient-profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© ClinicCare"
+  },
+  "menus": {
+    "manage": [
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Visits",
+            "page": "manager-appointments",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Patients",
+            "page": "manager-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Doctors",
+            "page": "manager-doctors",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Consultation notes",
+            "page": "manager-consultations",
+            "icon": "ClipboardList"
+          }
+        ]
+      },
+      {
+        "label": "Money and people",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "manager-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Reports",
+            "page": "manager-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "manager-people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Notifications",
+            "page": "manager-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Front desk",
+        "items": [
+          {
+            "label": "Visits",
+            "page": "desk-appointments",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Book a visit",
+            "page": "desk-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Patients",
+            "page": "desk-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Add a patient",
+            "page": "desk-patient-new",
+            "icon": "UserPlus"
+          },
+          {
+            "label": "Doctors",
+            "page": "desk-doctors",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Invoices",
+            "page": "desk-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "clinic": [
+      {
+        "label": "Consulting room",
+        "items": [
+          {
+            "label": "Visits",
+            "page": "doctor-appointments",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Patients",
+            "page": "doctor-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "My notes",
+            "page": "doctor-consultations",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Write a note",
+            "page": "doctor-consultation-new",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Doctors",
+            "page": "doctor-doctors",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Notifications",
+            "page": "doctor-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "me": [
+      {
+        "label": "My care",
+        "items": [
+          {
+            "label": "My visits",
+            "page": "patient-appointments",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book a visit",
+            "page": "patient-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Doctors",
+            "page": "patient-doctors",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "My notes",
+            "page": "patient-notes",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "My invoices",
+            "page": "patient-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "patient-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Practitioner": {
+        "name": "Doctor",
+        "plural": "Doctors",
+        "icon": "Stethoscope"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarDays"
+      },
+      "Consultation": {
+        "name": "Consultation note",
+        "plural": "Consultation notes",
+        "icon": "ClipboardList"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "IN_CONSULTATION": {
+          "text": "In consultation",
+          "tone": "warning",
+          "icon": "Stethoscope"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "invoiceFlow": {
+        "ISSUED": {
+          "text": "Unpaid",
+          "tone": "warning",
+          "icon": "Receipt"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Invoice.paymentMethod": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "INSURANCE": {
+          "text": "Insurance",
+          "icon": "ShieldPlus"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MANAGER": "manager-today",
+      "FRONT_DESK": "desk-schedule",
+      "DOCTOR": "doctor-queue",
+      "PATIENT": "patient-home"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PatientProfile": {
+      "api": {
+        "list": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+        "detail": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+        "create": "MANAGER|FRONT_DESK|DOCTOR",
+        "update": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+        "delete": "MANAGER|FRONT_DESK|DOCTOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "gender",
+          "allergies",
+          "emergencyContact",
+          "insuranceNumber",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "reference",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "state"
+          ],
+          "consultations": [
+            "reference",
+            "diagnosis",
+            "followUpOn"
+          ],
+          "invoices": [
+            "reference",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Practitioner": {
+      "api": {
+        "list": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+        "detail": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "specialty",
+          "consultationFee",
+          "active"
+        ],
+        "form": [
+          "fullName",
+          "specialty",
+          "email",
+          "consultationFee",
+          "active"
+        ],
+        "search": [
+          "fullName",
+          "specialty"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+        "detail": "MANAGER|FRONT_DESK|DOCTOR|PATIENT",
+        "create": "PATIENT",
+        "update": "PATIENT",
+        "delete": "PATIENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "doctor",
+          "startsAt",
+          "durationMinutes",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "doctor",
+          "startsAt",
+          "durationMinutes",
+          "reason"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "consultation": [
+            "reference",
+            "diagnosis"
+          ],
+          "invoice": [
+            "reference",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Consultation": {
+      "api": {
+        "list": "DOCTOR|MANAGER|PATIENT",
+        "detail": "DOCTOR|MANAGER|PATIENT",
+        "create": "DOCTOR",
+        "update": "DOCTOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "appointment",
+          "diagnosis",
+          "followUpOn"
+        ],
+        "form": [
+          "appointment",
+          "patient",
+          "symptoms",
+          "diagnosis",
+          "prescription",
+          "followUpOn"
+        ],
+        "search": [
+          "reference",
+          "diagnosis"
+        ]
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "FRONT_DESK|MANAGER|PATIENT",
+        "detail": "FRONT_DESK|MANAGER|PATIENT",
+        "create": "FRONT_DESK|MANAGER",
+        "update": "FRONT_DESK|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "issuedOn",
+          "amount",
+          "paymentMethod",
+          "state"
+        ],
+        "form": [
+          "appointment",
+          "patient",
+          "amount",
+          "paymentMethod"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "issuedOn"
+      }
+    }
+  },
+  "lead": {
+    "page": "desk-schedule",
+    "because": "because the front desk runs the clinic's day from the schedule"
+  }
+}

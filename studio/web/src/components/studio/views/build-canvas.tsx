@@ -5,12 +5,18 @@
  * the Build theater's director and clock (lib/studio/theater/use-theater.ts) from the turn's plan and builds and their events.
  *
  * `useBuildStage` is the run as the view shows it at its clock: the theater, the world's input, when each piece appears, where the camera looks. At Approve
- * the world is the one the Brief view drew (lib/studio/theater/from-brief.ts: the workflows, the tables, the look and the demo rows, the Brief's screens as
- * the site map's areas): nothing of it is performed again, and the stage plays only what is new (the site map landing, the pages written live, the
- * launch). A replay ("Watch the build", `?watch=<plan job>`) and a project without a skeleton play the whole performance, the workflows first.
+ * the world is the Brief's (lib/studio/theater/from-brief.ts: the workflows, the tables, the look and the demo rows, the Brief's screens as the site map's
+ * areas), laid out as it will stand. The Build's canvas is its own (`BUILD_REGIONS`): the interview's film (the app, its people, its modules and their
+ * workflows) stays on the Brief view, and the Build draws only what Approve makes — the database, the demo data, the look, the site map and its pages. The
+ * Approve run (`oneRun`, the Build film of the 2026-11-24 plan-mode design §6) performs it as it really happens: the camera opens on the database's card,
+ * which powers on when the database is really created (its steps on the card, theater/build-nodes.tsx), its tables draw in one after another and then the
+ * whole schema is seen, then the demo data as it loads, the look, the site map, the pages, the launch. Any other run over that
+ * world (a change to the plan, a plan approved after it passed) performs nothing of it: the stage plays only what is new (the site map's pages the plan
+ * brings, the pages written live, the launch). What a run showed stays shown when another run takes this canvas (Carry on, Try again). A replay ("Watch
+ * the build", `?watch=<plan job>`) and a project without a skeleton play the whole performance.
  *
  * `BuildCanvas` draws it with what sits on it: Skip, Follow, Overview and Watch the build at its foot, the close-up of the page being written, the
- * launch's steps, and the agents in a fold at its right edge (open from 1280 px in Simple, a button otherwise). The scenes are the view's head
+ * launch's steps, and the agents in a fold at its right edge (folded until the person opens it, the choice kept per browser). The scenes are the view's head
  * (`SceneRail`, build-view.tsx). The person can pan and zoom at any time; Follow gives the camera back to the build. The character sits on what is being
  * made: the workflow or table being drawn, the site map's areas while it is planned, the page being written; it flares at the end, attends a page that
  * failed. A change to the workflows or the tables (a plan edit on a live app) is shown where it happens before the director goes on (`useChanges`): the camera
@@ -31,13 +37,18 @@ import { followWork, workOver } from '@/components/studio/workspace/follow-work'
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { useBrief, useJobs } from '@/lib/studio/api';
+import { filmOf } from '@/lib/studio/brief/film';
 import { sectionsOf } from '@/lib/studio/brief/stage';
 import type { Detail } from '@/lib/studio/detail';
-import { emptySpec, foldSpec } from '@/lib/studio/spec-state';
+import { oneRunOf } from '@/lib/studio/one-run';
+import { emptySpec, foldSpec, type SpecState } from '@/lib/studio/spec-state';
+import { dbFrame, liveTimes, sizesOf } from '@/lib/studio/theater/director';
 import { foldBuilds } from '@/lib/studio/theater/fold';
-import { briefShown, briefSpec, newOnly, overBrief } from '@/lib/studio/theater/from-brief';
+import { briefShown, briefSpec, newOnly, overBrief, unfilmed } from '@/lib/studio/theater/from-brief';
+import { noMilestones } from '@/lib/studio/theater/milestones';
 import { DRAFTED, designOf, mappersOf, revealOf } from '@/lib/studio/theater/reveal';
-import type { RegionKey, SceneKey } from '@/lib/studio/theater/types';
+import { schedule } from '@/lib/studio/theater/schedule';
+import { NO_DRAFTS, type DbFrame, type RegionKey, type SceneKey } from '@/lib/studio/theater/types';
 import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import { runJobsOf, type RunJobs } from '@/lib/studio/theater/use-run-events';
 import { useTheater, type Theater } from '@/lib/studio/theater/use-theater';
@@ -47,27 +58,51 @@ import '@/components/studio/thread/play.css';
 import '@/components/studio/thread/play-bisque.css';
 import '@/components/studio/thread/fling.css';
 
-/** Where a scene of the rail flies the camera. */
-const REGION: Record<SceneKey, RegionKey | 'storyboard'> = { intro: 'workflows', workflows: 'workflows', data: 'data', look: 'look', demo: 'demo', sitemap: 'pages', pages: 'pages', launch: 'storyboard' };
+/** Where a scene of the rail flies the camera (the intro opens on the database; the Build has no workflows of its own: the Brief view's). */
+const REGION: Record<SceneKey, RegionKey | 'storyboard'> = { intro: 'data', workflows: 'data', data: 'data', look: 'look', demo: 'demo', sitemap: 'pages', pages: 'pages', launch: 'storyboard' };
+/**
+ * What the Build's world draws: what Approve makes, in the order it is made (the database, the demo data, the look in a row, the site map under them,
+ * which becomes the wall of pages). The interview's film (the app, its people, its modules' workflows) is the Brief view's.
+ */
+export const BUILD_REGIONS: RegionKey[] = ['data', 'demo', 'look', 'pages'];
+/** The database before the run has begun making it: its card waits, saying what comes first. */
+const DB_WAITING: DbFrame = { state: 'waiting', failedAt: 0, fresh: true, tables: 0, rows: 0, people: 0 };
 /** What the person chose to look at instead of what the build is doing: a scene of the rail, the whole of it, or a piece (a page named in the thread). */
 export type Picked = SceneKey | 'overview' | { key: string } | null;
+/** Where this browser keeps whether the agents' fold is open. */
+const AGENTS_KEY = 'studio:build-agents';
 /** The thread asks for a page to be shown (a done step's link): the canvas flies to it. */
 export const SHOW_PAGE = 'studio:show-page';
 
-/** How long after Approve the world stays framed as the Brief view framed it before the camera goes to what is new (ms). */
+/** How long after Approve a run that performs nothing of the Brief's world keeps it framed whole before the camera goes to what is new (ms). */
 const INTRO = 2500;
 const byId = <T extends { id: string }>(xs: T[] | undefined) => Object.fromEntries((xs ?? []).map((x) => [x.id, x]));
 
 /**
+ * The Build film's first frame, before the run's events are on the page (its theater is not there yet): the director's reveal for a run that has
+ * told nothing, so nothing the interview's film never drew (the database, the demo data, the look, the site map) is drawn for a moment, then
+ * taken away to be performed.
+ */
+function beforeFilm(spec: SpecState, brief: Brief, sample: Record<string, Record<string, unknown>[]> | null): Record<string, number> {
+  const m = { ...noMilestones(), plan: 0, workflowsDone: 0, compiled: true };
+  const sc = schedule(sizesOf(spec, brief, sample), m, { skipAt: null, reduced: false });
+  return unfilmed(revealOf({ schedule: sc, m, t: 0, spec, drafts: NO_DRAFTS, build: null }), brief, liveTimes(sc, m).sitemap, null);
+}
+
+/**
  * The run on the Build view: `plan` the plan on the canvas (its job), `builds` the turn's builds (the first, then those that continued it). `on`: an app's
- * Build view (a website keeps its map). Until the plan's job is known the canvas is the Brief's world alone, as the Brief view drew it.
+ * Build view (a website keeps its map). Until the plan's job is known the canvas is the Brief's world alone, laid out as it will stand. `oneRun`: the plan is
+ * the one Approve started with its Brief (lib/studio/one-run.ts), so the Build film plays; `edit`: it is a change to the plan in words.
  */
 export function useBuildStage({ slug, project, plan, builds, on }: { slug: string; project: Project | undefined; plan: Job | null; builds: Job[]; on: boolean }) {
   const q = useSearchParams();
   const watch = on ? q.get('watch') : null;
   const { data: jobs } = useJobs(slug, on);
-  const read = useBrief(slug, undefined, on).data?.data as Brief | undefined;   // the brief the project has, as the plan's host reads it (one read)
+  const briefRead = useBrief(slug, undefined, on).data;
+  const read = briefRead?.data as Brief | undefined;   // the brief the project has, as the plan's host reads it (one read)
   const brief = on ? read : undefined;   // (a website's brief, read under the same key elsewhere, is not an app's)
+  const oneRun = !!plan && oneRunOf(plan, jobs).on;
+  const edit = !!plan?.prompt;
   // the turn's jobs, and the look job that was still at work when it was approved (`runJobsOf`); a replay of another plan is that plan's run
   const ids = [plan, ...builds].map((j) => (j ? `${j.id}:${j.status}` : '')).join(' ');
   const run = useMemo((): RunJobs | null | undefined => {
@@ -80,7 +115,7 @@ export function useBuildStage({ slug, project, plan, builds, on }: { slug: strin
   const world = useMemo(() => (brief && !watch ? briefSpec(brief, jobs) : null), [brief, jobs, watch]);
   const th = useTheater({
     slug, watch, sim: q.get('sim') === '1', from: Number(q.get('from') ?? 0) || 0, speed: Number(q.get('speed') ?? 1), run,
-    fromBrief: world,
+    fromBrief: world, oneRun,
   });
 
   // the world, from everything the page has (when each piece shows is the director's call, not the layout's): the plan's picture over the Brief's
@@ -92,28 +127,58 @@ export function useBuildStage({ slug, project, plan, builds, on }: { slug: strin
   // them leaves and comes back while the draft grows (its progress is the head's and the agents')
   const drafted = th && !world && !specAll.screens && th.ev.drafts.screens?.length ? th.ev.drafts.screens : null;
   const sample = th?.sample ?? null, running = !!th;
-  const input = useMemo<CanvasProps['input'] | null>(() => {
-    if (!shown) return null;
-    const spec = world ? overBrief(specAll, world) : running ? specAll : emptySpec();
-    return { spec, brief: shown, drafted, built: buildAll?.pages ?? [], name, sample };
-  }, [shown, world, specAll, drafted, buildAll, name, sample, running]);
+  const spec = useMemo(() => (world ? overBrief(specAll, world) : running ? specAll : emptySpec()), [world, specAll, running]);
+  // the interview's film as this world draws it (its scenes, the parts' lanes and their one-step actions, and when the reveal shows the lanes), worked out
+  // once for the brief, the workflows and the name (`filmOf` reads nothing else of the spec): the theater's clock renders this view about ten times a
+  // second, and the world asks for its film on every render
+  const { workflows, wfOrder } = spec;
+  const film = useMemo(() => (shown ? filmOf(shown, { workflows, wfOrder }, name) : undefined), [shown, workflows, wfOrder, name]);
+  const input = useMemo<CanvasProps['input'] | null>(
+    () => (shown ? { spec, brief: shown, drafted, built: buildAll?.pages ?? [], name, sample, film, regions: BUILD_REGIONS } : null),
+    [shown, spec, film, drafted, buildAll, name, sample],
+  );
 
-  // when each piece appears: none of what the Brief drew (only what the plan brings is new); a page first seen while the site map was drafted keeps that moment
+  // when each piece appears: over the Brief's world, the Approve run performs all but what the interview's film drew (`unfilmed`), any other run only
+  // what the plan brings that the Brief did not have (`newOnly`); a page first seen while the site map was drafted keeps that moment
+  const filmed = oneRun && !!world;
   const [seen] = useState(() => new Map<string, number>());
   const [shownAt] = useState(() => new Map<string, number>());
+  // what the runs before this one showed on this canvas (Carry on, Try again: another plan takes it), kept shown: never performed again (`on`: the run
+  // the canvas is on, its one id)
+  const [earlier] = useState(() => ({ on: new Set<string>(), keys: new Set<string>() }));
+  // the brief is approved: the project says so as soon as the Build view opens (Approve refetches both, and the brief's read can land after the project's),
+  // and its plan is at work, though the jobs may not list it yet (not an app approved long ago that has no plan)
+  const approved = (!!briefRead?.approvedAt || !!project?.briefApproved) && (project?.status === 'SPECCING' || project?.status === 'BUILDING');
+  // the plan is still at work, so its film is still to come; one that has ended was performed long ago: the world is whole from the first frame, and its
+  // theater is not there until its events are on the page (with none yet, its film would hold on the database for that moment)
+  const active = !!plan && (plan.status === 'RUNNING' || plan.status === 'QUEUED');
+  // (and a replay, until its events are on the page: its first frame is the run's start, never an empty run's end)
+  const unread = !!th && th.ev.spec.events.length === 0 && ((filmed && !active) || th.mode !== 'live');
   let reveal: Record<string, number> | 'shown' = 'shown';
-  if (th) {
-    const all = revealOf({ schedule: th.schedule, m: th.m, t: th.t, spec: th.spec, drafts: world ? { ...th.ev.drafts, screens: null } : th.ev.drafts, build: th.build });
-    const r = world && shown ? newOnly(all, shown) : all;
+  if (th && !unread) {
+    // (the parts' lanes and their lists are timed with the workflows they hold: a replay draws each with its first workflow)
+    const all = revealOf({ schedule: th.schedule, m: th.m, t: th.t, spec: th.spec, drafts: world ? { ...th.ev.drafts, screens: null } : th.ev.drafts, build: th.build, film });
+    const r = world && shown ? (filmed ? unfilmed(all, shown, liveTimes(th.schedule, th.m).sitemap, th.m.frame) : newOnly(all, shown)) : all;
     // a table the plan has told that the director has not timed yet (it times the tables it has sized) waits for it: never drawn in by the
     // canvas on its own, then hidden again
-    if (!world && input) for (const m of [...input.spec.order, ...input.spec.plan.entities.map((e) => e.model)]) r[`table:${m}`] ??= Number.POSITIVE_INFINITY;   // (the plan's first list of its tables too: drawn before they are written)
-    // live, what has been shown stays shown: the director times a run from what it has so far, and a time it moves later never hides a piece
-    // again (a replay keeps its own times: it can be played again from the start)
-    if (th.mode === 'live') for (const [k, v] of Object.entries(r)) {
-      const was = shownAt.get(k);
-      if (was !== undefined && v > was) r[k] = was;
-      else if (v <= th.t) shownAt.set(k, v);
+    if ((!world || filmed) && input) for (const m of [...input.spec.order, ...input.spec.plan.entities.map((e) => e.model)]) r[`table:${m}`] ??= Number.POSITIVE_INFINITY;   // (the plan's first list of its tables too: drawn before they are written)
+    if (th.mode === 'live') {
+      // another run takes the canvas: what the one before showed is kept shown (and what it left out of its reveal was shown too)
+      if (!earlier.on.has(th.run.spec.id)) {
+        for (const k of shownAt.keys()) earlier.keys.add(k);
+        shownAt.clear();
+        earlier.on.clear();
+        earlier.on.add(th.run.spec.id);
+      }
+      for (const k of earlier.keys) delete r[k];
+      for (const k of Object.keys(all)) if (!(k in r) && !shownAt.has(k)) shownAt.set(k, 0);
+      // live, what has been shown stays shown: the director times a run from what it has so far, and a time it moves later never hides a piece
+      // again (a replay keeps its own times: it can be played again from the start)
+      for (const [k, v] of Object.entries(r)) {
+        const was = shownAt.get(k);
+        if (was !== undefined && v > was) r[k] = was;
+        else if (v <= th.t) shownAt.set(k, v);
+      }
     }
     for (const [k, v] of Object.entries(r)) {
       if (!k.startsWith('page:') && !k.startsWith('area:')) continue;
@@ -122,26 +187,34 @@ export function useBuildStage({ slug, project, plan, builds, on }: { slug: strin
       else if (first !== undefined && first < v) r[k] = first;
     }
     reveal = r;
+  } else if (!th && world && shown && input && !watch && (oneRun ? active : !plan && approved)) {
+    // the Approve run before its events are on the page (its plan at work, or not in the jobs yet): what the interview's film never drew stays hidden
+    // (it is performed once they are), and what this canvas showed before stays shown
+    const r = beforeFilm(input.spec, shown, sample);
+    for (const k of [...earlier.keys, ...shownAt.keys()]) delete r[k];
+    reveal = r;
   }
-  const live: CanvasProps['live'] = th ? {
+  // the database on its card: as the run tells it (a run that never tells it: made once its scene has played, else still to be made)
+  const db = th && !unread ? dbFrame(th.m, th.schedule, th.spec, 'data', 'data') ?? (th.schedule.beats.some((b) => b.scene === 'data' && b.mode !== 'live' && b.end <= th.t) || th.m.specEnd?.ok ? null : DB_WAITING) : null;
+  const live: CanvasProps['live'] = th && !unread ? {
     design: designOf(th.spec, th.build, world ? null : shown, th.ev.drafts) ?? world?.look?.design ?? null,
     accent: th.frame.accent, grown: th.frame.grown, mapPhase: th.frame.map.phase, pages: byId(th.frame.launch === 'stopped' ? th.build?.pages.map((p) => (p.state === 'writing' || p.state === 'checking' || p.state === 'fixing' ? { ...p, state: STOPPED } : p)) : th.build?.pages), drafts: th.frame.launch === 'stopped' ? {} : th.ev.drafts.pages, mapped: th.m.mapAt,
-    focus: th.frame.pagesFocus, thinking: th.ev.drafts.thinking, mappers: mappersOf(th.spec, th.tracks),
-  } : undefined;
-  return { th, input, reveal, live, fromBrief: !!world, watch, name, brief: shown };
+    focus: th.frame.pagesFocus, thinking: th.ev.drafts.thinking, mappers: mappersOf(th.spec, th.tracks), db,
+  } : reveal !== 'shown' ? { db: DB_WAITING } : undefined;
+  return { th: unread ? null : th, input, reveal, live, fromBrief: !!world, watch, name, brief: shown, oneRun, edit };
 }
 export type BuildStage = ReturnType<typeof useBuildStage>;
 
 /**
- * The camera's aim: what the person picked, else the director's (from the Brief's world, the whole of it as the Brief view framed it for the first moments after
- * Approve, then where the build is). While the pages are written, the wall of pages where it can be read whole, else the page being written (`current`, the
- * one begun last; else the director's close-up's): the camera follows it down the wall.
+ * The camera's aim: what the person picked, else the director's (the Approve run's opens on the database; a run that performs nothing of the Brief's world
+ * keeps it framed whole for the first moments after Approve, then goes where the build is). While the pages are written, the wall of pages where it can be
+ * read whole, else the page being written (`current`, the one begun last; else the director's close-up's): the camera follows it down the wall.
  */
 export function aimOf(stage: BuildStage, picked: Picked, current: string | null = null): CameraAim {
   if (picked) return picked === 'overview' ? { region: 'storyboard' } : typeof picked === 'object' ? picked : { region: REGION[picked] };
   const th = stage.th;
   if (!th) return 'fit';
-  if (stage.fromBrief && th.mode === 'live' && th.t < INTRO) return 'fit';
+  if (stage.fromBrief && !stage.oneRun && th.mode === 'live' && th.t < INTRO) return 'fit';
   const cam = th.frame.camera, page = current ?? th.frame.pagesFocus;
   return th.frame.scene === 'pages' && cam.region === 'pages' && cam.zoom === 'region' && page ? { ...cam, focus: page } : cam;
 }
@@ -156,16 +229,18 @@ const NO_STAGE: NonNullable<CanvasProps['input']> = { spec: emptySpec(), brief: 
  * plays a turn (brief-canvas.tsx `useDirector`, lib/studio/brief/stage.ts `actsOf`): the canvas keeps them as they were, then takes the changes one at a time,
  * workflows first, the camera flown to each (`aim`, unless the person moved it: `follow`) and the character showing it (`showing`), then the director's camera
  * again, back to the pages. Over the Brief's world and live only (a replay and a plan from nothing are performed by the director), from a run's first events on: a
- * run first seen, or another run, is taken as it is (`adopt`), and while a run's events are on their way the canvas keeps what it had.
+ * run first seen, or another run, is taken as it is (`adopt`), and while a run's events are on their way the canvas keeps what it had. In the Approve run
+ * (`oneRun`) only the workflows are: its tables are the director's, drawn in the database's scene (an act on them would fight it for the camera).
  */
 function useChanges(stage: BuildStage, detail: Detail, reduced: boolean, follow: boolean) {
   const { th, input } = stage;
   const on = !!input && stage.fromBrief && !!th && th.mode === 'live' && th.ev.spec.events.length > 0;
+  const tables = !stage.oneRun;
   const x = input ? sectionsOf(input) : null;
-  const sig = x ? JSON.stringify([...x.flows, ...x.tables]) : '';
+  const sig = x ? JSON.stringify([...x.flows, ...(tables ? x.tables : [])]) : '';
   // (only the workflows and the tables start an act: the rest of the input is the live one, below)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `sig` stands for what the acts play
-  const target = useMemo(() => input ?? NO_STAGE, [sig]);
+  const target = useMemo(() => (input ? (tables ? input : { ...input, spec: { ...input.spec, entities: {}, order: [] } }) : NO_STAGE), [sig]);
   const clock = useRef(0);
   clock.current = th?.t ?? 0;
   const [showing, setShowing] = useState<Showing>(null);
@@ -178,20 +253,32 @@ function useChanges(stage: BuildStage, detail: Detail, reduced: boolean, follow:
   // (from then on the canvas draws the workflows and the tables as played: while another run's events are on their way too)
   const held = useRef(false);
   useEffect(() => { if (epoch) { adopt(); held.current = true; } }, [epoch, adopt]);
+  // (the workflows as played, with the film staged with them, so their lanes hold what is drawn so far: the input's film is the plan's as it is now)
   const was = d.shown.spec;
-  const shown = input && stage.fromBrief && held.current ? { ...input, spec: { ...input.spec, workflows: was.workflows, wfOrder: was.wfOrder, entities: was.entities, order: was.order } } : input;
+  const shown = input && stage.fromBrief && held.current ? { ...input, film: d.shown.film, spec: { ...input.spec, workflows: was.workflows, wfOrder: was.wfOrder, ...(tables ? { entities: was.entities, order: was.order } : {}) } } : input;
   return { input: shown, aim: d.playing ? d.aim : null, reveal: d.reveal, playing: d.playing, onApply: d.onApply, showing };
 }
 
-/** The piece the character sits on now: what is being drawn, planned or written. */
+/** The piece the character sits on now: what is being drawn, planned or written (the database: the table drawn last, once one is). */
 function perchOf(th: Theater, current: string | null): { key: string; say: string } | null {
   const f = th.frame;
   if (f.launch === 'ready' || f.launch === 'stopped') return null;
   switch (f.scene) {
     case 'workflows': { const k = f.camera.focus ?? th.sizes.machines[0]?.key; return k ? { key: `flow:${k}`, say: 'Drawing the workflows' } : null; }
-    case 'data': { const k = f.camera.focus ?? th.sizes.tables[0]; return k ? { key: `table:${k}`, say: 'Drawing the data model' } : null; }
+    case 'data': {
+      // the database's card until its first table is drawn, then the table drawn last
+      const drawn = th.schedule.reveal.data.tables.filter((x) => x.at <= th.t);
+      const k = drawn[drawn.length - 1]?.id;
+      const say = !f.db ? 'Drawing the data model' : f.db.state === 'waiting' ? 'Checking the data model' : f.db.state === 'creating' ? 'Creating the database' : f.db.state === 'failed' ? 'Fixing the data model' : 'The tables are in the database';
+      return { key: k ? `table:${k}` : 'db', say };
+    }
     case 'look': return { key: 'look', say: 'Painting the look' };
-    case 'demo': return { key: 'counts', say: 'Laying out the demo data' };
+    // the demo data on the schema: the table whose rows are typing in (the director's camera is on it), the database's card while they load and once they are
+    // all in, then the people you can sign in as
+    case 'demo': {
+      const c = f.camera, say = f.db ? 'Loading the demo data' : 'Laying out the demo data';
+      return c.region === 'data' && c.focus ? { key: `table:${c.focus}`, say } : c.region === 'demo' ? { key: c.focus === 'people' ? 'people' : 'counts', say: 'The people you can sign in as' } : { key: 'db', say };
+    }
     // the site map's first area, whichever it is as it is drafted and lands (a key ending in ':' is the first piece of its kind)
     case 'sitemap': return { key: 'area:', say: f.map.phase === 'mapping' ? 'Mapping the pages' : 'Planning the site map' };
     case 'pages': { const p = current ?? f.pagesFocus; const t = p && th.build?.pages.find((x) => x.id === p)?.title; return p ? { key: `page:${p}`, say: t ? `Building ${t}` : 'Building the pages' } : null; }
@@ -211,8 +298,9 @@ function useCharacter(root: RefObject<HTMLElement | null>, stage: BuildStage, ci
   const outcome: Props['outcome'] = th && th.mode !== 'live' ? (th.end.kind === 'running' ? 'running' : th.end.kind === 'ready' ? 'ok' : 'stopped') : live;
   const perch = th ? perchOf(th, current) : null;
   const runId = th?.run.spec.id ?? '';
-  // (the first area is another one once the planner's draft, then the site map, replace the Brief's screens)
-  const key = `${perch?.key ?? ''}${perch?.key === 'area:' ? (th?.spec.screens ? 'frame' : th?.ev.drafts.screens?.length ? 'draft' : 'brief') : ''}|${showing ? `${showing.key}:${showing.spark}` : ''}`;
+  // (the first area is another one once the planner's draft, then the site map, replace the Brief's screens; and what it says there is told again when it
+  // changes on the same piece: the database's tables in, or refused, the site map's pages being mapped)
+  const key = `${perch?.key ?? ''}${perch?.key === 'area:' ? (th?.spec.screens ? 'frame' : th?.ev.drafts.screens?.length ? 'draft' : 'brief') : ''}:${perch?.say ?? ''}|${showing ? `${showing.key}:${showing.spark}` : ''}`;
   const [tries, setTries] = useState(0);
   const shown = useRef<string | null>(null);
   // a piece not drawn yet (its time has not come, the canvas is laid out again, or React Flow draws the change a frame after it lands) is looked for again in a moment
@@ -279,9 +367,9 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
   const router = useRouter();
   const q = useSearchParams();
   const reduced = useReducedMotion();
-  const wide = useWide();
-  const [agents, setAgents] = useState<boolean | null>(null);   // the person's choice; until then, open where there is room
-  const open = agents ?? (wide && detail === 'simple');
+  // the agents' fold: closed at every width until the person opens it, their choice kept for this browser
+  const [open, setOpen] = useState(() => { try { return typeof window !== 'undefined' && window.localStorage.getItem(AGENTS_KEY) === 'open'; } catch { return false; } });
+  const setAgents = useCallback((on: boolean) => { setOpen(on); try { window.localStorage.setItem(AGENTS_KEY, on ? 'open' : 'folded'); } catch { /* not kept */ } }, []);
   const ch = useChanges(stage, detail, reduced, follow);
   useCharacter(rootRef, stage, cinder, current, outcome, watched, failedPage, ch.showing);
   // a change takes the camera from a scene the person picked, as the Brief view's does (their own pan it does not take: `follow`)
@@ -319,7 +407,7 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
   const until = th ? (th.m.done ?? th.m.stopped ?? th.t) + 4000 : 0;
   const RAIL_W = 304;
   // the room the camera keeps clear of: the foot's controls and the agents' fold; and, while it is drawn, the close-up (on its side or above it, whichever
-  // leaves the larger frame), which moves the frame but never the layout
+  // leaves the larger frame), which moves the frame but never the layout; or the database's steps at the top
   const ins = { top: 24, right: open ? RAIL_W + 32 : 24, bottom: 72, left: 24 };
   let clear: typeof ins | undefined;
   if (closeUp && !mini && th?.frame.scene === 'pages') {
@@ -363,17 +451,4 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
       )}
     </div>
   );
-}
-
-/** The window is wide enough for the agents to stand open beside the canvas (1280 px). */
-function useWide() {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    const m = matchMedia('(min-width: 1280px)');
-    const on = () => setWide(m.matches);
-    on();
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-  return wide;
 }

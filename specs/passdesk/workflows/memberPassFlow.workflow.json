@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "memberPassFlow", "label": "Member pass lifecycle", "subject": "MemberPass", "initial": "ACTIVE", "states": ["ACTIVE", "USED_UP", "EXPIRED"], "final": ["USED_UP", "EXPIRED"], "transitions": [
+  {"action": "useUp", "label": "Mark used up", "from": ["ACTIVE"], "to": "USED_UP", "roles": "FRONT_DESK", "effects": [{"set": {"usedUpAt": "$now"}}]},
+  {"action": "expire", "label": "Expire", "from": ["ACTIVE"], "to": "EXPIRED", "roles": "FRONT_DESK", "effects": [{"set": {"expiredAt": "$now"}}]}
+]}

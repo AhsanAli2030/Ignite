@@ -1,0 +1,21 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookAppointment",
+    "label": "Book an appointment",
+    "roles": "PATIENT|FRONT_DESK",
+    "input": {"patient": {"type": "ref", "entity": "PatientProfile", "required": true, "label": "Patient"}, "doctor": {"type": "ref", "entity": "Practitioner", "required": true, "label": "Doctor"}, "startsAt": {"type": "datetime", "required": true, "label": "Date and time"}, "reason": {
+      "type": "text",
+      "required": true,
+      "label": "Reason for visit"
+    }},
+    "steps": [
+      {
+        "create": "Appointment",
+        "data": {"doctor": "$input.doctor", "reason": "$input.reason", "patient": "$input.patient", "startsAt": "$input.startsAt"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "New appointment booked", "kind": "appointments"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

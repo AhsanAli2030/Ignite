@@ -1,7 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, consoleErrors, held } from '../fixtures';
 import { CINDER, CINDER_HIT, CREATURE, CREATURE_HIT, DRAWN, bodyBox, delayChunks, eyesShow, isShown, shown } from '../creature-kit';
-import { ANSWER_PHYSIO, asking, scenario as briefScenario } from '../brief-view-kit';
 
 /**
  * Gather's swap (hooks/use-cinder.ts, hooks/character.ts, creature/): every page starts on Cinder, the 3D creature arrives in a chunk of its own
@@ -528,6 +527,18 @@ test.describe('a perch on the canvas', () => {
   }
 });
 
+/**
+ * Studio writing a website's brief while the person watches: a website's interview is one question a turn, and its brief sits beside its map, followed as Studio
+ * writes. (An app's brief is a drawer over its film, and on a desk the film has the character: nothing follows the drawer while Studio writes.) Marrow & Grain
+ * waits on its pages question; the answer's stream is `url`'s (`held`): a page written into the brief, and the run held open until the test lets it go.
+ */
+const SITE = 'marrowgrain';
+const WHOLESALE = { path: 'pages.-', value: { key: 'wholesale', title: 'Wholesale', path: '/wholesale', purpose: 'Win café accounts', sections: ['Why cafés choose us', 'Numbers', 'Wholesale enquiry'] } };
+async function siteTurn(page: Page, request: APIRequestContext, url: string) {
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: SITE, status: 'DRAFTING' } })).ok()).toBe(true);
+  await page.route(new RegExp(`/api/mock/studio/projects/${SITE}/messages$`), (route) => (route.request().method() === 'POST' ? route.continue({ url }) : route.fallback()));
+}
+
 test.describe('a perch in a scroller', () => {
   /** The Follow switch in the Brief head, as a screen reader gets it (an app's Build head has none: its canvas has Follow). */
   const followSwitch = (page: Page) => page.getByRole('switch', { name: /Follow the work/ });
@@ -540,12 +551,11 @@ test.describe('a perch in a scroller', () => {
     const sw = followSwitch(page), headBar = page.locator('.k-briefpanel__head');
     // the brief's turn is held open (closed by the hook below): a wheel is a hand only while Studio writes, and a patch and the turn's end sent in one response leave
     // no time for one (it was read in the moment between the two being drawn: there on `next dev`, half the time not on a production build)
-    const turn = await held([{ type: 'brief.patch', ...ANSWER_PHYSIO }]);
+    const turn = await held([{ type: 'brief.patch', ...WHOLESALE }]);
     closing = turn;
-    await briefScenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 7, stream: turn.url });
-    await page.goto('/p/harbour?view=brief');
-    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    await siteTurn(page, request, turn.url);
+    await page.goto(`/p/${SITE}?view=brief`);
+    await expect(page.locator('.s-brief-doc [data-line]').first()).toBeVisible();
     await expect(sw).toHaveAttribute('aria-checked', 'true');
     await expect(headBar.getByText('Follow', { exact: true })).toBeVisible();
     await expect(sw).toHaveAccessibleName('Follow the work');
@@ -560,11 +570,10 @@ test.describe('a perch in a scroller', () => {
   /** The Brief while Studio writes a sentence: the answer is sent, its stream is held open (the run goes on until `turn.close()`), and the body and the map both scroll. */
   async function writingBrief(page: Page, request: APIRequestContext) {
     await page.setViewportSize({ width: 1440, height: 420 });
-    await briefScenario(request, 'DRAFTING');
-    const turn = await held([{ type: 'brief.patch', ...ANSWER_PHYSIO }]);
-    await asking(page, request, { answered: 7, stream: turn.url });
-    await page.goto('/p/harbour?view=brief');
-    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    const turn = await held([{ type: 'brief.patch', ...WHOLESALE }]);
+    await siteTurn(page, request, turn.url);
+    await page.goto(`/p/${SITE}?view=brief`);
+    await expect(page.locator('.s-brief-doc [data-line]').first()).toBeVisible();
     await page.keyboard.press('1');
     return turn;
   }

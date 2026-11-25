@@ -1,0 +1,18 @@
+{"kind": "stateMachine", "name": "mealRecordFlow", "label": "Meal lifecycle", "subject": "MealRecord", "initial": "PLANNED", "states": ["PLANNED", "SKIPPED", "EATEN", "MISSED"], "final": ["SKIPPED", "EATEN", "MISSED"], "transitions": [
+  {
+    "action": "skip",
+    "label": "Skip this meal",
+    "from": ["PLANNED"],
+    "to": "SKIPPED",
+    "roles": "STUDENT|MESS_MANAGER",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.student.user": "$actor.id"}, {"$actor.role": {"in": ["MESS_MANAGER"]}}]},
+        "message": "Only the student on this meal can do this."
+      }
+    ]},
+    "effects": [{"set": {"skippedAt": "$now"}}]
+  },
+  {"action": "markEaten", "label": "Mark eaten", "from": ["PLANNED"], "to": "EATEN", "roles": "MESS_MANAGER", "effects": [{"set": {"eatenAt": "$now"}}]},
+  {"action": "markMissed", "label": "Mark not attended", "from": ["PLANNED"], "to": "MISSED", "roles": "MESS_MANAGER", "effects": [{"set": {"missedAt": "$now"}}]}
+]}

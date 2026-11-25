@@ -1,0 +1,1528 @@
+{
+  "version": 2,
+  "app": {"name": "matcall", "title": "Mat Call", "description": "Members book yoga classes, teachers take attendance from their class lists, and the owner runs the timetable and memberships.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5856, "apiPort": 5857}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the studio, sets the timetable and manages memberships."},
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Teaches classes, sees class lists and marks attendance."},
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Books and cancels classes."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "Membership", "via": "member"},
+        {"entity": "Booking", "via": "member"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "ClassType",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "level": {"values": ["ALL_LEVELS", "BEGINNER", "INTERMEDIATE", "ADVANCED"], "default": "ALL_LEVELS"},
+          "description": "text?",
+          "durationMinutes": "int=60",
+          "defaultCapacity": "int=15"
+        },
+        "api": {"list": "OWNER|TEACHER|MEMBER", "detail": "OWNER|TEACHER|MEMBER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "level", "durationMinutes", "defaultCapacity"], "form": ["name", "level", "description", "durationMinutes", "defaultCapacity"], "search": ["name"]},
+        "detail": {"include": {"sessions": ["reference", "teacher", "startsAt", "capacity"]}}
+      },
+      {
+        "model": "Session",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "classType": {"relation": "ClassType", "onDelete": "Restrict", "inverse": "sessions"},
+          "teacher": {"relation": "TeacherProfile", "onDelete": "Restrict", "inverse": "sessions"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=60",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "capacity": "int=15",
+          "room": "string=Main studio",
+          "bookedCount": {"count": "bookings"},
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "completedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "CLS-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|TEACHER|MEMBER", "detail": "OWNER|TEACHER|MEMBER", "create": "OWNER|TEACHER", "update": "OWNER|TEACHER", "delete": "OWNER|TEACHER"},
+        "invariants": [{"test": {"$row.capacity": {"gte": 1}}, "message": "A class needs at least one place."}],
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["SCHEDULED"]}, "then": [
+              {"update": "TeacherProfile", "where": {"id": "$row.teacher"}, "set": {"lastSessionAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Session",
+                "where": {"teacher": "$row.teacher", "id": {"ne": "$row.id"}, "state": ["SCHEDULED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "This teacher already has a class at that time.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["SCHEDULED"]}, "then": [
+              {"update": "TeacherProfile", "where": {"id": "$row.teacher"}, "set": {"lastSessionAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Session",
+                "where": {"teacher": "$row.teacher", "id": {"ne": "$row.id"}, "state": ["SCHEDULED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "This teacher already has a class at that time.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "classType", "teacher", "startsAt", "capacity", "room"], "form": ["classType", "teacher", "startsAt", "durationMinutes", "capacity", "room"], "search": ["reference", "room"], "dateField": "startsAt"},
+        "detail": {"include": {"bookings": ["reference", "member", "bookedAt", "note"]}}
+      },
+      {
+        "model": "TeacherProfile",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "email": "email!unique", "bio": "text?", "photo": "image?", "active": "boolean=true", "lastSessionAt": "datetime?"},
+        "system": ["lastSessionAt"],
+        "api": {"list": "OWNER|TEACHER|MEMBER", "detail": "OWNER|TEACHER|MEMBER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "email", "active"], "form": ["name", "email", "bio", "photo", "active"], "search": ["name", "email"]},
+        "detail": {"include": {"sessions": ["reference", "classType", "startsAt", "capacity"]}}
+      },
+      {
+        "model": "Plan",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "kind": {"values": ["DROP_IN", "CLASS_PACK", "UNLIMITED"]}, "price": "money", "credits": "int?", "validDays": "int=30", "active": "boolean=true"},
+        "api": {"list": "OWNER|MEMBER", "detail": "OWNER|MEMBER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "kind", "price", "credits", "validDays", "active"], "form": ["name", "kind", "price", "credits", "validDays", "active"], "search": ["name"]},
+        "detail": {"include": {"memberships": ["reference", "member", "startsOn", "endsOn"]}}
+      },
+      {
+        "model": "MemberProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string!unique", "email": "email!unique", "phone": "phone?", "emergencyContact": "string?", "healthNotes": {"type": "text?", "see": "OWNER|TEACHER"}, "joinedOn": "date=now"},
+        "api": {"list": "OWNER|TEACHER|MEMBER", "detail": "OWNER|TEACHER|MEMBER", "create": "OWNER|TEACHER", "update": "OWNER|TEACHER|MEMBER", "delete": "OWNER|TEACHER"},
+        "ui": {"list": ["fullName", "email", "phone", "joinedOn"], "form": ["fullName", "email", "phone", "emergencyContact", "user"], "search": ["fullName", "email"]},
+        "detail": {"include": {
+          "memberships": ["reference", "plan", "startsOn", "endsOn", "creditsLeft"],
+          "bookings": ["reference", "session", "bookedAt"]
+        }}
+      },
+      {
+        "model": "Membership",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "memberships"}, "plan": {"relation": "Plan", "onDelete": "Restrict", "inverse": "memberships"}, "startsOn": "date=now", "endsOn": "date", "creditsLeft": "int?", "pausedAt": "datetime?", "activeAt": "datetime?", "expiredAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "pausedAt", "activeAt", "expiredAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "MEM-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|MEMBER", "detail": "OWNER|MEMBER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["reference", "member", "plan", "startsOn", "endsOn", "creditsLeft"], "form": ["member", "plan", "startsOn", "endsOn", "creditsLeft"], "search": ["reference"], "dateField": "endsOn"}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "session": {"relation": "Session", "onDelete": "Restrict", "inverse": "bookings"}, "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "bookings"}, "bookedAt": "datetime=now", "note": "string?", "cancelledAt": "datetime?", "attendedAt": "datetime?", "noShowAt": "datetime?", "waitlistedAt": "datetime?"},
+        "system": ["reference", "bookedAt", "cancelledAt", "attendedAt", "noShowAt", "waitlistedAt"],
+        "numbering": {"field": "reference", "prefix": "BK-", "pad": 5, "start": 1},
+        "unique": [["session", "member"]],
+        "api": {"list": "OWNER|TEACHER|MEMBER", "detail": "OWNER|TEACHER|MEMBER", "create": "MEMBER", "update": "MEMBER", "delete": "MEMBER"},
+        "ui": {"list": ["reference", "session", "member", "bookedAt"], "form": ["session", "member", "note"], "search": ["reference"], "dateField": "bookedAt"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": {"by": "OWNER", "roles": "TEACHER|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Mat Call", "tagline": "Roll out a mat. Take your place.", "logoIcon": "Flower2"},
+    "design": {
+      "colors": {"background": "#EFE8F3", "foreground": "#2B2030", "primary": "#B02F78", "primaryForeground": "#FFFFFF", "card": "#F9F5FB", "muted": "#E2D8E8", "mutedForeground": "#625668", "accent": "#C04B8C", "border": "#D3C6DB", "dark": {
+        "background": "#1F1823",
+        "foreground": "#F1E9F2",
+        "primary": "#E7A0C6",
+        "primaryForeground": "#2A1226",
+        "card": "#2A2130",
+        "muted": "#352B3B",
+        "mutedForeground": "#C3B4C8",
+        "accent": "#E08AB8",
+        "border": "#463A4D"
+      }},
+      "typography": {"heading": "roboto-slab", "body": "albert-sans", "headingWeight": 500, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"inkButton": "bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium active:opacity-80 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(0,0,0,0.2)]", "outlineButton": "bg-transparent text-foreground border border-foreground/40 rounded-md px-4 py-2 text-sm active:opacity-80", "pillToggle": "rounded-full border border-border bg-card text-foreground/80 px-3 py-1.5 text-sm opacity-90 active:opacity-80", "hairlineCard": "bg-background border border-border rounded-xl p-6", "featuredCard": "bg-background border border-border rounded-2xl p-8", "tightHeadline": "text-display font-semibold tracking-tight text-foreground", "softLede": "text-lede text-foreground/80 max-w-prose", "mutedNote": "text-sm text-foreground/60", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "figureLine": "text-5xl font-semibold tracking-tight text-foreground", "underlinedLink": "underline underline-offset-4 decoration-foreground/40 hover:decoration-foreground", "tintWash": "bg-muted/60 rounded-2xl p-8", "labelPlate": "inline-block rounded-full border border-border px-3 py-1 text-xs text-foreground/70", "matRow": "flex items-center justify-between gap-4 py-5 border-b border-border", "placeMat": "bg-primary text-primary-foreground rounded-2xl px-5 py-3 text-sm font-medium", "emptyMat": "border border-dashed border-border rounded-2xl p-8 text-muted-foreground", "bookedStamp": "inline-block rounded-full bg-primary text-primary-foreground px-3 py-1 text-xs", "classSlab": "font-heading text-title text-foreground", "rollCallLine": "text-lede text-foreground/80 max-w-prose"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-heading font-medium text-title",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "control": "bg-card border border-border rounded-md",
+          "hint": "text-muted-foreground text-xs"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-2xl",
+          "title": "font-heading",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-sm text-muted-foreground"}},
+        "emptyState": {"variant": "dashed", "parts": {"title": "font-heading", "text": "text-muted-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "row": "bg-card border border-border rounded-2xl",
+          "head": "text-muted-foreground text-xs"
+        }},
+        "tabs": {"variant": "pills", "parts": {
+          "tab": "rounded-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "rounded-xl border border-border bg-card",
+          "header": "font-heading text-foreground"
+        }},
+        "gallery": {"variant": "grid", "parts": {"tile": "rounded-2xl border border-border", "caption": "text-muted-foreground"}},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-xl",
+          "laneHead": "font-heading text-foreground"
+        }},
+        "chart": {"variant": "kpi", "parts": {"title": "font-heading text-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "inline", "parts": {"value": "font-heading font-medium", "label": "text-muted-foreground"}},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-foreground/80 hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "parts": {"face": "font-heading bg-primary text-primary-foreground", "item": "text-lg"}, "face": "square", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground text-lg", "panel": "bg-background text-foreground"}},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/60 rounded-2xl",
+          "card": "bg-card border border-border rounded-xl"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary rounded-full", "group": "font-heading text-foreground"}},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "bg-card border border-border rounded-2xl", "unreadDot": "bg-primary"}},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-background text-foreground border-r border-border"}}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8 py-16 md:py-24", "narrow": "max-w-2xl mx-auto px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"OWNER": "owner-dashboard", "TEACHER": "teacher-today", "MEMBER": "member-timetable"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 pt-8 pb-4 flex flex-col items-center gap-3 border-b border-border", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto px-6 py-16 flex flex-col items-center gap-4 text-center", "children": [
+            {"el": "use", "view": "rolledMat"},
+            {"el": "p", "class": "font-heading text-title text-foreground", "text": "Roll out a mat. Take your place."},
+            {"el": "p", "class": "mutedNote", "text": "Classes are booked by members; teachers and the owner sign in the same way."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "OWNER", "basePath": "/owner", "home": "owner-dashboard", "menu": "studio", "chrome": {
+        "frame": "dual",
+        "class": "bg-background",
+        "main": "w-full",
+        "header": [
+          {"el": "dualSide", "variant": "panel", "label": "Studio", "menu": "studio", "children": [
+            {"el": "bell"},
+            {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "theme": true}
+          ]},
+          {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:hidden", "children": [
+            {"el": "mobileNav", "menu": "studio", "side": "left", "theme": true},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-4 border-t border-border text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Roll out a mat. Take your place."}
+          ]}
+        ]
+      }},
+      "teach": {"layout": "console", "access": "TEACHER", "basePath": "/teach", "home": "teacher-today", "menu": "teach", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "variant": "panel", "label": "Teaching", "menu": "teach", "children": [
+            {"el": "bell"},
+            {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "theme": true}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-background", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "mobileNav", "menu": "teach", "side": "right", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-6 py-3 text-xs text-muted-foreground border-t border-border", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Roll out a mat. Take your place."}
+          ]}
+        ]
+      }},
+      "member": {"layout": "console", "access": "MEMBER", "basePath": "/member", "home": "member-timetable", "menu": "member", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "variant": "panel", "children": [
+            {"el": "bell"},
+            {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-background", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "mobileNav", "menu": "member", "side": "left", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-6 md:px-8 py-4 border-t border-border text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-2", "children": [
+            {"el": "span", "text": "Roll out a mat. Take your place."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OWNER|TEACHER|MEMBER", "page": "owner-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in to Mat Call", "page": "sign-in", "icon": "DoorOpen"}],
+      "byRole": {"OWNER": [{"label": "Studio account", "page": "owner-settings", "icon": "KeyRound"}], "TEACHER": [{"label": "Your account", "page": "teacher-settings", "icon": "KeyRound"}], "MEMBER": [
+        {"label": "Your details", "page": "member-profile", "icon": "HeartHandshake"},
+        {"label": "Account settings", "page": "member-settings", "icon": "ShieldCheck"}
+      ]}
+    }},
+    "footer": {"note": "© Mat Call"},
+    "menus": {
+      "studio": [
+        {"label": "Today", "items": [
+          {"label": "Studio today", "page": "owner-dashboard", "icon": "Sun"},
+          {"label": "Timetable", "page": "owner-timetable", "icon": "CalendarDays"},
+          {"label": "Inbox", "page": "owner-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Classes", "items": [
+          {"label": "Classes", "page": "owner-classes", "icon": "Flower2"},
+          {"label": "Class types", "page": "owner-class-types", "icon": "Shapes"},
+          {"label": "Teachers", "page": "owner-teachers", "icon": "GraduationCap"},
+          {"label": "Bookings", "page": "owner-bookings", "icon": "ClipboardList", "badge": {"entity": "Booking", "states": ["WAITLISTED"]}}
+        ]},
+        {"label": "Members", "items": [
+          {"label": "Members", "page": "owner-members", "icon": "Users"},
+          {"label": "Memberships", "page": "owner-memberships", "icon": "IdCard"},
+          {"label": "Plans", "page": "owner-plans", "icon": "Ticket"}
+        ]},
+        {"label": "Studio", "items": [
+          {"label": "Reports", "page": "owner-reports", "icon": "ChartNoAxesColumn"},
+          {"label": "People", "page": "owner-people", "icon": "UserCog"}
+        ]}
+      ],
+      "teach": [
+        {"label": "Teaching", "items": [
+          {"label": "My classes", "page": "teacher-today", "icon": "Flower2"},
+          {"label": "Timetable", "page": "teacher-timetable", "icon": "CalendarDays"},
+          {"label": "Class lists", "page": "teacher-bookings", "icon": "ClipboardCheck"},
+          {"label": "Inbox", "page": "teacher-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "member": [
+        {"label": "Classes", "items": [
+          {"label": "Timetable", "page": "member-timetable", "icon": "CalendarDays"},
+          {"label": "My bookings", "page": "member-bookings", "icon": "CalendarCheck"},
+          {"label": "Inbox", "page": "member-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Membership", "items": [
+          {"label": "My membership", "page": "member-membership", "icon": "IdCard"},
+          {"label": "Plans", "page": "member-plans", "icon": "Ticket"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"ClassType": {"name": "Class type", "plural": "Class types", "icon": "Shapes"}, "Session": {"name": "Class", "plural": "Classes", "icon": "Flower2"}, "TeacherProfile": {"name": "Teacher", "plural": "Teachers", "icon": "GraduationCap"}, "Plan": {"name": "Plan", "plural": "Plans", "icon": "Ticket"}, "MemberProfile": {"name": "Member", "plural": "Members", "icon": "Users"}, "Membership": {"name": "Membership", "plural": "Memberships", "icon": "IdCard"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "CalendarCheck"}},
+      "states": {
+        "sessionFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "membershipFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "BadgeCheck"}, "PAUSED": {"text": "Paused", "tone": "warning", "icon": "Pause"}, "EXPIRED": {"text": "Expired", "tone": "muted", "icon": "Hourglass"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "bookingFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "WAITLISTED": {"text": "On waitlist", "tone": "warning", "icon": "Clock"}, "ATTENDED": {"text": "Attended", "tone": "success", "icon": "CircleCheck"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}}
+      },
+      "enums": {
+        "ClassType.level": {"ALL_LEVELS": {"text": "All levels"}, "BEGINNER": {"text": "Beginner"}, "INTERMEDIATE": {"text": "Intermediate"}, "ADVANCED": {"text": "Advanced"}},
+        "Plan.kind": {"DROP_IN": {"text": "Drop-in"}, "CLASS_PACK": {"text": "Class pack"}, "UNLIMITED": {"text": "Unlimited"}}
+      }
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-6 py-16 bg-muted/60", "children": [
+          {"el": "div", "class": "w-full max-w-md", "children": [
+            {"el": "div", "class": "mb-6 flex justify-start", "children": [{"el": "use", "view": "matRowMark"}]},
+            {"el": "div", "class": "@featuredCard", "children": [
+              {"el": "h1", "class": "@classSlab text-title", "text": "Sign in to Mat Call"},
+              {"el": "p", "class": "@mutedNote mt-2 mb-8", "text": "Members, teachers and the owner enter their email and password to get to their own home."},
+              {"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"},
+              {"el": "p", "class": "@mutedNote mt-4", "text": "We take you straight to your own timetable, class lists or studio."}
+            ]},
+            {"el": "div", "class": "mt-8 flex items-center justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "@classSlab text-lg", "text": "New to Mat Call?"},
+                {"el": "p", "class": "@mutedNote", "text": "Create a member account and start booking classes."}
+              ]},
+              {"el": "a", "to": "sign-up", "class": "@outlineButton whitespace-nowrap", "text": "Join the studio"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join the studio", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen flex items-center justify-center px-6 py-16 bg-muted/60 bg-[radial-gradient(circle_at_1px_1px,hsl(var(--border))_1px,transparent_0)] [background-size:22px_22px]", "children": [
+          {"el": "section", "class": "w-full max-w-md bg-background border border-border rounded-2xl p-8 md:p-10", "children": [
+            {"el": "div", "class": "mb-6", "children": [{"el": "use", "view": "rolledMat"}]},
+            {"el": "h1", "class": "@classSlab text-title", "text": "Roll out a mat"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Make your member account to book classes and see your place on every roll call."},
+            {"el": "form", "class": "mt-8 flex flex-col gap-5", "action": {"auth": "register"}, "onDone": {"to": "member-timetable", "toast": "Welcome to Mat Call"}, "children": [
+              {"el": "h2", "class": "font-heading text-lg text-foreground", "text": "Your details"},
+              {"el": "field", "name": "fullName", "label": "Full name"},
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "phone", "label": "Phone"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "hr", "class": "border-border"},
+              {"el": "h2", "class": "font-heading text-lg text-foreground", "text": "Emergency contact"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@placeMat w-full", "text": "Join the studio", "pendingText": "Making your place…"},
+              {"el": "p", "class": "@mutedNote", "text": "We will set up your member profile and take you to the timetable."}
+            ]},
+            {"el": "div", "class": "mt-8 pt-6 border-t border-border", "children": [
+              {"el": "h2", "class": "font-heading text-base text-foreground", "text": "Already have an account?"},
+              {"el": "a", "to": "sign-in", "class": "@underlinedLink text-sm", "text": "Back to sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-dashboard", "surface": "studio", "path": "/owner", "title": "Studio today", "layout": "wide", "view": [
+        {"el": "div", "class": "mb-12", "children": [
+          {"el": "use", "view": "matRowMark"},
+          {"el": "h1", "class": "classSlab text-display mt-4", "text": "Studio today"},
+          {"el": "p", "class": "rollCallLine mt-3", "children": [
+            "Today's classes are on the timetable below. ",
+            {"el": "a", "class": "underlinedLink", "to": "owner-class-new", "text": "Schedule another"}
+          ]}
+        ]},
+        {"el": "section", "class": "mb-16", "children": [
+          {"el": "h2", "class": "classSlab mb-2", "text": "Today's classes"},
+          {"el": "p", "class": "mutedNote mb-4", "text": "In time order. Classes already started are set quietly."},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Session", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 40},
+            "as": "s",
+            "empty": [
+              {"el": "div", "class": "emptyMat", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "class": "mt-3", "text": "No classes today. Schedule one and it shows up here."},
+                {"el": "a", "class": "underlinedLink", "to": "owner-class-new", "text": "New class"}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "owner-class", "params": {"id": "$s.id"}}, "class": "matRow", "let": {"left": {"sub": ["$s.capacity", "$s.bookedCount"]}}, "classIf": [{"when": {"$s.startsAt": {"lt": "$now"}}, "class": "opacity-50"}], "children": [
+                {"el": "span", "class": "flex items-baseline gap-6", "children": [
+                  {"el": "span", "class": "font-heading text-title", "text": "{time:$s.startsAt}"},
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "block text-lg", "text": "{$s.classType.name}"},
+                    {"el": "span", "class": "mutedNote", "text": "{$s.teacher.name} · {$s.room}"}
+                  ]}
+                ]},
+                {"el": "span", "class": "text-right", "children": [
+                  {"el": "span", "class": "font-heading text-title", "text": "{$left}"},
+                  {"el": "span", "class": "mutedNote block", "text": "places left of {$s.capacity}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mb-16", "children": [
+          {"el": "h2", "class": "classSlab mb-2", "text": "On the waitlist"},
+          {"el": "each", "tag": "div", "source": {"entity": "Booking", "filter": {"state": ["WAITLISTED"]}, "sort": "bookedAt:asc", "limit": 8}, "as": "w", "empty": [{"el": "p", "class": "mutedNote", "text": "Nobody is waiting for a place."}], "children": [
+            {"el": "a", "to": {"page": "owner-booking", "params": {"id": "$w.id"}}, "class": "ruledRow", "children": [
+              {"el": "span", "text": "{$w.member.fullName}"},
+              {"el": "span", "class": "mutedNote", "text": "{$w.session.reference}"}
+            ]}
+          ]},
+          {"el": "a", "class": "underlinedLink mutedNote mt-3 inline-block", "to": "owner-bookings", "text": "All bookings"}
+        ]},
+        {"el": "section", "class": "mb-16", "children": [
+          {"el": "h2", "class": "classSlab mb-2", "text": "Memberships ending soon"},
+          {"el": "p", "class": "mutedNote mb-4", "text": "Active or paused, ending in the next 14 days."},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Membership", "filter": {"state": ["ACTIVE", "PAUSED"]}, "range": {"days": 14}, "sort": "endsOn:asc", "limit": 12},
+            "as": "m",
+            "empty": [
+              {"el": "div", "class": "emptyMat", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "class": "mt-3", "text": "No memberships end in the next two weeks."}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "owner-membership", "params": {"id": "$m.id"}}, "class": "ruledRow", "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "class": "block", "text": "{$m.member.fullName}"},
+                  {"el": "span", "class": "mutedNote", "text": "{$m.plan.name}"}
+                ]},
+                {"el": "span", "class": "text-right", "children": [
+                  {"el": "span", "class": "block", "text": "Ends {date:$m.endsOn}"},
+                  {"el": "span", "class": "mutedNote", "when": {"$m.creditsLeft": {"isNull": false}}, "text": "{plural:$m.creditsLeft|# class left|# classes left}"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "a", "class": "underlinedLink mutedNote mt-3 inline-block", "to": "owner-memberships", "text": "All memberships"}
+        ]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-sm text-muted-foreground mb-2", "text": "Tomorrow"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Session", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 2}, "sort": "startsAt:asc", "limit": 60},
+            "as": "t",
+            "let": {"tmr": {"startOf": [{"shift": ["$now", "P1D"]}, "day"]}},
+            "children": [
+              {"el": "a", "to": {"page": "owner-class", "params": {"id": "$t.id"}}, "class": "block text-sm text-muted-foreground py-1", "when": {"$t.startsAt": {"gte": "$tmr"}}, "text": "{time:$t.startsAt} · {$t.classType.name} · {$t.teacher.name}"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "owner-timetable", "surface": "studio", "path": "/owner/timetable", "title": "Week planner", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The week on the mats", "lead": "Every class this week. Open one to see its roll call, or start a new class.", "actions": [
+          {"label": "New class", "to": "owner-class-new", "icon": "Plus"},
+          {"label": "All classes", "to": "owner-classes", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "schedule", "variant": "grid", "view": "week", "source": {"entity": "Session", "sort": "startsAt:asc"}, "start": "startsAt", "end": "endsAt", "skip": ["CANCELLED"], "as": "s", "title": "{$s.classType} · {$s.teacher}", "subtitle": "{$s.room} · {$s.bookedCount} of {$s.capacity} places", "to": {"page": "owner-class", "params": {"id": "$s.id"}}, "open": 6, "close": 21, "live": 60, "height": "70vh"}
+        ]},
+        {"el": "p", "class": "@mutedNote mt-6", "text": "Cancelled classes are left off the week. To cancel a class, open it and add a note."}
+      ]},
+      {"id": "owner-classes", "surface": "studio", "path": "/owner/classes", "title": "Classes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every class on the timetable, past and to come", "actions": [{"label": "New session", "to": "owner-class-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Session",
+          "titleField": "reference",
+          "fields": ["classType", "teacher", "startsAt"],
+          "rowLink": {"page": "owner-class"},
+          "sort": "startsAt:desc"
+        }}
+      ]},
+      {"id": "owner-class-new", "surface": "studio", "path": "/owner/classes/new", "title": "New class", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "owner-timetable", "label": "Week planner"}, "lead": "Put a class on the timetable"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Session",
+          "mode": "create",
+          "fields": ["classType", "teacher", "startsAt", "durationMinutes", "capacity", "room"],
+          "onSuccess": {"page": "owner-timetable"}
+        }}
+      ]},
+      {"id": "owner-class", "surface": "studio", "path": "/owner/classes/[id]", "title": "Class {$page.s.reference}", "layout": "wide", "load": {"s": {"entity": "Session", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "a", "to": "owner-classes", "class": "@underlinedLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All classes"]},
+        {"el": "div", "class": "mt-8", "children": [{"el": "use", "view": "matRowMark"}]},
+        {"el": "div", "class": "mt-4 flex flex-wrap items-end justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h1", "class": "@tightHeadline", "text": "{$page.s.classType.name}"},
+            {"el": "p", "class": "@softLede mt-3", "text": "{$page.s.teacher.name} · {datetime:$page.s.startsAt} · {$page.s.room}"}
+          ]},
+          {"el": "status", "value": "$page.s.state"}
+        ]},
+        {"el": "p", "class": "@rollCallLine mt-8", "text": "{$page.s.bookedCount} of {$page.s.capacity} places taken, {$page.s.durationMinutes} minutes, ending {time:$page.s.endsAt}."},
+        {"el": "p", "class": "@mutedNote mt-2", "when": {"$page.s.stateNote": {"isNull": false}}, "text": "Note: {$page.s.stateNote}"},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3", "children": [
+          {"el": "button", "class": "@placeMat", "action": {"transition": "sessionFlow.complete", "record": "$page.s"}, "text": "Mark class done", "pendingText": "Saving…"},
+          {"el": "button", "class": "@outlineButton", "action": {"transition": "sessionFlow.cancelClass", "record": "$page.s"}, "text": "Cancel class", "pendingText": "Cancelling…"},
+          {"el": "dialog", "variant": "sheet", "title": "Edit class", "description": "Changes show on the timetable straight away.", "trigger": [{"el": "span", "class": "@outlineButton", "text": "Edit details"}], "children": [
+            {"el": "form", "edit": "$page.s", "fields": ["classType", "teacher", "startsAt", "durationMinutes", "capacity", "room"], "submit": "Save changes"}
+          ]}
+        ]},
+        {"el": "p", "class": "@mutedNote mt-6", "children": [
+          "Class type: ",
+          {"el": "a", "class": "@underlinedLink", "to": {"page": "owner-class-type", "params": {"id": "$page.s.classType.id"}}, "text": "{$page.s.classType.name}"},
+          " · Teacher: ",
+          {"el": "a", "class": "@underlinedLink", "to": {"page": "owner-teacher", "params": {"id": "$page.s.teacher.id"}}, "text": "{$page.s.teacher.name}"}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Class list"},
+          {
+            "el": "each",
+            "source": {"entity": "Booking", "filter": {"state": ["BOOKED", "ATTENDED", "NO_SHOW"], "where": {"session": "$page.s.id"}}, "sort": "bookedAt:asc", "limit": 100},
+            "as": "b",
+            "empty": [
+              {"el": "div", "class": "@emptyMat mt-4", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "class": "mt-3", "text": "Nobody is booked in yet. Members book from the timetable."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "to": {"page": "owner-member", "params": {"id": "$b.member.id"}}, "class": "text-lg font-medium", "text": "{$b.member.fullName}"},
+                  {"el": "p", "class": "@mutedNote", "text": "Booked {datetime:$b.bookedAt}"},
+                  {"el": "p", "class": "@mutedNote", "when": {"$b.note": {"isNull": false}}, "text": "“{$b.note}”"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                  {"el": "status", "value": "$b.state"},
+                  {"el": "button", "class": "@pillToggle", "action": {"transition": "bookingFlow.markAttended", "record": "$b"}, "text": "Attended"},
+                  {"el": "button", "class": "@pillToggle", "action": {"transition": "bookingFlow.markNoShow", "record": "$b"}, "text": "No-show"},
+                  {"el": "button", "class": "@pillToggle", "action": {"transition": "bookingFlow.cancelBooking", "record": "$b"}, "text": "Cancel"},
+                  {"el": "a", "class": "@underlinedLink text-sm", "to": {"page": "owner-booking", "params": {"id": "$b.id"}}, "text": "Open"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Waitlist"},
+          {
+            "el": "each",
+            "source": {"entity": "Booking", "filter": {"state": ["WAITLISTED"], "where": {"session": "$page.s.id"}}, "sort": "waitlistedAt:asc", "limit": 100},
+            "as": "w",
+            "empty": [{"el": "p", "class": "@mutedNote mt-3", "text": "No one is waiting for a place."}],
+            "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "to": {"page": "owner-member", "params": {"id": "$w.member.id"}}, "class": "text-lg font-medium", "text": "{$w.member.fullName}"},
+                  {"el": "p", "class": "@mutedNote", "text": "Waiting since {datetime:$w.waitlistedAt}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                  {"el": "status", "value": "$w.state"},
+                  {"el": "button", "class": "@placeMat", "action": {"transition": "bookingFlow.promote", "record": "$w"}, "text": "Move into class"},
+                  {"el": "button", "class": "@pillToggle", "action": {"transition": "bookingFlow.cancelBooking", "record": "$w"}, "text": "Cancel"},
+                  {"el": "a", "class": "@underlinedLink text-sm", "to": {"page": "owner-booking", "params": {"id": "$w.id"}}, "text": "Open"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "owner-class-types", "surface": "studio", "path": "/owner/class-types", "title": "Class types", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The kinds of class you teach", "actions": [{"label": "New class type", "to": "owner-class-type-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "ClassType",
+          "titleField": "name",
+          "fields": ["level", "durationMinutes", "defaultCapacity"],
+          "rowLink": {"page": "owner-class-type"}
+        }}
+      ]},
+      {"id": "owner-class-type-new", "surface": "studio", "path": "/owner/class-types/new", "title": "New class type", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "owner-class-types", "label": "Class types"}, "lead": "Describe a kind of class"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "ClassType",
+          "mode": "create",
+          "fields": ["name", "level", "description", "durationMinutes", "defaultCapacity"],
+          "onSuccess": {"page": "owner-class-types"}
+        }}
+      ]},
+      {"id": "owner-class-type", "surface": "studio", "path": "/owner/class-types/[id]", "title": "{$page.ct.name}", "roles": "OWNER", "layout": "wide", "load": {"ct": {"entity": "ClassType", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "owner-class-types", "class": "@underlinedLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All class types"]},
+        {"el": "div", "class": "mt-8 space-y-4", "children": [
+          {"el": "use", "view": "matRowMark"},
+          {"el": "h1", "class": "@classSlab text-display", "text": "{$page.ct.name}"},
+          {"el": "p", "class": "@rollCallLine", "text": "{$page.ct.level} · {$page.ct.durationMinutes} minutes · usually {$page.ct.defaultCapacity} places"},
+          {"el": "p", "class": "@softLede", "when": {"$page.ct.description": {"isNull": false}}, "text": "{$page.ct.description}"}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-3", "children": [
+          {"el": "dialog", "variant": "sheet", "title": "Edit class type", "description": "Changes apply to new classes; classes already scheduled keep their own length and places.", "trigger": [{"el": "span", "class": "@outlineButton", "text": "Edit details"}], "children": [
+            {"el": "form", "edit": "$page.ct", "onDone": {"to": "owner-class-types", "toast": "Class type saved"}}
+          ]},
+          {"el": "a", "to": "owner-class-new", "class": "@inkButton", "text": "Schedule a class"}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Classes scheduled"},
+          {"el": "p", "class": "@mutedNote mt-1", "text": "Every class of this type, soonest first."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "as": "s",
+            "source": {"entity": "Session", "filter": {"where": {"classType": "$page.ct"}}, "sort": "startsAt:asc", "limit": 50},
+            "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "a", "to": {"page": "owner-class", "params": {"id": "$s.id"}}, "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "{weekday:$s.startsAt} {date:$s.startsAt} · {time:$s.startsAt}"},
+                  {"el": "span", "class": "@mutedNote block", "text": "{$s.teacher} · {$s.room}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "span", "class": "@mutedNote", "text": "{plural:$s.capacity|# place|# places}"},
+                  {"el": "status", "value": "$s.state"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "@emptyMat", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "class": "mt-3", "text": "No classes of this type yet. Schedule one and it will appear here."}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "owner-teachers", "surface": "studio", "path": "/owner/teachers", "title": "Teachers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who teaches at the studio", "actions": [{"label": "New teacher profile", "to": "owner-teacher-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "TeacherProfile",
+          "titleField": "name",
+          "fields": ["email", "active"],
+          "image": "photo",
+          "rowLink": {"page": "owner-teacher"}
+        }}
+      ]},
+      {"id": "owner-teacher-new", "surface": "studio", "path": "/owner/teachers/new", "title": "New teacher", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "owner-teachers", "label": "Teachers"}, "lead": "Add a teacher to the studio"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "TeacherProfile",
+          "mode": "create",
+          "fields": ["name", "email", "bio", "photo", "active"],
+          "onSuccess": {"page": "owner-teachers"}
+        }}
+      ]},
+      {"id": "owner-teacher", "surface": "studio", "path": "/owner/teachers/[id]", "title": "{$page.t.name}", "layout": "wide", "load": {"t": {"entity": "TeacherProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "owner-teachers", "class": "@underlinedLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All teachers"]},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-6", "children": [
+          {"el": "avatar", "name": "{$page.t.name}", "size": "xl"},
+          {"el": "div", "children": [
+            {"el": "h1", "class": "@tightHeadline", "text": "{$page.t.name}"},
+            {"el": "p", "class": "@softLede mt-3", "text": "{$page.t.email}"},
+            {"el": "p", "class": "@mutedNote mt-2", "when": {"$page.t.active": true}, "text": "Teaching now"},
+            {"el": "p", "class": "@mutedNote mt-2", "when": {"$page.t.active": false}, "text": "Not teaching at the moment"}
+          ]}
+        ]},
+        {"el": "p", "class": "@rollCallLine mt-8", "when": {"$page.t.bio": {"isNull": false}}, "text": "{$page.t.bio}"},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "dialog", "variant": "sheet", "title": "Edit teacher", "description": "Changes show on the timetable straight away.", "trigger": [{"el": "span", "class": "@outlineButton", "text": "Edit details"}], "children": [
+            {"el": "form", "edit": "$page.t", "fields": ["name", "email", "bio", "photo", "active"], "submit": "Save changes"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Their classes"},
+          {
+            "el": "each",
+            "source": {"entity": "Session", "filter": {"where": {"teacher": "$page.t.id"}}, "sort": "startsAt:desc", "limit": 50},
+            "as": "s",
+            "empty": [
+              {"el": "div", "class": "@emptyMat mt-4", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "class": "mt-3", "text": "No classes scheduled for this teacher yet. Add one from the Classes page."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "to": {"page": "owner-class", "params": {"id": "$s.id"}}, "class": "text-lg font-medium", "text": "{$s.classType.name}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{datetime:$s.startsAt} · {$s.room} · {$s.bookedCount} of {$s.capacity} places"}
+                ]},
+                {"el": "status", "value": "$s.state"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "owner-bookings", "surface": "studio", "path": "/owner/bookings", "title": "Bookings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is booked or waitlisted in each class"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Booking",
+          "titleField": "reference",
+          "fields": ["session", "member", "bookedAt"],
+          "rowLink": {"page": "owner-booking"},
+          "sort": "bookedAt:desc"
+        }}
+      ]},
+      {"id": "owner-booking", "surface": "studio", "path": "/owner/bookings/[id]", "title": "Booking {$page.b.reference}", "layout": "narrow", "load": {"b": {"entity": "Booking", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "owner-bookings", "class": "@underlinedLink text-sm", "children": ["All bookings"]},
+        {"el": "div", "class": "mt-8 flex flex-col gap-3", "children": [
+          {"el": "use", "view": "matRowMark"},
+          {"el": "p", "class": "@mutedNote", "text": "Booking {$page.b.reference}"},
+          {"el": "h1", "class": "@classSlab", "text": "{$page.b.member}"},
+          {"el": "p", "class": "@softLede", "text": "{$page.b.session} · booked {datetime:$page.b.bookedAt}"},
+          {"el": "div", "children": [{"el": "status", "value": "$page.b.state"}]}
+        ]},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "facts", "record": "$page.b", "fields": ["session", "member", "bookedAt", "note"]}
+        ]},
+        {"el": "div", "class": "mt-10 flex flex-wrap gap-3", "roles": "OWNER", "children": [
+          {"el": "button", "class": "@placeMat", "action": {"transition": "bookingFlow.promote", "record": "$page.b"}, "text": "Move off waitlist", "pendingText": "Moving…"},
+          {"el": "button", "class": "@outlineButton", "action": {"transition": "bookingFlow.toWaitlist", "record": "$page.b"}, "text": "Put on waitlist"},
+          {"el": "button", "class": "@outlineButton", "action": {"transition": "bookingFlow.markAttended", "record": "$page.b"}, "text": "Mark attended"},
+          {"el": "button", "class": "@outlineButton", "action": {"transition": "bookingFlow.markNoShow", "record": "$page.b"}, "text": "Mark no-show"},
+          {"el": "button", "class": "@outlineButton", "action": {"transition": "bookingFlow.cancelBooking", "record": "$page.b"}, "text": "Cancel booking"}
+        ]},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "use", "view": "rolledMat"},
+          {"el": "h2", "class": "@classSlab mt-6", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "bookingFlow"}}
+        ]}
+      ]},
+      {"id": "owner-members", "surface": "studio", "path": "/owner/members", "title": "Members", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who has joined the studio"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MemberProfile",
+          "titleField": "fullName",
+          "fields": ["email", "phone", "joinedOn"],
+          "rowLink": {"page": "owner-member"}
+        }}
+      ]},
+      {"id": "owner-member", "surface": "studio", "path": "/owner/members/[id]", "title": "Member", "layout": "narrow", "load": {"m": {"entity": "MemberProfile", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "owner-members", "class": "@underlinedLink text-sm", "children": ["All members"]},
+        {"el": "h1", "class": "@tightHeadline mt-6", "text": "{$page.m.fullName}"},
+        {"el": "p", "class": "@rollCallLine mt-2", "text": "Joined {date:$page.m.joinedOn}. {$page.m.email}"},
+        {"el": "dl", "class": "mt-10", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@mutedNote", "text": "Phone"},
+            {"el": "dd", "text": "{$page.m.phone}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@mutedNote", "text": "Emergency contact"},
+            {"el": "dd", "text": "{$page.m.emergencyContact}"}
+          ]}
+        ]},
+        {"el": "section", "class": "@tintWash mt-10", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Injuries or health notes"},
+          {"el": "p", "class": "mt-2 text-foreground/80", "text": "{$page.m.healthNotes}"}
+        ]},
+        {"el": "use", "view": "rolledMat"},
+        {"el": "h2", "class": "@classSlab mt-10", "text": "Memberships"},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-4",
+          "source": {"entity": "Membership", "filter": {"where": {"member": "$page.m"}}, "sort": "endsOn:desc", "limit": 20},
+          "as": "ms",
+          "empty": [
+            {"el": "p", "class": "@emptyMat", "text": "No membership yet. Give this member a plan from the memberships page."}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "owner-membership", "params": {"id": "$ms.id"}}, "class": "@matRow", "children": [
+              {"el": "span", "children": [
+                {"el": "strong", "class": "font-heading", "text": "{$ms.plan}"},
+                {"el": "span", "class": "@mutedNote ml-3", "text": "{date:$ms.startsOn} to {date:$ms.endsOn}"}
+              ]},
+              {"el": "span", "class": "@mutedNote", "text": "{$ms.creditsLeft} left"}
+            ]}
+          ]
+        },
+        {"el": "h2", "class": "@classSlab mt-12", "text": "Bookings"},
+        {"el": "each", "tag": "div", "class": "mt-4", "source": {"entity": "Booking", "filter": {"where": {"member": "$page.m"}}, "sort": "bookedAt:desc", "limit": 30}, "as": "b", "empty": [{"el": "p", "class": "@emptyMat", "text": "No bookings yet."}], "children": [
+          {"el": "div", "class": "@matRow", "children": [
+            {"el": "a", "to": {"page": "owner-booking", "params": {"id": "$b.id"}}, "children": [
+              {"el": "strong", "class": "font-heading", "text": "{$b.session}"},
+              {"el": "span", "class": "@mutedNote ml-3", "text": "Booked {date:$b.bookedAt}"}
+            ]},
+            {"el": "status", "value": "$b.state"}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-memberships", "surface": "studio", "path": "/owner/memberships", "title": "Memberships", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every plan held by a member", "actions": [{"label": "New membership", "to": "owner-membership-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Membership",
+          "titleField": "reference",
+          "fields": ["member", "plan", "startsOn"],
+          "rowLink": {"page": "owner-membership"},
+          "sort": "endsOn:desc"
+        }}
+      ]},
+      {"id": "owner-membership-new", "surface": "studio", "path": "/owner/memberships/new", "title": "New membership", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "owner-memberships", "label": "Memberships"}, "lead": "Sign a member up to a plan"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Membership",
+          "mode": "create",
+          "fields": ["member", "plan", "startsOn", "endsOn", "creditsLeft"],
+          "onSuccess": {"page": "owner-memberships"}
+        }}
+      ]},
+      {"id": "owner-membership", "surface": "studio", "path": "/owner/memberships/[id]", "title": "Membership {$page.m.reference}", "layout": "narrow", "load": {"m": {"entity": "Membership", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "owner-memberships", "label": "All memberships"}, "eyebrow": "{$page.m.reference}", "title": "{$page.m.member}", "lead": "{$page.m.plan} · {date:$page.m.startsOn} to {date:$page.m.endsOn}"},
+        {"el": "div", "class": "flex items-center gap-3 mt-2", "children": [
+          {"el": "status", "value": "$page.m.state"},
+          {"el": "p", "class": "@mutedNote", "text": "{plural:$page.m.creditsLeft|# class left|# classes left}", "when": {"$page.m.creditsLeft": {"isNull": false}}}
+        ]},
+        {"el": "section", "class": "@hairlineCard mt-8", "children": [
+          {"el": "use", "view": "rolledMat"},
+          {"el": "p", "class": "@rollCallLine mt-4", "children": [
+            "{$page.m.member} holds the {$page.m.plan} plan from {date:$page.m.startsOn}, running to {date:$page.m.endsOn}."
+          ]},
+          {"el": "facts", "variant": "list", "class": "mt-6", "record": "$page.m", "fields": ["member", "plan", "startsOn", "endsOn", "creditsLeft"]}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Next move"},
+          {"el": "p", "class": "@mutedNote mt-1", "text": "Pausing, resuming and cancelling tell the member. Cancelling asks for a note."},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "m", "workflow": "membershipFlow"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "History"},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "block", "block": {"type": "timeline", "record": "m", "workflow": "membershipFlow"}}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-plans", "surface": "studio", "path": "/owner/plans", "title": "Plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What members can buy", "actions": [{"label": "New plan", "to": "owner-plan-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Plan",
+          "titleField": "name",
+          "fields": ["kind", "price", "credits"],
+          "rowLink": {"page": "owner-plan"}
+        }}
+      ]},
+      {"id": "owner-plan-new", "surface": "studio", "path": "/owner/plans/new", "title": "New plan", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "owner-plans", "label": "Plans"}, "lead": "Create a plan to sell"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Plan",
+          "mode": "create",
+          "fields": ["name", "kind", "price", "credits", "validDays", "active"],
+          "onSuccess": {"page": "owner-plans"}
+        }}
+      ]},
+      {"id": "owner-plan", "surface": "studio", "path": "/owner/plans/[id]", "title": "{$page.plan.name}", "roles": "OWNER", "layout": "narrow", "load": {"plan": {"entity": "Plan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "owner-plans", "class": "@underlinedLink text-sm", "children": ["All plans"]},
+        {"el": "div", "class": "mt-8 space-y-3", "children": [
+          {"el": "div", "class": "w-24", "children": [{"el": "use", "view": "rolledMat"}]},
+          {"el": "h1", "class": "@classSlab text-display", "text": "{$page.plan.name}"},
+          {"el": "p", "class": "@rollCallLine", "children": [
+            "{$page.plan.kind} at {money:$page.plan.price}, valid for {plural:$page.plan.validDays|# day|# days}."
+          ]},
+          {"el": "p", "class": "@mutedNote", "when": {"$page.plan.active": true}, "text": "On sale now."},
+          {"el": "p", "class": "@mutedNote", "when": {"$page.plan.active": false}, "text": "Not on sale."}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "facts", "record": "$page.plan", "fields": ["kind", "price", "credits", "validDays", "active"], "variant": "inline"}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "dialog", "title": "Edit plan", "trigger": ["Edit plan"], "children": [
+            {"el": "form", "edit": "$page.plan", "onDone": {
+              "to": {"page": "owner-plan", "params": {"id": "$page.plan.id"}},
+              "toast": "Plan saved"
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Memberships on this plan"},
+          {
+            "el": "each",
+            "source": {"entity": "Membership", "filter": {"where": {"plan": "$page.plan"}}, "sort": "endsOn:asc", "limit": 50},
+            "as": "m",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@emptyMat", "text": "No one holds this plan yet. Give a member this plan from Memberships."}
+            ],
+            "children": [
+              {"el": "a", "class": "@matRow", "to": {"page": "owner-membership", "params": {"id": "$m.id"}}, "children": [
+                {"el": "span", "class": "@classSlab", "text": "{$m.member}"},
+                {"el": "span", "class": "@mutedNote", "text": "until {date:$m.endsOn} · {$m.state}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "owner-reports", "surface": "studio", "path": "/owner/reports", "title": "Reports", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Studio digest", "title": "Reports", "lead": "A plain-words look at who is coming to class and which memberships need a word."},
+        {"el": "section", "class": "py-10 border-b border-border", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Attendance by class type"},
+          {"el": "div", "class": "flex flex-wrap items-baseline gap-x-2 gap-y-1 mt-4 @rollCallLine", "children": [
+            {"el": "span", "text": "Across every class so far,"},
+            {"el": "stat", "class": "font-heading text-title", "source": {"entity": "Booking", "filter": {"state": ["ATTENDED"]}}},
+            {"el": "span", "text": "members came,"},
+            {"el": "stat", "class": "font-heading text-title", "source": {"entity": "Booking", "filter": {"state": ["NO_SHOW"]}}},
+            {"el": "span", "text": "did not show and"},
+            {"el": "stat", "class": "font-heading text-title", "source": {"entity": "Booking", "filter": {"state": ["WAITLISTED"]}}},
+            {"el": "span", "text": "are still waiting for a place."}
+          ]},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Booking", "limit": 100}, "group": "state", "field": "count", "date": "bookedAt", "title": "Bookings by outcome", "variant": "bare"}
+          ]},
+          {"el": "p", "class": "@mutedNote mt-4", "children": [
+            {"el": "a", "class": "@underlinedLink", "to": "owner-classes", "text": "See the classes"},
+            "  ·  ",
+            {"el": "a", "class": "@underlinedLink", "to": "owner-bookings", "text": "See the bookings"}
+          ]}
+        ]},
+        {"el": "section", "class": "py-10 border-b border-border", "children": [
+          {"el": "use", "view": "rolledMat"},
+          {"el": "h2", "class": "@classSlab mt-4", "text": "Active members by plan"},
+          {"el": "div", "class": "flex flex-wrap items-baseline gap-x-2 mt-4 @rollCallLine", "children": [
+            {"el": "stat", "class": "font-heading text-title", "source": {"entity": "Membership", "filter": {"state": ["ACTIVE"]}}},
+            {"el": "span", "text": "memberships are active right now, split by plan below."}
+          ]},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Membership", "filter": {"state": ["ACTIVE"]}, "limit": 100}, "group": "plan", "field": "count", "date": "startsOn", "title": "Active memberships by plan", "variant": "bare"}
+          ]},
+          {"el": "p", "class": "@mutedNote mt-4", "children": [
+            {"el": "a", "class": "@underlinedLink", "to": "owner-memberships", "text": "See the memberships"},
+            "  ·  ",
+            {"el": "a", "class": "@underlinedLink", "to": "owner-plans", "text": "See the plans"}
+          ]}
+        ]},
+        {"el": "section", "class": "py-10", "children": [
+          {"el": "use", "view": "rolledMat"},
+          {"el": "h2", "class": "@classSlab mt-4", "text": "Memberships ending in 14 days"},
+          {"el": "p", "class": "@rollCallLine mt-4", "text": "These are the active memberships that run out soonest. A quick word with the member may keep them coming."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "Membership", "filter": {"state": ["ACTIVE"]}, "range": {"days": 14}, "sort": "endsOn:asc", "limit": 50},
+            "as": "m",
+            "empty": [
+              {"el": "div", "class": "@emptyMat", "children": [
+                {"el": "p", "text": "No memberships end in the next two weeks. Nothing to follow up."}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "class": "@matRow", "to": {"page": "owner-membership", "params": {"id": "$m.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "class": "font-heading text-lg", "text": "{$m.member}"},
+                  {"el": "br"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$m.plan} · {plural:$m.creditsLeft|# class left|# classes left}"}
+                ]},
+                {"el": "span", "class": "font-heading", "text": "Ends {date:$m.endsOn}"}
+              ]}
+            ]
+          },
+          {"el": "p", "class": "@mutedNote mt-4", "children": [
+            {"el": "a", "class": "@underlinedLink", "to": "owner-members", "text": "Open the member list"}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-people", "surface": "studio", "path": "/owner/people", "title": "People", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Everyone with a studio account, and the way in for new teachers."},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "use", "view": "rolledMat"},
+          {"el": "h2", "class": "@classSlab mt-3", "text": "Accounts"},
+          {"el": "p", "class": "@mutedNote mt-2 max-w-prose", "text": "Everyone who has an account, when they last taught, and who can be paused or closed. Owners can also reset a password or sign someone out everywhere."},
+          {"el": "div", "class": "mt-6", "children": [{"el": "userAdmin", "variant": "table"}]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Teachers on the timetable"},
+          {"el": "div", "class": "mt-4", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "TeacherProfile", "sort": "name:asc", "limit": 100},
+              "as": "t",
+              "columns": [
+                {"label": "Name", "value": "{$t.name}", "sort": "name"},
+                {"label": "Email", "value": "{$t.email}", "hide": "sm"},
+                {"label": "Teaching now", "value": "{$t.active}"},
+                {"label": "Last class", "value": "{date:$t.lastSessionAt}", "hide": "md"}
+              ],
+              "to": {"page": "owner-teacher", "params": {"id": "$t.id"}},
+              "search": true,
+              "empty": "No teachers yet. Invite the first one below."
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@tintWash mt-12", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Invite a teacher"},
+          {"el": "p", "class": "@rollCallLine mt-2", "text": "Add their details, then send the invitation from the accounts list above. They choose a password and sign in to their own classes."},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "a", "to": "owner-teacher-new", "class": "@placeMat", "text": "Add a teacher"}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-inbox", "surface": "studio", "path": "/owner/inbox", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "owner-settings", "surface": "studio", "path": "/owner/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Password, email, two-step sign-in, devices and closing the account."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "data"]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Signed-in devices"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "teacher-today", "surface": "teach", "path": "/teach", "title": "My classes", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My classes", "lead": "Your upcoming classes in time order. Open one for its full class list."},
+        {"el": "each", "source": {"entity": "Session", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 1}, "as": "n", "children": [
+          {"el": "section", "class": "@featuredCard mb-12 space-y-4", "children": [
+            {"el": "span", "class": "@labelPlate", "text": "Next up"},
+            {"el": "p", "class": "@tightHeadline", "text": "{$n.classType.name} at {time:$n.startsAt}"},
+            {"el": "p", "class": "@softLede", "text": "{weekday:$n.startsAt}, {$n.room}"},
+            {"el": "p", "class": "@softLede", "text": "{$n.bookedCount} of {$n.capacity} places taken."},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "class": "@placeMat", "to": {"page": "teacher-class", "params": {"id": "$n.id"}}, "text": "Open class list"},
+              {"el": "button", "class": "@outlineButton", "action": {"transition": "sessionFlow.complete", "record": "$n"}, "text": "Mark class done", "pendingText": "Saving…"}
+            ]}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Session", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "range": {"days": 14}, "limit": 30},
+          "as": "s",
+          "empty": [
+            {"el": "div", "class": "@emptyMat space-y-3", "children": [
+              {"el": "p", "class": "@classSlab", "text": "No classes coming up"},
+              {"el": "p", "text": "Nothing on your list for the next two weeks. See the studio week to check the timetable."},
+              {"el": "a", "class": "@underlinedLink", "to": "teacher-timetable", "text": "Open the studio week"}
+            ]}
+          ],
+          "children": [
+            {"el": "section", "class": "mb-12", "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "class": "@classSlab", "to": {"page": "teacher-class", "params": {"id": "$s.id"}}, "text": "{$s.classType.name}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{weekday:$s.startsAt} {date:$s.startsAt}, {time:$s.startsAt} · {$s.room} · {$s.durationMinutes} min"}
+                ]},
+                {"el": "span", "class": "@mutedNote", "text": "{$s.bookedCount} of {$s.capacity} places"}
+              ]},
+              {"el": "each", "source": {"entity": "Booking", "filter": {"state": ["BOOKED"], "where": {"session": "$s"}}, "limit": 40}, "as": "b", "empty": [{"el": "p", "class": "@mutedNote py-4", "text": "Nobody is booked in yet."}], "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-medium", "text": "{$b.member}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{$b.note}", "when": {"$b.note": {"isNull": false}}}
+                  ]},
+                  {"el": "div", "class": "flex gap-2", "children": [
+                    {"el": "button", "class": "@inkButton", "action": {"transition": "bookingFlow.markAttended", "record": "$b"}, "text": "Attended", "pendingText": "Saving…"},
+                    {"el": "button", "class": "@outlineButton", "action": {"transition": "bookingFlow.markNoShow", "record": "$b"}, "text": "No-show", "pendingText": "Saving…"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "teacher-timetable", "surface": "teach", "path": "/teach/timetable", "title": "Studio week", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Studio week", "lead": "Every class this week. Open one of yours to see its class list."},
+        {
+          "el": "schedule",
+          "source": {"entity": "Session", "filter": {"state": ["SCHEDULED", "COMPLETED"]}, "limit": 100},
+          "start": "startsAt",
+          "end": "endsAt",
+          "resource": "teacher",
+          "laneSource": {"entity": "TeacherProfile"},
+          "laneTitle": "name",
+          "as": "s",
+          "title": "{$s.classType.name}",
+          "subtitle": "{$s.room} · {$s.bookedCount}/{$s.capacity}",
+          "to": {"page": "teacher-class", "params": {"id": "$s.id"}},
+          "skip": ["CANCELLED"],
+          "view": "week",
+          "live": 60
+        }
+      ]},
+      {"id": "teacher-class", "surface": "teach", "path": "/teach/classes/[id]", "title": "Class", "layout": "wide", "load": {"s": {"entity": "Session", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "class": "@underlinedLink text-sm", "to": "teacher-today", "children": ["Back to my classes"]},
+        {"el": "section", "class": "mt-8 space-y-4", "children": [
+          {"el": "use", "view": "matRowMark"},
+          {"el": "h1", "class": "@tightHeadline", "text": "{$page.s.classType.name}"},
+          {"el": "p", "class": "@softLede", "text": "{datetime:$page.s.startsAt} to {time:$page.s.endsAt} in {$page.s.room}, with {$page.s.teacher.name}. {$page.s.bookedCount} of {$page.s.capacity} places taken."},
+          {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+            {"el": "status", "value": "$page.s.state"},
+            {"el": "button", "class": "@placeMat", "action": {"transition": "sessionFlow.complete", "record": "$page.s"}, "text": "Mark class done", "pendingText": "Saving…"},
+            {"el": "a", "class": "@underlinedLink text-sm", "to": "teacher-timetable", "children": ["Studio week"]}
+          ]},
+          {"el": "p", "class": "@mutedNote", "when": {"$page.s.stateNote": {"isNull": false}}, "text": "{$page.s.stateNote}"}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Class list"},
+          {"el": "p", "class": "@mutedNote mt-1", "text": "Mark who came. Health notes on file are listed below."},
+          {
+            "el": "each",
+            "as": "b",
+            "source": {"entity": "Booking", "filter": {"state": ["BOOKED", "ATTENDED", "NO_SHOW"], "where": {"session": "$page.s"}}, "sort": "bookedAt:asc", "limit": 100},
+            "class": "mt-4",
+            "empty": [
+              {"el": "div", "class": "@emptyMat", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "class": "mt-3", "text": "Nobody is booked into this class yet."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@matRow flex-wrap", "children": [
+                {"el": "div", "class": "space-y-1", "children": [
+                  {"el": "p", "class": "font-heading text-lg", "text": "{$b.member.fullName}"},
+                  {"el": "p", "class": "@mutedNote", "when": {"$b.note": {"isNull": false}}, "text": "Note: {$b.note}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "status", "value": "$b.state"},
+                  {"el": "button", "class": "@inkButton", "action": {"transition": "bookingFlow.markAttended", "record": "$b"}, "text": "Attended", "pendingText": "Saving…"},
+                  {"el": "button", "class": "@outlineButton", "action": {"transition": "bookingFlow.markNoShow", "record": "$b"}, "text": "No-show", "pendingText": "Saving…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Health notes and emergency contacts"},
+          {"el": "each", "as": "m", "source": {"entity": "MemberProfile", "sort": "fullName:asc", "limit": 100}, "class": "mt-4", "empty": [{"el": "p", "class": "@mutedNote", "text": "No members on file."}], "children": [
+            {"el": "div", "class": "@ruledRow flex-wrap", "when": {"$m.healthNotes": {"isNull": false}}, "children": [
+              {"el": "span", "class": "font-heading", "text": "{$m.fullName}"},
+              {"el": "span", "class": "@mutedNote", "text": "{$m.phone} · Emergency: {$m.emergencyContact}"},
+              {"el": "span", "class": "text-sm", "text": "Health notes: {$m.healthNotes}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Waitlist"},
+          {
+            "el": "each",
+            "as": "w",
+            "source": {"entity": "Booking", "filter": {"state": ["WAITLISTED"], "where": {"session": "$page.s"}}, "sort": "waitlistedAt:asc", "limit": 50},
+            "class": "mt-4",
+            "empty": [{"el": "p", "class": "@mutedNote", "text": "No one is waiting for a place."}],
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "{$w.member.fullName}"},
+                {"el": "span", "class": "@mutedNote", "text": "Joined {datetime:$w.waitlistedAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-bookings", "surface": "teach", "path": "/teach/bookings", "title": "Class lists", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone booked into your classes"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Booking",
+          "titleField": "reference",
+          "fields": ["session", "member", "bookedAt"],
+          "sort": "bookedAt:desc"
+        }}
+      ]},
+      {"id": "teacher-inbox", "surface": "teach", "path": "/teach/inbox", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "teacher-settings", "surface": "teach", "path": "/teach/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "div", "class": "mb-10", "children": [
+          {"el": "use", "view": "rolledMat"},
+          {"el": "h1", "class": "classSlab text-display font-heading font-medium mt-4", "text": "Your settings"},
+          {"el": "p", "class": "@softLede mt-3", "text": "Your sign-in, two-step security, devices and account, all in one quiet place."}
+        ]},
+        {"el": "section", "class": "mb-12", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Your sign-in details"},
+          {"el": "p", "class": "@mutedNote mt-1 mb-4", "text": "Change your email and password."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "hr", "class": "border-border"},
+        {"el": "section", "class": "my-12", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Two-step sign-in"},
+          {"el": "p", "class": "@mutedNote mt-1", "text": "Turn two-step sign-in on or off for extra security. You set it up under Security above, with an authenticator app."}
+        ]},
+        {"el": "hr", "class": "border-border"},
+        {"el": "section", "class": "my-12", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Signed-in devices"},
+          {"el": "p", "class": "@mutedNote mt-1 mb-4", "text": "See where you are signed in and sign out devices you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "hr", "class": "border-border"},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Close your account"},
+          {"el": "p", "class": "@mutedNote mt-1 mb-4", "text": "Close your teacher account for good after confirming. You will find it under Your data below."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "member-timetable", "surface": "member", "path": "/member", "title": "Timetable", "layout": "wide", "view": [
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "use", "view": "matRowMark"},
+          {"el": "h1", "class": "@classSlab text-display", "text": "Your next class"},
+          {
+            "el": "each",
+            "source": {"entity": "Session", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 1},
+            "as": "s",
+            "empty": [
+              {"el": "p", "class": "@emptyMat", "text": "Nothing is on the timetable yet. Check back soon for new classes."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "member-class", "params": {"id": "$s.id"}}, "class": "block @featuredCard space-y-2", "children": [
+                {"el": "span", "class": "block font-heading text-title text-foreground", "text": "{$s.classType} with {$s.teacher}"},
+                {"el": "span", "class": "block @rollCallLine", "text": "{weekday:$s.startsAt} at {time:$s.startsAt} in {$s.room}. {$s.bookedCount} of {$s.capacity} places are taken."},
+                {"el": "span", "class": "@underlinedLink text-sm", "text": "Open to book or join the waitlist"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16 space-y-6", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "This week's classes"},
+          {"el": "p", "class": "@mutedNote", "text": "Open a class to book a place or join the waitlist."},
+          {"el": "schedule", "variant": "cards", "view": "week", "source": {"entity": "Session"}, "start": "startsAt", "end": "endsAt", "resource": "teacher", "laneSource": {"entity": "TeacherProfile"}, "laneTitle": "name", "skip": ["CANCELLED"], "as": "p", "title": "{$p.classType}", "subtitle": "{$p.teacher} · {$p.bookedCount} of {$p.capacity} taken", "to": {"page": "member-class", "params": {"id": "$p.id"}}, "live": 60}
+        ]},
+        {"el": "section", "class": "mt-16 space-y-4", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "My coming classes"},
+          {
+            "el": "each",
+            "source": {"entity": "Booking", "filter": {"state": ["BOOKED", "WAITLISTED"]}, "sort": "bookedAt:desc", "limit": 5},
+            "as": "b",
+            "empty": [
+              {"el": "div", "class": "@emptyMat space-y-3", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "text": "You have no classes booked. Pick one from the week above to take your place."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "a", "to": {"page": "member-bookings"}, "class": "font-heading text-lg", "text": "{$b.session}"},
+                {"el": "status", "value": "$b.state"}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "member-bookings", "class": "@underlinedLink text-sm", "text": "See all bookings or cancel one"}
+        ]}
+      ]},
+      {"id": "member-class", "surface": "member", "path": "/member/classes/[id]", "title": "{$page.s.classType.name}", "layout": "narrow", "load": {"s": {"entity": "Session", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "member-timetable", "class": "@underlinedLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Back to the timetable"]},
+        {"el": "div", "class": "mt-8 space-y-3", "let": {"left": {"sub": ["$page.s.capacity", "$page.s.bookedCount"]}}, "children": [
+          {"el": "use", "view": "matRowMark"},
+          {"el": "h1", "class": "@tightHeadline", "text": "{$page.s.classType.name}"},
+          {"el": "p", "class": "@rollCallLine", "text": "{weekday:$page.s.startsAt} {date:$page.s.startsAt}, {time:$page.s.startsAt} to {time:$page.s.endsAt}, with {$page.s.teacher.name}. {$left} of {$page.s.capacity} places left."},
+          {"el": "div", "class": "flex gap-2 pt-1", "children": [
+            {"el": "each", "source": {"entity": "ClassType", "limit": 100}, "as": "ct", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "{$ct.level}", "when": {"$ct.id": "$page.s.classType.id"}}
+            ]},
+            {"el": "span", "class": "@labelPlate", "text": "{$page.s.room}"},
+            {"el": "status", "value": "$page.s.state"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "About this class"},
+          {"el": "each", "source": {"entity": "ClassType", "limit": 100}, "as": "ct", "children": [
+            {"el": "p", "class": "mt-3 @softLede", "text": "{$ct.description}", "when": {
+              "all": [{"$ct.id": "$page.s.classType.id"}, {"$ct.description": {"isNull": false}}]
+            }}
+          ]},
+          {"el": "dl", "class": "mt-4", "children": [
+            {"el": "div", "class": "@matRow", "children": [
+              {"el": "dt", "class": "@mutedNote", "text": "Teacher"},
+              {"el": "dd", "text": "{$page.s.teacher.name}"}
+            ]},
+            {"el": "div", "class": "@matRow", "children": [
+              {"el": "dt", "class": "@mutedNote", "text": "Length"},
+              {"el": "dd", "text": "{$page.s.durationMinutes} minutes"}
+            ]},
+            {"el": "div", "class": "@matRow", "children": [
+              {"el": "dt", "class": "@mutedNote", "text": "Booked so far"},
+              {"el": "dd", "text": "{$page.s.bookedCount} of {$page.s.capacity}"}
+            ]}
+          ]},
+          {"el": "p", "class": "mt-4 @mutedNote", "text": "{$page.s.stateNote}", "when": {"$page.s.stateNote": {"isNull": false}}}
+        ]},
+        {"el": "section", "class": "mt-14", "let": {"left": {"sub": ["$page.s.capacity", "$page.s.bookedCount"]}}, "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Book your place"},
+          {"el": "div", "class": "mt-4 space-y-4", "when": {"$page.s.state": "SCHEDULED"}, "children": [
+            {"el": "p", "class": "@mutedNote", "text": "{$left} places are left. Booking uses a class from your membership, and you can cancel from your bookings.", "when": {"$left": {"gt": 0}}},
+            {"el": "button", "class": "@placeMat", "roles": "MEMBER", "when": {"$left": {"gt": 0}}, "action": {"procedure": "bookClass", "record": "$page.s"}, "text": "Book this class", "pendingText": "Booking…", "onDone": {"to": "member-bookings"}},
+            {"el": "p", "class": "@mutedNote", "text": "This class is full. Join the waitlist and you are moved in if a place opens.", "when": {"$left": {"lte": 0}}},
+            {"el": "button", "class": "@outlineButton", "roles": "MEMBER", "when": {"$left": {"lte": 0}}, "action": {"procedure": "joinWaitlist", "record": "$page.s"}, "text": "Join the waitlist", "pendingText": "Joining…", "onDone": {"to": "member-bookings"}},
+            {"el": "p", "class": "@mutedNote", "children": [
+              "Need a plan first? ",
+              {"el": "a", "to": "member-plans", "class": "@underlinedLink", "text": "See plans"},
+              " or check ",
+              {"el": "a", "to": "member-membership", "class": "@underlinedLink", "text": "your membership"},
+              "."
+            ]}
+          ]},
+          {"el": "p", "class": "mt-4 @mutedNote", "text": "This class is no longer open for booking.", "when": {"$page.s.state": ["COMPLETED", "CANCELLED"]}}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Your booking for this class"},
+          {
+            "el": "each",
+            "class": "mt-4",
+            "tag": "div",
+            "source": {"entity": "Booking", "filter": {"where": {"session": "$page.s.id"}}, "sort": "bookedAt:desc", "limit": 5},
+            "as": "b",
+            "empty": [
+              {"el": "div", "class": "@emptyMat", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "class": "mt-3", "text": "You have no booking on this class yet. Book above to take a place."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium", "text": "{$b.reference}"},
+                  {"el": "p", "class": "@mutedNote", "text": "Booked {datetime:$b.bookedAt}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{$b.note}", "when": {"$b.note": {"isNull": false}}}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "status", "value": "$b.state"},
+                  {"el": "button", "class": "@outlineButton", "action": {"transition": "bookingFlow.cancelBooking", "record": "$b"}, "text": "Cancel", "pendingText": "Cancelling…"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "p", "class": "mt-4", "children": [
+            {"el": "a", "to": "member-bookings", "class": "@underlinedLink", "text": "All my bookings"}
+          ]}
+        ]}
+      ]},
+      {"id": "member-bookings", "surface": "member", "path": "/member/bookings", "title": "My bookings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your classes, booked and past"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Booking",
+          "titleField": "reference",
+          "fields": ["session", "member", "bookedAt"],
+          "sort": "bookedAt:desc"
+        }}
+      ]},
+      {"id": "member-membership", "surface": "member", "path": "/member/membership", "title": "My membership", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "My membership", "lead": "Your plan, the classes you have left and when it ends."},
+        {
+          "el": "each",
+          "source": {"entity": "Membership", "filter": {"state": ["ACTIVE", "PAUSED"]}, "sort": "endsOn:desc", "limit": 1},
+          "as": "m",
+          "tag": "section",
+          "class": "space-y-10",
+          "empty": [
+            {"el": "div", "class": "@emptyMat space-y-4", "children": [
+              {"el": "use", "view": "rolledMat"},
+              {"el": "p", "class": "@classSlab", "text": "No membership right now"},
+              {"el": "p", "class": "@mutedNote", "text": "Pick a plan and the studio will set you up with a membership."},
+              {"el": "a", "to": "member-plans", "class": "@inkButton inline-block", "text": "See plans"}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "use", "view": "matRowMark"},
+              {"el": "status", "value": "$m.state", "variant": "text"},
+              {"el": "p", "class": "@rollCallLine", "text": "You hold {$m.plan.name}, with {$m.creditsLeft} classes left, running until {date:$m.endsOn}."},
+              {"el": "p", "class": "@mutedNote", "text": "Membership {$m.reference} · started {date:$m.startsOn}"},
+              {"el": "p", "class": "@mutedNote", "when": {"$m.state": "PAUSED"}, "text": "Paused on {date:$m.pausedAt}. {$m.stateNote}"}
+            ]},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@classSlab", "text": "What my plan includes"},
+              {"el": "each", "source": {"entity": "Plan", "public": false, "limit": 100}, "as": "pl", "children": [
+                {"el": "dl", "when": {"$pl.id": "$m.plan.id"}, "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "dt", "class": "@mutedNote", "text": "Plan"},
+                    {"el": "dd", "text": "{$pl.name}"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "dt", "class": "@mutedNote", "text": "Kind"},
+                    {"el": "dd", "text": "{$pl.kind}"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "dt", "class": "@mutedNote", "text": "Price"},
+                    {"el": "dd", "text": "{money:$pl.price}"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "dt", "class": "@mutedNote", "text": "Classes included"},
+                    {"el": "dd", "text": "{$pl.credits}"}
+                  ]},
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "dt", "class": "@mutedNote", "text": "Valid for"},
+                    {"el": "dd", "text": "{plural:$pl.validDays|# day|# days}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "to": "member-plans", "class": "@underlinedLink text-sm", "text": "Compare with other plans"}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "space-y-3", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Past memberships"},
+          {
+            "el": "each",
+            "source": {"entity": "Membership", "filter": {"state": ["EXPIRED", "CANCELLED"]}, "sort": "endsOn:desc", "limit": 20},
+            "as": "p",
+            "children": [
+              {"el": "div", "class": "@matRow", "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$p.plan.name}"},
+                  {"el": "br"},
+                  {"el": "small", "class": "@mutedNote", "text": "{date:$p.startsOn} to {date:$p.endsOn}"}
+                ]},
+                {"el": "status", "value": "$p.state", "variant": "text"}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "@emptyMat space-y-3", "children": [
+                {"el": "use", "view": "rolledMat"},
+                {"el": "p", "text": "Nothing here yet. Memberships that end or are cancelled will be listed here."},
+                {"el": "a", "to": "member-plans", "class": "@underlinedLink", "text": "Browse plans"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "member-plans", "surface": "member", "path": "/member/plans", "title": "Plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Plans the studio offers"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Plan",
+          "titleField": "name",
+          "fields": ["kind", "price", "credits"]
+        }}
+      ]},
+      {"id": "member-profile", "surface": "member", "path": "/member/profile", "title": "Your details", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Keep your details up to date for your teachers"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "create",
+          "fields": ["fullName", "email", "phone", "emergencyContact", "user"]
+        }}
+      ]},
+      {"id": "member-inbox", "surface": "member", "path": "/member/inbox", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "member-settings", "surface": "member", "path": "/member/settings", "title": "Account settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your sign-in, your devices, and closing your account."},
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Your sign-in details and two-step sign-in"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "mt-14 space-y-4", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Signed-in devices"},
+          {"el": "p", "class": "@mutedNote", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "mt-14 space-y-4", "children": [
+          {"el": "h2", "class": "@classSlab", "text": "Close your account"},
+          {"el": "p", "class": "@mutedNote", "text": "You will be asked to confirm before your member account is closed."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "matRowMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 20, "width": 12, "height": 56, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.5},
+          {"kind": "rect", "x": 25, "y": 20, "width": 12, "height": 56, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.5},
+          {"kind": "rect", "x": 42, "y": 20, "width": 12, "height": 56, "rx": 6, "fill": "primary", "stroke": "none"},
+          {"kind": "rect", "x": 59, "y": 20, "width": 12, "height": 56, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.5},
+          {"kind": "rect", "x": 76, "y": 20, "width": 12, "height": 56, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.5}
+        ]}
+      ],
+      "rolledMat": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 48, "x2": 50, "y2": 48, "stroke": "border", "strokeWidth": 1.5, "round": true},
+          {"kind": "circle", "cx": 68, "cy": 48, "r": 16, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.5},
+          {"kind": "circle", "cx": 68, "cy": 48, "r": 7, "fill": "none", "stroke": "primary", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 56, "y1": 40, "x2": 56, "y2": 56, "stroke": "primary", "strokeWidth": 2, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24 flex flex-col gap-6", "children": [
+        {"el": "use", "view": "rolledMat"},
+        {"el": "h1", "class": "tightHeadline font-heading", "text": "This mat is empty"},
+        {"el": "p", "class": "softLede", "text": "The page you asked for isn't on the timetable. Head back to sign in and find your place."},
+        {"el": "a", "to": "sign-in", "class": "placeMat self-start", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

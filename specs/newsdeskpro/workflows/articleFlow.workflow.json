@@ -1,0 +1,24 @@
+{"kind": "stateMachine", "name": "articleFlow", "label": "Story lifecycle", "subject": "Article", "initial": "DRAFT", "states": ["DRAFT", "IN_REVIEW", "PUBLISHED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "submit", "label": "Submit for review", "from": ["DRAFT"], "to": "IN_REVIEW", "roles": "REPORTER|EDITOR", "pre": {"requireFields": ["headline", "summary", "body", "category"]}, "effects": [
+    {"set": {"inReviewAt": "$now"}},
+    {"notify": {"to": {"roles": ["EDITOR"]}, "title": "Story ready for review: {headline}", "kind": "articles"}}
+  ]},
+  {"action": "sendBack", "label": "Send back", "from": ["IN_REVIEW"], "to": "DRAFT", "roles": "EDITOR", "pre": {"requireNote": true}, "effects": [
+    {"set": {"draftAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["REPORTER"]}, "title": "Story sent back: {headline}", "kind": "articles"}}
+  ]},
+  {
+    "action": "publish",
+    "label": "Publish",
+    "from": ["IN_REVIEW"],
+    "to": "PUBLISHED",
+    "roles": "EDITOR",
+    "effects": [
+      {"set": {"publishedAt": "$now"}},
+      {"notify": {"to": {"roles": ["REPORTER"]}, "title": "Story published: {headline}", "kind": "articles"}}
+    ],
+    "ui": {"confirm": "Publish this story for all readers?"}
+  },
+  {"action": "unpublish", "label": "Unpublish", "from": ["PUBLISHED"], "to": "DRAFT", "roles": "EDITOR", "effects": [{"set": {"draftAt": "$now"}}], "ui": {"confirm": "Take this story off the site?", "danger": true}},
+  {"action": "archive", "label": "Archive", "from": ["PUBLISHED"], "to": "ARCHIVED", "roles": "EDITOR", "effects": [{"set": {"archivedAt": "$now"}}]}
+]}

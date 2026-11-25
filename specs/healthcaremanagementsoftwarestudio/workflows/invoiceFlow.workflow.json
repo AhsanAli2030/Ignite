@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "ISSUED", "states": ["ISSUED", "PAID", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {"action": "recordPayment", "label": "Record payment", "from": ["ISSUED"], "to": "PAID", "roles": "FRONT_DESK|MANAGER", "pre": {"requireFields": ["paymentMethod"]}, "effects": [
+    {"set": {"paidAt": "$now"}},
+    {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Payment received, thank you", "kind": "invoices"}}
+  ]},
+  {"action": "voidInvoice", "label": "Void", "from": ["ISSUED"], "to": "VOID", "roles": "MANAGER", "pre": {"requireNote": true}, "effects": [{"set": {"voidAt": "$now", "stateNote": "$note"}}], "ui": {"confirm": "Void this invoice?", "danger": true}}
+]}

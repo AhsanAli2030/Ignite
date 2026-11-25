@@ -8,6 +8,10 @@
  * works on, unless Follow is off or the person moved around a moment ago, and it refreshes as each part reaches the app. An undo
  * keeps the last working version, dimmed, while the app updates. A sleeping preview shows its card with Wake it, and Cinder
  * sleeps on it. Compare lays the change's before and after over the device, with a line to drag.
+ *
+ * Its demo people (one per role) are in the page picker: Sign in as each (through the app's own sign-in, bridge v4: the frame loads afresh at their own first
+ * page, under a frosted "Signing in as …"), or copy their email and password. "Open as" at the Build's end (build-end.tsx) asks for the same sign-in before
+ * this view is open (lib/studio/open-as.ts): it is made as soon as the app answers.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '@/components/kiln/icon';
@@ -19,10 +23,11 @@ import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { pageAt, type Shot } from '@/components/studio/preview/change-state';
 import { useChange, type AppPage } from '@/components/studio/thread/change';
 import { useTicks } from '@/components/studio/thread/runs';
-import { useBridge } from '@/components/studio/workspace/bridge';
+import { useAnswering, useBridge } from '@/components/studio/workspace/bridge';
 import { srcUrl } from '@/lib/studio/api';
 import { COPY_DENIED } from '@/lib/studio/failure';
 import { titleOf } from '@/lib/studio/changes';
+import { doneOpenAs, setOpenAs, takeOpenAs, useOpenAs } from '@/lib/studio/open-as';
 import { SiteInbox } from './site-inbox';
 import './app-view.css';
 
@@ -37,26 +42,9 @@ const TYPING_MS = 1000;
 const same = (a: string, b: string) => (a.split(/[?#]/)[0] || '/') === (b.split(/[?#]/)[0] || '/');
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
 const clock = () => Date.now();
-
-/**
- * Is the preview answering? A refused connection never fires a useful iframe error, so a no-cors fetch decides (null while it
- * asks). `probe` asks again when it changes. With no `url` nothing is asked, and what it last answered stands: the page of an app
- * that fell asleep stays, dimmed, behind its card.
- */
-function useAnswering(url: string, probe: string): boolean | null {
-  const key = `${url}|${probe}`;
-  const [result, setResult] = useState<{ key: string; up: boolean } | null>(null);
-  useEffect(() => {
-    if (!url) return;
-    let live = true;
-    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 8000);
-    fetch(url, { mode: 'no-cors', signal: ctrl.signal, cache: 'no-store' })
-      .then(() => { if (live) setResult({ key, up: true }); }, () => { if (live) setResult({ key, up: false }); })
-      .finally(() => clearTimeout(timer));
-    return () => { live = false; clearTimeout(timer); ctrl.abort(); };
-  }, [url, key]);
-  return url ? (result?.key === key ? result.up : null) : result?.up ?? null;
-}
+/** How long a sign-in asked for here may take before its cover gives up (the bridge waits as long for the app's answer). */
+const SIGN_IN_WAIT_MS = 16_000;
+const personOf = (label: string) => label.split(' · ')[0] || label;
 
 export default function AppView() {
   const { project: p, slug, cinder, pointApp } = useWorkspace();
@@ -228,7 +216,7 @@ export default function AppView() {
     if (shot?.path && openable(shot.path) && !same(shot.path, now.current.at)) goRef.current.go(shot.path);
   }, [shot?.path]);
 
-  // the demo people, one per role: picking one copies its email and password, to sign in as them in the preview
+  // the demo people, one per role: Sign in as one (the frame through the app's own sign-in), or copy their email and password
   const logins = site ? [] : p?.preview?.logins ?? [];
   const copyLogin = (l: { label: string; email: string; password: string }) => {
     (navigator.clipboard?.writeText(`${l.email} ${l.password}`) ?? Promise.reject()).then(   // no clipboard off https: say so
@@ -236,6 +224,34 @@ export default function AppView() {
       () => toast.error(COPY_DENIED),
     );
   };
+  // a sign-in asked for (here, or "Open as" at the Build's end): made once the app has answered, with a frosted cover until the frame is signed in as them
+  const ask = useOpenAs(slug);
+  const { ready: bridgeReady, version: bridgeVersion, who: signedIn, signIn } = bridge;
+  useEffect(() => {
+    if (!ask || ask.signing || !bridgeReady || asleep || site) return;
+    const login = takeOpenAs(slug);
+    if (!login) return;
+    if (bridgeVersion < 4) {
+      toast.error('This app was built before Studio could sign in here. Build it again to sign in from Studio, or copy the sign-in from the page menu.');
+      doneOpenAs(slug, ask.n);
+      return;
+    }
+    handsOn.current = Date.now();   // (the frame goes to their own first page: following waits)
+    void signIn(login.email, login.password).then((a) => {
+      if (a.ok) return;
+      toast.error(`Couldn’t sign in as ${personOf(login.label)}: ${a.error ?? 'it did not work'}.`);
+      doneOpenAs(slug, ask.n);
+    });
+  }, [ask, bridgeReady, bridgeVersion, asleep, site, slug, signIn]);
+  // signed in as them: the cover goes; it gives up after a while (an answer that never came)
+  useEffect(() => {
+    if (!ask?.signing) return;
+    if (bridgeReady && signedIn === ask.login.email) { doneOpenAs(slug, ask.n); return; }
+    const t = setTimeout(() => doneOpenAs(slug, ask.n), SIGN_IN_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [ask, bridgeReady, signedIn, slug]);
+  const signingIn = !!ask && !asleep && !site;
+  const canSignIn = bridge.ready && bridge.version >= 4;
 
   const groups = ch.pages.filter((x) => !x.param).reduce<AppPage[][]>((out, x) => {
     const last = out[out.length - 1];
@@ -272,7 +288,15 @@ export default function AppView() {
             ...g.map((x) => <MenuItem key={x.id} label={x.title} checked={x.id === here?.id} radio end={x.path} mono onSelect={() => open(x.path)} />),
           ])}
           {logins.length > 0 && <MenuSep />}
-          {logins.map((l) => <MenuItem key={l.email} icon="key" label={l.label} end={l.email} mono onSelect={() => copyLogin(l)} />)}
+          {logins.map((l) => (
+            <MenuItem
+              key={`in:${l.email}`} icon="user-circle" label={`Sign in as ${l.label}`} end={bridge.who === l.email ? 'Signed in' : l.email} mono={bridge.who !== l.email}
+              disabled={bridge.who === l.email ? 'Signed in as them now' : !bridge.ready ? 'The app hasn’t answered yet' : bridge.version < 4 ? 'This app was built before Studio could sign in here: copy the sign-in instead' : null}
+              onSelect={() => setOpenAs(slug, l)}
+            />
+          ))}
+          {logins.length > 0 && <MenuSep />}
+          {logins.map((l) => <MenuItem key={l.email} icon="copy" label={`Copy ${personOf(l.label)}’s sign-in`} end={l.password} mono onSelect={() => copyLogin(l)} />)}
         </Menu>
         <span className="k-deviceframe__switch" onClick={() => ch.setFollow(!ch.follow)}>
           <button type="button" className="k-switch" role="switch" aria-checked={ch.follow} aria-label="Follow Studio" {...tip('Show the page Studio is changing')} />
@@ -304,6 +328,13 @@ export default function AppView() {
             </button>
           </div>
           {shot && !asleep && <Compare key={ch.comparing} shot={shot} title={cmpTitle} onClose={closeCompare} />}
+          {signingIn && ask && (
+            <div className="s-live-signin" role="status">
+              <span className="k-spinner k-spinner--heat s-live-signin__spin" aria-hidden="true" />
+              <b>Signing in as {ask.login.label}…</b>
+              <span>{canSignIn || ask.signing ? 'Through the app’s own sign-in' : 'As soon as the app answers'}</span>
+            </div>
+          )}
         </div>
       </div>
     </div>

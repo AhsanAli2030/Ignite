@@ -1,0 +1,30 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment lifecycle", "subject": "Appointment", "initial": "BOOKED", "states": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK", "effects": [{"set": {"checkedInAt": "$now"}}]},
+  {"action": "startConsultation", "label": "Start consultation", "from": ["CHECKED_IN"], "to": "IN_CONSULTATION", "roles": "DOCTOR", "effects": [{"set": {"inConsultationAt": "$now"}}]},
+  {"action": "complete", "label": "Complete visit", "from": ["IN_CONSULTATION"], "to": "COMPLETED", "roles": "DOCTOR", "effects": [
+    {"set": {"completedAt": "$now"}},
+    {"create": "Invoice", "data": {"patient": "$row.patient", "issuedOn": "$now", "appointment": "$row.id"}, "as": "made"},
+    {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Your visit is complete", "kind": "appointments"}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "PATIENT|FRONT_DESK|MANAGER",
+    "pre": {"requireNote": true, "where": [
+      {
+        "test": {"any": [{"$row.patient.user": "$actor.id"}, {"$actor.role": {"in": ["FRONT_DESK", "MANAGER"]}}]},
+        "message": "Only the patient on this appointment can do this."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "An appointment was cancelled", "kind": "appointments"}}
+    ]
+  },
+  {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "FRONT_DESK", "effects": [
+    {"set": {"noShowAt": "$now"}},
+    {"notify": {"to": {"roles": ["PATIENT"]}, "title": "You missed your appointment", "kind": "appointments"}}
+  ]}
+]}

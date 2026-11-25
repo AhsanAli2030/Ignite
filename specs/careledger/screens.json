@@ -1,0 +1,845 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in card for ward staff with a wristband tag; email and password, a forgot-password link, no sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-card",
+            "title": "Sign in to CareLedger",
+            "intent": "Ward staff enter their email and password to reach the ward; the card carries a wristband tag and has no sign-up.",
+            "links": [
+              "admission-board",
+              "ward-overview"
+            ]
+          },
+          {
+            "id": "forgot-password",
+            "title": "Forgot your password?",
+            "intent": "A staff member who cannot sign in asks for a password reset by email.",
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "admission-board",
+      "surface": "ward",
+      "path": "/ward",
+      "title": "Ward board",
+      "roles": "NURSE|DOCTOR|WARD_MANAGER",
+      "kind": "dashboard",
+      "about": "Board of admissions in columns Admitted, Discharge planned and Discharged, each heading with its count; cards show patient, bed, reason, expected discharge and open the admission; discharge-planned cards carry the move buttons the person's role may make.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "admitted",
+            "title": "Admitted",
+            "intent": "See every patient currently on the ward with their bed and reason, and open an admission or start planning discharge.",
+            "shows": {
+              "entity": "Admission",
+              "fields": [
+                "patient.fullName",
+                "bed.bedNumber",
+                "reason",
+                "expectedDischarge"
+              ],
+              "filter": "admissions in state Admitted, newest admitted first; heading shows the count"
+            },
+            "actions": [
+              "planDischarge"
+            ],
+            "links": [
+              "admission",
+              "admission-new"
+            ]
+          },
+          {
+            "id": "discharge-planned",
+            "title": "Discharge planned",
+            "intent": "Follow patients whose discharge is planned; doctors authorise discharge here, nurses see the card only.",
+            "shows": {
+              "entity": "Admission",
+              "fields": [
+                "patient.fullName",
+                "bed.bedNumber",
+                "reason",
+                "expectedDischarge"
+              ],
+              "filter": "admissions in state Discharge planned, by expected discharge soonest first; heading shows the count"
+            },
+            "actions": [
+              "discharge"
+            ],
+            "links": [
+              "admission"
+            ]
+          },
+          {
+            "id": "discharged",
+            "title": "Discharged",
+            "intent": "Look back at patients who have left the ward and open their admission records.",
+            "shows": {
+              "entity": "Admission",
+              "fields": [
+                "patient.fullName",
+                "bed.bedNumber",
+                "reason",
+                "dischargedAt"
+              ],
+              "filter": "admissions in state Discharged, most recently discharged first; heading shows the count"
+            },
+            "links": [
+              "admission",
+              "admissions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patients",
+      "surface": "ward",
+      "path": "/ward/patients",
+      "title": "Patients",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "Ruled sheet of every patient with NHS number first in mono; search by name or NHS number, open one, add one.",
+      "lead": "Everyone treated on the ward, found by name or NHS number.",
+      "empty": "No patients yet. Add the first patient to start an admission."
+    },
+    {
+      "id": "patient-new",
+      "surface": "ward",
+      "path": "/ward/patients/new",
+      "title": "New patient",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Register a patient: name, NHS number, date of birth, sex, allergies and next of kin.",
+      "lead": "Register a person before admitting them to a bed."
+    },
+    {
+      "id": "patient",
+      "surface": "ward",
+      "path": "/ward/patients/[id]",
+      "title": "Patient",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "Chart sheet with wristband tag, ruled facts including allergies and next of kin, and the patient's admissions below.",
+      "lead": "Who this patient is and every stay they have had."
+    },
+    {
+      "id": "patient-edit",
+      "surface": "ward",
+      "path": "/ward/patients/[id]/edit",
+      "title": "Edit patient",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Correct a patient's details, allergies or next of kin.",
+      "lead": "Keep identity, allergies and contacts correct."
+    },
+    {
+      "id": "beds",
+      "surface": "ward",
+      "path": "/ward/beds",
+      "title": "Beds",
+      "kind": "list",
+      "entity": "Bed",
+      "about": "Every bed by bay with bed number first, showing which are free and which hold an admitted patient; open one.",
+      "lead": "Which beds are free and which are taken.",
+      "empty": "No beds set up. Add the ward's beds so patients can be admitted."
+    },
+    {
+      "id": "bed-new",
+      "surface": "ward",
+      "path": "/ward/beds/new",
+      "title": "New bed",
+      "kind": "form",
+      "entity": "Bed",
+      "about": "Add a bed with its number, bay and notes.",
+      "lead": "Add a bed to a bay."
+    },
+    {
+      "id": "bed",
+      "surface": "ward",
+      "path": "/ward/beds/[id]",
+      "title": "Bed",
+      "kind": "record",
+      "entity": "Bed",
+      "about": "Bed number, bay, notes and the admissions that have used the bed, current one first.",
+      "lead": "Who is in this bed now and who has been."
+    },
+    {
+      "id": "admissions",
+      "surface": "ward",
+      "path": "/ward/admissions",
+      "title": "Admissions",
+      "kind": "list",
+      "entity": "Admission",
+      "about": "Every admission newest first: filter by state, search by reference or patient, open one.",
+      "lead": "Every stay on the ward, from admission to discharge.",
+      "empty": "No admissions yet. Admit a patient to a free bed."
+    },
+    {
+      "id": "admission-new",
+      "surface": "ward",
+      "path": "/ward/admissions/new",
+      "title": "Admit a patient",
+      "roles": "DOCTOR|WARD_MANAGER|NURSE",
+      "kind": "form",
+      "entity": "Admission",
+      "about": "Choose patient and bed, give the reason and optional expected discharge; a bed already holding an admitted patient is refused.",
+      "lead": "Place a patient in a free bed."
+    },
+    {
+      "id": "admission",
+      "surface": "ward",
+      "path": "/ward/admissions/[id]",
+      "title": "Admission",
+      "kind": "record",
+      "entity": "Admission",
+      "about": "Admission sheet with state, patient, bed, reason, dates and discharge summary; Plan discharge and Authorise discharge moves at the foot; the run of observations below with warning scores.",
+      "lead": "One stay: its state, its moves and its observations."
+    },
+    {
+      "id": "admission-edit",
+      "surface": "ward",
+      "path": "/ward/admissions/[id]/edit",
+      "title": "Edit admission",
+      "kind": "form",
+      "entity": "Admission",
+      "about": "Edit reason, expected discharge date and discharge summary, which discharge moves require.",
+      "lead": "Fill in what planning and authorising a discharge need."
+    },
+    {
+      "id": "observations",
+      "surface": "ward",
+      "path": "/ward/observations",
+      "title": "Observations",
+      "roles": "NURSE|DOCTOR|WARD_MANAGER",
+      "kind": "list",
+      "entity": "Observation",
+      "about": "Ruled sheet of vital signs with admission, time, temperature, pulse, respiratory rate, systolic BP, oxygen and early warning score; raised scores sit at the top.",
+      "lead": "Vital signs recorded for admitted patients.",
+      "empty": "No observations recorded. Take the first set of vitals for an admitted patient."
+    },
+    {
+      "id": "observation-new",
+      "surface": "ward",
+      "path": "/ward/observations/new",
+      "title": "Record observations",
+      "kind": "form",
+      "entity": "Observation",
+      "about": "One row of inputs for temperature, pulse, respiratory rate, blood pressure and oxygen for an admission; the score is worked out on save.",
+      "lead": "Take a set of vitals for an admitted patient."
+    },
+    {
+      "id": "observation",
+      "surface": "ward",
+      "path": "/ward/observations/[id]",
+      "title": "Observation",
+      "kind": "record",
+      "entity": "Observation",
+      "about": "One set of vitals as ruled rows with the early warning score and notes.",
+      "lead": "A single set of vital signs and its score."
+    },
+    {
+      "id": "notifications",
+      "surface": "ward",
+      "path": "/ward/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications beside a reading pane: high warning scores, planned and authorised discharges."
+    },
+    {
+      "id": "profile",
+      "surface": "ward",
+      "path": "/ward/profile",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Own name and details, plus accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your details and how you sign in.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "Your details",
+            "intent": "See and update your own name and contact details shown to ward colleagues."
+          },
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change your password or email, set up two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review devices signed in to your account and sign out any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ward-overview",
+      "surface": "manage",
+      "path": "/manage",
+      "title": "Ward overview",
+      "roles": "WARD_MANAGER",
+      "kind": "dashboard",
+      "about": "Bed map by bay with free and taken squares, occupancy per bay as the largest figure, and a narrow list of planned discharges and high-score patients.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "bed-map",
+            "title": "Bed map by bay",
+            "intent": "See at a glance which beds are free and which hold an admitted patient, with occupancy per bay as the largest figure; open a bed from its square.",
+            "shows": {
+              "entity": "Bed",
+              "fields": [
+                "bay",
+                "bedNumber"
+              ],
+              "filter": "every bed grouped by bay, marked taken when an admission on it is not discharged, otherwise free"
+            },
+            "links": [
+              "bed",
+              "beds",
+              "occupancy"
+            ]
+          },
+          {
+            "id": "planned-discharges",
+            "title": "Planned discharges",
+            "intent": "Narrow list of patients whose discharge is planned, so the manager can see who is leaving and when.",
+            "shows": {
+              "entity": "Admission",
+              "fields": [
+                "patient.fullName",
+                "bed.bedNumber",
+                "expectedDischarge",
+                "dischargePlannedAt"
+              ],
+              "filter": "admissions in the Discharge planned state, by expected discharge soonest first"
+            },
+            "links": [
+              "admission",
+              "admission-board"
+            ]
+          },
+          {
+            "id": "high-score-patients",
+            "title": "High warning scores",
+            "intent": "Narrow list of admitted patients whose latest observation has a raised early warning score, so the manager can spot who needs attention.",
+            "shows": {
+              "entity": "Observation",
+              "fields": [
+                "admission.patient.fullName",
+                "admission.bed.bedNumber",
+                "recordedAt",
+                "news2Score"
+              ],
+              "filter": "latest observation of each current admission where the early warning score is raised, highest first"
+            },
+            "links": [
+              "observation",
+              "observations"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "occupancy",
+      "surface": "manage",
+      "path": "/manage/occupancy",
+      "title": "Daily bed occupancy",
+      "roles": "WARD_MANAGER",
+      "kind": "dashboard",
+      "about": "Report of beds free and taken by bay.",
+      "map": {
+        "sections": [
+          {
+            "id": "occupancy-by-bay",
+            "title": "Beds free and taken by bay",
+            "intent": "See at a glance how many beds are free and how many hold an admitted patient in each bay.",
+            "shows": {
+              "entity": "Bed",
+              "fields": [
+                "bay",
+                "bedNumber",
+                "notes"
+              ],
+              "filter": "every bed grouped by bay, marked free or taken by whether an admission in state Admitted or Discharge planned holds it"
+            },
+            "links": [
+              "beds",
+              "bed"
+            ]
+          },
+          {
+            "id": "taken-beds",
+            "title": "Taken beds",
+            "intent": "See which patients occupy the taken beds and when they are expected to leave, then open an admission.",
+            "shows": {
+              "entity": "Admission",
+              "fields": [
+                "bed.bay",
+                "bed.bedNumber",
+                "patient.fullName",
+                "admittedAt",
+                "expectedDischarge"
+              ],
+              "filter": "admissions not yet discharged, by bay then bed number"
+            },
+            "links": [
+              "admission",
+              "patient"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "manage",
+      "path": "/manage/people",
+      "title": "Staff",
+      "roles": "WARD_MANAGER",
+      "kind": "settings",
+      "about": "Staff accounts and invitations for nurses and doctors, via userAdmin.",
+      "lead": "Who can sign in to the ward and in what role.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Staff accounts and invitations",
+            "intent": "The ward manager invites nurses and doctors, reviews who has an account, and manages those accounts through the user administration panel.",
+            "links": [
+              "ward-overview"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "ward": {
+      "layout": "console",
+      "access": "NURSE|DOCTOR|WARD_MANAGER",
+      "basePath": "/ward",
+      "home": "admission-board",
+      "menu": "ward"
+    },
+    "manage": {
+      "layout": "console",
+      "access": "WARD_MANAGER",
+      "basePath": "/manage",
+      "home": "ward-overview",
+      "menu": "manage"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "NURSE|DOCTOR|WARD_MANAGER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Staff sign in",
+          "page": "sign-in",
+          "icon": "Stethoscope"
+        }
+      ],
+      "byRole": {
+        "NURSE": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "DOCTOR": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "WARD_MANAGER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© CareLedger",
+    "about": "Every bed, every set of obs, one clear ward.",
+    "columns": [
+      {
+        "title": "Ward",
+        "links": [
+          {
+            "label": "Ward board",
+            "page": "admission-board"
+          },
+          {
+            "label": "Beds",
+            "page": "beds"
+          }
+        ]
+      },
+      {
+        "title": "Patients",
+        "links": [
+          {
+            "label": "Patients",
+            "page": "patients"
+          },
+          {
+            "label": "Observations",
+            "page": "observations"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "ward": [
+      {
+        "label": "Ward",
+        "items": [
+          {
+            "label": "Ward board",
+            "page": "admission-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Admission",
+              "states": [
+                "DISCHARGE_PLANNED"
+              ]
+            }
+          },
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Beds",
+            "page": "beds",
+            "icon": "BedDouble"
+          },
+          {
+            "label": "Admissions",
+            "page": "admissions",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Observations",
+            "page": "observations",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "manage": [
+      {
+        "label": "Manage",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "ward-overview",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Occupancy",
+            "page": "occupancy",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Staff",
+            "page": "people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Ward board",
+            "page": "admission-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Beds",
+            "page": "beds",
+            "icon": "BedDouble"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Patient": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Bed": {
+        "name": "Bed",
+        "plural": "Beds",
+        "icon": "BedDouble"
+      },
+      "Admission": {
+        "name": "Admission",
+        "plural": "Admissions",
+        "icon": "ClipboardList"
+      },
+      "Observation": {
+        "name": "Observation",
+        "plural": "Observations",
+        "icon": "HeartPulse"
+      }
+    },
+    "states": {
+      "admissionFlow": {
+        "ADMITTED": {
+          "text": "Admitted",
+          "tone": "primary",
+          "icon": "BedDouble"
+        },
+        "DISCHARGE_PLANNED": {
+          "text": "Discharge planned",
+          "tone": "warning",
+          "icon": "CalendarClock"
+        },
+        "DISCHARGED": {
+          "text": "Discharged",
+          "tone": "muted",
+          "icon": "DoorOpen"
+        }
+      }
+    },
+    "enums": {
+      "Patient.sex": {
+        "FEMALE": {
+          "text": "Female"
+        },
+        "MALE": {
+          "text": "Male"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Patient.nhsNumber": "NHS number",
+      "Observation.news2Score": "Early warning score",
+      "Observation.systolicBp": "Systolic BP",
+      "Admission.expectedDischarge": "Expected discharge"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "NURSE": "admission-board",
+      "DOCTOR": "admission-board",
+      "WARD_MANAGER": "ward-overview"
+    }
+  },
+  "entities": {
+    "Patient": {
+      "api": {
+        "list": "NURSE|DOCTOR|WARD_MANAGER",
+        "detail": "NURSE|DOCTOR|WARD_MANAGER",
+        "create": "NURSE|DOCTOR|WARD_MANAGER",
+        "update": "NURSE|DOCTOR|WARD_MANAGER",
+        "delete": "NURSE|DOCTOR|WARD_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "nhsNumber",
+          "fullName",
+          "dateOfBirth",
+          "sex",
+          "allergies"
+        ],
+        "form": [
+          "fullName",
+          "nhsNumber",
+          "dateOfBirth",
+          "sex",
+          "allergies",
+          "nextOfKin",
+          "nextOfKinPhone"
+        ],
+        "search": [
+          "fullName",
+          "nhsNumber"
+        ]
+      },
+      "detail": {
+        "include": {
+          "admissions": [
+            "reference",
+            "bed",
+            "state",
+            "admittedAt",
+            "expectedDischarge"
+          ]
+        }
+      }
+    },
+    "Bed": {
+      "api": {
+        "list": "NURSE|DOCTOR|WARD_MANAGER",
+        "detail": "NURSE|DOCTOR|WARD_MANAGER",
+        "create": "NURSE|DOCTOR|WARD_MANAGER",
+        "update": "NURSE|DOCTOR|WARD_MANAGER",
+        "delete": "NURSE|DOCTOR|WARD_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "bedNumber",
+          "bay",
+          "notes"
+        ],
+        "form": [
+          "bedNumber",
+          "bay",
+          "notes"
+        ],
+        "search": [
+          "bedNumber",
+          "bay"
+        ]
+      },
+      "detail": {
+        "include": {
+          "admissions": [
+            "reference",
+            "patient",
+            "state",
+            "admittedAt"
+          ]
+        }
+      }
+    },
+    "Admission": {
+      "api": {
+        "list": "NURSE|DOCTOR|WARD_MANAGER",
+        "detail": "NURSE|DOCTOR|WARD_MANAGER",
+        "create": "NURSE|DOCTOR|WARD_MANAGER",
+        "update": "NURSE|DOCTOR|WARD_MANAGER",
+        "delete": "NURSE|DOCTOR|WARD_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "bed",
+          "state",
+          "admittedAt",
+          "expectedDischarge"
+        ],
+        "form": [
+          "patient",
+          "bed",
+          "reason",
+          "admittedAt",
+          "expectedDischarge",
+          "dischargeSummary"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "admittedAt"
+      },
+      "detail": {
+        "include": {
+          "observations": [
+            "reference",
+            "recordedAt",
+            "temperature",
+            "pulse",
+            "respiratoryRate",
+            "systolicBp",
+            "oxygenSaturation",
+            "news2Score"
+          ]
+        }
+      }
+    },
+    "Observation": {
+      "api": {
+        "list": "NURSE|DOCTOR|WARD_MANAGER",
+        "detail": "NURSE|DOCTOR|WARD_MANAGER",
+        "create": "NURSE|DOCTOR|WARD_MANAGER",
+        "update": "NURSE|DOCTOR|WARD_MANAGER",
+        "delete": "NURSE|DOCTOR|WARD_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "admission",
+          "recordedAt",
+          "temperature",
+          "pulse",
+          "respiratoryRate",
+          "systolicBp",
+          "oxygenSaturation",
+          "news2Score"
+        ],
+        "form": [
+          "admission",
+          "recordedAt",
+          "temperature",
+          "pulse",
+          "respiratoryRate",
+          "systolicBp",
+          "oxygenSaturation",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "recordedAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "admission-board",
+    "because": "because nurses and doctors start every shift on the ward board"
+  }
+}

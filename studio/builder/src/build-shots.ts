@@ -7,6 +7,7 @@
  *
  * Files: <jobDir>/shots/page-<pageId>.png, served by GET /studio/jobs/:id/shots/:file.
  */
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Browser, BrowserContext } from 'playwright-core';
 import type { SeedUser } from './context.ts';
@@ -24,6 +25,8 @@ type Opts = {
   rolesFor: (p: PageShot) => string[];
   /** Every planned page's address: a link to one of them is never taken for a record's ([id]) address. */
   paths?: string[];
+  /** The links earlier pictures showed, by who was signed in (linksSeen of the build's own PageShots). */
+  links?: Record<string, string[]>;
 };
 
 /** How a picture went: taken; the page still showed the placeholder; its address waits for a link ([id]); failed. */
@@ -37,7 +40,14 @@ export class PageShots {
   /** The same-site addresses each person's pictures linked to (by who was signed in): where a record page can be opened. */
   private links = new Map<string, Set<string>>();
 
-  constructor(private readonly o: Opts) {}
+  constructor(private readonly o: Opts) {
+    for (const [who, hrefs] of Object.entries(o.links ?? {})) this.links.set(who, new Set(hrefs));
+  }
+
+  /** The links the pictures so far showed, by who was signed in (handed to the pictures taken after the launch). */
+  linksSeen(): Record<string, string[]> {
+    return Object.fromEntries([...this.links].map(([who, hrefs]) => [who, [...hrefs]]));
+  }
 
   /** Can this page be photographed at its own address (it has no [param])? */
   static can(p: { path: string }): boolean {
@@ -75,8 +85,9 @@ export class PageShots {
       const seen = this.links.get(who) ?? new Set<string>();
       for (const h of r.links) seen.add(h);
       this.links.set(who, seen);
-      // a new address each time: a page photographed again is not served from the browser's cache
-      emit({ type: 'build.shot', page: p.id, title: p.title, path: at, url: `/studio/jobs/${this.o.job}/shots/${file}?v=${Date.now()}-${++this.count}` });
+      // a new address each time: a page photographed again is not served from the browser's cache; `as`: who it was taken as
+      // (the Build page opens the live page signed in as the same person)
+      emit({ type: 'build.shot', page: p.id, title: p.title, path: at, as: who, url: `/studio/jobs/${this.o.job}/shots/${file}?v=${Date.now()}-${++this.count}` });
       return 'ok';
     } catch (e) {
       log(`shot ${p.id}: ${(e as Error).message.split('\n')[0].slice(0, 200)}`);
@@ -122,5 +133,51 @@ export class PageShots {
       this.contexts.set(key, ctx);
     }
     return ctx;
+  }
+}
+
+/**
+ * The pages the build launched before it photographed them (it never waits on pictures): written by the build into
+ * <jobDir>/shots-owed.json, taken by the worker after `done` (`bun build-shots.ts --owed <file>`), each still told as a
+ * build.shot. `may`: the roles that may open the page, as the build resolved them.
+ */
+export const OWED_FILE = 'shots-owed.json';
+export type OwedShots = Omit<Opts, 'rolesFor'> & { pages: (PageShot & { may: string[] })[] };
+
+/** The owed pictures, two at a time; a page whose address waits for a link ([id]) is tried once more after the rest. */
+export async function takeOwed(o: OwedShots, budgetMs = 150_000): Promise<{ taken: number; left: number }> {
+  const may = new Map(o.pages.map((p) => [p.id, p.may]));
+  const shots = new PageShots({ ...o, rolesFor: (p) => may.get(p.id) ?? [] });
+  const end = Date.now() + budgetMs;
+  let queue = [...o.pages];
+  let taken = 0;
+  for (let round = 0; round < 2 && queue.length; round++) {
+    const later: typeof queue = [];
+    await Promise.all(
+      [0, 1].map(async () => {
+        for (let p = queue.shift(); p && Date.now() < end; p = queue.shift()) {
+          const r = await shots.take(p);
+          if (r === 'ok') taken++;
+          else if (r === 'later') later.push(p);
+        }
+      }),
+    );
+    queue = later;
+  }
+  await shots.close();
+  return { taken, left: o.pages.length - taken };
+}
+
+if (import.meta.main) {
+  const i = process.argv.indexOf('--owed');
+  const file = i > 0 ? process.argv[i + 1] : '';
+  const t0 = Date.now();
+  try {
+    const r = await takeOwed(JSON.parse(readFileSync(file, 'utf8')) as OwedShots);
+    log(`late shots: ${r.taken} taken, ${r.left} left, in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    process.exit(0);
+  } catch (e) {
+    log(`late shots: ${(e as Error).message}`);
+    process.exit(1);
   }
 }

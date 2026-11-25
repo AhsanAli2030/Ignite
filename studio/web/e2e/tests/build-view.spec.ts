@@ -4,7 +4,7 @@ import { test, expect, shot, consoleErrors, answered } from '../fixtures';
 /**
  * The Build view (src/components/studio/views/build-view.tsx, build-canvas.tsx, thread/build.tsx, thread/build-run.ts) on the workspace page, as
  * building.html, first-build.html, needs-help.html and technical-build.html draw it: Studio builds on the canvas, each page a card that goes
- * writing, then ready, the scenes of the build are the head's rail, the steps tick in the conversation, and the first build ends with Open the
+ * writing, then ready, the steps of the build are the head's (build-header.tsx: Database, Schema, Demo data, Look, Site map, Pages, Launch, each with its count), the steps tick in the conversation, and the first build ends with Open the
  * app. Each test puts Harbour in a status with `_scenario` first (`play`: the build starts now, `from` seconds into its run, and runs to its end
  * instead of holding at 40%). A page the build has not begun is as the plan it was made from left it: planned.
  */
@@ -13,7 +13,8 @@ const scenario = async (request: APIRequestContext, status: string, opts: { play
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, onePlan: true, ...opts } })).ok()).toBe(true);
 
 const PAGES = ['today', 'my-day', 'appointments', 'patients', 'clinics', 'invoices', 'book', 'sign-in'];
-const SCENES = ['Workflows', 'Data model', 'Look', 'Demo data', 'Site map', 'Pages', 'Launch'];
+/** The head's steps (build-header.tsx): the director's scenes, the database's in two (Schema is its tables being drawn, worked out from the schedule). */
+const SCENES = ['Database', 'Schema', 'Demo data', 'Look', 'Site map', 'Pages', 'Launch'];
 /** A card at work: written, checked or fixed (the mock writes one page at a time). */
 const BUSY = /^(writing|checking|fixing)$/;
 /** What a piece arriving carries for a moment (nodes.tsx `phaseClass`): a pop, a fade, a stroke drawn on, a fill. */
@@ -22,11 +23,13 @@ const LATER = 'I’ll make that change once the build is done.';
 /** The line a build opens with: the page it begins with, and why in the screens agent's words (building.html). */
 const LEAD = 'I’m starting with Today, because the front desk opens it all day.';
 const thread = (page: Page) => page.locator('.s-thread');
-const card = (page: Page, id: string) => page.locator(`.s-bc [data-key="page:${id}"]`);
+/** The stage shown now: the canvas, or the Pages Studio once the site map takes the stage (pages-studio.tsx), never the one fading out. */
+const STAGE = '.s-build-map .s-stage__layer:not([data-move="out"])';
+const card = (page: Page, id: string) => page.locator(`${STAGE} [data-key="page:${id}"]`);
 /** Every page card at work now. */
-const busy = (page: Page) => page.locator('.s-bc [data-key^="page:"]:is([data-state="writing"], [data-state="checking"], [data-state="fixing"])');
+const busy = (page: Page) => page.locator(`${STAGE} [data-key^="page:"]:is([data-state="writing"], [data-state="checking"], [data-state="fixing"])`);
 const rail = (page: Page) => page.locator('ol.s-build-rail');
-/** A scene of the head's rail by its label (its text is the label, then its count: "Pages2 / 8"). */
+/** A step of the head's rail by its label (its text is the label, then its count: "Pages2 of 8 pages"). */
 const scene = (page: Page, label: string) => rail(page).locator('li').filter({ hasText: new RegExp(`^${label}`) });
 const lists = (page: Page) => thread(page).locator('ol[aria-label="Build steps"]');
 /** The build's steps after its pages: the checks, the start. */
@@ -53,7 +56,7 @@ async function watchCards(page: Page, early = false) {
     const last: Record<string, string | undefined> = {};
     const look = () => {
       let writing = 0;
-      for (const el of document.querySelectorAll<HTMLElement>('.s-bc [data-key^="page:"]')) {
+      for (const el of document.querySelectorAll<HTMLElement>('.s-stage__layer:not([data-move="out"]) [data-key^="page:"]')) {
         const id = el.dataset.key!.slice(5), now = el.dataset.state;
         if (now === 'writing') { writing++; if (!w.__seen.order.includes(id)) w.__seen.order.push(id); }
         if (last[id] === 'ready' && now !== 'ready') w.__seen.back.push(id);
@@ -95,7 +98,7 @@ const perched = (page: Page, key: string) => expect.poll(() => page.evaluate(() 
 
 async function open(page: Page, path = '/p/harbour') {
   await page.goto(path);
-  await expect(page.locator('.s-build-map .s-bc__canvas .theater')).toBeVisible();
+  await expect(page.locator('.s-build-map :is(.s-bc__canvas .theater, .s-ps)').first()).toBeVisible();
   await expect(page.getByText('Laying out the canvas')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -113,7 +116,7 @@ test.describe('the Build view', () => {
     await scenario(request, 'BUILDING', { play: true });
     await open(page);
     await expect(state(page)).toHaveAttribute('data-state', 'running');
-    await expect(scene(page, 'Pages')).toContainText('/ 8');
+    await expect(scene(page, 'Pages')).toContainText('of 8 pages');
     await expect(marks(page)).toHaveCount(8);   // the pages are one step, a mark each
     await expect(steps(page)).toHaveCount(2);   // the checks, the start
     await expect(thread(page)).toContainText(LEAD);
@@ -124,15 +127,16 @@ test.describe('the Build view', () => {
     await expect(counterHead(page).locator('.s-pages__label')).toHaveText('Making the Today page');
     await expect(marks(page).nth(0)).toHaveAttribute('data-s', 'live');
     await expect(card(page, 'today')).toHaveAttribute('aria-label', /^Today, Writing/);
-    await expect(page.locator('.s-bc__closeup')).toBeVisible();
-    await expect(page.locator('.s-bc__closeup figcaption')).toHaveText('The Today page, writing');
-    await perched(page, 'page:today');   // Cinder works on the page being written
+    // the pages are made in the Pages Studio: Today's writer stands on its tile, and Cinder watches from the live window
+    await expect(page.locator('.s-ps')).toBeVisible();
+    await expect(page.locator('.s-crew__tag').filter({ hasText: 'Writing Today' })).toHaveCount(1);
+    await perched(page, 'live-window');
     await expect(card(page, 'today')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
     await expect(marks(page).nth(0)).toHaveAttribute('data-s', 'done');
     await expect(pageSteps(page).nth(0).locator('.k-step__label')).toHaveText('Made the Today page');
     await expect(card(page, 'my-day')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
     await expect(card(page, 'appointments')).toHaveAttribute('data-state', 'writing', { timeout: 10_000 });
-    await expect(scene(page, 'Pages')).toContainText('2 / 8');
+    await expect(scene(page, 'Pages')).toContainText('2 of 8 pages');
     const { most, order, back } = await seen();
     expect(most).toBe(1);
     expect(order).toEqual(PAGES.slice(0, 3));   // Today, My day, Appointments: in the plan's order
@@ -156,7 +160,7 @@ test.describe('the Build view', () => {
     await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     await expect.poll(() => cancelled).toBe(true);
     await expect(state(page)).toHaveAttribute('data-state', 'stopped');
-    await expect(page.locator(`.s-bc [data-key="${making}"]`)).toHaveAttribute('data-state', 'stopped');
+    await expect(page.locator(`${STAGE} [data-key="${making}"]`)).toHaveAttribute('data-state', 'stopped');
     await expect(card(page, 'today')).toHaveAttribute('data-state', 'ready');
     await expect(busy(page)).toHaveCount(0);
     const notice = thread(page).locator('.k-notice');
@@ -184,7 +188,7 @@ test.describe('the Build view', () => {
       const c = getComputedStyle(probe).color; probe.remove(); return c;
     }));
     for (const id of PAGES.filter((x) => x !== 'patients')) await expect(card(page, id)).toHaveAttribute('data-state', 'ready');
-    await expect(scene(page, 'Pages')).toContainText('7 / 8');
+    await expect(scene(page, 'Pages')).toContainText('7 of 8 pages');
     // removed: the part of the page it couldn't write (the danger edge and a warning by its name) and the two parts made (the canvas has no page slot drawn in parts)
     const err = thread(page).locator('.k-err');
     await expect(err.locator('.k-err__what')).toHaveText('I couldn’t finish the Patients page: appointments don’t keep a room yet.');   // the fixer's reason; the API's own words stay behind Show technical details
@@ -327,7 +331,7 @@ test.describe('the Build view', () => {
     ].map((e, i) => ({ ...e, seq: i + 1, at }));
     await page.route(new RegExp(`/jobs/${next}/events`), (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: ev.map((e) => `id: ${e.seq}\ndata: ${JSON.stringify(e)}\n\n`).join('') }));
     await page.reload();
-    await expect(page.locator('.s-build-map .s-bc__canvas .theater')).toBeVisible();
+    await expect(page.locator('.s-build-map :is(.s-bc__canvas .theater, .s-ps)').first()).toBeVisible();
     await expect(card(page, 'patients')).toHaveAttribute('data-state', BUSY);
     for (const id of PAGES.filter((x) => x !== 'patients')) await expect(card(page, id)).toHaveAttribute('data-state', 'ready');
     await expect(lists(page)).toHaveCount(1);
@@ -346,11 +350,11 @@ test.describe('the Build view', () => {
       const c = window.Kiln.cinder.live(), react = c.react.bind(c);
       c.react = (kind) => { w.__react.push(kind); return react(kind); };
     });
-    await expect(page.locator('.s-bc__launch')).toBeVisible({ timeout: 10_000 });   // the end of the build, step by step
-    await expect(state(page)).toHaveAttribute('data-state', 'done', { timeout: 40_000 });
+    await expect(page.locator('.s-ps__launch')).toBeVisible({ timeout: 10_000 });   // the end of the build, step by step (in the Pages Studio)
+    await expect(state(page)).toHaveAttribute('data-state', 'done', { timeout: 50_000 });   // (the end card once the film has shown every page ready)
     await expect(scene(page, 'Launch')).toContainText('Live', { timeout: 10_000 });
-    await expect(scene(page, 'Pages')).toContainText('8 / 8');
-    await expect(page.locator('.s-bc__launch')).toHaveCount(0);
+    await expect(scene(page, 'Pages')).toContainText('8 of 8 pages');
+    await expect(page.locator('.s-ps__launch')).toHaveCount(0);
     await expect(thread(page).locator('.k-msg__text').last()).toHaveText('It’s running. Try it, then tell me what to change.', { timeout: 5000 });
     await expect(steps(page).locator('.k-step__label').last()).toHaveText('Started Harbour Clinics');
     expect(await page.evaluate(() => (window as unknown as { __react: string[] }).__react)).toContain('done');
@@ -406,14 +410,15 @@ test.describe('the Build view', () => {
     await expect(more).toHaveAttribute('inert', '');
   });
 
-  test('no ticks: the scenes and the steps carry Kiln’s marks, a dot once done, and the app that runs is a light', async ({ page, request }) => {
+  test('the head’s steps are ticked once done (a tick drawn in, never an icon), the thread’s steps carry Kiln’s marks, a dot once done, and the app that runs is a light', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
-    await expect(rail(page).locator('.k-mark[data-s="done"]')).toHaveCount(SCENES.length);
+    await expect(rail(page).locator('li[data-s="done"]')).toHaveCount(SCENES.length);
+    await expect(rail(page).locator('li[data-s="done"] .s-bh__tick')).toHaveCount(SCENES.length);
     await expect(lists(page).last().locator('.k-step[data-s="done"]')).toHaveCount(2);
     await expect(counterHead(page)).toHaveAttribute('data-s', 'done');
     await expect(page.locator('.s-build-state__done .k-mark')).toBeVisible();
-    await expect(page.locator('.s-build-head, .s-thread').locator('use[href^="#ph-check"]:visible')).toHaveCount(0);   // done is a mark, never a tick (an approval card's folded button keeps its "Approved" check, out of sight)
+    await expect(page.locator('.s-build-head, .s-thread').locator('use[href^="#ph-check"]:visible')).toHaveCount(0);   // the thread's done is a mark, the head's a tick it draws, never the check icon (an approval card's folded button keeps its "Approved" check, out of sight)
   });
 
   test('(Review Focus 2) a build with no page written yet: every page card as its plan left it, no page of the build drawn, no error', async ({ page, request }) => {
@@ -428,10 +433,10 @@ test.describe('the Build view', () => {
     ].map((e, i) => ({ ...e, seq: i + 1, at }));
     await page.route(new RegExp(`/jobs/${build.id}/events`), (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: ev.map((e) => `id: ${e.seq}\ndata: ${JSON.stringify(e)}\n\n`).join('') }));   // the build's only: the plan keeps its own
     await open(page);
-    await expect(scene(page, 'Pages')).toContainText('0 / 8');
+    await expect(scene(page, 'Pages')).toContainText('0 of 8 pages');
     for (const id of PAGES) await expect(card(page, id)).toHaveAttribute('data-state', 'planned');
     await expect(busy(page)).toHaveCount(0);
-    await expect(page.locator('.s-bc [data-key^="page:"][data-state="ready"]')).toHaveCount(0);   // every page is its plan
+    await expect(page.locator(`${STAGE} [data-key^="page:"][data-state="ready"]`)).toHaveCount(0);   // every page is its plan
     // removed: every part of a page as its plan left it, raw (the canvas has no page slot drawn in parts)
     await expect(thread(page).locator('.s-build-steps').locator('.k-step[data-s="done"], .k-step[data-s="live"]')).toHaveCount(0);   // the build's (its plan's first step, what the app keeps, the brief made)
     expect(errors).toEqual([]);
@@ -480,8 +485,8 @@ test.describe('the Build view', () => {
     await expect(side.locator('.k-log__phase').first()).toHaveText(/Designing the screens/);
     await side.getByRole('button', { name: 'Warnings' }).click();
     await expect(side.locator('.k-log')).toHaveAttribute('data-filter', 'warn');
-    await expect(scene(page, 'Data model')).toContainText('4 tables');
-    await expect(scene(page, 'Pages')).toContainText('8 / 8');
+    await expect(scene(page, 'Database')).toContainText('4 tables');
+    await expect(scene(page, 'Pages')).toContainText('8 of 8 pages');
     await expect(page.locator('.s-build-cost')).toHaveText(/^\$\d+\.\d\d$/);   // the turn's cost: Technical's
     await expect(counterHead(page).locator('.k-step__detail')).toHaveText('put_page ×8');
     await counterHead(page).click();   // the line per page, each with its tool and its time
@@ -523,47 +528,50 @@ test.describe('the Build view', () => {
  * run (`oneRun`) lands its site map at about 16 s and writes its first page at about 19 s.
  */
 test.describe('the canvas', () => {
-  test('Approve’s first frame is the Brief’s world: the workflows, the tables, the look, the demo counts and the site map’s areas are there at once, none entering, and none leaves', async ({ page, request }) => {
+  test('Approve’s first frame is the interview’s film: the app, its parts, its people and its workflows are there at once, none entering, and none leaves; the database’s tables then draw in, each once', async ({ page, request }) => {
     test.setTimeout(60_000);
     await scenario(request, 'DRAFTING', { finished: true, look: 'ready' });
-    // from the page's load: the first moment the canvas has a table, the keys it holds then and any that is entering; then every key of the world that leaves
+    // from the page's load: the first moment the Build canvas has a workflow, the keys it holds then and any that is entering; then every key of the film that
+    // leaves, and how many times each table is drawn in
     await page.addInitScript((entering) => {
       type First = { at: number; keys: string[]; entering: string[] };
-      const w = window as unknown as { __first: First | null; __lost: string[]; __watch: string[] };
-      w.__first = null; w.__lost = []; w.__watch = [];
+      const w = window as unknown as { __first: First | null; __lost: string[]; __watch: string[]; __tables: Record<string, number>; __was: WeakSet<Element> };
+      w.__first = null; w.__lost = []; w.__watch = []; w.__tables = {}; w.__was = new WeakSet();
       new MutationObserver(() => {
-        if (!w.__first && !document.querySelector('.s-bc [data-key^="table:"]')) return;
+        if (!w.__first && !document.querySelector('.s-bc [data-key^="flow:"]')) return;
         const els = [...document.querySelectorAll<HTMLElement>('.s-bc [data-key]')], keys = els.map((e) => e.dataset.key!);
         if (!w.__first) {
           w.__first = { at: performance.now(), keys, entering: els.filter((e) => e.matches(entering) || !!e.querySelector('.world-draw')).map((e) => e.dataset.key!) };
-          w.__watch = keys.filter((k) => /^(flow:|table:|area:)|^(look|counts)$/.test(k));
+          w.__watch = keys.filter((k) => /^(flow:|module:|role:|lane:)|^intro$/.test(k));
         }
         const now = new Set(keys);
         for (const k of w.__watch) if (!now.has(k) && !w.__lost.includes(k)) w.__lost.push(k);
+        for (const e of els) if (e.dataset.key!.startsWith('table:') && e.matches(entering) && !w.__was.has(e)) { w.__was.add(e); w.__tables[e.dataset.key!] = (w.__tables[e.dataset.key!] ?? 0) + 1; } else if (!e.matches(entering)) w.__was.delete(e);
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     }, ENTERING);
     await page.goto('/p/harbour?view=brief');
-    const approval = page.getByRole('group', { name: 'The brief is ready to build' });
+    const approval = page.locator('.s-brief-approve');   // the canvas head's Approve and build
     await expect(approval).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    await approval.getByRole('button', { name: /Approve and build/ }).click();
+    await approval.click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     type Frame = { at: number; keys: string[]; entering: string[] } | null;
     await expect.poll(() => page.evaluate(() => (window as unknown as { __first: Frame }).__first)).not.toBeNull();
-    // the next 5 s: it is the Brief's world, so nothing of it is drawn again, and nothing goes
+    // the next 5 s: it is the interview's film, so nothing of it is drawn again, and nothing of it goes
     await expect.poll(() => page.evaluate(() => performance.now() - (window as unknown as { __first: NonNullable<Frame> }).__first!.at), { timeout: 15_000 }).toBeGreaterThanOrEqual(5000);
     const { first, lost } = await page.evaluate(() => ({ first: (window as unknown as { __first: Frame }).__first!, lost: (window as unknown as { __lost: string[] }).__lost }));
     expect(first.keys.filter((k) => k.startsWith('flow:')).length, 'the workflow').toBeGreaterThan(0);
-    for (const model of ['Patient', 'Appointment', 'Clinic', 'Invoice']) expect(first.keys).toContain(`table:${model}`);
-    expect(first.keys).toContain('look');
-    expect(first.keys).toContain('counts');
-    expect(first.keys.filter((k) => k.startsWith('area:')).length, 'the site map’s areas').toBeGreaterThan(0);
-    expect(first.entering, 'none of it is entering').toEqual([]);
+    for (const k of ['intro', 'module:bookings', 'role:frontDesk']) expect(first.keys).toContain(k);
+    expect(first.entering.filter((k) => /^(flow:|module:|role:|lane:)|^intro$/.test(k)), 'none of the film is entering').toEqual([]);
     expect(lost, 'none of it left').toEqual([]);
+    // the database scene: every table drawn in after Approve, once
+    for (const model of ['Patient', 'Appointment', 'Clinic', 'Invoice']) await expect(page.locator(`.s-bc [data-key="table:${model}"]`).first()).toBeAttached({ timeout: 20_000 });
+    const tables = await page.evaluate(() => (window as unknown as { __tables: Record<string, number> }).__tables);
+    expect(Object.entries(tables).filter(([, n]) => n > 1), 'no table drawn in twice').toEqual([]);
   });
 
-  test('the scene rail goes in order, workflows first: its scenes are named, and what is playing moves forward only, the site map and then the pages', async ({ page, request }) => {
-    test.setTimeout(120_000);
+  test('the head’s steps go in order, the database first: they are named, and the one at work moves forward only, the site map and then the pages', async ({ page, request }) => {
+    test.setTimeout(180_000);
     await scenario(request, 'BUILDING', { oneRun: true, play: true, from: 0 });
     await open(page);
     expect(await rail(page).locator('li').evaluateAll((lis) => lis.map((li) => (li as HTMLElement).innerText.split('\n')[0].trim()))).toEqual(SCENES);
@@ -577,7 +585,7 @@ test.describe('the canvas', () => {
       new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] });
       look();
     });
-    await expect(scene(page, 'Pages').getByRole('button')).toHaveAttribute('aria-current', 'step', { timeout: 60_000 });
+    await expect(scene(page, 'Pages').getByRole('button')).toHaveAttribute('aria-current', 'step', { timeout: 110_000 });   // (the film never rushes: it may lag the build)
     const order = await page.evaluate(() => (window as unknown as { __now: number[] }).__now);
     expect(order, 'forward only').toEqual([...order].sort((a, b) => a - b));
     expect(order).toContain(SCENES.indexOf('Site map'));
@@ -585,26 +593,29 @@ test.describe('the canvas', () => {
   });
 
   test('the site map lands and the pages fill: an area appears, then a page card goes writing and ready, one at a time', async ({ page, request }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     await scenario(request, 'BUILDING', { oneRun: true, play: true, from: 0 });
     const seen = await watchCards(page, true);
     await open(page);
-    await expect(page.locator('.s-bc [data-key="area:staff"]')).toBeVisible({ timeout: 25_000 });
-    const writing = page.locator('.s-bc [data-key^="page:"][data-state="writing"]');
+    await expect(page.locator(`${STAGE} [data-key="area:staff"]`)).toBeVisible({ timeout: 80_000 });   // (once the film has played the database, the demo data and the look, and revealed the board)
+    const writing = page.locator(`${STAGE} [data-key^="page:"][data-state="writing"]`);
     await expect(writing).toHaveCount(1, { timeout: 30_000 });
     const key = (await writing.getAttribute('data-key'))!;
-    await expect(page.locator(`.s-bc [data-key="${key}"]`)).toHaveAttribute('data-state', 'ready', { timeout: 40_000 });
-    await expect(scene(page, 'Pages')).toContainText('1 / 8');
+    await expect(page.locator(`${STAGE} [data-key="${key}"]`)).toHaveAttribute('data-state', 'ready', { timeout: 40_000 });
+    await expect(scene(page, 'Pages')).toContainText('1 of 8 pages');
     const { most, back } = await seen();
     expect(most).toBe(1);   // the mock writes one page at a time
     expect(back).toEqual([]);
   });
 
-  test('Follow: a drag of the canvas gives the camera to the person and the foot offers Follow, pressed it brings the camera back', async ({ page, request }) => {
+  test('Follow: a finished build is in the Pages Studio; a step of the canvas opens it there, a drag takes its camera, Follow goes back to the build', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
+    await expect(page.locator('.s-ps')).toBeVisible();   // the build's place at its end: the Pages Studio
+    await scene(page, 'Database').getByRole('button').click();
+    await expect(page.locator('.s-bc__canvas .theater')).toBeVisible();
     const follow = page.locator('.s-bc__foot').getByRole('button', { name: 'Follow', exact: true });
-    await expect(follow).toHaveCount(0);   // the camera is the build's own
+    await expect(follow).toBeVisible();   // the step picked is the person's: Follow gives the stage back to the build
     const before = await cameraStill(page);
     const box = (await page.locator('.s-bc__canvas').boundingBox())!;
     await page.mouse.move(box.x + 10, box.y + 10);   // the corner is inside the canvas's insets: no piece is there
@@ -612,22 +623,22 @@ test.describe('the canvas', () => {
     await page.mouse.move(box.x + 90, box.y + 70, { steps: 8 });
     await page.mouse.move(box.x + 170, box.y + 130, { steps: 8 });
     await page.mouse.up();
-    await expect(follow).toBeVisible();
     expect(await camera(page)).not.toBe(before);
     await follow.click();
-    await expect(follow).toHaveCount(0);
-    await expect.poll(() => camera(page), { timeout: 5000 }).toBe(before);
+    await expect(page.locator('.s-ps')).toBeVisible();
+    await expect(page.locator('.s-bc__canvas')).toHaveCount(0, { timeout: 5000 });
+    await scene(page, 'Pages').getByRole('button').click();   // a step of the studio, while there: it stays
+    await expect(page.locator('.s-ps')).toBeVisible();
   });
 
-  test('Watch the build replays the run from its workflows, and Done watching goes back', async ({ page, request }) => {
+  test('Watch the build replays the run from its database, into the Pages Studio, and Done watching goes back', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
-    const foot = page.locator('.s-bc__foot');
-    await foot.getByRole('button', { name: 'Watch the build' }).click();
+    await page.getByRole('button', { name: 'Watch the build' }).first().click();   // on the ready card
     await expect.poll(() => params(page).watch ?? '').toMatch(/\S/);
-    await expect(scene(page, 'Workflows').getByRole('button')).toHaveAttribute('aria-current', 'step', { timeout: 10_000 });   // the first scene of the replay
+    await expect(scene(page, 'Database').getByRole('button')).toHaveAttribute('aria-current', 'step', { timeout: 10_000 });   // the first scene of the replay, on the canvas
     await expect(rail(page).locator('[aria-current="step"]')).toHaveCount(1);
-    await foot.getByRole('button', { name: 'Done watching' }).click();
+    await page.getByRole('button', { name: 'Done watching' }).click();
     await expect.poll(() => params(page).watch).toBeUndefined();
   });
 
@@ -639,37 +650,39 @@ test.describe('the canvas', () => {
       const [, m, s] = /^(?:(\d+)m )?(\d+)s$/.exec(((await page.locator('.s-build-clock').textContent()) ?? '').trim()) ?? [];
       return Number(m ?? 0) * 60 + Number(s ?? Number.NaN);
     };
-    const made = page.locator('.s-bc [data-key^="page:"][data-state="ready"]');
+    const made = page.locator(`${STAGE} [data-key^="page:"][data-state="ready"]`);
     await expect(made.first()).toBeVisible({ timeout: 15_000 });
     const was = await made.evaluateAll((cs) => cs.map((c) => (c as HTMLElement).dataset.key!));
     const before = await clock();
     await page.reload();
-    await expect(page.locator('.s-build-map .s-bc__canvas .theater')).toBeVisible();
+    await expect(page.locator('.s-build-map :is(.s-bc__canvas .theater, .s-ps)').first()).toBeVisible();
     await expect.poll(clock).toBeGreaterThanOrEqual(before);
-    for (const key of was) await expect(page.locator(`.s-bc [data-key="${key}"]`)).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+    for (const key of was) await expect(page.locator(`${STAGE} [data-key="${key}"]`)).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
   });
 
-  test('with reduced motion the canvas holds still: it says so, its page cards are there, and none is left entering', async ({ page, request }) => {
+  test('with reduced motion the Pages Studio holds still: it says so, its page tiles are there, and none is left moving', async ({ page, request }) => {
     test.setTimeout(90_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await scenario(request, 'BUILDING', { oneRun: true, play: true, from: 30 });
     await open(page);
-    await expect(page.locator('.s-bc .theater')).toHaveAttribute('data-motion', 'reduce');
-    await expect(page.locator('.s-bc [data-key^="page:"]')).toHaveCount(PAGES.length);
+    await expect(page.locator('.s-ps')).toHaveAttribute('data-motion', 'reduce');
+    await expect(page.locator(`${STAGE} [data-key^="page:"]`)).toHaveCount(PAGES.length);
     await expect(card(page, 'today')).toBeVisible();
-    await expect.poll(() => page.evaluate((entering) => [...document.querySelectorAll<HTMLElement>('.s-bc [data-key]')].filter((e) => e.matches(entering) || !!e.querySelector('.world-draw')).map((e) => e.dataset.key), ENTERING), { timeout: 5000 }).toEqual([]);
+    await expect.poll(() => page.evaluate(() => document.querySelector('.s-ps__board')!.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length), { timeout: 5000 }).toBe(0);
   });
 
-  test('on a phone a run is on the canvas: nothing is wider than the screen, and the agents are a button in the foot that opens them', async ({ page, request }) => {
+  test('on a phone a run is in the Pages Studio: nothing is wider than the screen, and the live window folds away and back', async ({ page, request }) => {
     test.setTimeout(90_000);
     await scenario(request, 'BUILDING', { oneRun: true, play: true, from: 30 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/p/harbour');
-    await expect(page.locator('.s-bc__canvas .theater')).toBeVisible();
+    await expect(page.locator('.s-ps')).toBeVisible({ timeout: 30_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await expect(page.locator('#s-bc-agents')).toHaveCount(0);   // folded: there is no room beside the canvas
-    await page.locator('.s-bc__foot').getByRole('button', { name: /^Agents/ }).click();
-    await expect(page.locator('#s-bc-agents')).toBeVisible();
+    const fold = page.locator('.s-ps__fold');
+    await fold.click();
+    await expect(page.locator('.s-ps__window')).toBeHidden();
+    await fold.click();
+    await expect(page.locator('.s-ps__window')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });
@@ -733,7 +746,7 @@ test.describe('screenshots', () => {
     await open(page);
     await page.mouse.move(0, 0);
     await expect(card(page, 'clinics')).toHaveAttribute('data-state', BUSY, { timeout: 20_000 });
-    await perched(page, 'page:clinics');
+    await perched(page, 'live-window');   // the pages are the Pages Studio's: Cinder watches from the live window
     await settled(page);
     await shot(page, 'building');
     await artifact('building', { query: 'at=70' });
@@ -755,7 +768,7 @@ test.describe('screenshots', () => {
     await open(page);
     await expect(thread(page).getByText(LEAD)).toHaveCount(1);
     await expect(card(page, 'clinics')).toHaveAttribute('data-state', BUSY, { timeout: 20_000 });
-    await perched(page, 'page:clinics');
+    await perched(page, 'live-window');   // the pages are the Pages Studio's: Cinder watches from the live window
     await settled(page);
     await shot(page, 'build-lead-1440-dark');
     await artifact('building', { query: 'at=70', as: 'build-lead-1440-dark' });

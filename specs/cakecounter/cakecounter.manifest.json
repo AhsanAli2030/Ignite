@@ -1,0 +1,1299 @@
+{
+  "version": 2,
+  "app": {"name": "cakecounter", "title": "Cake Counter", "description": "Takes cake orders from staff and online customers, shows bakers what to bake each day, and lets customers follow their order to pickup.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5850, "apiPort": 5851}},
+  "backend": {
+    "roles": [
+      {"name": "STAFF", "label": "Counter staff", "staff": true, "description": "Takes cake orders at the counter and hands them over at pickup."},
+      {"name": "BAKER", "label": "Baker", "staff": true, "description": "Sees what to bake each day and marks cakes as baked."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Orders cakes online and follows each order until pickup."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "CakeOrder", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "STAFF|BAKER|CUSTOMER", "detail": "STAFF|BAKER|CUSTOMER", "create": "STAFF", "update": "STAFF|CUSTOMER", "delete": "STAFF"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone", "user"], "search": ["fullName", "email", "phone"]},
+        "detail": {"include": {"orders": ["reference", "pickupAt", "state", "total"]}}
+      },
+      {
+        "model": "Cake",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text?", "photo": "image?", "price": "money", "available": "boolean=true"},
+        "api": {"list": "STAFF|BAKER|CUSTOMER", "detail": "STAFF|BAKER|CUSTOMER", "create": "STAFF|BAKER", "update": "STAFF|BAKER", "delete": "STAFF"},
+        "attachments": true,
+        "ui": {"list": ["photo", "name", "price", "available"], "form": ["name", "description", "photo", "price", "available"], "search": ["name", "description"], "public": ["name", "description", "photo", "price", "available"], "filters": {"availableFilter": {"field": "available", "op": "eq"}}},
+        "publicWhere": {"available": [true]}
+      },
+      {
+        "model": "CakeOrder",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "CustomerProfile", "onDelete": "SetNull", "optional": true, "inverse": "orders"},
+          "customerName": "string",
+          "customerPhone": "phone",
+          "pickupAt": "datetime",
+          "channel": {"values": ["COUNTER", "ONLINE"], "default": "ONLINE"},
+          "notes": "text?",
+          "total": {"sum": "lines.lineTotal"},
+          "readyAt": "datetime?",
+          "bakingAt": "datetime?",
+          "collectedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "readyAt", "bakingAt", "collectedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "CAKE-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|BAKER|CUSTOMER", "detail": "STAFF|BAKER|CUSTOMER", "create": "STAFF|CUSTOMER", "update": "STAFF|CUSTOMER", "delete": "STAFF"},
+        "ui": {"list": ["reference", "customerName", "pickupAt", "channel", "state", "total"], "form": ["customer", "customerName", "customerPhone", "pickupAt", "channel", "notes"], "search": ["reference", "customerName", "customerPhone"], "dateField": "pickupAt", "filters": {"channelFilter": {"field": "channel", "op": "eq"}}},
+        "detail": {"include": {"lines": ["cake", "quantity", "unitPrice", "inscription", "lineTotal"]}}
+      },
+      {
+        "model": "OrderLine",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "order": {"relation": "CakeOrder", "onDelete": "Cascade", "inverse": "lines"}, "cake": {"relation": "Cake", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money", "inscription": "string?", "lineTotal": {"computed": "$row.unitPrice * $row.quantity", "type": "money"}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "LINE-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|BAKER|CUSTOMER", "detail": "STAFF|BAKER|CUSTOMER", "create": "STAFF|CUSTOMER", "update": "STAFF|CUSTOMER", "delete": "STAFF|CUSTOMER"},
+        "ui": {"list": ["reference", "order", "cake", "quantity", "inscription", "lineTotal"], "form": ["order", "cake", "quantity", "unitPrice", "inscription"], "search": ["reference", "inscription"], "filters": {}}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "STAFF", "roles": "BAKER|STAFF"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "STAFF"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "instrument-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Cake Counter", "tagline": "Baked to order, ready on the day", "logoIcon": "CakeSlice"},
+    "design": {
+      "colors": {"background": "#F6F9DB", "foreground": "#1F2A05", "primary": "#4F7800", "primaryForeground": "#FFFFFF", "card": "#FDFEEE", "muted": "#E9F0BE", "mutedForeground": "#4F5B26", "accent": "#6A9000", "border": "#D6E09C", "dark": {
+        "background": "#1A1F0E",
+        "foreground": "#EEF2DC",
+        "primary": "#C6E04A",
+        "primaryForeground": "#1A1F0E",
+        "card": "#232A14",
+        "muted": "#2C351A",
+        "mutedForeground": "#B9C29A",
+        "accent": "#B5D43A",
+        "border": "#3C4723"
+      }},
+      "typography": {"heading": "fredoka", "body": "instrument-sans", "headingWeight": 600, "headingTracking": "normal"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "deep", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"inkButton": "bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium active:opacity-80 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(0,0,0,0.2)]", "outlineButton": "bg-transparent text-foreground border border-foreground/40 rounded-md px-4 py-2 text-sm active:opacity-80", "pillToggle": "rounded-full border border-border bg-card text-foreground/80 px-3 py-1.5 text-sm opacity-90 active:opacity-80", "hairlineCard": "bg-background border border-border rounded-xl p-6", "featuredCard": "bg-background border border-border rounded-2xl p-8", "tightHeadline": "text-display font-semibold text-foreground", "softLede": "text-lede text-foreground/80 max-w-prose", "mutedNote": "text-sm text-foreground/60", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "figureLine": "font-mono text-5xl font-semibold tracking-tight text-foreground", "underlinedLink": "underline underline-offset-4 decoration-foreground/40 hover:decoration-foreground", "tintWash": "bg-muted/60 rounded-2xl p-8", "labelPlate": "inline-block rounded-full border border-border bg-card px-3 py-1 font-mono text-xs uppercase tracking-wide text-foreground/70", "pickupTagCard": "bg-card border border-dashed border-border rounded-2xl p-6 shadow-lg"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-title",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "control": "bg-card border border-border rounded-md",
+          "hint": "text-muted-foreground text-xs"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-background border border-border rounded-xl",
+          "title": "font-semibold tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-sm text-muted-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {"row": "border-b border-border", "head": "text-muted-foreground text-xs"}},
+        "tabs": {"variant": "vertical", "parts": {"tab": "rounded-xl font-medium", "list": "gap-1"}},
+        "calendar": {"variant": "split", "parts": {"day": "rounded-xl font-mono", "header": "font-semibold text-foreground"}},
+        "gallery": {"variant": "single", "parts": {"tile": "rounded-2xl", "counter": "font-mono text-xs"}},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "font-semibold text-foreground",
+          "event": "rounded-xl bg-card border border-border"
+        }},
+        "filters": {"variant": "rail", "parts": {
+          "section": "border-b border-dashed border-border",
+          "chip": "rounded-full font-mono text-xs"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "font-semibold text-foreground",
+          "axis": "font-mono text-xs text-muted-foreground",
+          "bar": "fill-chart-1"
+        }},
+        "figures": {"variant": "inline", "parts": {"value": "font-semibold tracking-tight", "label": "text-muted-foreground"}},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-heading font-semibold text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-foreground/80 hover:text-foreground"}},
+        "accountMenu": {"variant": "text", "face": "none", "panel": "sheet", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {
+          "link": "font-heading text-4xl text-foreground",
+          "panel": "bg-background text-foreground"
+        }},
+        "chat": {"variant": "dock", "parts": {
+          "bubble": "rounded-2xl bg-muted text-foreground",
+          "send": "bg-primary text-primary-foreground rounded-full"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "rounded-2xl bg-muted/60",
+          "card": "rounded-xl bg-card border border-border shadow-md",
+          "due": "font-mono text-xs"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "rounded-full bg-primary",
+          "barName": "text-sm font-medium",
+          "milestone": "bg-accent"
+        }},
+        "attachments": {"variant": "inline", "parts": {"chip": "rounded-full bg-muted text-foreground", "name": "font-mono text-xs"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-dashed border-border",
+          "time": "font-mono text-xs text-muted-foreground",
+          "groupLabel": "font-mono text-xs uppercase tracking-wide"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-background text-foreground border-r border-border"}}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8 py-16 md:py-24", "narrow": "max-w-2xl mx-auto px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"STAFF": "order-board", "BAKER": "bake-list", "CUSTOMER": "my-orders"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "our-cakes", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 md:px-8 py-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "a", "to": "sign-in", "when": "signedOut", "class": "@underlinedLink text-sm", "text": "Sign in"},
+                {
+                  "el": "mobileNav",
+                  "variant": "full",
+                  "show": "always",
+                  "side": "top",
+                  "label": "Menu",
+                  "account": true,
+                  "links": [
+                    {"label": "Our cakes", "to": "our-cakes"},
+                    {"label": "Sign up to order", "to": "sign-up", "when": "signedOut"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"}
+                  ],
+                  "children": [{"el": "accountMenu", "variant": "text", "panel": "sheet", "signedOut": "links"}]
+                }
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 md:px-8 py-12 mt-16", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto flex flex-col gap-6", "children": [
+              {"el": "p", "class": "text-lede text-foreground/80", "text": "We bake every cake to order, so tell us the day and we will have it boxed and waiting. Come and say hello at the counter."},
+              {"el": "p", "class": "font-mono text-sm text-foreground/70", "text": "Margaret Hughes, Cake Counter"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "counter": {"layout": "console", "access": "STAFF", "basePath": "/counter", "home": "counter-home", "menu": "counter", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background",
+        "main": "max-w-6xl mx-auto w-full px-6 md:px-8 py-10",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto flex items-center gap-4 px-6 md:px-8 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "Counter", "home": "counter-home"},
+              {"el": "div", "class": "flex-1 min-w-0 overflow-hidden", "children": [{"el": "breadcrumbs", "variant": "slash"}]},
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "text", "label": "You", "panel": "sheet", "side": "right", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border mt-12", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 py-4 flex items-center justify-between gap-4 font-mono text-xs text-foreground/60", "children": [
+              {"el": "span", "text": "Orders by pickup day, soonest first"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "bakery": {"layout": "console", "access": "BAKER", "basePath": "/bakery", "home": "bakery-home", "menu": "bakery", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background text-foreground",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "Bakery"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "min-w-0 flex-1 font-mono text-sm text-foreground/60"},
+              {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "theme": true, "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-4", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center justify-between gap-4 font-mono text-xs text-foreground/60", "children": [
+              {"el": "span", "text": "Bake list is by pickup day. Mark it ready when it is."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3 border-b border-dashed border-border", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "mobileNav", "variant": "sheet", "show": "always", "account": false, "theme": true, "side": "right", "children": [
+                  {"el": "accountMenu", "variant": "text", "panel": "sheet", "signedOut": "links"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "account"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 pb-28 pt-6 text-center", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Questions about an order? Ring the counter."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "STAFF|BAKER|CUSTOMER", "page": "my-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Cake"},
+        {"label": "Sign up to order", "page": "sign-up", "icon": "CakeSlice"}
+      ],
+      "byRole": {"STAFF": [{"label": "Your settings", "page": "staff-settings", "icon": "KeyRound"}], "BAKER": [{"label": "Your settings", "page": "baker-settings", "icon": "Settings"}], "CUSTOMER": [
+        {"label": "Your details", "page": "my-profile", "icon": "Contact"},
+        {"label": "Account settings", "page": "account-settings", "icon": "Settings"}
+      ]}
+    }},
+    "footer": {"note": "© Cake Counter", "about": "Made-to-order cakes from our small bakery."},
+    "menus": {
+      "counter": [
+        {"label": "Orders", "items": [
+          {"label": "Orders board", "page": "order-board", "icon": "Columns3", "badge": {"entity": "CakeOrder", "states": ["RECEIVED"]}},
+          {"label": "New order", "page": "order-new", "icon": "ClipboardPen"},
+          {"label": "All orders", "page": "orders", "icon": "ReceiptText"},
+          {"label": "Order lines", "page": "order-lines", "icon": "ListChecks"},
+          {"label": "Pickups by day", "page": "pickup-report", "icon": "CalendarDays"}
+        ]},
+        {"label": "Bakery", "items": [
+          {"label": "Cake menu", "page": "cakes", "icon": "CakeSlice"},
+          {"label": "Customers", "page": "customers", "icon": "Users"},
+          {"label": "People", "page": "people", "icon": "UserCog"},
+          {"label": "Notifications", "page": "staff-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "bakery": [
+        {"label": "Baking", "items": [
+          {"label": "Bake list", "page": "bake-list", "icon": "CalendarCheck", "badge": {"entity": "CakeOrder", "states": ["RECEIVED", "BAKING"]}},
+          {"label": "Orders", "page": "bake-orders", "icon": "ReceiptText"},
+          {"label": "Cakes to bake", "page": "bake-lines", "icon": "CookingPot"},
+          {"label": "Cake menu", "page": "bake-cakes", "icon": "CakeSlice"},
+          {"label": "Notifications", "page": "baker-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "account": [
+        {"label": "Your cakes", "items": [
+          {"label": "My orders", "page": "my-orders", "icon": "PackageCheck"},
+          {"label": "Order a cake", "page": "my-order-new", "icon": "ShoppingBasket"},
+          {"label": "Cake menu", "page": "my-cakes", "icon": "CakeSlice"},
+          {"label": "Notifications", "page": "my-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Cake": {"name": "Cake", "plural": "Cakes", "icon": "CakeSlice"}, "CakeOrder": {"name": "Cake order", "plural": "Cake orders", "icon": "ReceiptText"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListChecks"}},
+      "states": {"cakeOrderFlow": {
+        "RECEIVED": {"text": "Received", "tone": "info", "customerText": "We've got your order", "icon": "Inbox"},
+        "BAKING": {"text": "Baking", "tone": "warning", "customerText": "Being baked", "icon": "CookingPot"},
+        "READY": {"text": "Ready for pickup", "tone": "success", "customerText": "Ready to collect", "icon": "PackageCheck"},
+        "COLLECTED": {"text": "Collected", "tone": "muted", "customerText": "Collected", "icon": "HandHeart"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "XCircle"}
+      }},
+      "enums": {"CakeOrder.channel": {
+        "COUNTER": {"text": "At the counter", "icon": "Store"},
+        "ONLINE": {"text": "Online", "icon": "Globe"}
+      }},
+      "fields": {"CakeOrder.pickupAt": "Pickup", "CakeOrder.channel": "Taken", "OrderLine.inscription": "Message on cake"}
+    },
+    "pages": [
+      {"id": "our-cakes", "surface": "entry", "path": "/", "title": "Our cakes", "layout": "full", "view": [
+        {"el": "section", "class": "max-w-6xl mx-auto px-6 md:px-8 pt-16 md:pt-24 pb-10 grid md:grid-cols-12 gap-10 items-end", "children": [
+          {"el": "div", "class": "md:col-span-8 flex flex-col gap-6", "children": [
+            {"el": "use", "view": "pickupTag"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Cakes baked the day you collect them"},
+            {"el": "p", "class": "@softLede", "text": "Pick a cake, add the message you want piped on top, and choose a pickup day. We bake to order, so nothing sits on a shelf waiting for you."}
+          ]},
+          {"el": "div", "class": "md:col-span-4 @pickupTagCard flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@labelPlate self-start", "text": "Opening hours"},
+            {"el": "p", "class": "font-mono text-sm text-foreground/80", "text": "Tue – Fri · 8:00 – 17:30"},
+            {"el": "p", "class": "font-mono text-sm text-foreground/80", "text": "Saturday · 8:00 – 16:00"},
+            {"el": "p", "class": "@mutedNote", "text": "Closed Sunday and Monday."}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-6xl mx-auto px-6 md:px-8 py-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground mb-8", "text": "On the menu"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid sm:grid-cols-2 lg:grid-cols-3 gap-8",
+            "source": {"entity": "Cake", "public": true, "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 100},
+            "as": "c",
+            "empty": [
+              {"el": "p", "class": "@mutedNote", "text": "The menu is being updated. Check back soon for this week's cakes."}
+            ],
+            "children": [
+              {"el": "card", "image": "$c.photo.url", "alt": "{$c.name}", "title": "{$c.name}", "subtitle": "{$c.description}", "price": "$c.price", "ratio": "landscape"}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 py-6", "children": [{"el": "use", "view": "pipingRule"}]},
+        {"el": "section", "class": "max-w-3xl mx-auto px-6 md:px-8 py-16 md:py-24", "children": [
+          {"el": "div", "class": "@pickupTagCard flex flex-col gap-5", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Order online, collect in the shop"},
+            {"el": "p", "class": "@softLede", "text": "Make an account and you can place an order, see when it starts baking and when it is ready to collect."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "to": "sign-up", "class": "@inkButton", "text": "Sign up to order"},
+              {"el": "a", "to": "sign-in", "class": "@underlinedLink text-sm", "text": "Already have an account? Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "div", "class": "hidden md:flex flex-col justify-between bg-muted/60 p-12 border-r border-dashed border-border", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "grid grid-cols-3 gap-4 max-w-sm", "children": [
+              {"el": "div", "class": "aspect-square rounded-2xl bg-card border border-dashed border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "CakeSlice", "class": "size-10 text-foreground/70"}]},
+              {"el": "div", "class": "aspect-square rounded-full bg-accent/20 flex items-center justify-center", "children": [{"el": "icon", "icon": "Wheat", "class": "size-9 text-foreground/70"}]},
+              {"el": "div", "class": "aspect-square rounded-2xl bg-card border border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "CookingPot", "class": "size-10 text-foreground/70"}]},
+              {"el": "div", "class": "aspect-square rounded-full bg-card border border-dashed border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "Cookie", "class": "size-9 text-foreground/70"}]},
+              {"el": "div", "class": "aspect-square rounded-2xl bg-accent/20 flex items-center justify-center", "children": [{"el": "icon", "icon": "PackageCheck", "class": "size-10 text-foreground/70"}]},
+              {"el": "div", "class": "aspect-square rounded-full bg-card border border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "Egg", "class": "size-9 text-foreground/70"}]}
+            ]},
+            {"el": "p", "class": "@mutedNote font-mono", "text": "Baked to order, ready on the day"}
+          ]},
+          {"el": "div", "class": "flex items-center px-6 py-14 md:px-16", "children": [
+            {"el": "div", "class": "w-full max-w-md mx-auto space-y-8", "children": [
+              {"el": "use", "view": "pickupTag"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title font-semibold text-foreground", "text": "Welcome back"},
+                {"el": "p", "class": "@mutedNote", "text": "Counter staff, bakers and customers sign in here with their email and password."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}},
+              {"el": "div", "class": "border-t border-dashed border-border pt-6 space-y-2", "children": [
+                {"el": "p", "class": "font-semibold text-foreground", "text": "New here?"},
+                {"el": "p", "class": "@mutedNote", "text": "Make an account to order cakes online and follow each one until pickup."},
+                {"el": "div", "class": "flex flex-wrap gap-4 pt-1", "children": [
+                  {"el": "a", "to": "sign-up", "class": "@underlinedLink text-sm", "text": "Create a customer account"},
+                  {"el": "a", "to": "our-cakes", "class": "@underlinedLink text-sm", "text": "See the cakes first"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "div", "class": "hidden md:flex flex-col justify-between bg-muted/60 p-12 border-r border-dashed border-border", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "@pickupTagCard max-w-xs space-y-3", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Pickup tag"},
+              {"el": "p", "class": "font-mono text-sm text-foreground/60", "text": "CAKE-000123"},
+              {"el": "p", "class": "text-title font-semibold text-foreground", "text": "Your name here"},
+              {"el": "p", "class": "font-mono text-foreground/70", "text": "Saturday · 11:00"},
+              {"el": "div", "class": "flex gap-3 pt-2", "children": [
+                {"el": "icon", "icon": "CakeSlice", "class": "size-6 text-foreground/70"},
+                {"el": "icon", "icon": "PackageCheck", "class": "size-6 text-foreground/70"}
+              ]}
+            ]},
+            {"el": "p", "class": "@mutedNote font-mono", "text": "Order online, follow it to pickup"}
+          ]},
+          {"el": "div", "class": "flex items-center px-6 py-14 md:px-16", "children": [
+            {"el": "div", "class": "w-full max-w-md mx-auto space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title font-semibold text-foreground", "text": "Create your account"},
+                {"el": "p", "class": "@mutedNote", "text": "Your name, email and phone let the bakery reach you about your orders. Then choose a password."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "account-home", "toast": "Welcome! You can order a cake now."}},
+              {"el": "p", "class": "@mutedNote border-t border-dashed border-border pt-6", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "@underlinedLink", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "counter-home", "surface": "counter", "path": "/counter", "title": "Counter", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "pickupTag"},
+          {"el": "pageHeader", "title": "Good morning, what's waiting at the counter?", "lead": "Orders still to bake or hand over, soonest pickup first."}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-8", "items": [
+          {"label": "Received", "entity": "CakeOrder", "state": ["RECEIVED"], "to": {"page": "order-board"}},
+          {"label": "Baking", "entity": "CakeOrder", "state": ["BAKING"], "to": {"page": "order-board"}},
+          {"label": "Ready for pickup", "entity": "CakeOrder", "state": ["READY"], "to": {"page": "orders"}}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 pb-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Orders waiting"},
+            {"el": "div", "class": "flex gap-4", "children": [
+              {"el": "a", "class": "@underlinedLink text-sm", "to": "order-board", "text": "Open the board"},
+              {"el": "a", "class": "@underlinedLink text-sm", "to": "orders", "text": "All orders"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED", "BAKING", "READY"]}, "sort": "pickupAt:asc", "limit": 8},
+            "as": "o",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "CakeSlice", "title": "Nothing waiting", "text": "Every order is collected. Take a new one when someone comes in.", "action": {"label": "New order", "to": "order-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                {"el": "span", "class": "font-mono text-lg font-semibold w-48", "text": "{datetime:$o.pickupAt}"},
+                {"el": "a", "class": "flex-1 text-xl font-medium", "to": {"page": "order", "params": {"id": "$o.id"}}, "text": "{$o.customerName}"},
+                {"el": "span", "class": "@mutedNote font-mono", "text": "{$o.reference}"},
+                {"el": "status", "value": "$o.state"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "use", "view": "pipingRule"},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-4", "text": "Counter sections"},
+          {"el": "launcher", "menu": "counter", "variant": "tiles"}
+        ]}
+      ]},
+      {"id": "order-board", "surface": "counter", "path": "/counter/board", "title": "Orders board", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center justify-between gap-4 flex-wrap", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "pickupTag"},
+            {"el": "pageHeader", "title": "Orders board", "lead": "Soonest pickups first. Start baking, mark ready and hand over from the cards."}
+          ]},
+          {"el": "a", "to": "order-new", "class": "@inkButton", "text": "New order"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-8", "items": [
+          {"label": "Received", "entity": "CakeOrder", "state": ["RECEIVED"], "hint": "waiting to be baked"},
+          {"label": "Baking", "entity": "CakeOrder", "state": ["BAKING"], "hint": "in the oven"},
+          {"label": "Ready for pickup", "entity": "CakeOrder", "state": ["READY"], "hint": "at the counter"},
+          {"label": "Due today", "entity": "CakeOrder", "period": "today", "hint": "pickups today"}
+        ]},
+        {"el": "div", "class": "mt-10 @tintWash", "children": [
+          {"el": "chart", "type": "bars", "source": {"entity": "CakeOrder", "limit": 100}, "group": "state", "field": "count", "title": "Orders by step", "variant": "bare"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-4", "text": "Work waiting"},
+          {"el": "board", "variant": "list", "source": {"entity": "CakeOrder", "sort": "pickupAt:asc", "limit": 100}, "as": "o", "columns": ["RECEIVED", "BAKING", "READY", "COLLECTED"], "title": "{$o.customerName}", "subtitle": "{$o.reference} · {$o.customerPhone}", "meta": "{datetime:$o.pickupAt}", "tag": "channel", "to": {"page": "order", "params": {"id": "$o.id"}}, "live": 20}
+        ]},
+        {"el": "div", "class": "mt-10 flex justify-between items-center gap-4 flex-wrap", "children": [
+          {"el": "a", "to": "orders", "class": "@underlinedLink", "text": "See all orders"},
+          {"el": "a", "to": "order-new", "class": "@outlineButton", "text": "Take a new order"}
+        ]}
+      ]},
+      {"id": "orders", "surface": "counter", "path": "/counter/orders", "title": "All orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every cake order the bakery has taken", "actions": [{"label": "New cake order", "to": "order-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CakeOrder",
+          "search": true,
+          "sort": "pickupAt:desc",
+          "rowLink": {"page": "order"},
+          "empty": "No orders yet. Take the first one with New order.",
+          "facets": ["channel"]
+        }}
+      ]},
+      {"id": "order", "surface": "counter", "path": "/counter/orders/[id]", "title": "Order", "layout": "wide", "load": {"r": {"entity": "CakeOrder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "orders", "label": "All orders"}, "title": "{$page.r.reference}", "lead": "Cakes, pickup and progress for this order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "cakeOrderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["cake", "quantity", "unitPrice", "inscription", "lineTotal"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "cakeOrderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "order-new", "surface": "counter", "path": "/counter/orders/new", "title": "New order", "layout": "wide", "roles": "STAFF", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "pickupTag"},
+          {"el": "pageHeader", "title": "New counter order", "lead": "Take an order at the counter: who it's for, the cakes, and when they'll be collected."}
+        ]},
+        {"el": "form", "create": "CakeOrder", "initial": {"channel": "COUNTER"}, "onDone": {"to": {"page": "order", "params": {"id": "$result.id"}}, "toast": "Order placed"}, "class": "mt-10 grid gap-12", "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr] border-t border-dashed border-border pt-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Who is it for"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "The customer's name and a phone number we can ring when the cake is ready."}
+            ]},
+            {"el": "div", "class": "grid gap-4 md:grid-cols-2", "children": [
+              {"el": "field", "name": "customerName", "label": "Customer name"},
+              {"el": "field", "name": "customerPhone", "label": "Phone"}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr] border-t border-dashed border-border pt-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Cakes"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "What's on the menu today. Once the order is placed, you add each cake, its quantity and the message on it from the order page. An order needs at least one cake before baking starts."}
+            ]},
+            {"el": "div", "class": "@tintWash", "children": [
+              {
+                "el": "each",
+                "source": {"entity": "Cake", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 50},
+                "as": "c",
+                "empty": [
+                  {"el": "p", "class": "@mutedNote", "text": "No cakes are available to order. Switch one on in the cake menu first."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                    {"el": "span", "class": "text-foreground", "text": "{$c.name}"},
+                    {"el": "span", "class": "font-mono text-sm text-foreground/70", "text": "{money:$c.price}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@underlinedLink mt-4 inline-block text-sm", "to": "cakes", "text": "Open the cake menu"}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr] border-t border-dashed border-border pt-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Pickup"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Pick a date and time in the future, and note anything the bakers should know."}
+            ]},
+            {"el": "div", "class": "grid gap-4", "children": [
+              {"el": "field", "name": "pickupAt", "label": "Pickup date and time"},
+              {"el": "field", "name": "notes", "label": "Notes", "type": "textarea", "rows": 3},
+              {"el": "error"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                {"el": "button", "action": "submit", "class": "@inkButton rounded-full px-6", "text": "Place order", "pendingText": "Placing…"},
+                {"el": "p", "class": "@mutedNote", "text": "The order is created as Received and opens so you can add its cakes."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "cakes", "surface": "counter", "path": "/counter/cakes", "title": "Cake menu", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every cake the bakery sells", "actions": [{"label": "New cake", "to": "cake-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Cake",
+          "search": true,
+          "rowLink": {"page": "cake"},
+          "empty": "No cakes on the menu. Add your first cake."
+        }}
+      ]},
+      {"id": "cake", "surface": "counter", "path": "/counter/cakes/[id]", "title": "Cake", "layout": "wide", "load": {"r": {"entity": "Cake", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "cakes", "label": "Cake menu"}, "title": "{$page.r.name}", "lead": "What this cake is and what it costs"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"}
+        ]}
+      ]},
+      {"id": "cake-new", "surface": "counter", "path": "/counter/cakes/new", "title": "New cake", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "cakes", "label": "Cake menu"}, "lead": "Add a cake customers can order"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a cake customers can order"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Cake",
+              "mode": "create",
+              "fields": ["name", "description", "photo", "price", "available"],
+              "onSuccess": {"page": "cakes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "customers", "surface": "counter", "path": "/counter/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People who have signed up to order online"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "customer"},
+          "empty": "No customers have signed up yet."
+        }}
+      ]},
+      {"id": "customer", "surface": "counter", "path": "/counter/customers/[id]", "title": "Customer", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "Contact details and past orders"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "pickupAt", "state", "total"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "counter", "path": "/counter/order-lines", "title": "Order lines", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every cake ordered, order by order"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": true,
+          "rowLink": {"page": "order-line"},
+          "empty": "No cakes have been ordered yet."
+        }}
+      ]},
+      {"id": "order-line", "surface": "counter", "path": "/counter/order-lines/[id]", "title": "Order line", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "order-lines", "label": "Order lines"}, "title": "{$page.r.reference}", "lead": "One cake within an order"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "pickup-report", "surface": "counter", "path": "/counter/pickups", "title": "Orders by pickup day", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "pickupTag"},
+          {"el": "pageHeader", "title": "Orders by pickup day", "lead": "What is due each day, soonest first."}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-8", "items": [
+          {"label": "Received, not yet baking", "entity": "CakeOrder", "state": ["RECEIVED"]},
+          {"label": "In the oven", "entity": "CakeOrder", "state": ["BAKING"]},
+          {"label": "Ready for pickup", "entity": "CakeOrder", "state": ["READY"]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-10", "children": [
+            {
+              "el": "chart",
+              "title": "Orders due each day",
+              "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED", "BAKING", "READY"]}, "limit": 100},
+              "field": "count",
+              "date": "pickupAt",
+              "by": "day",
+              "periods": 14,
+              "mark": "column",
+              "variant": "bare"
+            },
+            {"el": "use", "view": "pipingRule"},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Cakes due each day"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Every cake on the bake list, with the message that goes on it."},
+              {"el": "each", "tag": "div", "class": "mt-4", "source": {"entity": "OrderLine", "limit": 100}, "as": "l", "empty": [{"el": "p", "class": "@mutedNote", "text": "No cakes to bake yet. New orders will show up here."}], "children": [
+                {"el": "a", "to": {"page": "order-line", "params": {"id": "$l.id"}}, "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "font-mono text-sm text-foreground/70", "text": "{$l.order.reference}"},
+                  {"el": "span", "class": "flex-1 text-lg font-medium", "text": "{$l.quantity} × {$l.cake.name}"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$l.inscription}"}
+                ]}
+              ]},
+              {"el": "a", "to": "order-lines", "class": "@underlinedLink mt-4 inline-block text-sm", "text": "See all order lines"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 @tintWash", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Orders due"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4",
+              "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED", "BAKING", "READY"]}, "sort": "pickupAt:asc", "limit": 100},
+              "as": "d",
+              "groupBy": {"day": "pickupAt"},
+              "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "Nothing is due. Take a new order from the counter."}
+              ],
+              "children": [
+                {"el": "h3", "class": "mt-5 font-mono text-sm uppercase tracking-wide text-foreground/70", "text": "{weekday:$d.date} · {day:$d.date}"},
+                {"el": "each", "tag": "div", "source": "$d.items", "as": "o", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "block border-b border-dashed border-border py-3", "children": [
+                    {"el": "span", "class": "flex justify-between gap-3", "children": [
+                      {"el": "strong", "class": "font-mono text-lg", "text": "{time:$o.pickupAt}"},
+                      {"el": "span", "class": "font-mono text-xs text-foreground/60", "text": "{$o.reference}"}
+                    ]},
+                    {"el": "span", "class": "block text-base", "text": "{$o.customerName} · {$o.customerPhone}"},
+                    {"el": "span", "class": "@mutedNote block", "text": "{$o.channel} · {money:$o.total}"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "orders", "class": "@underlinedLink mt-4 inline-block text-sm", "text": "Open all orders"}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "counter", "path": "/counter/people", "title": "People", "layout": "wide", "roles": "STAFF", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Everyone with a counter or baker account, and who has been invited."},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr] border-t border-dashed border-border pt-8 mt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Invite a baker or staff member"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Send an invitation by email. They follow the link to choose a password and set up their account."}
+          ]},
+          {"el": "div", "class": "@tintWash", "children": [
+            {"el": "p", "class": "text-foreground/80", "text": "Use Invite in the list below, pick the role, and the invitation goes out by email."}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr] border-t border-dashed border-border pt-8 mt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Staff and bakers"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Change roles, pause or reactivate accounts and send password resets."},
+            {"el": "a", "class": "@underlinedLink mt-3 inline-block text-sm", "to": "staff-settings", "text": "Your own settings"}
+          ]},
+          {"el": "userAdmin", "variant": "table"}
+        ]}
+      ]},
+      {"id": "staff-settings", "surface": "counter", "path": "/counter/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Counter", "title": "Your settings", "lead": "Your name, how you sign in, and where you're signed in."},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Your name and email"},
+            {"el": "p", "class": "@mutedNote", "text": "Check and change your name and sign-in email."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile"]}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Password and two-step sign-in"},
+            {"el": "p", "class": "@mutedNote", "text": "Change your password and turn two-step sign-in on or off."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["security"]}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Where you're signed in"},
+            {"el": "p", "class": "@mutedNote", "text": "Sign out of any device you don't recognise."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Close your account"},
+            {"el": "p", "class": "@mutedNote", "text": "You'll be asked to confirm before it closes."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "staff-inbox", "surface": "counter", "path": "/counter/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "bakery-home", "surface": "bakery", "path": "/bakery", "title": "Bakery", "roles": "BAKER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "pickupTag"},
+          {"el": "pageHeader", "eyebrow": "Your bakery", "title": "What are we baking today?", "lead": "Pick where to go: what to bake, the orders, the cakes ordered, or the cake menu."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [{"el": "launcher", "variant": "tiles"}]},
+        {"el": "use", "view": "pipingRule"},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Waiting to bake"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "Orders still to bake, soonest pickup first."},
+          {
+            "el": "each",
+            "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED", "BAKING"]}, "sort": "pickupAt:asc", "limit": 8},
+            "as": "o",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@mutedNote", "text": "Nothing waiting. Check the full list of orders for what is coming."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "bake-order", "params": {"id": "$o.id"}}, "class": "@ruledRow border-dashed", "children": [
+                {"el": "span", "class": "font-mono text-lg font-semibold", "text": "{datetime:$o.pickupAt}"},
+                {"el": "span", "class": "flex-1 text-lg", "text": "{$o.customerName}"},
+                {"el": "span", "class": "font-mono text-xs text-foreground/60", "text": "{$o.reference}"}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "bake-orders", "class": "@underlinedLink mt-4 inline-block text-sm", "text": "See all orders"}
+        ]}
+      ]},
+      {"id": "bake-list", "surface": "bakery", "path": "/bakery/bake-list", "title": "Bake list", "roles": "BAKER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "pickupTag"},
+          {"el": "pageHeader", "eyebrow": "Bake list", "title": "What the oven owes this week", "lead": "Orders by pickup day, and the cakes on each one."}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "waiting to start", "entity": "CakeOrder", "state": ["RECEIVED"]},
+          {"label": "in the oven", "entity": "CakeOrder", "state": ["BAKING"]},
+          {"label": "ready for pickup", "entity": "CakeOrder", "state": ["READY"]}
+        ]},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "chart", "type": "bars", "source": {"entity": "CakeOrder", "limit": 100}, "group": "state", "field": "count", "title": "Orders by step"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Bake calendar"},
+          {"el": "schedule", "variant": "agenda", "view": "week", "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED", "BAKING", "READY"]}}, "start": "pickupAt", "minutes": 60, "as": "o", "title": "{$o.reference} · {$o.customerName}", "subtitle": "{$o.channel}", "to": {"page": "bake-order", "params": {"id": "$o.id"}}}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Cakes to bake"},
+          {"el": "each", "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED", "BAKING"]}, "sort": "pickupAt:asc", "limit": 50}, "as": "o", "empty": [{"el": "p", "class": "@mutedNote", "text": "Nothing waiting. New orders show up here as they come in."}], "children": [
+            {"el": "div", "class": "@ruledRow border-dashed flex-wrap", "children": [
+              {"el": "div", "class": "min-w-0", "children": [
+                {"el": "a", "to": {"page": "bake-order", "params": {"id": "$o.id"}}, "class": "font-mono text-lg font-semibold @underlinedLink", "text": "{datetime:$o.pickupAt} · {$o.reference}"},
+                {"el": "p", "class": "@mutedNote", "text": "{$o.customerName}"},
+                {"el": "each", "source": {"entity": "OrderLine", "filter": {"where": {"order": "$o"}}, "limit": 20}, "as": "l", "children": [
+                  {"el": "p", "class": "text-sm", "text": "{$l.quantity} × {$l.cake} {$l.inscription}"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex gap-2", "children": [
+                {"el": "button", "class": "@inkButton", "action": {"transition": "cakeOrderFlow.startBaking", "record": "$o"}, "text": "Start baking", "when": {"$o.state": "RECEIVED"}},
+                {"el": "button", "class": "@inkButton", "action": {"transition": "cakeOrderFlow.markReady", "record": "$o"}, "text": "Mark ready", "when": {"$o.state": "BAKING"}}
+              ]}
+            ]}
+          ]},
+          {"el": "a", "to": "bake-lines", "class": "@underlinedLink text-sm mt-4 inline-block", "text": "All cakes to bake"}
+        ]}
+      ]},
+      {"id": "bake-orders", "surface": "bakery", "path": "/bakery/orders", "title": "Orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Orders waiting to be baked"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CakeOrder",
+          "search": true,
+          "sort": "pickupAt:desc",
+          "rowLink": {"page": "bake-order"},
+          "empty": "Nothing to bake right now.",
+          "facets": ["channel"]
+        }}
+      ]},
+      {"id": "bake-order", "surface": "bakery", "path": "/bakery/orders/[id]", "title": "Order", "layout": "wide", "load": {"r": {"entity": "CakeOrder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "bake-orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "What to bake for this order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "cakeOrderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["cake", "quantity", "unitPrice", "inscription", "lineTotal"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "cakeOrderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "bake-lines", "surface": "bakery", "path": "/bakery/order-lines", "title": "Cakes to bake", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every cake ordered, with its message"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": true,
+          "empty": "No cakes ordered yet."
+        }}
+      ]},
+      {"id": "bake-cakes", "surface": "bakery", "path": "/bakery/cakes", "title": "Cake menu", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The cakes the bakery makes"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Cake",
+          "search": true,
+          "empty": "No cakes on the menu yet."
+        }}
+      ]},
+      {"id": "baker-settings", "surface": "bakery", "path": "/bakery/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Baker", "title": "Your settings", "lead": "Your account, sign-in and the devices you use at the ovens."},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Your account"},
+            {"el": "p", "class": "@mutedNote", "text": "Change your name, email and password."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Two-step sign-in"},
+            {"el": "p", "class": "@mutedNote", "text": "Turn two-step sign-in on or off for your baker account."}
+          ]},
+          {"el": "p", "class": "@softLede", "text": "Set it up from the security panel above with an authenticator app. Keep your recovery codes somewhere safe."}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8 border-b border-dashed border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Where you're signed in"},
+            {"el": "p", "class": "@mutedNote", "text": "Review devices signed in and sign out of any of them."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[14rem_1fr] py-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Close your account"},
+            {"el": "p", "class": "@mutedNote", "text": "Permanently close your baker account after confirming."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "baker-inbox", "surface": "bakery", "path": "/bakery/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "Your cakes", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-10 md:grid-cols-[1fr_2fr] items-start", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "use", "view": "pickupTag"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Hello, {$user.firstName}"},
+            {"el": "p", "class": "@softLede", "text": "Follow an order to pickup, or put in a new one."}
+          ]},
+          {"el": "div", "class": "grid grid-cols-1 sm:grid-cols-2 gap-4", "children": [
+            {"el": "a", "to": "my-orders", "class": "@pickupTagCard block space-y-2", "children": [
+              {"el": "icon", "icon": "PackageCheck"},
+              {"el": "span", "class": "block text-xl font-semibold", "text": "My orders"},
+              {"el": "span", "class": "@mutedNote block", "text": "Where each cake is up to"}
+            ]},
+            {"el": "a", "to": "my-order-new", "class": "@pickupTagCard block space-y-2", "children": [
+              {"el": "icon", "icon": "ShoppingBasket"},
+              {"el": "span", "class": "block text-xl font-semibold", "text": "Order a cake"},
+              {"el": "span", "class": "@mutedNote block", "text": "Pick cakes, a message and a pickup day"}
+            ]},
+            {"el": "a", "to": "my-cakes", "class": "@pickupTagCard block space-y-2", "children": [
+              {"el": "icon", "icon": "CakeSlice"},
+              {"el": "span", "class": "block text-xl font-semibold", "text": "Cake menu"},
+              {"el": "span", "class": "@mutedNote block", "text": "What we are baking this week"}
+            ]},
+            {"el": "a", "to": "my-profile", "class": "@pickupTagCard block space-y-2", "children": [
+              {"el": "icon", "icon": "Contact"},
+              {"el": "span", "class": "block text-xl font-semibold", "text": "Your details"},
+              {"el": "span", "class": "@mutedNote block", "text": "Name, email and phone"}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "pipingRule"},
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Your orders in progress"},
+            {"el": "a", "to": "my-orders", "class": "@underlinedLink text-sm", "text": "All orders"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED", "BAKING", "READY"]}, "sort": "pickupAt:asc", "limit": 10},
+            "as": "o",
+            "empty": [
+              {"el": "emptyState", "icon": "CakeSlice", "title": "Nothing in the oven", "text": "You have no orders waiting for pickup.", "action": {"label": "Order a cake", "to": "my-order-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "flex flex-1 items-center justify-between gap-4", "children": [
+                  {"el": "span", "class": "font-mono text-lg font-semibold w-40", "text": "{datetime:$o.pickupAt}"},
+                  {"el": "span", "class": "flex-1 font-mono text-sm text-foreground/60", "text": "{$o.reference} · {$o.channel}"},
+                  {"el": "span", "class": "font-mono text-sm", "text": "{money:$o.total}"}
+                ]},
+                {"el": "status", "value": "$o.state", "audience": "customer"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "pickupTag"},
+          {"el": "h1", "class": "@tightHeadline", "text": "Your orders"}
+        ]},
+        {"el": "p", "class": "@softLede mt-3", "text": "What is baking, what is ready, and when to come and collect."},
+        {"el": "figures", "variant": "inline", "class": "mt-10", "items": [
+          {"label": "Received", "entity": "CakeOrder", "state": ["RECEIVED"]},
+          {"label": "Being baked", "entity": "CakeOrder", "state": ["BAKING"]},
+          {"label": "Ready to collect", "entity": "CakeOrder", "state": ["READY"], "hint": "Come and pick these up"},
+          {"label": "Collected", "entity": "CakeOrder", "state": ["COLLECTED"]}
+        ]},
+        {"el": "div", "class": "mt-10 @tintWash", "children": [
+          {"el": "chart", "type": "bars", "source": {"entity": "CakeOrder", "limit": 100}, "group": "state", "field": "count", "title": "Your orders by step", "variant": "bare"}
+        ]},
+        {"el": "use", "view": "pipingRule"},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Find an order"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "Narrow your orders by step to see what is still coming and what is done."},
+          {"el": "tabs", "variant": "pills", "param": "tab", "tabs": [
+            {"id": "all", "label": "All", "children": [
+              {"el": "each", "tag": "div", "source": {"entity": "CakeOrder", "sort": "pickupAt:asc", "limit": 50}, "as": "r", "children": [{"el": "use", "view": "accountOrderStub", "with": {"r": "$r"}}], "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "CakeSlice", "title": "No orders yet", "text": "Browse the cakes, then place your first order.", "action": {"label": "Order a cake", "to": "my-order-new"}},
+                {"el": "a", "to": "my-cakes", "class": "@underlinedLink text-sm mt-3 inline-block", "text": "Browse the cake menu"}
+              ]}
+            ]},
+            {"id": "received", "label": "Received", "count": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED"]}}, "children": [
+              {"el": "each", "tag": "div", "source": {"entity": "CakeOrder", "filter": {"state": ["RECEIVED"]}, "sort": "pickupAt:asc", "limit": 50}, "as": "r", "children": [{"el": "use", "view": "accountOrderStub", "with": {"r": "$r"}}], "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "Nothing waiting to be started."}
+              ]}
+            ]},
+            {"id": "baking", "label": "Baking", "count": {"entity": "CakeOrder", "filter": {"state": ["BAKING"]}}, "children": [
+              {"el": "each", "tag": "div", "source": {"entity": "CakeOrder", "filter": {"state": ["BAKING"]}, "sort": "pickupAt:asc", "limit": 50}, "as": "r", "children": [{"el": "use", "view": "accountOrderStub", "with": {"r": "$r"}}], "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "No cakes in the oven right now."}
+              ]}
+            ]},
+            {"id": "ready", "label": "Ready", "count": {"entity": "CakeOrder", "filter": {"state": ["READY"]}}, "children": [
+              {"el": "each", "tag": "div", "source": {"entity": "CakeOrder", "filter": {"state": ["READY"]}, "sort": "pickupAt:asc", "limit": 50}, "as": "r", "children": [{"el": "use", "view": "accountOrderStub", "with": {"r": "$r"}}], "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "Nothing ready to collect yet."}
+              ]}
+            ]},
+            {"id": "collected", "label": "Collected", "children": [
+              {"el": "each", "tag": "div", "source": {"entity": "CakeOrder", "filter": {"state": ["COLLECTED"]}, "sort": "pickupAt:desc", "limit": 50}, "as": "r", "children": [{"el": "use", "view": "accountOrderStub", "with": {"r": "$r"}}], "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "No collected orders yet."}
+              ]}
+            ]},
+            {"id": "cancelled", "label": "Cancelled", "children": [
+              {"el": "each", "tag": "div", "source": {"entity": "CakeOrder", "filter": {"state": ["CANCELLED"]}, "sort": "pickupAt:desc", "limit": 50}, "as": "r", "children": [{"el": "use", "view": "accountOrderStub", "with": {"r": "$r"}}], "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "No cancelled orders."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Your order {$page.order.reference}", "layout": "wide", "load": {"order": {"entity": "CakeOrder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "label": "Your order", "children": [
+          {"el": "a", "to": "my-orders", "class": "@underlinedLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my orders"]},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-start justify-between gap-8", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "pickupTag"},
+                {"el": "span", "class": "@labelPlate", "text": "{$page.order.reference}"}
+              ]},
+              {"el": "h1", "class": "@tightHeadline", "text": "Ready on {weekday:$page.order.pickupAt}"},
+              {"el": "p", "class": "font-mono text-lg text-foreground/70", "text": "{datetime:$page.order.pickupAt}"},
+              {"el": "status", "value": "$page.order.state", "audience": "customer", "size": "lg"}
+            ]},
+            {"el": "div", "class": "@pickupTagCard min-w-56 space-y-1", "children": [
+              {"el": "p", "class": "@mutedNote", "text": "Total"},
+              {"el": "p", "class": "@figureLine", "text": "{money:$page.order.total}"},
+              {"el": "p", "class": "@mutedNote", "text": "{$page.order.channel}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 py-12 md:grid-cols-[16rem_1fr] md:gap-12", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Your order"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Pickup, notes and what you can still change."}
+          ]},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "facts", "record": "$page.order", "fields": ["reference", "pickupAt", "channel", "notes", "total"], "variant": "list"},
+            {"el": "p", "class": "@mutedNote", "when": {"$page.order.stateNote": {"isNull": false}}, "text": "Note: {$page.order.stateNote}"},
+            {"el": "div", "when": {"$page.order.state": "RECEIVED"}, "class": "space-y-2", "children": [
+              {"el": "button", "class": "@outlineButton", "action": {"transition": "cakeOrderFlow.cancel", "record": "$page.order"}, "unavailable": "disable", "text": "Cancel order", "pendingText": "Cancelling…"},
+              {"el": "p", "class": "@mutedNote", "text": "You can cancel until 2 days before pickup. After that, please call the bakery."}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "pipingRule"},
+        {"el": "section", "class": "grid gap-6 py-12 md:grid-cols-[16rem_1fr] md:gap-12", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Progress"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "From received to collected."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "block", "block": {
+              "type": "progress",
+              "record": "order",
+              "workflow": "cakeOrderFlow",
+              "path": ["RECEIVED", "BAKING", "READY", "COLLECTED"]
+            }}
+          ]}
+        ]},
+        {"el": "use", "view": "pipingRule"},
+        {"el": "section", "class": "grid gap-6 py-12 md:grid-cols-[16rem_1fr] md:gap-12", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Your cakes"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Each cake, with the message piped on it."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "each", "source": {"entity": "OrderLine", "filter": {"where": {"order": "$page.order"}}, "limit": 50}, "as": "l", "empty": [{"el": "p", "class": "@mutedNote", "text": "No cakes on this order yet."}], "children": [
+              {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xl font-semibold", "text": "{$l.quantity} × {$l.cake}"},
+                  {"el": "p", "class": "@mutedNote", "when": {"$l.inscription": {"isNull": false}}, "text": "“{$l.inscription}”"}
+                ]},
+                {"el": "div", "class": "text-right font-mono", "children": [
+                  {"el": "p", "text": "{money:$l.lineTotal}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{money:$l.unitPrice} each"}
+                ]}
+              ]}
+            ]},
+            {"el": "a", "to": "my-cakes", "class": "@underlinedLink mt-6 inline-block text-sm", "text": "Browse the cake menu"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-order-new", "surface": "account", "path": "/account/orders/new", "title": "Order a cake", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "pickupTag"},
+          {"el": "a", "to": "my-orders", "class": "@mutedNote @underlinedLink", "text": "Back to my orders"}
+        ]},
+        {"el": "pageHeader", "title": "Order a cake", "lead": "Tell us when you'll pick it up and who to call. We'll start on it once it's in."},
+        {
+          "el": "form",
+          "create": "CakeOrder",
+          "class": "mt-10 flex flex-col gap-12",
+          "initial": {"customerName": "$user.fullName", "channel": "ONLINE"},
+          "onDone": {"to": {"page": "my-order", "params": {"id": "$result.id"}}, "toast": "Order placed. We'll let you know when baking starts."},
+          "children": [
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] border-b border-dashed border-border pb-10", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "Choose your cakes"},
+                {"el": "p", "class": "@mutedNote mt-2", "text": "These are the cakes you can order right now. See the full menu for photos."}
+              ]},
+              {"el": "div", "children": [
+                {"el": "each", "source": {"entity": "Cake", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 30}, "as": "c", "tag": "div", "empty": [{"el": "p", "class": "@mutedNote", "text": "No cakes are on offer today. Check back soon."}], "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "text": "{$c.name}"},
+                    {"el": "span", "class": "font-mono text-sm text-foreground/70", "text": "{money:$c.price}"}
+                  ]}
+                ]},
+                {"el": "a", "to": "my-cakes", "class": "@underlinedLink mt-4 inline-block text-sm", "text": "Browse the cake menu"}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] border-b border-dashed border-border pb-10", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "Pickup"},
+                {"el": "p", "class": "@mutedNote mt-2", "text": "Pick a date and time in the future, and add anything the bakery should know."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "pickupAt", "label": "Pickup date and time"},
+                {"el": "field", "name": "notes", "label": "Notes for the bakery", "type": "textarea", "rows": 4}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] border-b border-dashed border-border pb-10", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "Your details"},
+                {"el": "p", "class": "@mutedNote mt-2", "text": "The name and phone number the bakery will use for this order."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "customerName", "label": "Name"},
+                {"el": "field", "name": "customerPhone", "label": "Phone"}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr]", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "Review and place order"},
+                {"el": "p", "class": "@mutedNote mt-2", "text": "Placing the order saves it with the pickup time above. You can follow it from your orders."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-4 items-start", "children": [
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@inkButton rounded-full px-6", "text": "Place order", "pendingText": "Placing…"},
+                {"el": "a", "to": "my-orders", "class": "@mutedNote @underlinedLink", "text": "Cancel and go to my orders"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-cakes", "surface": "account", "path": "/account/cakes", "title": "Cake menu", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "use", "view": "pickupTag"}]},
+        {"el": "pageHeader", "title": "Cakes you can order", "lead": "Pick a cake and we'll bake it for the day you choose.", "actions": [{"label": "Order a cake", "to": "my-order-new", "icon": "ShoppingBasket"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-8 sm:grid-cols-2 lg:grid-cols-3 mt-8",
+          "source": {"entity": "Cake", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 100},
+          "as": "c",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "CakeSlice", "title": "No cakes right now", "text": "Nothing is on the menu at the moment. Check back soon, or see how your current orders are getting on.", "action": {"label": "Back to my orders", "to": "my-orders"}}
+          ],
+          "children": [
+            {"el": "card", "image": "{$c.photo.url}", "title": "{$c.name}", "subtitle": "{$c.description}", "price": "$c.price", "to": "my-order-new", "ratio": "landscape"}
+          ]
+        }
+      ]},
+      {"id": "my-profile", "surface": "account", "path": "/account/profile", "title": "Your details", "layout": "wide", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "The name, email and phone we use for your cake orders.", "back": {"to": "account-home", "label": "Your cakes"}},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-3 mt-8 border-t border-dashed border-border pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-xl font-semibold", "text": "About you"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "We'll use these to tell you when your cake is ready."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.me", "fields": ["fullName", "email", "phone"], "submit": "Save details", "onDone": {"to": "account-home", "toast": "Your details are saved."}}
+          ]}
+        ]},
+        {"el": "p", "class": "@mutedNote mt-8", "children": [
+          "Looking for your password or two-step sign-in? ",
+          {"el": "a", "class": "@underlinedLink", "to": "account-settings", "text": "Open account settings"}
+        ]}
+      ]},
+      {"id": "account-settings", "surface": "account", "path": "/account/settings", "title": "Account settings", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Keep your sign-in safe and see where you're signed in."},
+        {"el": "div", "class": "mt-10 flex flex-col gap-12", "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] border-b border-dashed border-border pb-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Your sign-in details"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "The email and name you use to order cakes."}
+            ]},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile"]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] border-b border-dashed border-border pb-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Two-step sign-in"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Change your password, and turn two-step sign-in on or off to keep your account safer."}
+            ]},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["security"]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] border-b border-dashed border-border pb-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Where you're signed in"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Sign out any device you don't recognise."}
+            ]},
+            {"el": "sessions", "variant": "list"}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Close your account"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "If you no longer want to order from the bakery. Just changing a phone number? Edit your details instead."},
+              {"el": "a", "to": "my-profile", "class": "@underlinedLink mt-3 inline-block text-sm", "text": "Your details"}
+            ]},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "pickupTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M30 20 L66 20 Q74 20 74 28 L74 76 Q74 84 66 84 L30 84 Q22 84 22 76 L22 28 Q22 20 30 20 Z", "fill": "card", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.7},
+          {"kind": "circle", "cx": 48, "cy": 32, "r": 5, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "path", "d": "M48 27 C48 14 62 10 66 4", "fill": "none", "stroke": "primary", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 34, "y1": 54, "x2": 62, "y2": 54, "stroke": "foreground", "strokeWidth": 1.5, "strokeDasharray": "3 4", "opacity": 0.5},
+          {"kind": "circle", "cx": 58, "cy": 70, "r": 3, "fill": "mark", "stroke": "none"}
+        ]}
+      ],
+      "pipingRule": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M6 48 C14 36 22 60 30 48 C38 36 46 60 54 48 C62 36 70 60 78 48 C82 43 86 45 90 48", "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "round": true, "opacity": 0.55},
+          {"kind": "circle", "cx": 90, "cy": 48, "r": 3, "fill": "mark", "stroke": "none"}
+        ]}
+      ],
+      "accountOrderStub": {"params": {"r": {}}, "children": [
+        {
+          "el": "div",
+          "class": "flex flex-col gap-3 py-5 border-b border-dashed border-border md:flex-row md:items-center md:gap-6",
+          "let": {"step": {
+            "if": {"$r.state": "RECEIVED"},
+            "then": 1,
+            "else": {"if": {"$r.state": "BAKING"}, "then": 2, "else": {"if": {"$r.state": "READY"}, "then": 3, "else": 4}}
+          }},
+          "children": [
+            {"el": "a", "to": {"page": "my-order", "params": {"id": "$r.id"}}, "class": "flex flex-col gap-1 md:w-56 shrink-0", "children": [
+              {"el": "span", "class": "font-mono text-2xl font-semibold text-foreground", "text": "{date:$r.pickupAt}"},
+              {"el": "span", "class": "font-mono text-xs text-foreground/60", "text": "{time:$r.pickupAt} · {$r.reference}"}
+            ]},
+            {"el": "div", "class": "flex-1 min-w-0", "when": {"$r.state": ["RECEIVED", "BAKING", "READY", "COLLECTED"]}, "children": [
+              {"el": "steps", "variant": "dots", "current": "$step", "items": [
+                {"label": "Received"},
+                {"label": "Baking"},
+                {"label": "Ready"},
+                {"label": "Collected"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex-1", "when": {"$r.state": "CANCELLED"}, "children": [{"el": "p", "class": "@mutedNote", "text": "This order was cancelled."}]},
+            {"el": "div", "class": "flex items-center gap-4 md:justify-end", "children": [
+              {"el": "status", "value": "$r.state", "audience": "customer"},
+              {"el": "span", "class": "font-mono text-sm text-foreground/70", "text": "{money:$r.total}"},
+              {"el": "a", "to": {"page": "my-order", "params": {"id": "$r.id"}}, "class": "@underlinedLink text-sm", "text": "Open"},
+              {"el": "a", "to": "my-order-new", "class": "@underlinedLink text-sm", "text": "Order again"}
+            ]}
+          ]
+        }
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24 flex flex-col gap-5", "children": [
+        {"el": "p", "class": "font-mono text-sm text-foreground/60", "text": "Error 404"},
+        {"el": "h1", "class": "text-display font-semibold text-foreground", "text": "This tag has come off the box"},
+        {"el": "p", "class": "text-lede text-foreground/80", "text": "We could not find that page. The cake menu is a good place to start again."},
+        {"el": "a", "to": "our-cakes", "class": "@inkButton self-start", "text": "See our cakes"}
+      ]}
+    ]
+  }
+}

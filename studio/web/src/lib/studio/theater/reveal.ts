@@ -9,24 +9,35 @@ import type { BuildState } from '@/components/studio/build/build-state';
 import { machineMoves } from '@/components/studio/spec/workflow-model';
 import type { SpecState } from '@/lib/studio/spec-state';
 import type { Track } from './agents';
-import { liveTimes } from './director';
+import { firstScene, liveTimes } from './director';
 import type { Drafts, Milestones, Schedule, SceneKey } from './types';
 import { draftedPages, moveKey } from './world';
 
 /** A page or area being drafted live: it appears when it is first seen (the caller remembers when). */
 export const DRAFTED = -1;
 
-export type RevealInput = { schedule: Schedule; m: Milestones; t: number; spec: SpecState; drafts: Drafts; build: BuildState | null };
+/**
+ * `film`: the interview's film as the world draws it (lib/studio/brief/film.ts `Film`), when it does: its modules, and the module each
+ * workflow belongs to. Its workflows are laid out in a lane per module (`lane:<module>`, with the module's one-step actions as
+ * `flows:<module>`), timed here with the workflows they hold.
+ */
+export type RevealInput = {
+  schedule: Schedule; m: Milestones; t: number; spec: SpecState; drafts: Drafts; build: BuildState | null;
+  film?: { modules: { key: string }[]; flows: Record<string, { module: string }> } | null;
+};
 
 /** When each thing on the canvas appears, by key, from the schedule and the live scenes. */
 export function revealOf(th: RevealInput): Record<string, number> {
   const r: Record<string, number> = {};
   const R = th.schedule.reveal;
   const min = (xs: number[]) => (xs.length ? Math.min(...xs) : Number.POSITIVE_INFINITY);
+  const first = (k: SceneKey) => th.schedule.beats.find((x) => x.scene === k)?.start;
   for (const x of R.data.tables) r[`table:${x.id}`] = x.at;
   for (const x of R.data.relations) r[`rel:${x.id}`] = x.at;
   r.base = R.data.baseAt;
-  r['region:data'] = min(R.data.tables.map((x) => x.at));
+  // the database's heading: there while the camera arrives when it is the first scene, else from its scene's first beat (a live wait on it
+  // included: it is being created) or its first table, whichever comes first
+  r['region:data'] = firstScene(th.schedule) === 'data' ? 0 : Math.min(first('data') ?? Number.POSITIVE_INFINITY, min(R.data.tables.map((x) => x.at)));
   for (const m of R.flows.machines) {
     r[`flow:${m.key}`] = m.at;
     for (const s of m.states) r[`state:${m.key}:${s.id}`] = s.at;
@@ -41,16 +52,32 @@ export function revealOf(th: RevealInput): Record<string, number> {
   }
   r['flows:other'] = R.flows.otherAt;
   r['region:workflows'] = min([...R.flows.machines.map((m) => m.at), R.flows.otherAt]);
+  // the film's lanes: each with its first workflow (one with none, with the one-step actions), its one-step actions with the other flows
+  // (a run compiled from its Brief has them all settled from the start: the interview's film drew them)
+  if (th.film) {
+    const at = new Map<string, number>();
+    for (const m of R.flows.machines) {
+      const k = th.film.flows[m.key]?.module;
+      if (k) at.set(k, Math.min(at.get(k) ?? Number.POSITIVE_INFINITY, m.at));
+    }
+    for (const { key } of th.film.modules) {
+      r[`lane:${key}`] = Math.min(at.get(key) ?? Number.POSITIVE_INFINITY, R.flows.otherAt);
+      r[`flows:${key}`] = R.flows.otherAt;
+    }
+  }
   r['look:direction'] = R.look.directionAt;
   for (const s of R.look.swatches) r[`look:swatch:${s.id}`] = s.at;
   r['look:type'] = R.look.typeAt;
   r['look:name'] = R.look.nameAt;
   r['look:card'] = R.look.cardAt;
   r['look:wash'] = R.look.washAt;
-  const first = (k: SceneKey) => th.schedule.beats.find((x) => x.scene === k)?.start;
   r['region:look'] = Math.min(first('look') ?? Number.POSITIVE_INFINITY, R.look.directionAt);
   r.counts = R.demo.countsAt;
   r['region:demo'] = Math.min(first('demo') ?? Number.POSITIVE_INFINITY, R.demo.countsAt);
+  // a table's demo rows panel (`seed:<Model>`) and each row typed in it; a table the director has not timed (it times the tables it has sized) keeps its
+  // panel shut, never opened by the canvas on its own
+  for (const x of R.demo.panels) r[`seed:${x.id}`] = x.at;
+  for (const m of th.spec.order) r[`seed:${m}`] ??= Number.POSITIVE_INFINITY;
   for (const x of R.demo.rows) r[`demo:${x.model}:${x.i}`] = x.at;
   for (const p of R.demo.people) r[`person:${p.id}`] = p.at;
   // the site map: drafted pages are there as soon as they are drafted; the frame's pages when the scene shows them

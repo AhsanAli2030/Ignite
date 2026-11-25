@@ -28,7 +28,7 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
   adminOf, adminRole, authOf, baseTables, briefSchema, cleanSay, cleanSpecTitle, deriveContract, demoKey, lookKey, manifestRole, mentionsAdmin, modelName, roleName, seedKey, workflowKey,
-  type AppAuth, type Brief, type BriefLook, type Contract, type ScreenPage, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
+  type AppAuth, type Brief, type BriefLook, type Contract, type DbStep, type JobEvent, type ScreenPage, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
@@ -38,7 +38,7 @@ import { FAMILY_WIDGETS } from '../../../tools/modctl/src/app/views/widgets-fami
 import { componentEls, publicSiteOf } from 'studio-shared';
 import { appIndustryNotes } from './site/industry.ts';
 import { abort, costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
-import { ArtSchema, designSource, keptAxes, matchAppLook, tailorProblems, type Art, type StoredLook } from './app-library.ts';
+import { ArtSchema, designSource, keptAxes, matchAppLook, savedLooksOnly, tailorProblems, type Art, type StoredLook } from './app-library.ts';
 import { authProblem } from './auth.ts';
 import { effort, model, modelLabel, modelProblem } from './models.ts';
 import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, domainOf, plannerAgent, tierOf, type AcceptanceCase, type Behaviours, type Tier } from './behaviours.ts';
@@ -79,11 +79,20 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 
 /**
  * `mode look`: only a new look ("Try another look" on a planned app); the data model, workflows, screens and demo data stay as they are.
+ * `mode prelook`: the Brief prepared before Approve (a LOOK job, while the interview goes on), into the job's own folder and never into
+ * specs/, gen-projects/ or a database: the look (`look.out.json`), the demo rows (`demo.out.json`) and the generator's data check of the
+ * data model those rows were made for (`check.out.json`, run on the job's own copy of the spec; its verdict rides in the rows as
+ * `checked`). When no rows come from it (no skeleton, a skeleton that doesn't compile, a seed that fails, rows that still fit), it
+ * says so at once with `demo.none`, so a Spec following it stops waiting for them.
  * `mode prelook --another`: "Try another look" before Approve: the look is designed anew (no saved design is reused) and drawn away from the
  * look the Brief has now, as `look` draws away from the app's last one; nothing else is made again.
  * `through`: approved with the Brief (one run, no Approve Spec): a Build follows this run (pages-run --follow), so the
  * manifest goes on disk as soon as it can, the site map's frame stays as it was once mapping starts, and every page's
  * map lands in screens.json the moment it passes; `sitemap.done` in the job folder says the mapping is over.
+ * The app's database, as `build` and `edit` load it (`app:data`), is told step by step as `spec.db` events: `creating` when the load
+ * begins, `pushed` once the tables are in it, `loaded` once the demo rows are, `ready` when `data.ready` is written (`through` only),
+ * and `failed` when the database refuses the data (a fix round then begins again with `creating`). An edit tells it too: the Build
+ * page leaves an edit's database out of its film (it reads the run as an edit by its `spec.snapshot`).
  */
 type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove' | 'prelook'; prompt?: string; target?: string; maxCost: number; specRoot?: string; prep?: string; through?: boolean; another?: boolean };
 
@@ -152,6 +161,15 @@ const spec = {
 type Look = { theme: unknown; brand: unknown; design: Record<string, unknown> };
 
 const lane = (l: LaneKey, state: LaneState, text?: string) => emit({ type: 'lane', lane: l, state, ...(text ? { text } : {}) });
+/** One step of the app's database (`spec.db`), as the Build plays it: "Database is being created", then the demo rows. */
+const db = (step: DbStep, more: Omit<Extract<JobEvent, { type: 'spec.db' }>, 'type' | 'step'> = {}) => emit({ type: 'spec.db', step, ...more });
+/**
+ * A line of app:data that says the tables are in the database: Prisma's own, once its push is over ("Your database is now in sync with
+ * your Prisma schema.", or "The database is already in sync with the Prisma schema." when there was nothing to change, as on every load
+ * after the first), or the generator's, as the demo rows begin ("  db: seed …"). Prisma's line comes straight from its own process, so
+ * it is heard as soon as it is printed, whatever the generator's own output waits for.
+ */
+const PUSHED = /^\s*db: seed\b|in sync with (your|the) (Prisma )?schema/i;
 /** The role names a spec may use: the brief's (ADMIN only when it is the brief's administrator), and USER. */
 const knownRoles = () => new Set([...(spec.admin ? ['ADMIN'] : []), 'USER', ...spec.roles.map((r) => r.name)]);
 /** The app's roles, as the agents are shown them. */
@@ -922,17 +940,23 @@ async function seed(a: Args, brief: Brief, final: boolean) {
 
 /** The demo rows the job preparing the Brief made, once they landed (followed with --prep). */
 let prepRows: Brief['demo']['seed'] | null = null;
+/** What the job preparing the Brief writes in its folder, instead of demo.out.json, when no demo rows are coming from it. */
+const DEMO_NONE = 'demo.none';
 
 /**
  * A file the job still preparing the Brief writes (`--prep <its folder>`), as soon as it is there: null when that job
  * ended without it, or after `ms`. The Spec never waits for the job, only for the one thing it follows this way.
+ * `none`: the file that job writes when this one isn't coming (`demo.none`: its demo half gave up, or had nothing to
+ * make), so the Spec stops waiting then, not only when the whole job is over (its look takes a minute more).
  */
-async function fromPrep(a: Args, file: string, ms = 8 * 60_000): Promise<unknown> {
+async function fromPrep(a: Args, file: string, ms = 8 * 60_000, none?: string): Promise<unknown> {
   if (!a.prep) return null;
-  const at = path.join(a.prep, file);
+  const prep = a.prep;
+  const at = path.join(prep, file);
+  const over = () => existsSync(path.join(prep, 'prep.end')) || (!!none && existsSync(path.join(prep, none)));
   for (const end = Date.now() + ms; Date.now() < end && !abort.signal.aborted; await new Promise((r) => setTimeout(r, 1000))) {
     if (existsSync(at)) return readJson(at);
-    if (existsSync(path.join(a.prep, 'prep.end'))) return existsSync(at) ? readJson(at) : null;
+    if (over()) return existsSync(at) ? readJson(at) : null;
   }
   return null;
 }
@@ -954,7 +978,7 @@ async function rowsFromBrief(a: Args, brief: Brief, final: boolean): Promise<boo
   const fits = (x: Brief['demo']['seed'] | null | undefined) => !!x && x.key === currentSeedKey(brief);
   if (!fits(brief.demo.seed) && a.prep && !prepRows) {
     lane('seed', 'working', 'Finishing the demo data from your brief');
-    prepRows = (await fromPrep(a, 'demo.out.json')) as Brief['demo']['seed'] | null;
+    prepRows = (await fromPrep(a, 'demo.out.json', undefined, DEMO_NONE)) as Brief['demo']['seed'] | null;
   }
   const s = (fits(brief.demo.seed) ? brief.demo.seed : prepRows ?? brief.demo.seed) ?? undefined;
   if (!s) return false;
@@ -1107,23 +1131,42 @@ function localDb(slug: string): boolean {
 /**
  * The data model and the demo data into the app's own database (app:data): proven here, while the spec can
  * still change, never left for the end of a build where the seed is locked.
+ * Each real moment of it is told as `spec.db` (the Build's "Database is being created"): `creating` as it begins (with the
+ * tables the data model gives it, and `fresh` when the app has no project yet, so its shell is made first: the slow load),
+ * `pushed` the moment app:data says the tables are in the database (PUSHED; else just before `loaded`, later but never
+ * early), `loaded` with the demo rows and the people in it, and `failed` when the database refuses them. The lane keeps its
+ * words, which older pages and older runs are read by.
  */
 async function loadData(a: Args): Promise<Issue[]> {
   lane('seed', 'working', 'Loading the demo data into the database');
-  let r = await cli(['app:data', a.slug]);
+  const tables = spec.entities.size;
+  db('creating', { tables, fresh: !existsSync(path.join(ROOT, 'gen-projects', a.slug)) });
+  let pushed = false;
+  const onLine = (line: string) => {
+    if (pushed || !PUSHED.test(line)) return;
+    pushed = true;
+    db('pushed', { tables });
+  };
+  let r = await cli(['app:data', a.slug], undefined, onLine);
   if (r.code !== 0 && DATA_LOSS.test(`${r.out}\n${r.err}`)) {
     // the data model changed under rows an earlier load left (a half-loaded seed, or the spec's last version): not
     // the model's fault, so never an agent's to fix — the app's own development database is rebuilt instead
     if (!localDb(a.slug)) {
-      emit({ type: 'error', message: `The app's database refused the new data model, and it isn't a local development database, so Studio won't clear it.`, phase: 'check' });
+      const refused = `The app's database refused the new data model, and it isn't a local development database, so Studio won't clear it.`;
+      db('failed', { reason: refused });
+      emit({ type: 'error', message: refused, phase: 'check' });
       process.exit(2);
     }
     log('app:data: the database refused the model change (data loss): rebuilding the app\'s development database');
     lane('seed', 'working', 'The data model changed under the demo data: rebuilding the app\'s database');
-    r = await cli(['app:data', a.slug, '--reset-db'], { PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: RESET_CONSENT });
+    // (still the same `creating`: the database is being made again, from the same data model)
+    r = await cli(['app:data', a.slug, '--reset-db'], { PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: RESET_CONSENT }, onLine);
   }
   if (r.code === 0) {
     const n = /with (\d+) people and (\d+) rows/.exec(r.out);
+    // a load that printed neither line still had its tables in before its rows
+    if (!pushed) db('pushed', { tables });
+    db('loaded', { tables, ...(n ? { people: Number(n[1]), rows: Number(n[2]) } : {}) });
     lane('seed', 'done', n ? `${n[2]} rows in the database` : 'In the database');
     return [];
   }
@@ -1132,6 +1175,7 @@ async function loadData(a: Args): Promise<Issue[]> {
   const why = /seed: \w+ row \d+[^\n]*/.exec(text)?.[0] ?? text.split('\n').map((l) => l.trim()).filter(Boolean).slice(-2).join(' · ');
   log(`app:data failed: ${text.slice(-1200)}`);
   const issue: Issue = { level: 'error', where: 'seed/catalog.json', message: `The database refused the demo data: ${why.slice(0, 400)}` };
+  db('failed', { tables, reason: why.slice(0, 200) || 'The database refused the demo data' });
   emit({ type: 'spec.issue', level: issue.level, where: issue.where, message: issue.message });
   emit({ type: 'spec.check', ok: false, errors: 1, warnings: 0, round: 0 });
   lane('seed', 'working', 'The database refused the demo data: fixing the data model');
@@ -1290,7 +1334,7 @@ async function mapPages(a: Args) {
     },
     onProgress: (done, all) => lane('screens', 'working', `Mapping pages — ${done} of ${all} mapped`),
     // each mapper on the Build page's agents: what it maps, then how many it mapped
-    onLane: (l) => emit({ type: 'build.agent', id: l.id, label: l.label, model: modelLabel(model('PLAN')), state: l.state, text: l.text }),
+    onLane: (l) => emit({ type: 'build.agent', id: l.id, label: l.label, model: modelLabel(model('PLAN')), state: l.state, text: l.text, pages: l.pages }),
     only: designed,
   });
   log(`site map: ${n} of ${total} pages mapped in ${Math.round((Date.now() - started) / 1000)} s`);
@@ -1305,10 +1349,14 @@ function markSitemap(a: Args, at: { frame: boolean; mapped: number; total: numbe
   writeFileSync(path.join(a.dir, 'sitemap.done'), `${JSON.stringify({ ...at, at: new Date().toISOString() })}\n`);
 }
 
-/** `data.ready` in the job folder: the data model, workflows and demo data are final and loaded (the Build starts the app). */
+/**
+ * `data.ready` in the job folder: the data model, workflows and demo data are final and loaded (the Build starts the app).
+ * Told as the database's last step (`spec.db ready`): until now the web could not see it.
+ */
 function markDataReady(a: Args) {
   if (!a.through) return;
   writeFileSync(path.join(a.dir, 'data.ready'), `${JSON.stringify({ at: new Date().toISOString() })}\n`);
+  db('ready');
 }
 
 async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
@@ -1344,6 +1392,8 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
  * The demo rows for the Brief, as the Spec stage makes them (the data model compiled from the skeleton, the Brief's
  * own names, the seed generator's words for everything else), written to <jobDir>/demo.out.json with the
  * key of the data model they were made for. False for a Brief without a skeleton that compiles: the Spec makes them.
+ * The rows are written first, whole, so a Spec following this job takes them at once; then the generator checks the data
+ * model they were made for (prelookCheck), and its verdict is added to them (`checked`) when the check is of those rows.
  */
 async function prepareDemo(a: Args, brief: Brief): Promise<boolean> {
   if (brief.skeleton !== 1) { log('demo data: the brief has no skeleton — made with the spec'); return false; }
@@ -1380,9 +1430,56 @@ async function prepareDemo(a: Args, brief: Brief): Promise<boolean> {
     names: readJson(path.join(dir, 'names.json')) ?? {},
     ...lastSeed,
   };
-  writeFileSync(path.join(a.dir, 'demo.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+  // (written beside and renamed: a Spec following this job reads it the moment it is there, never half of it)
+  writeAtomic(path.join(a.dir, 'demo.out.json'), `${JSON.stringify(out, null, 2)}\n`);
   log(`demo data for the brief: ${lastSeed.rows} rows, ${lastSeed.people} people`);
+  const check = await prelookCheck(a, out.key);
+  if (check && check.key === out.key) {
+    try {
+      writeAtomic(path.join(a.dir, 'demo.out.json'), `${JSON.stringify({ ...out, checked: { ok: check.ok, errors: check.errors, warnings: check.warnings } }, null, 2)}\n`);
+    } catch (e) {
+      log(`data check: not added to the demo rows (${(e as Error).message})`);
+    }
+  }
   return true;
+}
+
+/** How many of the data check's findings check.out.json keeps (the errors first). */
+const CHECK_ISSUES = 20;
+
+/**
+ * The generator's data check (`app:check --scope=data --strict-behaviour`, as the Spec's own check runs it) of the data model the
+ * Brief's demo rows were made for, before Approve. It runs on this job's own copy of the spec (`--spec`), never on specs/<slug>,
+ * which before Approve can be another app's of the same name; and the generator only plans in memory, so nothing reaches a
+ * database or gen-projects/. Its verdict lands in check.out.json, keyed by the rows' key (seedKey), with its first findings: no
+ * repair, no agent, no event. Never throws: a check that can't run is only logged, and the rows go without one (null).
+ */
+async function prelookCheck(a: Args, key: string): Promise<{ key: string; ok: boolean; errors: number; warnings: number } | null> {
+  try {
+    if (!a.specRoot) {
+      log('data check: this run has no spec folder of its own — not checked');
+      return null;
+    }
+    const r = await cli(['app:check', a.slug, '--scope=data', '--json', '--strict-behaviour', `--spec=${specDir(a)}`]);
+    const j = lastJson(r.out) as { errors?: Issue[]; warnings?: Issue[] } | null;
+    if (!j) {
+      log(`data check: the checker could not run (exit ${r.code}): ${(r.out + r.err).trim().split('\n').slice(-2).join(' ').slice(0, 300)}`);
+      return null;
+    }
+    const errors = j.errors ?? [];
+    const warnings = j.warnings ?? [];
+    const issues = [
+      ...errors.map((i) => ({ level: 'error' as const, where: i.where, message: i.message })),
+      ...warnings.map((i) => ({ level: 'warning' as const, where: i.where, message: i.message })),
+    ].slice(0, CHECK_ISSUES);
+    const out = { key, ok: errors.length === 0, errors: errors.length, warnings: warnings.length, issues, at: new Date().toISOString() };
+    writeAtomic(path.join(a.dir, 'check.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+    log(`data check of the brief's data model: ${out.ok ? 'clean' : `${out.errors} error(s)`}, ${out.warnings} warning(s)${out.ok ? '' : ` — ${errors.slice(0, 2).map((i) => i.message).join(' · ').slice(0, 300)}`}`);
+    return { key, ok: out.ok, errors: out.errors, warnings: out.warnings };
+  } catch (e) {
+    log(`data check: ${(e as Error).message} — not checked`);
+    return null;
+  }
 }
 
 /** The Brief's look when it was made for the Brief as it is now and still checks; null otherwise (it is designed afresh). */
@@ -1537,7 +1634,7 @@ async function main() {
   lookPerson = { colours: person.colours, fonts: person.fonts, named: [pal.canvas, pal.ink, pal.accent].map((c) => c.trim()).filter(Boolean) };
   // a fresh direction, away from what the last apps drew (and, for "Try another look", from this app's own last
   // one); a new look keeps the navigation the screens were planned for
-  const prev = a.mode === 'look' ? (readJson(path.join(specDir(a), 'look.json')) as { seedIds?: SeedIds; seed?: Record<string, string> } | null) : null;
+  const prev = a.mode === 'look' ? (readJson(path.join(specDir(a), 'look.json')) as { seedIds?: SeedIds; seed?: Record<string, string>; library?: { id: string } } | null) : null;
   const prevIds: SeedIds = prev?.seedIds ?? (prev?.seed ? seedIdsOf(prev.seed) : {});
   // the library first: a saved look that suits this app keeps its structure and is made this business's own, for much less than
   // designing one. "Try another look" always gets a new one
@@ -1547,15 +1644,24 @@ async function main() {
   const briefLook = a.mode === 'build' ? usableBriefLook(brief) : null;
   // before Approve there is no folder to take the app's last draw from: "another look" draws away from the look the Brief has (a library design is not reused)
   const awayFrom = a.another && brief.look ? brief.look.direction.seedIds as SeedIds : null;
-  const afresh = () => ((a.mode === 'build' || a.mode === 'prelook') && !a.another ? matchAppLook(a.slug, brief) : Promise.resolve(null)).then((match) => {
+  // Settings' "saved looks only": the best-rated saved look is tailored whatever it scored, "Try another look" included (the next best,
+  // never the one the app has); a new look is designed only when no saved look could be rated
+  const savedOnly = savedLooksOnly();
+  const anotherTry = a.another || a.mode === 'look';
+  const wearing = a.another ? brief.look?.direction.library?.id : prev?.library?.id;
+  const findSaved = () => (savedOnly && (a.mode === 'build' || a.mode === 'prelook' || a.mode === 'look')
+    ? matchAppLook(a.slug, brief, { savedOnly: true, at: 0, ...(anotherTry && wearing ? { exclude: [wearing] } : {}) })
+    : (a.mode === 'build' || a.mode === 'prelook') && !a.another ? matchAppLook(a.slug, brief) : Promise.resolve(null));
+  const afresh = () => findSaved().then((match) => {
     const reuse = match?.chosen ?? null;
-    if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
+    if (savedOnly) log(`app design library: saved looks only — ${reuse ? `using the best-rated saved look ${reuse.look.id} (${reuse.score}/10, ${match?.considered} considered): ${reuse.why}` : `no saved look could be rated (${match?.considered ?? 0} considered): designing a new one instead`}`);
+    else if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
     const history = seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug });
     const drawn = drawSeed(
       awayFrom ? historyWithLook(history, a.slug, awayFrom) : history,
       { hueBands: recentHueBands(ROOT, a.slug) },
       // the shape the person asked for in their own words is kept, whatever else is drawn
-      { ...(reuse ? keptAxes(reuse.look) : a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
+      { ...(reuse ? keptAxes(reuse.look) : {}), ...(a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
     );
     const designSeed = drawn.seed;
     lookIds = drawn.ids;   // lookIssues holds the look to no hue when the person named colours (what seedPrompt did not offer), and to the drawn one when they did not
@@ -1570,7 +1676,7 @@ async function main() {
       return agent;
     };
     const designLook = () => {
-      const source = designSource(match, a.another ? 'look' : a.mode === 'prove' || a.mode === 'prelook' ? 'build' : a.mode);
+      const source = designSource(match, a.another ? 'look' : a.mode === 'prove' || a.mode === 'prelook' ? 'build' : a.mode, savedOnly);
       writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
       emit({ type: 'spec.direction', ...dir, source });
       lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
@@ -1645,8 +1751,9 @@ async function main() {
   const rulesText = () => (spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '');
   let screens: Agent | null = null;
 
-  // when the interview finishes: the look and the demo data, side by side, each into the Brief, so Approve finds them
-  // ready. Each is made only when the Brief hasn't one that still fits it
+  // while the interview goes on, once the Brief is written: the look and the demo data, side by side, each into the Brief,
+  // so Approve finds them ready, and the generator's data check of the data model the rows were made for. Each is made only
+  // when the Brief hasn't one that still fits it. Nothing goes into specs/, gen-projects/ or a database: the app has none yet
   if (a.mode === 'prelook') {
     emit({ type: 'phase', phase: 'design', label: 'Preparing the look and the demo data' });
     const lookPart = async (): Promise<boolean> => {
@@ -1667,13 +1774,25 @@ async function main() {
           source: drawn.source, ...(drawn.library ? { library: drawn.library } : {}),
         },
       };
-      writeFileSync(path.join(a.dir, 'look.out.json'), `${JSON.stringify(out, null, 2)}\n`);
+      // (written beside and renamed: a Spec following this job reads it the moment it is there, never half of it)
+      writeAtomic(path.join(a.dir, 'look.out.json'), `${JSON.stringify(out, null, 2)}\n`);
       log(`look for the brief: ${out.direction.source.kind} · ${out.direction.summary}`);
       return true;
     };
+    const demoPart = async (): Promise<boolean> => {
+      const ok = await prepareDemo(a, brief).catch((e) => { log(`demo data: ${(e as Error).message}`); return false; });
+      // no rows from this job (none to make, or they could not be made): a Spec following it is told now, and makes them
+      // itself at once instead of waiting for the end of this job, a minute later, when the look is done
+      if (!existsSync(path.join(a.dir, 'demo.out.json'))) {
+        try {
+          writeFileSync(path.join(a.dir, DEMO_NONE), `${JSON.stringify({ why: ok ? 'the brief’s rows still fit' : 'not made here: the Spec makes them', at: new Date().toISOString() })}\n`);
+        } catch { /* the folder is gone */ }
+      }
+      return ok;
+    };
     const [lookOk, demoOk] = await Promise.all([
       lookPart().catch((e) => { log(`look: ${(e as Error).message}`); return false; }),
-      prepareDemo(a, brief).catch((e) => { log(`demo data: ${(e as Error).message}`); return false; }),
+      demoPart(),
     ]);
     log(`brief prepared: look ${lookOk ? 'ready' : 'not made'} · demo data ${demoOk ? 'ready' : 'not made'}`);
     emit({ type: 'phase', phase: 'done', label: 'Done' });

@@ -6,12 +6,16 @@ import { Prisma, type BuildJob, type Brief as BriefRow, type Message as MessageR
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, claudeProblem } from './paths';
 import { parsePatches, refuseChange, writeBrief } from './brief-write';
-import { InterviewRuns } from './interview-runs';
+import { InterviewRuns, reading } from './interview-runs';
 import { seededLogins, type Login } from './logins';
 import { PictureCache } from './pictures';
 import { PreviewService, previewHost } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { DEPTHS, PROJECT_ARCHIVED, applyPatch, briefReady, briefSchema, coverage, emptyBrief, emptySiteBrief, lint, questionsLeft, readAskDetails, readAskLead, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type AskControl, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import {
+  DEPTHS, PROJECT_ARCHIVED, answersText, roundsOf, applyPatch, briefReady, briefSchema, coverage, emptyBrief, emptySiteBrief, formOf, interviewStateOf, lint, readAskDetails, readAskLead, readEffects,
+  readInterview, siteBriefSchema, siteCoverage, siteReady,
+  type AnswerEffects, type AnswersBody, type AskControl, type BatchAnswer, type BatchQuestion, type Brief, type BriefPatch, type InterviewState, type MessageForm, type ModelSpend, type TilePicture,
+} from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -61,15 +65,23 @@ export type ProjectView = {
   spec: { jobId: string; number: number; status: string; approvedAt: string | null; editing: boolean; endedAt: string | null } | null;
   /** A change from the Preview is being applied to the running app. */
   changing: boolean;
-  /** Tab gates: the interview is complete enough to review; the brief as it is now (its latest version) is approved; a spec is approved. */
+  /**
+   * Tab gates: the interview is complete enough to review (an app's when its brief is buildable and its interview is done, or is an older
+   * one that never finished: questions still waiting keep it closed); the brief as it is now (its latest version) is approved; a spec is approved.
+   */
   briefReady: boolean;
   briefApproved: boolean;
   specApproved: boolean;
-  preview: { webUrl: string; awake: boolean; logins: { label: string; email: string; password: string }[] } | null;
+  /** `logins`: the demo people one can sign in as, one per role (`role`: the role's own key; none for an older app's hand-listed accounts). */
+  preview: { webUrl: string; awake: boolean; logins: Login[] } | null;
   /** API path of the app's screenshot (cache-busted by its version), or null when there is none yet. */
   thumb: string | null;
-  /** True while Studio is writing the interview's opening question or reading an answer. */
+  /** True while Studio reads for the interview: an app's description or its answers, a website's opening question or an answer. A change the person asked for is read quietly. */
   thinking: boolean;
+  /** Where an app's interview stands (studio-shared `InterviewState`): `done` once its brief is approved. Null for a website, whose interview asks one question a turn. */
+  interview: InterviewState | null;
+  /** Why an app's last read stopped, while its interview is stalled (or is an older one that a read could not finish): the page says it beside Try again. Null otherwise. */
+  interviewError: string | null;
   /** A website started from a URL, and its latest Explore job. Null on one started with the interview. */
   source: { url: string } | null;
   explore: { jobId: string; status: string } | null;
@@ -80,19 +92,22 @@ export type ProjectView = {
   picture?: TilePicture | null;
 };
 
-/** The opening question when Claude can't write one: about the business, not the software. It is open-ended, so it is stored as `words`: the page draws the composer, with the answers to start from. */
-export const FIRST_QUESTION = {
-  text: 'Tell me a little about the business behind this: who runs it, roughly how big is it, and how is this handled today?',
-  dimension: 'purpose',
-  suggestions: ['A small team, on spreadsheets and email today', 'A growing business, outgrowing our current tool', 'I’m building it for a client'],
-  control: { kind: 'words' as const },
-};
+/**
+ * The round of an app's interview that waits for its answers (the latest: the first, or the follow-up): the questions message's id, which round it is
+ * (`batch`, 1 or 2), and its questions as the card draws them.
+ */
+export type OpenRound = { id: string; batch: number; questions: BatchQuestion[] };
 
 @Injectable()
 export class ProjectsService implements OnModuleInit {
   private readonly log = new Logger('Projects');
   /** Each project's tile picture, drawn again only when its brief or plan files change. */
   private readonly pictures = new PictureCache(undefined, (slug, e) => this.log.warn(`no tile picture for "${slug}": ${e instanceof Error ? e.message.slice(0, 200) : e}`));
+  /**
+   * Why an app's last read stopped, by project id: the sentence the page shows beside Try again. The interview service sets it when a
+   * read fails and clears it when the next one starts. Kept in memory only: after a restart a stalled interview says no reason.
+   */
+  readonly interviewErrors = new Map<string, string>();
 
   constructor(private readonly prisma: PrismaService, private readonly preview: PreviewService, private readonly usage: UsageService, private readonly runs: InterviewRuns) {}
 
@@ -163,7 +178,14 @@ export class ProjectsService implements OnModuleInit {
     const sourceUrl = p.kind === 'SITE' ? (brief?.data as { source?: { url?: string } } | undefined)?.source?.url ?? null : null;
     // a site that has been explored opens its Brief even with gaps: that page is where they get filled in
     const explored = !!sourceUrl && explores.some((j) => j.status === 'PASSED') && !explores.some(active);
-    const briefReady = briefApproved || (sourceUrl ? explored : !!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
+    const run = this.runs.live(p.id);
+    const thinking = reading(run);
+    // an app's interview, from its messages' forms: read while its brief is being drafted (one more query), and over once the brief is approved
+    const interview = p.kind === 'SITE' ? null : briefApproved ? 'done' : await this.interviewState(p, thinking);
+    // an app's brief opens once it is buildable and its interview is done, or is an older one that never finished (Studio can wrap it up,
+    // or the person approves it as it is): never while the round waits for its answers, or while Studio is still reading. The look made
+    // ahead of Approve does not wait for that (`briefOpen`): it starts when the round is shown
+    const briefReady = briefApproved || (sourceUrl ? explored : !!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief) && (interview === 'done' || interview === 'legacy')));
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'
       : explores.some(active) ? 'EXPLORING'
@@ -177,7 +199,6 @@ export class ProjectsService implements OnModuleInit {
     // A running app without Studio's own screenshot gets one in the background.
     if (passed && awake && !this.preview.hasSnap(p.slug)) void this.preview.snap(p.slug, passed.webPort);
     const thumb = passed ? this.preview.thumb(p.slug) : null;
-    const run = this.runs.live(p.id);
     return {
       id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: p.kind,
       coverage: this.coverageOf(p.kind, brief), briefVersion: brief?.version ?? 1,
@@ -188,7 +209,10 @@ export class ProjectsService implements OnModuleInit {
       briefReady, briefApproved, specApproved: specs.some((j) => j.approvedAt) || builds.length > 0,
       preview: passed ? { webUrl: `http://${previewHost()}:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
-      thinking: run === 'opening' || run === 'turn',   // an edit is read quietly: it asks nothing
+      thinking,
+      interview,
+      // the reason is the stalled read's; an older interview that a read could not wrap up says it too
+      interviewError: interview === 'stalled' || interview === 'legacy' ? this.interviewErrors.get(p.id) ?? null : null,
       source: sourceUrl ? { url: sourceUrl } : null,
       explore: sourceUrl && explores[0] ? { jobId: explores[0].id, status: explores[0].status } : null,
       costUsd: cache?.costUsd ?? (await this.usage.totals([p.id])).get(p.id) ?? 0,
@@ -204,6 +228,24 @@ export class ProjectsService implements OnModuleInit {
 
   private appBriefReady(row: BriefRow) {
     return briefReady(this.briefData(row));
+  }
+
+  /**
+   * Where an app's interview stands (studio-shared `interviewStateOf`), from one read of its messages' roles and forms, and the round
+   * waiting for its answers while it is asking: always the latest, with its place among the rounds (`roundsOf`). `thinking`: whether Studio is reading: by default, whether a run of the project's that
+   * reads is under way; a route that has just begun its own run asks with false, for the state that run found.
+   */
+  async interviewOf(p: Pick<ProjectRow, 'id'>, thinking = reading(this.runs.live(p.id))): Promise<{ state: InterviewState; round: OpenRound | null }> {
+    const rows = await this.prisma.message.findMany({ where: { projectId: p.id }, orderBy: { createdAt: 'asc' }, select: { id: true, role: true, form: true } });
+    const state = interviewStateOf(rows, thinking);
+    const last = rows.at(-1);
+    const form = state === 'asking' && last ? formOf(last) : null;
+    return { state, round: last && form?.kind === 'questions' ? { id: last.id, batch: roundsOf(rows).at(-1)?.batch ?? 1, questions: form.questions } : null };
+  }
+
+  /** Where an app's interview stands (see `interviewOf`). */
+  async interviewState(p: Pick<ProjectRow, 'id'>, thinking?: boolean): Promise<InterviewState> {
+    return (await this.interviewOf(p, thinking)).state;
   }
 
   /** The score always comes from the brief as it is now, so it can't go stale when the scoring changes. */
@@ -392,6 +434,8 @@ export class ProjectsService implements OnModuleInit {
       ...(m.control != null ? { control: m.control } : {}), ...(m.focus ? { focus: m.focus } : {}),
       /** What each suggestion would do to the brief (item 5), by index; null when the interviewer has written none (yet). */
       effects: effects?.some(Boolean) ? effects : null,
+      /** An app interview's form on the message (its round, the person's answers, or its end), as studio-shared reads it; null for none, and for one that does not read (an older interview's). */
+      form: formOf(m),
       createdAt: m.createdAt.toISOString(),
     };
   }
@@ -418,16 +462,47 @@ export class ProjectsService implements OnModuleInit {
     return this.addMessage(projectId, { role: 'PERSON', text });
   }
 
-  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[]; label?: string; about?: string; lead?: string[]; details?: (string | null)[] | null; control?: AskControl; focus?: string }) {
+  /** Keeps a message. `form`: an app interview's form on it (its round, the person's answers, or its end), written as the caller made it: the caps are the caller's. */
+  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[]; label?: string; about?: string; lead?: string[]; details?: (string | null)[] | null; control?: AskControl; focus?: string; form?: MessageForm }) {
     const row = await this.prisma.message.create({
       data: {
         projectId, role: m.role, text: m.text, dimension: m.dimension ?? null, suggestions: (m.suggestions ?? []) as Prisma.InputJsonValue, label: m.label || null, about: m.about || null,
         lead: m.lead?.length ? (m.lead as Prisma.InputJsonValue) : undefined, details: m.details ? (m.details as Prisma.InputJsonValue) : undefined,
         control: m.control ? (m.control as Prisma.InputJsonValue) : undefined, focus: m.focus || undefined,
+        form: m.form ? (m.form as unknown as Prisma.InputJsonValue) : undefined,
       },
     });
     await this.touch(projectId);
     return row;
+  }
+
+  /**
+   * The person's answers to an app's round (`questions`: the round, as its message holds it; `batch`: which round, 1 or 2), kept as one
+   * message: its words for any reader without the form (`answersText`, which heads a follow-up's as one), and the answers form, with the
+   * round's batch, that the next read gets. The answers are kept to what the card could send:
+   * one per question of the round, the answers it offered (a stale draft's other labels are dropped; a single pick keeps one), a number
+   * only on a number question, and the person's own words trimmed. An answer that says nothing that reads is left out, and so is blank:
+   * Studio's pick, which the brief already holds. Only a multi with nothing ticked says something: the person's own "None".
+   */
+  async addAnswers(projectId: string, body: AnswersBody, questions: BatchQuestion[], batch = 1) {
+    const answers = questions.flatMap((q): BatchAnswer[] => {
+      const a = body.answers.find((x) => x.id === q.id);
+      if (!a) return [];
+      const labels = new Set(q.suggestions.map((s) => s.label));
+      const picked = [...new Set(a.selected.filter((l) => labels.has(l)))];
+      const selected = q.control.kind === 'multi' ? picked : picked.slice(0, 1);
+      const value = q.control.kind === 'number' && typeof a.value === 'number' && Number.isFinite(a.value) ? a.value : undefined;
+      const other = a.other.trim();
+      // a pick that named nothing on the card (every label stale) is no answer, not a multi's "None"
+      if (!selected.length && value === undefined && !other && (q.control.kind !== 'multi' || a.selected.length)) return [];
+      return [{ id: q.id, selected, ...(value === undefined ? {} : { value }), other }];
+    });
+    const note = body.note.trim();
+    return this.addMessage(projectId, {
+      role: 'PERSON',
+      text: answersText(questions, answers, note, batch),
+      form: { kind: 'answers', batch, questionsId: body.questionsId, answers, note },
+    });
   }
 
   /** Keeps what each of a question's suggestions would do to the brief (the interviewer's `preview_answers`). */
@@ -445,7 +520,7 @@ export class ProjectsService implements OnModuleInit {
     return { version: row.version, data: this.briefData(row), coverage: row.coverage, approvedAt: iso(row.approvedAt), createdAt: row.createdAt.toISOString() };
   }
 
-  /** Where the interview stands (studio-shared `readInterview`): the answers given and the topics asked about, from one read of the project's messages. */
+  /** Where a website's interview stands (studio-shared `readInterview`): the answers given and the topics asked about, from one read of the project's messages. An app's is `interviewOf`. */
   async interviewed(projectId: string) {
     return readInterview(await this.prisma.message.findMany({ where: { projectId }, orderBy: { createdAt: 'asc' }, select: { role: true, dimension: true } }));
   }
@@ -460,8 +535,11 @@ export class ProjectsService implements OnModuleInit {
       ...this.briefVersionView(cur),
       detail: coverage(data),
       lint: lint(data),
-      /** The questions the interview has left: null once the version is approved (it is not being interviewed any more). */
-      left: cur.approvedAt ? null : questionsLeft(data, (await this.interviewed(p.id)).answered),
+      /**
+       * The questions the interview has left: always null for an app, whose interview reads the description and asks at most two
+       * rounds (each round is on its message). A website's brief view (SiteService) still counts them.
+       */
+      left: null as number | null,
       versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: iso(v.approvedAt), createdAt: v.createdAt.toISOString() })),
     };
   }

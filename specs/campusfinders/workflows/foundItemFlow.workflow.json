@@ -1,0 +1,36 @@
+{
+  "kind": "stateMachine",
+  "name": "foundItemFlow",
+  "label": "Found item lifecycle",
+  "subject": "FoundItem",
+  "initial": "REPORTED",
+  "states": ["REPORTED", "STORED", "RESERVED", "RETURNED", "EXPIRED"],
+  "final": ["RETURNED", "EXPIRED"],
+  "transitions": [
+    {"action": "receive", "label": "Receive at desk", "from": ["REPORTED"], "to": "STORED", "roles": "DESK_STAFF", "pre": {"requireFields": ["keptAt"]}, "effects": [{"set": {"storedAt": "$now"}}]},
+    {"action": "reserve", "label": "Hold for a claim", "from": ["STORED"], "to": "RESERVED", "roles": "DESK_STAFF|system", "effects": [{"set": {"reservedAt": "$now"}}]},
+    {"action": "release", "label": "Back to storage", "from": ["RESERVED"], "to": "STORED", "roles": "DESK_STAFF|system", "effects": [{"set": {"storedAt": "$now"}}]},
+    {"action": "handOver", "label": "Hand over to owner", "from": ["RESERVED"], "to": "RETURNED", "roles": "DESK_STAFF|system", "effects": [{"set": {"returnedAt": "$now"}}], "ui": {"confirm": "Hand this item over to its owner?"}},
+    {"action": "expire", "label": "Mark unclaimed", "from": ["STORED"], "to": "EXPIRED", "roles": "system", "effects": [{"set": {"expiredAt": "$now"}}], "timeout": {"after": "P7D", "since": "storedAt"}}
+  ],
+  "procedures": [
+    {
+      "name": "claimItem",
+      "label": "This is mine",
+      "subject": "FoundItem",
+      "roles": "MEMBER",
+      "when": ["STORED", "RESERVED"],
+      "input": {"proof": {"type": "text", "required": true, "label": "How can you prove it is yours?"}},
+      "steps": [
+        {
+          "create": "Claim",
+          "data": {"item": "$row.id", "proof": "$input.proof", "member": "$actor.memberProfile.id"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["DESK_STAFF"]}, "title": "New claim for {title}", "kind": "foundItems"}}
+      ],
+      "returns": {"id": "$made.id"},
+      "ui": {"successToast": "Claim sent to the desk"}
+    }
+  ]
+}

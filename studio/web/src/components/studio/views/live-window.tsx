@@ -1,0 +1,461 @@
+'use client';
+
+/**
+ * The live window (the Approve design §4, "The live window"): the REAL running app, in one framed iframe, at the page that most recently became live
+ * (lib/studio/theater/live-pages.ts says which pages are, and which one comes next), signed in as a demo person who may open it. Never a screenshot,
+ * never the "This page is being written." stub.
+ *
+ * `useLiveWindow(stage, project)` is the Pages Studio's (views/pages-studio.tsx): the running app's address (the newest build's `build.app`, else the
+ * project's preview), the live pages, the page shown and the one pinned (`pin`: a tile pressed; null follows the build again), and the demo people.
+ * `LiveWindow` draws it: a glass browser frame whose bar has the page and its address, who is signed in (and a switch to anyone else, in place, through
+ * the app's own sign-in: bridge v4), Follow the build, Desktop or Phone, and Open in a new tab; its body the app at 1280×800 (a phone 390×844), scaled to
+ * fit. Going to a page signs the frame in as whoever may open it, or only moves it there, under a frosted cover that waits for the page to arrive (12 s at
+ * most); then "Now showing …". Before the app answers it says the app starts with the first page; while it starts, a skeleton; an app that stopped
+ * answering is asleep (Wake it) or restarting. After the person moves around in the frame themselves, following waits 10 s (the App view's pause).
+ * The password goes only to the app's own origin, by postMessage (workspace/bridge.ts): never into an address, never into a log.
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import type { Brief, DemoLogin } from 'studio-shared';
+import { Icon } from '@/components/kiln/icon';
+import { Menu, MenuItem, MenuSep } from '@/components/kiln/menu';
+import { Seg, SegItem } from '@/components/kiln/seg';
+import { toast } from '@/components/kiln/toast';
+import { tip } from '@/components/kiln/tooltip-attrs';
+import { useChange } from '@/components/studio/thread/change';
+import { useAnswering, useBridge } from '@/components/studio/workspace/bridge';
+import type { Project } from '@/lib/mock/studio/schemas';
+import { buildsSeen } from '@/lib/studio/theater/fold';
+import { LiveFollow, appOf, livePages, needOf, shotsOf, type LivePage, type Need } from '@/lib/studio/theater/live-pages';
+import { roleBook, roleVars, toneOf, type RoleBook } from '@/lib/studio/theater/roles';
+import { cn } from '@/lib/utils';
+import type { BuildStage } from './build-canvas';
+import './live-window.css';
+
+/* ---------- the state: what the window shows ---------- */
+
+/** What the window can tell the follow policy (live-pages.ts `LiveFollow`): who is signed in in the frame, that the person moved around in it, that the page it was sent to is on screen. */
+export type LiveLink = { setWho: (who: string | null) => void; touch: () => void; shown: (pageId: string) => void };
+
+export type LiveWindowState = {
+  /** The running app, from the newest build's build.app (else project.preview.webUrl); null until it answers. */
+  webUrl: string | null;
+  /** Page ids live now: a build.shot was taken AND the page is still ready (never 'ready' alone: it may be a stub or a cold compile); once the run passed, every ready page. */
+  live: ReadonlySet<string>;
+  /** The page id the window shows (or is opening). */
+  showing: string | null;
+  /** The page the person pinned; null = following the build. */
+  pinned: string | null;
+  pin: (pageId: string | null) => void;
+  /** build.app.logins → project.preview.logins → spec.seed.demo ({ label: "Name · Role label", email, password, role }). */
+  logins: readonly DemoLogin[];
+  /* the window's own (C2 passes the state through) */
+  /** The live pages, oldest first: where each opens, whom it was pictured as. */
+  pages: readonly LivePage[];
+  /** The page shown is still on its way (the cover is up). */
+  opening: boolean;
+  /** Following waits: the person is moving around in the frame. */
+  paused: boolean;
+  link: LiveLink;
+  /** A page of the build (or of the plan) by id: what a pinned page that is not live yet is called. */
+  pageOf: (id: string) => { title: string; path?: string; state?: string } | null;
+  /** How the run stands at the theater's moment (null before its events are on the page), and whether it is a replay. */
+  over: 'running' | 'ready' | 'stopped' | 'failed' | null;
+  replay: boolean;
+  /** The app's name, for the window's words. */
+  name: string;
+  /** The project's roles in colour order (the avatars' colours). */
+  roles: RoleBook;
+};
+
+const words = (role: string) => role.toLowerCase().replace(/_+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** The run's Spec's demo people (spec.seed.demo), as the logins are said: "Name · Role label", one per role. */
+function demoLogins(demo: { email: string; password: string; role: string; firstName: string; lastName: string }[], book: RoleBook): DemoLogin[] {
+  const out: DemoLogin[] = [];
+  for (const d of demo) {
+    if (!d.email || !d.password || out.some((l) => l.role === d.role)) continue;
+    const name = [d.firstName, d.lastName].filter(Boolean).join(' ') || d.email;
+    out.push({ label: `${name} · ${toneOf(book, d.role)?.label ?? words(d.role)}`, email: d.email, password: d.password, role: d.role });
+  }
+  return out;
+}
+
+/** The same app at the project's own address (the host Studio is opened by): an older run's `build.app` said localhost. */
+function sameApp(url: string, preview: string | null | undefined): string {
+  if (!preview) return url;
+  try { return new URL(url).port === new URL(preview).port ? preview : url; } catch { return url; }
+}
+
+const NO_PAGES: never[] = [];
+
+export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowState {
+  const th = stage.th;
+  const builds = th?.ev.builds;
+  const cut = th ? th.ev.t0 + th.t : 0;
+  const count = builds ? buildsSeen(builds, cut) : 0;
+  // (worked out again only when an event comes into view: the clock moves many times a second)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `count` (the events in view) is what changes them, not the clock
+  const shots = useMemo(() => (builds ? shotsOf(builds, cut) : NO_PAGES), [builds, count]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
+  const app = useMemo(() => (builds ? appOf(builds, cut) : null), [builds, count]);
+  const over = th ? th.end.kind : null;
+  const plan = th?.spec.screens ?? null;
+  const pages = th?.build?.pages;
+  const live = useMemo(() => livePages(shots, pages ?? NO_PAGES, { ended: over === 'ready', plan }), [shots, pages, over, plan]);
+  const brief: Brief | null = stage.brief ?? th?.brief ?? null;
+  const book = useMemo(() => roleBook(brief), [brief]);
+  const demo = th?.spec.seed?.demo;
+  const preview = project.preview, previewLogins = preview?.logins;
+  const logins = useMemo<readonly DemoLogin[]>(
+    () => (app?.logins?.length ? app.logins : previewLogins?.length ? previewLogins : demo?.length ? demoLogins(demo, book) : NO_PAGES),
+    [app, previewLogins, demo, book],
+  );
+  // the app answers from its build.app on; a finished run told before that event existed, and a project read before its run, have the preview's
+  const webUrl = app ? sameApp(app.webUrl, preview?.webUrl)
+    : !th ? (project.status === 'LIVE' ? preview?.webUrl ?? null : null)
+    : over === 'ready' && th.mode === 'live' ? preview?.webUrl ?? null
+    : null;
+  const run = th ? `${th.mode}:${th.run.spec.id}` : '';
+
+  const [follow] = useState(() => new LiveFollow());
+  useEffect(() => () => follow.dispose(), [follow]);
+  useEffect(() => { follow.set(live, logins, run); }, [follow, live, logins, run]);
+  const snap = useSyncExternalStore(follow.subscribe, follow.snapshot, follow.snapshot);
+  const ids = useMemo(() => new Set(live.map((p) => p.id)), [live]);
+  const link = useMemo<LiveLink>(() => ({ setWho: follow.setWho, touch: follow.touch, shown: follow.shown }), [follow]);
+  const pageOf = useCallback((id: string) => {
+    const p = pages?.find((x) => x.id === id), planned = plan?.pages.find((x) => x.id === id);
+    return p || planned ? { title: p?.title ?? planned!.title, path: p?.shotPath ?? p?.path ?? planned?.path, state: p?.state } : null;
+  }, [pages, plan]);
+  return useMemo(() => ({
+    webUrl, live: ids, showing: snap.showing, pinned: snap.pinned, pin: follow.pin, logins,
+    pages: live, opening: snap.opening, paused: snap.paused, link, pageOf, over, replay: !!th && th.mode !== 'live', name: project.name, roles: book,
+  }), [webUrl, ids, snap, follow, logins, live, link, pageOf, over, th, project.name, book]);
+}
+
+/* ---------- the window ---------- */
+
+const DEVICES = { desktop: { w: 1280, h: 800, label: 'Desktop', icon: 'monitor' }, phone: { w: 390, h: 844, label: 'Phone', icon: 'device-mobile' } } as const;
+type Device = keyof typeof DEVICES;
+/** How long the cover waits for the page it opens before it shows the frame as it is (ms). */
+const OPEN_MS = 12_000;
+/** How long a sign-in from the account menu may take before its cover gives up (the bridge's own wait). */
+const SWITCH_MS = 15_000;
+/** How often the window asks whether the app still answers (ms); more often while it does not. */
+const PROBE_MS = 15_000;
+const PROBE_DOWN_MS = 5000;
+/** An app that has not answered Studio's hello this long after its frame loaded was built before the link: it is moved by reloading the frame. */
+const STARTING_MS = 3500;
+/** The room round the device in the window's body (px). */
+const PAD = 20;
+
+/** The same page (path, no query or hash, no trailing slash). */
+const same = (a: string | null | undefined, b: string | null | undefined) => {
+  const k = (x: string) => (x.split(/[?#]/)[0].replace(/(.)\/$/, '$1') || '/');
+  return !!a && !!b && k(a) === k(b);
+};
+const nameOf = (l: DemoLogin) => l.label.split(' · ')[0] || l.email;
+const roleOf = (l: DemoLogin) => l.label.split(' · ').slice(1).join(' · ') || (l.role ? words(l.role) : '');
+const initialOf = (l: DemoLogin) => (nameOf(l).trim()[0] ?? '?').toUpperCase();
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
+
+/** Whether the frame is signed in as the page needs: anyone, this person (or a sign-in that could not be done), nobody; an app that cannot be signed in from here is as it is. */
+const whoFits = (need: Need | null, who: string | null, can: boolean, failed: ReadonlySet<string>) =>
+  !need || need.kind === 'any' || !can || (need.kind === 'in' ? who === need.login.email || failed.has(need.login.email) : who === '');
+
+/** A role's colours, for an avatar: the project's own, else the ember's. */
+const toneVars = (book: RoleBook, role?: string): CSSProperties | undefined => {
+  const t = role ? toneOf(book, role) : null;
+  if (!t) return undefined;
+  const v = roleVars(t);
+  return { '--lw-role': v.line, '--lw-role-chip': v.chip, '--lw-role-ink': v.ink } as CSSProperties;
+};
+
+export function LiveWindow({ live, stage, project, className }: { live: LiveWindowState; stage: BuildStage; project: Project; className?: string }) {
+  void stage;
+  const ch = useChange();
+  const base = live.webUrl ?? '';
+  const bridge = useBridge(base);
+  const [device, setDevice] = useState<Device>('desktop');
+  const d = DEVICES[device];
+  const canSign = bridge.version >= 4;
+
+  /* ---- is the app there? asked now and then: a small file of the app, never a page (the dev server would render it) ---- */
+  const [probe, setProbe] = useState(0);
+  const up = useAnswering(base ? `${base}/favicon.ico` : '', `${probe}|${ch.woke}`, true);
+  useEffect(() => {
+    if (!base) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') setProbe((n) => n + 1); }, up === false ? PROBE_DOWN_MS : PROBE_MS);
+    return () => clearInterval(t);
+  }, [base, up]);
+  // it answered once (a window that stops answering after that is asleep or restarting, not starting); it came back: the frame loads afresh
+  const [answered, setAnswered] = useState<{ base: string; down: boolean; n: number }>({ base: '', down: false, n: 0 });
+  if (up === true && (answered.base !== base || answered.down)) setAnswered({ base, down: false, n: answered.n + (answered.down ? 1 : 0) });
+  if (up === false && answered.base === base && !answered.down) setAnswered({ ...answered, down: true });
+  const everUp = answered.base === base;
+
+  /* ---- where the window is going ---- */
+  const target = live.showing ? live.pages.find((p) => p.id === live.showing) ?? null : null;   // a live page (a pinned page that is not live yet: none)
+  const meta = live.showing ? live.pageOf(live.showing) : null;
+  const need = target ? needOf(target, bridge.ready ? bridge.who : null, live.logins) : null;
+  const key = target ? `${target.id}@${target.v}` : '';
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());   // the people the app would not sign in (a 2FA account, a changed password)
+  const arrived = !!target && bridge.ready && same(bridge.path, target.path) && whoFits(need, bridge.who, canSign, failed);
+
+  // the frame opens where the window goes first (never at "/", which may still be the stub); after the app came back, where it was
+  const [src, setSrc] = useState<{ base: string; path: string; n: number } | null>(null);
+  const firstPath = target?.path ?? null;
+  if (base && firstPath && (!src || src.base !== base)) setSrc({ base, path: firstPath, n: answered.n });
+  if (src && src.base === base && src.n !== answered.n) setSrc({ base, path: target?.path ?? bridge.path ?? src.path, n: answered.n });
+
+  // an app that never answers the hello (built before the link): moved by loading the frame at the page
+  const [silent, setSilent] = useState(false);
+  const silentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { setFrame: bridgeFrame, onLoad: bridgeLoad } = bridge;
+  const frameEl = useRef<HTMLIFrameElement | null>(null);
+  const setFrame = useCallback((el: HTMLIFrameElement | null) => { frameEl.current = el; bridgeFrame(el); }, [bridgeFrame]);
+  const now = useRef({ ready: bridge.ready });
+  useLayoutEffect(() => { now.current = { ready: bridge.ready }; });
+  const onLoad = () => {
+    bridgeLoad();
+    if (silentTimer.current) clearTimeout(silentTimer.current);
+    silentTimer.current = setTimeout(() => setSilent(!now.current.ready), STARTING_MS);
+  };
+  useEffect(() => () => { if (silentTimer.current) clearTimeout(silentTimer.current); }, []);
+
+  /* ---- going there: signed in as whoever may open it, or only moved; the cover stays until the page has arrived ---- */
+  const doing = useRef<{ key: string; step: string } | null>(null);
+  const asked = useRef<string | null>(null);   // the page Studio asked for last: a move it did not ask for is the person's own
+  const { link, logins, opening } = live;
+  const { ready, who: whoNow, path: pathNow, signIn, signOut, navigate } = bridge;
+  const srcPath = src?.path ?? null, gen = answered.n;
+  useEffect(() => {
+    if (!target || !opening || up === false) return;
+    if (arrived) { link.shown(target.id); return; }
+    if (!ready) {
+      // (an app that never answers: the frame is loaded at the page)
+      if (silent && srcPath && !same(srcPath, target.path)) { asked.current = target.path; const t = setTimeout(() => setSrc({ base, path: target.path, n: gen })); return () => clearTimeout(t); }
+      return;
+    }
+    const n = needOf(target, whoNow, logins);
+    const step = n.kind === 'in' && canSign && whoNow !== n.login.email && !failed.has(n.login.email) ? `in:${n.login.email}`
+      : n.kind === 'out' && canSign && whoNow ? 'out'
+      : !same(pathNow, target.path) ? `go:${target.path}`
+      : null;
+    if (!step || (doing.current?.key === key && doing.current.step === step)) return;   // (only who is signed in is to change, and it is changing; or asked already)
+    doing.current = { key, step };
+    asked.current = target.path;
+    if (n.kind === 'in' && step.startsWith('in:')) {
+      const email = n.login.email;
+      void signIn(email, n.login.password, target.path).then((a) => { if (!a.ok) { setFailed((s) => new Set(s).add(email)); doing.current = null; } });
+    } else if (step === 'out') {
+      void signOut(target.path).then((a) => { if (!a.ok) { setFailed((s) => new Set(s).add('')); doing.current = null; } });
+    } else navigate(target.path);
+  }, [target, key, opening, up, arrived, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, canSign, failed, silent, srcPath, base, gen]);
+
+  // the cover waits for the page at most OPEN_MS, then shows the frame as it is (a page that redirects, an app that never says where it is)
+  const waiting = !!live.showing && live.opening && up !== false;
+  const showingId = live.showing;
+  useEffect(() => {
+    if (!showingId || !waiting || !target) return;
+    const t = setTimeout(() => link.shown(showingId), OPEN_MS);
+    return () => clearTimeout(t);
+  }, [showingId, key, waiting, target, link]);
+
+  /* ---- the person moving around in the frame: following waits (a click into it takes the window's focus; a move Studio did not ask for) ---- */
+  const landing = useRef(true);
+  useEffect(() => {
+    if (!bridge.path) return;
+    if (landing.current || (asked.current && same(bridge.path, asked.current))) asked.current = null;
+    else if (!opening) link.touch();
+    landing.current = false;
+  }, [bridge.path]);   // eslint-disable-line react-hooks/exhaustive-deps -- a move is a change of the path alone
+  const overFrame = useRef(false);
+  useEffect(() => {
+    const onBlur = () => setTimeout(() => { if (overFrame.current && document.activeElement === frameEl.current) link.touch(); });
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [link]);
+  useEffect(() => { link.setWho(bridge.ready ? bridge.who : null); }, [link, bridge.ready, bridge.who]);
+
+  /* ---- the account menu: anyone else, in place ---- */
+  const [switching, setSwitching] = useState<{ email: string; label: string; n: number } | null>(null);
+  const switches = useRef(0);
+  const switchTo = (l: DemoLogin | null) => {
+    link.touch();
+    const to = bridge.path ?? target?.path ?? undefined, n = ++switches.current;
+    setSwitching({ email: l?.email ?? '', label: l ? l.label : 'Signed out', n });
+    setTimeout(() => setSwitching((s) => (s?.n === n ? null : s)), SWITCH_MS);
+    const p = l ? bridge.signIn(l.email, l.password, to) : bridge.signOut(to);
+    void p.then((a) => {
+      if (a.ok) return;
+      toast.error(l ? `Couldn’t sign in as ${nameOf(l)}: ${a.error ?? 'it did not work'}.` : `Couldn’t sign out: ${a.error ?? 'it did not work'}.`);
+      setSwitching((s) => (s?.n === n ? null : s));
+    });
+  };
+  const switchingNow = !!switching && !(bridge.ready && bridge.who === switching.email);
+
+  /* ---- the device, scaled to fit the window's body ---- */
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const body = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const scale = box ? Math.max(0.1, Math.min((box.w - PAD * 2) / d.w, (box.h - PAD * 2) / d.h, 1)) : 0;
+
+  /* ---- what the window says ---- */
+  const who = bridge.ready ? bridge.who : null;
+  const me = who ? live.logins.find((l) => l.email === who) ?? null : null;
+  const at = bridge.ready && bridge.path ? bridge.path : target?.path ?? src?.path ?? '/';
+  const here = live.pages.find((p) => same(p.path, at)) ?? (target && same(target.path, at) ? target : null);
+  const [visible, setVisible] = useState<string>('');   // the frame has shown a page of this app (later moves are made under the frosted cover, over the page before)
+  if (base && target && !live.opening && up !== false && visible !== base) setVisible(base);
+  const shown = visible === base;
+  const title = (shown ? here?.title ?? (live.opening ? meta?.title : null) ?? 'This page' : meta?.title) ?? live.name;
+  const pinned = live.pinned ? live.pageOf(live.pinned) : null;
+  const state: 'none' | 'starting' | 'asleep' | 'live' = !base ? 'none'
+    : up === false && (everUp || live.over !== 'running') ? 'asleep'
+    : !shown ? 'starting'
+    : 'live';
+  const coverWords = !live.showing ? null
+    : !target ? { title: `Getting ${meta?.title ?? 'the page'} ready…`, line: meta?.state === 'failed' ? 'It didn’t finish: it opens here once it is fixed' : 'It opens here as soon as it is written and checked' }
+    : live.opening ? { title: `Opening ${target.title}${need?.kind === 'in' && canSign ? ` as ${roleOf(need.login) || nameOf(need.login)}` : need?.kind === 'out' && canSign && who ? ', signed out' : ''}…`, line: need?.kind === 'in' && canSign && who !== need.login.email ? `Signing in as ${nameOf(need.login)}` : 'Opening it in the running app' }
+    : null;
+  const cover = switchingNow ? { title: switching!.email ? `Signing in as ${switching!.label}…` : 'Signing out…', line: 'Through the app’s own sign-in' } : coverWords;
+  const restarting = state === 'asleep' && live.over === 'running' && !live.replay;
+  const canWake = !!project.preview && !restarting;
+
+  return (
+    <section className={cn('s-lw', className)} data-state={state} data-device={device} data-cover={cover && state === 'live' ? '' : undefined} aria-label={`${live.name}, running live`}>
+      <header className="s-lw__bar">
+        <div className="s-lw__where" aria-live="polite">
+          <span className="s-lw__title" data-trunc>{state === 'none' ? live.name : title}</span>
+          <span className="s-lw__address" {...tip(base ? `${base}${at}` : null)}>
+            <Icon name={base ? 'lock-simple' : 'globe'} size="sm" className="s-lw__addr-i" />
+            {base ? <><span className="s-lw__host">{hostOf(base)}</span><span className="s-lw__path">{at}</span></> : <span className="s-lw__host">Not running yet</span>}
+          </span>
+        </div>
+        <div className="s-lw__tools">
+          {base && state !== 'none' && live.logins.length > 0 && (
+            <Menu
+              label="Sign in as"
+              end
+              className="s-lw__acct"
+              menuClassName="s-lw__acct-menu"
+              trigger={(t) => (
+                <button type="button" className="s-lw__chip" {...t} disabled={!bridge.ready} aria-label={me ? `Signed in as ${me.label}. Sign in as someone else` : who === '' ? 'Signed out. Sign in as a demo person' : 'Sign in as'}>
+                  {me ? <span className="s-lw__av" style={toneVars(live.roles, me.role)} aria-hidden="true">{initialOf(me)}</span> : <Icon name="user-circle" size="sm" className="s-lw__chip-i" />}
+                  <span className="s-lw__chip-words" data-trunc>
+                    {me ? <><span className="s-lw__chip-k">Signed in as </span><b>{nameOf(me)}</b>{roleOf(me) && <span className="s-lw__chip-role"> · {roleOf(me)}</span>}</>
+                      : who === '' ? 'Signed out' : who ? <><span className="s-lw__chip-k">Signed in as </span><b>{who}</b></> : 'Sign in as…'}
+                  </span>
+                  <Icon name="caret-down" size="sm" className="s-lw__chip-i s-lw__chip-caret" />
+                </button>
+              )}
+            >
+              {live.logins.map((l) => (
+                <MenuItem
+                  key={l.email} label={l.label} end={l.email} mono radio checked={l.email === who}
+                  disabled={!canSign ? (bridge.version === 3 ? 'This app was built before Studio could sign in here. Build it again to switch accounts.' : 'The app hasn’t answered yet') : null}
+                  onSelect={() => { if (l.email !== who) switchTo(l); }}
+                />
+              ))}
+              <MenuSep />
+              <MenuItem label="Sign out" icon="sign-out" disabled={!canSign ? 'Not from here: this app was built before Studio could sign in' : who === '' ? 'Nobody is signed in' : null} onSelect={() => switchTo(null)} />
+            </Menu>
+          )}
+          <button
+            type="button" className="s-lw__follow" data-on={live.pinned ? undefined : ''} data-paused={!live.pinned && live.paused ? '' : undefined}
+            onClick={() => live.pin(live.pinned ? null : live.showing)} disabled={!live.pinned && !live.showing}
+            {...tip(live.pinned ? 'Show each page as soon as it is ready' : 'Stay on this page')}
+          >
+            {live.pinned ? (
+              <><Icon name="push-pin" size="sm" className="s-lw__follow-i" /><span className="s-lw__follow-words" data-trunc>Pinned: <b>{pinned?.title ?? 'this page'}</b></span><span className="s-lw__follow-again">Follow again</span></>
+            ) : (
+              <><span className="s-lw__dot" aria-hidden="true" /><span className="s-lw__follow-words" data-trunc>{live.paused ? 'Following · paused' : 'Following the build'}</span><span className="s-lw__follow-short">{live.paused ? 'Paused' : 'Following'}</span></>
+            )}
+          </button>
+          <Seg label="Device" size="sm" className="s-lw__size">
+            {(Object.keys(DEVICES) as Device[]).map((k) => (
+              <SegItem key={k} pressed={device === k} aria-label={DEVICES[k].label} {...tip(DEVICES[k].label)} onClick={() => setDevice(k)}><Icon name={DEVICES[k].icon} size="sm" /></SegItem>
+            ))}
+          </Seg>
+          <button type="button" className="k-iconbtn k-iconbtn--sm s-lw__open" aria-label="Open in a new tab" disabled={!base} {...tip('Open in a new tab')} onClick={() => window.open(`${base}${at}`, '_blank', 'noopener')}>
+            <Icon name="arrow-square-out" size="sm" />
+          </button>
+        </div>
+      </header>
+
+      <div className="s-lw__body" ref={body}>
+        <div className="s-lw__device" style={{ width: Math.round(d.w * scale), height: Math.round(d.h * scale) } as CSSProperties} data-shown={shown ? '' : undefined}>
+          {base && src && src.base === base && up !== false && (
+            <iframe
+              key={`${src.base}|${src.n}|${src.path}`}
+              ref={setFrame} onLoad={onLoad} src={`${base}${src.path}`} title={`${live.name}, the ${title} page, running live`}
+              style={{ width: d.w, height: d.h, transform: `scale(${scale})` }}
+              onPointerEnter={() => { overFrame.current = true; }} onPointerLeave={() => { overFrame.current = false; }}
+            />
+          )}
+          {state === 'starting' && <Skeleton name={live.name} first={!target && !!base && up !== false} words={coverWords} />}
+          {state === 'live' && cover && (
+            <div className="s-lw__cover" role="status">
+              <span className="k-spinner k-spinner--heat s-lw__spin" aria-hidden="true" />
+              <b>{cover.title}</b>
+              <span>{cover.line}</span>
+            </div>
+          )}
+          {state === 'live' && !cover && target && <div key={key} className="s-lw__toast" role="status"><Icon name="eye" size="sm" className="s-lw__toast-i" />Now showing <b>{target.title}</b></div>}
+          {state === 'asleep' && (
+            <div className="s-lw__sleep" role="status">
+              <span className="s-lw__sleep-moon" aria-hidden="true"><Icon name={restarting ? 'arrows-clockwise' : 'moon'} /></span>
+              <b>{restarting ? `${live.name} is restarting` : canWake ? 'The app is asleep' : 'The app stopped with the build'}</b>
+              <span>{restarting ? 'It comes back here in a moment' : canWake ? 'It sleeps after 30 minutes unused' : 'It starts again when the build carries on'}</span>
+              {canWake && (
+                <button type="button" className="k-btn k-btn--secondary k-btn--sm s-lw__wake" aria-busy={ch.waking || undefined} onClick={() => ch.wake()}>
+                  <span className="k-btn__label"><Icon name="power" size="sm" />Wake it</span><span className="k-spinner" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {state === 'none' && <Waiting name={live.name} over={live.over} replay={live.replay} />}
+      </div>
+    </section>
+  );
+}
+
+/** Before the app runs: a calm sketch of a window, the pages to come. */
+function Waiting({ name, over, replay }: { name: string; over: LiveWindowState['over']; replay: boolean }) {
+  const stopped = !replay && (over === 'stopped' || over === 'failed');
+  return (
+    <div className="s-lw__none" role="status">
+      <div className="s-lw__sketch" aria-hidden="true">
+        <span className="s-lw__sketch-bar"><i /><i /><i /></span>
+        <span className="s-lw__sketch-body"><i /><i /><i /><i /></span>
+      </div>
+      <b>{stopped ? `${name} didn’t start` : 'The app starts as soon as the first page is written'}</b>
+      <span>{stopped ? 'The build stopped before the app was running' : 'Then each page opens here, live, the moment it is ready'}</span>
+    </div>
+  );
+}
+
+/** The app starting: a page drawn in grey while it compiles, and what it waits for. */
+function Skeleton({ name, first, words }: { name: string; first: boolean; words: { title: string; line: string } | null }) {
+  return (
+    <div className="s-lw__skel" role="status">
+      <div className="s-lw__skel-page" aria-hidden="true">
+        <span className="s-lw__skel-nav"><i /><i /><i /><i /></span>
+        <span className="s-lw__skel-head"><i /><i /></span>
+        <span className="s-lw__skel-cards"><i /><i /><i /></span>
+        <span className="s-lw__skel-rows"><i /><i /><i /><i /><i /></span>
+      </div>
+      <div className="s-lw__skel-words">
+        <span className="k-spinner k-spinner--heat s-lw__spin" aria-hidden="true" />
+        <b>{words?.title ?? `Starting ${name}…`}</b>
+        <span>{words?.line ?? (first ? 'Getting the first page ready' : 'Compiling its pages')}</span>
+      </div>
+    </div>
+  );
+}

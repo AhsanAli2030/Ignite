@@ -1,0 +1,33 @@
+{"kind": "stateMachine", "name": "cakeOrderFlow", "label": "Cake order lifecycle", "subject": "CakeOrder", "initial": "RECEIVED", "states": ["RECEIVED", "BAKING", "READY", "COLLECTED", "CANCELLED"], "final": ["COLLECTED", "CANCELLED"], "transitions": [
+  {"action": "startBaking", "label": "Start baking", "from": ["RECEIVED"], "to": "BAKING", "roles": "BAKER|STAFF", "pre": {"exists": [{"entity": "OrderLine", "where": {"order": "$row.id"}, "message": "Add order lines first."}]}, "effects": [
+    {"set": {"bakingAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your cake order is now being baked", "kind": "cakeOrders"}}
+  ]},
+  {"action": "markReady", "label": "Mark ready", "from": ["BAKING"], "to": "READY", "roles": "BAKER|STAFF", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["CUSTOMER", "STAFF"]},
+      "title": "Your cake order is ready for pickup",
+      "kind": "cakeOrders"
+    }}
+  ]},
+  {"action": "collect", "label": "Hand over", "from": ["READY"], "to": "COLLECTED", "roles": "STAFF", "effects": [{"set": {"collectedAt": "$now"}}], "ui": {"confirm": "Hand this order over to the customer?"}},
+  {
+    "action": "cancel",
+    "label": "Cancel order",
+    "from": ["RECEIVED"],
+    "to": "CANCELLED",
+    "roles": "STAFF|CUSTOMER",
+    "pre": {"requireNote": "Customers can cancel only until 2 days before pickup", "where": [
+      {
+        "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["STAFF"]}}]},
+        "message": "Only the customer account on this cake order can do this."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["STAFF"]}, "title": "An order was cancelled", "kind": "cakeOrders"}}
+    ],
+    "ui": {"danger": true}
+  }
+]}

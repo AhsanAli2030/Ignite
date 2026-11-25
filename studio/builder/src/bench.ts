@@ -104,11 +104,11 @@ async function buildOf(slug: string, specId: string): Promise<string> {
 
 const secs = (from: string | null | undefined, to: string | null | undefined) => (from && to ? Math.round((Date.parse(to) - Date.parse(from)) / 100) / 10 : null);
 
-/** The job's own log (stdout of the runner, NDJSON events and plain lines). */
+/** The job's own log (stdout of the runner, NDJSON events and plain lines; builder.log's lines start with the time they came). */
 function logOf(jobId: string): string[] {
   for (const f of ['spec.log', 'builder.log']) {
     const p = path.join(ROOT, 'studio-data', 'jobs', jobId, f);
-    if (existsSync(p)) return readFileSync(p, 'utf8').split('\n');
+    if (existsSync(p)) return readFileSync(p, 'utf8').split('\n').map((l) => l.replace(/^\d\d:\d\d:\d\d\.\d{3} /, ''));
   }
   return [];
 }

@@ -1,0 +1,1437 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in card on a patterned background with the SkyDesk mark; passengers can go to sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-card",
+            "title": "Sign in to SkyDesk",
+            "intent": "Anyone with an account enters their email and password to reach their own home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-passenger",
+            "title": "New to SkyDesk?",
+            "intent": "A passenger without an account goes to register.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your passenger account",
+      "kind": "auth",
+      "about": "Passengers register with name, email and password; creates their passenger profile.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new passenger enters their name, email and password to register and get a passenger profile.",
+            "shows": {
+              "entity": "PassengerProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "flight-search",
+      "surface": "fly",
+      "path": "/fly",
+      "title": "Flights",
+      "roles": "PASSENGER",
+      "kind": "list",
+      "entity": "Flight",
+      "about": "Searchable table of flights: code, route, departure time, gate and fare, with a Book button on scheduled flights.",
+      "lead": "Find a flight and book your seat",
+      "empty": "No flights are open right now. Check back soon for new departures.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-flight",
+            "title": "Find a flight",
+            "intent": "Search flights by flight number or city and narrow them down so the passenger finds the trip they want.",
+            "actions": [],
+            "links": []
+          },
+          {
+            "id": "flights",
+            "title": "Flights",
+            "intent": "Browse the flights and book a seat on any scheduled flight with seats left.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.city",
+                "destination.city",
+                "departsAt",
+                "gate",
+                "fare"
+              ],
+              "filter": "flights matching the search, soonest departure first; Book button only on scheduled flights"
+            },
+            "actions": [
+              "bookFlight"
+            ],
+            "links": [
+              "flight-view",
+              "book-flight"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "flight-view",
+      "surface": "fly",
+      "path": "/fly/flights/[id]",
+      "title": "Flight",
+      "roles": "PASSENGER",
+      "kind": "record",
+      "entity": "Flight",
+      "about": "The flight as a boarding pass: origin to destination, times, gate, fare and seats left, with a Book this flight action.",
+      "lead": "Route, times and fare for this flight",
+      "map": {
+        "sections": [
+          {
+            "id": "boarding-pass",
+            "title": "Your flight",
+            "intent": "The passenger reads the flight as a boarding pass: route, times, gate and fare, and sees how many seats are left.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.city",
+                "origin.code",
+                "destination.city",
+                "destination.code",
+                "departsAt",
+                "arrivesAt",
+                "gate",
+                "fare",
+                "capacity"
+              ],
+              "filter": "the flight being opened"
+            },
+            "links": [
+              "flight-search",
+              "fly-destination"
+            ]
+          },
+          {
+            "id": "book-this-flight",
+            "title": "Book this flight",
+            "intent": "The passenger books a seat on this flight while it is scheduled and has seats left.",
+            "actions": [
+              "bookFlight"
+            ],
+            "links": [
+              "book-flight"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-flight",
+      "surface": "fly",
+      "path": "/fly/flights/[id]/book",
+      "title": "Book a seat",
+      "roles": "PASSENGER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Pass-shaped card showing the chosen flight, an optional seat field and a dashed stub stating the fare charged; submits the book-a-flight action and lands on the new booking.",
+      "lead": "Choose a seat and confirm; the fare is charged with demo payment",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "your-flight",
+            "title": "Your flight",
+            "intent": "Confirm the chosen flight's route, times and gate before booking.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.city",
+                "origin.code",
+                "destination.city",
+                "destination.code",
+                "departsAt",
+                "arrivesAt",
+                "gate"
+              ],
+              "filter": "the flight being booked"
+            },
+            "links": [
+              "flight-view"
+            ]
+          },
+          {
+            "id": "choose-seat",
+            "title": "Choose your seat",
+            "intent": "Optionally enter a seat, then confirm the booking.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "seat"
+              ],
+              "filter": "the new booking being filled in"
+            },
+            "actions": [
+              "bookFlight"
+            ],
+            "links": [
+              "flight-search"
+            ]
+          },
+          {
+            "id": "fare-stub",
+            "title": "Fare charged",
+            "intent": "State the fare per seat that will be charged and how many seats are left.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "fare",
+                "seatsBooked",
+                "capacity"
+              ],
+              "filter": "the flight being booked"
+            },
+            "links": [
+              "my-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-bookings",
+      "surface": "fly",
+      "path": "/fly/bookings",
+      "title": "My bookings",
+      "roles": "PASSENGER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The passenger's own bookings: number, flight, seat, fare, state, with check-in and cancel buttons per row.",
+      "lead": "Every seat you have booked",
+      "empty": "You have no bookings yet. Find a flight to book your first seat.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-bookings-list",
+            "title": "Your bookings",
+            "intent": "The passenger sees their own bookings and checks in or cancels from a row.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "flight.flightNumber",
+                "flight.origin.city",
+                "flight.destination.city",
+                "flight.departsAt",
+                "seat",
+                "fare",
+                "paymentStatus",
+                "bookedAt",
+                "checkedInAt",
+                "cancelledAt"
+              ],
+              "filter": "only this passenger's bookings, newest first"
+            },
+            "actions": [
+              "checkIn",
+              "cancelBooking"
+            ],
+            "links": [
+              "my-booking",
+              "flight-search"
+            ]
+          },
+          {
+            "id": "no-bookings",
+            "title": "No trips booked yet",
+            "intent": "When the passenger has no bookings, invite them to search flights and book one.",
+            "links": [
+              "flight-search"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-booking",
+      "surface": "fly",
+      "path": "/fly/bookings/[id]",
+      "title": "Booking",
+      "roles": "PASSENGER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Boarding-pass view of one booking with the flight route, seat, fare and refund status; Check in and Cancel booking moves in the stub.",
+      "lead": "Your seat, flight and payment",
+      "map": {
+        "sections": [
+          {
+            "id": "boarding-pass",
+            "title": "Your boarding pass",
+            "intent": "Shows the booked flight's route, times, gate and the passenger's seat.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "flight.flightNumber",
+                "flight.origin.city",
+                "flight.origin.code",
+                "flight.destination.city",
+                "flight.destination.code",
+                "flight.departsAt",
+                "flight.arrivesAt",
+                "flight.gate",
+                "seat",
+                "passenger.fullName"
+              ],
+              "filter": "this booking"
+            },
+            "links": [
+              "flight-view"
+            ]
+          },
+          {
+            "id": "booking-stub",
+            "title": "Fare and status",
+            "intent": "Shows fare paid, payment and refund status, and lets the passenger check in or cancel the booking.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "fare",
+                "paymentStatus",
+                "bookedAt",
+                "checkedInAt",
+                "cancelledAt"
+              ],
+              "filter": "this booking"
+            },
+            "actions": [
+              "checkIn",
+              "cancelBooking"
+            ],
+            "links": [
+              "my-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fly-destinations",
+      "surface": "fly",
+      "path": "/fly/destinations",
+      "title": "Destinations",
+      "roles": "PASSENGER",
+      "kind": "list",
+      "entity": "Destination",
+      "about": "Destinations as photo cards with city, country and airport code; open one to see flights.",
+      "lead": "Airports we fly to",
+      "empty": "No destinations have been published yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "destination-cards",
+            "title": "Where we fly",
+            "intent": "Browse airports as photo cards and open one to see its flights.",
+            "shows": {
+              "entity": "Destination",
+              "fields": [
+                "photo",
+                "city",
+                "country",
+                "code"
+              ],
+              "filter": "all destinations, by city"
+            },
+            "links": [
+              "fly-destination"
+            ]
+          },
+          {
+            "id": "no-destinations",
+            "title": "No destinations yet",
+            "intent": "Tells the passenger no destinations are published yet and sends them to search flights.",
+            "links": [
+              "flight-search"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fly-destination",
+      "surface": "fly",
+      "path": "/fly/destinations/[id]",
+      "title": "Destination",
+      "roles": "PASSENGER",
+      "kind": "record",
+      "entity": "Destination",
+      "about": "One airport with photo, city, country and the flights departing from and arriving at it.",
+      "lead": "The airport and the flights that serve it",
+      "map": {
+        "sections": [
+          {
+            "id": "airport",
+            "title": "Airport",
+            "intent": "Shows the airport the passenger is looking at.",
+            "shows": {
+              "entity": "Destination",
+              "fields": [
+                "photo",
+                "city",
+                "country",
+                "code",
+                "airportName"
+              ]
+            },
+            "links": [
+              "fly-destinations"
+            ]
+          },
+          {
+            "id": "departing-flights",
+            "title": "Departing from here",
+            "intent": "Lists flights leaving this airport so the passenger can open one to book.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "destination.city",
+                "departsAt",
+                "gate",
+                "fare"
+              ],
+              "filter": "flights whose origin is this destination, by departure time"
+            },
+            "links": [
+              "flight-view"
+            ]
+          },
+          {
+            "id": "arriving-flights",
+            "title": "Arriving here",
+            "intent": "Lists flights landing at this airport so the passenger can open one to book.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.city",
+                "arrivesAt",
+                "fare"
+              ],
+              "filter": "flights whose destination is this destination, by arrival time"
+            },
+            "links": [
+              "flight-view"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "fly",
+      "path": "/fly/profile",
+      "title": "Your details",
+      "roles": "PASSENGER",
+      "kind": "form",
+      "entity": "PassengerProfile",
+      "about": "Edit own name, phone, passport number and date of birth.",
+      "lead": "Contact and travel details used on your bookings",
+      "map": {
+        "sections": [
+          {
+            "id": "personal-details",
+            "title": "Your details",
+            "intent": "Passenger edits their name, phone and date of birth, and saves.",
+            "shows": {
+              "entity": "PassengerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth"
+              ],
+              "filter": "the signed-in passenger's own profile"
+            }
+          },
+          {
+            "id": "travel-document",
+            "title": "Travel document",
+            "intent": "Passenger adds or updates the passport number used for travel.",
+            "shows": {
+              "entity": "PassengerProfile",
+              "fields": [
+                "passportNumber"
+              ],
+              "filter": "the signed-in passenger's own profile"
+            },
+            "links": [
+              "my-bookings",
+              "fly-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fly-settings",
+      "surface": "fly",
+      "path": "/fly/settings",
+      "title": "Account settings",
+      "roles": "PASSENGER",
+      "kind": "settings",
+      "about": "accountSettings and sessions for the passenger, including closing the account.",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Passenger manages sign-in details such as email and password, and can close their account.",
+            "links": [
+              "my-profile"
+            ]
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Passenger reviews active sessions and signs out of devices."
+          }
+        ]
+      }
+    },
+    {
+      "id": "fly-inbox",
+      "surface": "fly",
+      "path": "/fly/notifications",
+      "title": "Notifications",
+      "roles": "PASSENGER",
+      "kind": "inbox",
+      "about": "Check-in confirmations and updates about the passenger's bookings."
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Airline overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Revenue as the large lead figure, with bookings, seats sold and flights today small beside it; below, a queue of upcoming flights by departure with a button for each next move.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "airline-figures",
+            "title": "Revenue and sales",
+            "intent": "Lead with fares collected, with bookings, seats sold and flights today small beside it, so the admin sees how the airline is doing.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "fare",
+                "paymentStatus",
+                "bookedAt",
+                "flight.flightNumber"
+              ],
+              "filter": "all bookings, summed for revenue (paid fares), counted for bookings and seats sold; flights today counted from today's departures"
+            },
+            "links": [
+              "desk-reports",
+              "desk-bookings"
+            ]
+          },
+          {
+            "id": "upcoming-flights",
+            "title": "Upcoming flights",
+            "intent": "Work the queue of flights by departure time and press the next move for each one.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.city",
+                "destination.city",
+                "departsAt",
+                "gate",
+                "seatsBooked",
+                "capacity"
+              ],
+              "filter": "scheduled and boarding flights, soonest departure first"
+            },
+            "actions": [
+              "startBoarding",
+              "depart",
+              "arrive",
+              "cancelFlight"
+            ],
+            "links": [
+              "desk-flight",
+              "desk-flights",
+              "flight-board"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "flight-board",
+      "surface": "desk",
+      "path": "/desk/board",
+      "title": "Departures and arrivals",
+      "roles": "ADMIN|STAFF",
+      "kind": "dashboard",
+      "about": "Board of flights in columns by state (scheduled, boarding, departed, arrived) with buttons to start boarding, mark departed and mark arrived; admins can also cancel with a note.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "scheduled-column",
+            "title": "Scheduled",
+            "intent": "See flights waiting to board and start boarding; admins can cancel with a note.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.code",
+                "destination.code",
+                "departsAt",
+                "gate",
+                "seatsBooked",
+                "capacity"
+              ],
+              "filter": "scheduled flights, by departure time"
+            },
+            "actions": [
+              "startBoarding",
+              "cancelFlight"
+            ],
+            "links": [
+              "desk-flight"
+            ]
+          },
+          {
+            "id": "boarding-column",
+            "title": "Boarding",
+            "intent": "Watch flights now boarding and mark them departed; admins can cancel with a note.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.code",
+                "destination.code",
+                "departsAt",
+                "gate",
+                "boardingAt"
+              ],
+              "filter": "boarding flights, by departure time"
+            },
+            "actions": [
+              "depart",
+              "cancelFlight"
+            ],
+            "links": [
+              "desk-flight"
+            ]
+          },
+          {
+            "id": "departed-column",
+            "title": "Departed",
+            "intent": "Track flights in the air and mark them arrived on landing.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.code",
+                "destination.code",
+                "departedAt",
+                "arrivesAt"
+              ],
+              "filter": "departed flights, by expected arrival"
+            },
+            "actions": [
+              "arrive"
+            ],
+            "links": [
+              "desk-flight"
+            ]
+          },
+          {
+            "id": "arrived-column",
+            "title": "Arrived",
+            "intent": "Review flights that have landed.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.code",
+                "destination.code",
+                "arrivedAt"
+              ],
+              "filter": "arrived flights, most recent first"
+            },
+            "links": [
+              "desk-flight"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-flights",
+      "surface": "desk",
+      "path": "/desk/flights",
+      "title": "Flights",
+      "roles": "ADMIN|STAFF",
+      "kind": "list",
+      "entity": "Flight",
+      "about": "Dense table of every flight with state pills, route, times, gate, seats and fare; search and filter by state; admins add flights.",
+      "lead": "The whole flight schedule",
+      "empty": "No flights are scheduled. Add the first flight."
+    },
+    {
+      "id": "desk-flight",
+      "surface": "desk",
+      "path": "/desk/flights/[id]",
+      "title": "Flight",
+      "roles": "ADMIN|STAFF",
+      "kind": "record",
+      "entity": "Flight",
+      "about": "Pass with route and times, bookings table, and a stub with state, next move, gate, fare and seats.",
+      "lead": "Route, state and every booking on this flight"
+    },
+    {
+      "id": "flight-new",
+      "surface": "desk",
+      "path": "/desk/flights/new",
+      "title": "Add a flight",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Flight",
+      "about": "Pass-shaped form: flight number, origin and destination pair, departure and arrival, gate, seats and fare.",
+      "lead": "Publish a new flight to the schedule"
+    },
+    {
+      "id": "flight-edit",
+      "surface": "desk",
+      "path": "/desk/flights/[id]/edit",
+      "title": "Edit flight",
+      "roles": "ADMIN|STAFF",
+      "kind": "form",
+      "entity": "Flight",
+      "about": "Edit an existing flight's details.",
+      "lead": "Change times, gate, seats or fare"
+    },
+    {
+      "id": "desk-destinations",
+      "surface": "desk",
+      "path": "/desk/destinations",
+      "title": "Destinations",
+      "roles": "ADMIN|STAFF",
+      "kind": "list",
+      "entity": "Destination",
+      "about": "Table of airports with code, city, country and photo; admins add and edit.",
+      "lead": "Airports the airline flies to",
+      "empty": "No destinations yet. Add an airport so flights can be created."
+    },
+    {
+      "id": "desk-destination",
+      "surface": "desk",
+      "path": "/desk/destinations/[id]",
+      "title": "Destination",
+      "roles": "ADMIN|STAFF",
+      "kind": "record",
+      "entity": "Destination",
+      "about": "Airport with photo, and lists of flights departing and arriving.",
+      "lead": "Airport details and its departures and arrivals"
+    },
+    {
+      "id": "destination-new",
+      "surface": "desk",
+      "path": "/desk/destinations/new",
+      "title": "Add a destination",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Destination",
+      "about": "Form for airport code, city, country, airport name and photo.",
+      "lead": "Add an airport the airline flies to"
+    },
+    {
+      "id": "destination-edit",
+      "surface": "desk",
+      "path": "/desk/destinations/[id]/edit",
+      "title": "Edit destination",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Destination",
+      "about": "Edit an existing destination.",
+      "lead": "Correct airport details or change the photo"
+    },
+    {
+      "id": "desk-bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "Bookings",
+      "roles": "ADMIN|STAFF",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Table of all bookings: number, passenger, flight, seat, fare, payment and state; filter by state and search.",
+      "lead": "Every booking across all flights",
+      "empty": "No bookings yet. They appear as passengers book seats."
+    },
+    {
+      "id": "desk-booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "ADMIN|STAFF",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking pass with passenger and flight, fare and refund status; Check in and Cancel booking moves.",
+      "lead": "Passenger, flight, seat and payment"
+    },
+    {
+      "id": "desk-passengers",
+      "surface": "desk",
+      "path": "/desk/passengers",
+      "title": "Passengers",
+      "roles": "ADMIN|STAFF",
+      "kind": "list",
+      "entity": "PassengerProfile",
+      "about": "Table of passengers with name, email, phone and booking count; search by name or email.",
+      "lead": "Everyone who has registered to fly",
+      "empty": "No passengers have registered yet."
+    },
+    {
+      "id": "desk-passenger",
+      "surface": "desk",
+      "path": "/desk/passengers/[id]",
+      "title": "Passenger",
+      "roles": "ADMIN|STAFF",
+      "kind": "record",
+      "entity": "PassengerProfile",
+      "about": "Passenger details with their bookings table.",
+      "lead": "Contact details and every booking"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Bookings and revenue",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Bookings, cancellations, seats sold per flight and fares collected, by month and by flight.",
+      "map": {
+        "sections": [
+          {
+            "id": "fares-and-bookings",
+            "title": "Fares and bookings this month",
+            "intent": "Admin reads the headline numbers: fares collected, bookings made and cancellations.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "flight.flightNumber",
+                "fare",
+                "paymentStatus",
+                "bookedAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings in the chosen month, newest first"
+            }
+          },
+          {
+            "id": "by-month",
+            "title": "By month",
+            "intent": "Admin compares bookings, cancellations and fares collected month by month.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "bookedAt",
+                "fare",
+                "paymentStatus",
+                "cancelledAt"
+              ],
+              "filter": "all bookings, grouped by month booked"
+            }
+          },
+          {
+            "id": "by-flight",
+            "title": "By flight",
+            "intent": "Admin sees seats sold and fares collected for each flight and spots flights that are filling or empty.",
+            "shows": {
+              "entity": "Flight",
+              "fields": [
+                "flightNumber",
+                "origin.city",
+                "destination.city",
+                "departsAt",
+                "capacity",
+                "seatsBooked",
+                "fare"
+              ],
+              "filter": "all flights, by departure time"
+            },
+            "links": [
+              "desk-flight"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "userAdmin: accounts of all people, invite airline staff, and manage access.",
+      "lead": "Staff and admin accounts and invitations",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "People with access",
+            "intent": "Admin reviews every account, admins, airline staff and passengers, and manages their access.",
+            "shows": {
+              "entity": "PassengerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all passenger accounts, searchable by name or email"
+            }
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite airline staff",
+            "intent": "Admin invites a new member of airline staff by email so they can sign in to the desk."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "ADMIN|STAFF",
+      "kind": "settings",
+      "about": "accountSettings and sessions for staff and admins.",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Staff or admin updates their own sign-in details and password."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review devices signed in to the account and sign out of any of them."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|STAFF",
+      "kind": "inbox",
+      "about": "Alerts such as passenger cancellations."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "fly": {
+      "layout": "account",
+      "access": "PASSENGER",
+      "basePath": "/fly",
+      "home": "flight-search",
+      "menu": "fly"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "ADMIN|STAFF",
+      "basePath": "/desk",
+      "home": "flight-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|STAFF|PASSENGER",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Ticket"
+        },
+        {
+          "label": "Join as a passenger",
+          "page": "sign-up",
+          "icon": "PlaneTakeoff"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "STAFF": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "PASSENGER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "fly-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SkyDesk Airline",
+    "about": "Every flight, every seat, on one board.",
+    "columns": []
+  },
+  "menus": {
+    "fly": [
+      {
+        "label": "Travel",
+        "items": [
+          {
+            "label": "Flights",
+            "page": "flight-search",
+            "icon": "PlaneTakeoff"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Destinations",
+            "page": "fly-destinations",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Notifications",
+            "page": "fly-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Operations",
+        "items": [
+          {
+            "label": "Board",
+            "page": "flight-board",
+            "icon": "PlaneLanding",
+            "badge": {
+              "entity": "Flight",
+              "states": [
+                "BOARDING"
+              ]
+            }
+          },
+          {
+            "label": "Overview",
+            "page": "admin-dashboard",
+            "icon": "ChartNoAxesColumn",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Flights",
+            "page": "desk-flights",
+            "icon": "PlaneTakeoff"
+          },
+          {
+            "label": "Bookings",
+            "page": "desk-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Destinations",
+            "page": "desk-destinations",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Passengers",
+            "page": "desk-passengers",
+            "icon": "Users"
+          },
+          {
+            "label": "Reports",
+            "page": "desk-reports",
+            "icon": "ChartLine",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog",
+            "roles": "ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Destination": {
+        "name": "Destination",
+        "plural": "Destinations",
+        "icon": "MapPin"
+      },
+      "Flight": {
+        "name": "Flight",
+        "plural": "Flights",
+        "icon": "PlaneTakeoff"
+      },
+      "PassengerProfile": {
+        "name": "Passenger",
+        "plural": "Passengers",
+        "icon": "Users"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "flightFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "BOARDING": {
+          "text": "Boarding",
+          "tone": "warning",
+          "icon": "DoorOpen"
+        },
+        "DEPARTED": {
+          "text": "Departed",
+          "tone": "primary",
+          "icon": "PlaneTakeoff"
+        },
+        "ARRIVED": {
+          "text": "Arrived",
+          "tone": "success",
+          "icon": "PlaneLanding"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "bookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "icon": "BadgeCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "success",
+          "icon": "ScanLine"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Booking.paymentStatus": {
+        "PAID": {
+          "text": "Paid",
+          "icon": "CreditCard"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "fields": {
+      "Flight.fare": "Fare per seat",
+      "Flight.capacity": "Seats",
+      "Flight.departsAt": "Departs",
+      "Flight.arrivesAt": "Arrives",
+      "Booking.fare": "Fare paid"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ADMIN": "admin-dashboard",
+      "STAFF": "flight-board",
+      "PASSENGER": "flight-search"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Destination": {
+      "api": {
+        "list": "ADMIN|STAFF|PASSENGER",
+        "detail": "ADMIN|STAFF|PASSENGER",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "city",
+          "country",
+          "airportName",
+          "photo"
+        ],
+        "form": [
+          "code",
+          "city",
+          "country",
+          "airportName",
+          "photo"
+        ],
+        "search": [
+          "code",
+          "city",
+          "country"
+        ]
+      },
+      "detail": {
+        "include": {
+          "departures": [
+            "flightNumber",
+            "destination",
+            "departsAt",
+            "state"
+          ],
+          "arrivals": [
+            "flightNumber",
+            "origin",
+            "arrivesAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Flight": {
+      "api": {
+        "list": "ADMIN|STAFF|PASSENGER",
+        "detail": "ADMIN|STAFF|PASSENGER",
+        "create": "ADMIN",
+        "update": "ADMIN|STAFF",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "flightNumber",
+          "origin",
+          "destination",
+          "departsAt",
+          "gate",
+          "fare",
+          "state"
+        ],
+        "form": [
+          "flightNumber",
+          "origin",
+          "destination",
+          "departsAt",
+          "arrivesAt",
+          "gate",
+          "capacity",
+          "fare"
+        ],
+        "search": [
+          "flightNumber"
+        ],
+        "dateField": "departsAt",
+        "filters": {
+          "stateFilter": {
+            "field": "gate",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "passenger",
+            "seat",
+            "fare",
+            "state"
+          ]
+        }
+      }
+    },
+    "PassengerProfile": {
+      "api": {
+        "list": "ADMIN|STAFF|PASSENGER",
+        "detail": "ADMIN|STAFF|PASSENGER",
+        "create": "ADMIN|STAFF",
+        "update": "ADMIN|STAFF|PASSENGER",
+        "delete": "ADMIN|STAFF"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "passportNumber",
+          "dateOfBirth",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "flight",
+            "seat",
+            "fare",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "ADMIN|STAFF|PASSENGER",
+        "detail": "ADMIN|STAFF|PASSENGER",
+        "create": "ADMIN",
+        "update": "PASSENGER|ADMIN",
+        "delete": "PASSENGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "passenger",
+          "flight",
+          "seat",
+          "fare",
+          "paymentStatus",
+          "state"
+        ],
+        "form": [
+          "passenger",
+          "flight",
+          "seat"
+        ],
+        "search": [
+          "reference",
+          "seat"
+        ],
+        "dateField": "bookedAt",
+        "filters": {
+          "stateFilter": {
+            "field": "seat",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "flight-board",
+    "because": "because staff run every departure and arrival from it"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "kind": "stateMachine",
+  "name": "billFlow",
+  "label": "Bill lifecycle",
+  "subject": "Bill",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "ISSUED", "PAID", "WAIVED"],
+  "final": ["PAID", "WAIVED"],
+  "transitions": [
+    {"action": "issue", "label": "Issue bill", "from": ["DRAFT"], "to": "ISSUED", "roles": "MANAGER", "pre": {"exists": [{"entity": "BillLine", "where": {"bill": "$row.id"}, "message": "Add bill lines first."}]}, "effects": [
+      {"set": {"issuedAt": "$now"}},
+      {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your bill for {periodMonth} is ready", "kind": "bills"}}
+    ]},
+    {
+      "action": "markPaid",
+      "label": "Record payment",
+      "from": ["ISSUED"],
+      "to": "PAID",
+      "roles": "MANAGER",
+      "input": {"paymentMethod": {
+        "type": "enum",
+        "values": ["CASH", "CARD", "BANK_TRANSFER"],
+        "required": true,
+        "label": "Paid by"
+      }},
+      "effects": [
+        {"set": {"paidAt": "$now"}},
+        {"set": {"paidOn": "$now", "paymentMethod": "$input.paymentMethod"}},
+        {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Payment received for {periodMonth}", "kind": "bills"}}
+      ]
+    },
+    {"action": "waive", "label": "Waive", "from": ["DRAFT", "ISSUED"], "to": "WAIVED", "roles": "MANAGER", "pre": {"requireNote": true}, "effects": [{"set": {"waivedAt": "$now", "stateNote": "$note"}}], "ui": {"confirm": "Waive this bill?"}}
+  ],
+  "procedures": [
+    {"name": "addMeal", "label": "Add eaten meal to bill", "subject": "Bill", "roles": "MANAGER", "when": ["DRAFT"], "input": {"mealBooking": {"type": "ref", "entity": "MealBooking", "required": true, "label": "Meal eaten"}}, "steps": [
+      {"find": "MealBooking", "id": "$input.mealBooking", "as": "mb"},
+      {"assert": {"$mb.state": "ATTENDED"}, "message": "Only meals the member ate can be billed."},
+      {"create": "BillLine", "data": {
+        "bill": "$row.id",
+        "amount": "$mb.price",
+        "description": "Meal",
+        "mealBooking": "$mb.id"
+      }}
+    ]}
+  ]
+}

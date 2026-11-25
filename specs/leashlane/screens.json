@@ -1,0 +1,1690 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Leash Lane with email and password; owners can choose to create an account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Leash Lane",
+            "intent": "Enter email and password to sign in and land on your role's home.",
+            "actions": [],
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-owner",
+            "title": "New to Leash Lane?",
+            "intent": "Dog owners without an account choose to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Dog owners register with name, email, phone and pick-up address.",
+      "map": {
+        "sections": [
+          {
+            "id": "owner-details",
+            "title": "Your details",
+            "intent": "Dog owner enters name, email, phone and pick-up address to register.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "address"
+              ]
+            }
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Existing users go back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-bookings",
+      "surface": "owner",
+      "path": "/owner",
+      "title": "My bookings",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The owner's bookings, upcoming first, with dog, walk length, start, walker and state; filter by state, cancel a booking, book a new walk.",
+      "lead": "Your upcoming and past walks, and who is walking your dog.",
+      "empty": "No walks booked yet. Book your first walk.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-bookings",
+            "title": "Your walks",
+            "intent": "See your bookings, upcoming first, filter by state, and cancel one that is still open.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "rate.label",
+                "startsAt",
+                "walker.fullName",
+                "price"
+              ],
+              "filter": "this owner's bookings, upcoming first, filterable by state (Requested, Assigned, Completed, Cancelled)"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "owner-booking",
+              "owner-book"
+            ]
+          },
+          {
+            "id": "book-a-walk",
+            "title": "Book a new walk",
+            "intent": "Start a new walk request when you have nothing booked or want another.",
+            "links": [
+              "owner-book",
+              "owner-dogs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-book",
+      "surface": "owner",
+      "path": "/owner/book",
+      "title": "Book a walk",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Form to request a walk: pick dog, walk length (price shown), start time and notes for the walker.",
+      "lead": "Choose your dog, a walk length and a time, and we will find a walker.",
+      "map": {
+        "sections": [
+          {
+            "id": "walk-details",
+            "title": "Book a walk",
+            "intent": "The owner picks which dog to walk, the walk length (with its flat price) and when it starts.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "dog",
+                "rate",
+                "startsAt"
+              ],
+              "filter": "form fields; dogs limited to the owner's own, walk lengths from the price list showing minutes and flat price"
+            },
+            "links": [
+              "owner-dog-new",
+              "owner-prices"
+            ]
+          },
+          {
+            "id": "notes-for-walker",
+            "title": "Notes for the walker",
+            "intent": "The owner adds any request notes for the walker, then submits the request.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "requestNotes"
+              ]
+            },
+            "links": [
+              "owner-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-booking",
+      "surface": "owner",
+      "path": "/owner/bookings/[id]",
+      "title": "Booking",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: dog, walk length, price, assigned walker, state timeline, cancel, and the walk log once finished.",
+      "lead": "Everything about one walk booking.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "See the booking at a glance and cancel it while it is still requested or assigned.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "rate.label",
+                "rate.minutes",
+                "price",
+                "startsAt",
+                "endsAt",
+                "walker.fullName",
+                "requestNotes"
+              ],
+              "filter": "this booking only, owned by the signed-in owner"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "owner-bookings",
+              "owner-dog"
+            ]
+          },
+          {
+            "id": "booking-timeline",
+            "title": "Progress",
+            "intent": "Follow the booking through requested, walker assigned, completed or cancelled.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "assignedAt",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "this booking's state history, in time order"
+            }
+          },
+          {
+            "id": "walk-log",
+            "title": "How the walk went",
+            "intent": "Once the walk is finished, read the walker's log with times, notes and photo.",
+            "shows": {
+              "entity": "Walk",
+              "fields": [
+                "startedAt",
+                "endedAt",
+                "notes",
+                "photo"
+              ],
+              "filter": "the walk logged for this booking; shown only once completed"
+            },
+            "links": [
+              "owner-walk"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-dogs",
+      "surface": "owner",
+      "path": "/owner/dogs",
+      "title": "My dogs",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "The owner's dogs with breed; open one or add a dog.",
+      "lead": "The dogs we walk for you.",
+      "empty": "No dogs yet. Add your dog so you can book walks.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-dogs",
+            "title": "My dogs",
+            "intent": "See your dogs with their breed and open one, or add a new dog.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "name",
+                "breed",
+                "reference"
+              ],
+              "filter": "dogs belonging to this owner, by name"
+            },
+            "actions": [],
+            "links": [
+              "owner-dog",
+              "owner-dog-new"
+            ]
+          },
+          {
+            "id": "no-dogs-yet",
+            "title": "No dogs yet",
+            "intent": "When the owner has no dogs, invite them to add the first one so they can book a walk.",
+            "links": [
+              "owner-dog-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-dog-new",
+      "surface": "owner",
+      "path": "/owner/dogs/new",
+      "title": "Add a dog",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Dog",
+      "about": "Form to add a dog: name, breed, care notes about behaviour, health, lead and gate, and photos.",
+      "lead": "Tell walkers what they need to know.",
+      "map": {
+        "sections": [
+          {
+            "id": "about-your-dog",
+            "title": "About your dog",
+            "intent": "Enter the dog's name and breed.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "name",
+                "breed"
+              ]
+            }
+          },
+          {
+            "id": "care-notes",
+            "title": "Care notes",
+            "intent": "Tell walkers about behaviour, health, lead and gate so they can care for the dog properly.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "careNotes"
+              ]
+            },
+            "actions": [],
+            "links": [
+              "owner-dogs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-dog",
+      "surface": "owner",
+      "path": "/owner/dogs/[id]",
+      "title": "Dog",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Dog",
+      "about": "One dog with care notes (editable), files, and its bookings.",
+      "lead": "Your dog's details and walk history.",
+      "map": {
+        "sections": [
+          {
+            "id": "dog-summary",
+            "title": "About this dog",
+            "intent": "See the dog's name, breed and care notes, and edit the care notes so walkers know about behaviour, health, lead and gate.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "name",
+                "breed",
+                "reference",
+                "careNotes"
+              ],
+              "filter": "this dog, only if it belongs to the signed-in owner"
+            },
+            "links": [
+              "owner-dogs"
+            ]
+          },
+          {
+            "id": "dog-bookings",
+            "title": "Bookings for this dog",
+            "intent": "Review this dog's walks, upcoming first, open one, or book another walk.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "rate.label",
+                "startsAt",
+                "walker.fullName",
+                "price"
+              ],
+              "filter": "bookings for this dog, upcoming first"
+            },
+            "links": [
+              "owner-booking",
+              "owner-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-walks",
+      "surface": "owner",
+      "path": "/owner/walks",
+      "title": "Walk logs",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Walk",
+      "about": "Finished walks of the owner's dogs, newest first, with times and notes.",
+      "lead": "Notes from every finished walk.",
+      "empty": "No finished walks yet. Notes appear here after each walk.",
+      "map": {
+        "sections": [
+          {
+            "id": "finished-walks",
+            "title": "Finished walks",
+            "intent": "Read how each walk of your dogs went, newest first, and open one for the full log.",
+            "shows": {
+              "entity": "Walk",
+              "fields": [
+                "booking.dog.name",
+                "startedAt",
+                "endedAt",
+                "notes",
+                "booking.walker.fullName"
+              ],
+              "filter": "walks of the signed-in owner's dogs, newest first"
+            },
+            "links": [
+              "owner-walk",
+              "owner-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-walk",
+      "surface": "owner",
+      "path": "/owner/walks/[id]",
+      "title": "Walk log",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Walk",
+      "about": "One walk log: booking, start and finish, the walker's notes and photo.",
+      "lead": "How the walk went.",
+      "map": {
+        "sections": [
+          {
+            "id": "walk-summary",
+            "title": "How the walk went",
+            "intent": "See the walk at a glance: which dog, when it started and finished, and who walked it.",
+            "shows": {
+              "entity": "Walk",
+              "fields": [
+                "reference",
+                "booking.dog.name",
+                "booking.walker.fullName",
+                "startedAt",
+                "endedAt"
+              ],
+              "filter": "this walk only, which belongs to one of the owner's own dogs"
+            }
+          },
+          {
+            "id": "walker-notes",
+            "title": "Walker's notes and photo",
+            "intent": "Read the notes the walker wrote and look at the photo from the walk.",
+            "shows": {
+              "entity": "Walk",
+              "fields": [
+                "notes",
+                "photo"
+              ],
+              "filter": "this walk only"
+            }
+          },
+          {
+            "id": "walk-booking",
+            "title": "The booking",
+            "intent": "See which booking this walk belongs to and go back to it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "rate.label",
+                "rate.minutes",
+                "price",
+                "startsAt",
+                "requestNotes"
+              ],
+              "filter": "the booking this walk was logged for"
+            },
+            "links": [
+              "owner-booking",
+              "owner-walks"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-prices",
+      "surface": "owner",
+      "path": "/owner/prices",
+      "title": "Walk prices",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "WalkRate",
+      "about": "Read-only list of walk lengths with minutes and flat price.",
+      "lead": "The flat price for each walk length.",
+      "empty": "Prices have not been set yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "walk-prices",
+            "title": "Walk lengths and prices",
+            "intent": "Look up each walk length with its minutes and flat price before booking; nothing is edited here.",
+            "shows": {
+              "entity": "WalkRate",
+              "fields": [
+                "label",
+                "minutes",
+                "price"
+              ],
+              "filter": "all walk lengths, shortest first"
+            },
+            "links": [
+              "owner-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-inbox",
+      "surface": "owner",
+      "path": "/owner/inbox",
+      "title": "Updates",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Notifications: walker assigned, walk finished and logged."
+    },
+    {
+      "id": "owner-profile",
+      "surface": "owner",
+      "path": "/owner/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "settings",
+      "entity": "OwnerProfile",
+      "about": "Edit name, phone and pick-up address; accountSettings and sessions for password, email, two-step sign-in and closing the account.",
+      "lead": "Your contact details, pick-up address and sign-in settings."
+    },
+    {
+      "id": "my-route",
+      "surface": "walker",
+      "path": "/walker",
+      "title": "Today's route",
+      "roles": "WALKER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Walker's day plan: today's assigned bookings in time order with pick-up address, dog and care notes; open one to finish and log it.",
+      "lead": "Your walks for today, in order.",
+      "empty": "No walks assigned to you today.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-route",
+            "title": "Today's route",
+            "intent": "Follow today's assigned walks in time order with pick-up address, dog and care notes, and open one to finish and log it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "dog.name",
+                "dog.careNotes",
+                "owner.fullName",
+                "owner.address",
+                "owner.phone",
+                "rate.label"
+              ],
+              "filter": "bookings assigned to this walker, starting today and still in Assigned state, by start time"
+            },
+            "links": [
+              "walker-booking"
+            ]
+          },
+          {
+            "id": "done-today",
+            "title": "Finished today",
+            "intent": "Check which of today's walks are already completed.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "dog.name",
+                "completedAt"
+              ],
+              "filter": "this walker's bookings completed today, by start time"
+            },
+            "links": [
+              "walker-booking",
+              "walker-walks"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "walker-booking",
+      "surface": "walker",
+      "path": "/walker/walks/[id]",
+      "title": "Walk",
+      "roles": "WALKER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One assigned walk: owner address and phone, dog care notes, and the Finish and log walk action asking start, finish and notes.",
+      "lead": "Pick-up details and finishing the walk.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "walk-summary",
+            "title": "This walk",
+            "intent": "See which dog, when and for how long, and the booking's state, before heading out.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "rate.label",
+                "rate.minutes",
+                "startsAt",
+                "endsAt",
+                "requestNotes",
+                "state"
+              ],
+              "filter": "the one booking opened, only if assigned to this walker"
+            },
+            "links": [
+              "my-route"
+            ]
+          },
+          {
+            "id": "pickup-details",
+            "title": "Pick-up and owner",
+            "intent": "Find the owner's address and phone to collect the dog.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "owner.fullName",
+                "owner.address",
+                "owner.phone"
+              ],
+              "filter": "the owner of this booking"
+            }
+          },
+          {
+            "id": "dog-care",
+            "title": "Dog care notes",
+            "intent": "Read the dog's breed and care notes on behaviour, health, lead and gate before the walk.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "dog.name",
+                "dog.breed",
+                "dog.careNotes"
+              ],
+              "filter": "the dog of this booking"
+            }
+          },
+          {
+            "id": "finish-and-log",
+            "title": "Finish and log walk",
+            "intent": "After the walk, enter start, finish and notes to complete the booking and log the walk.",
+            "actions": [
+              "complete"
+            ],
+            "links": [
+              "walker-walks"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "walker-walks",
+      "surface": "walker",
+      "path": "/walker/logs",
+      "title": "Walk logs",
+      "roles": "WALKER",
+      "kind": "list",
+      "entity": "Walk",
+      "about": "The walker's logged walks, newest first.",
+      "lead": "Walks you have finished and logged.",
+      "empty": "You have not logged any walks yet."
+    },
+    {
+      "id": "walker-walk",
+      "surface": "walker",
+      "path": "/walker/logs/[id]",
+      "title": "Walk log",
+      "roles": "WALKER",
+      "kind": "record",
+      "entity": "Walk",
+      "about": "One walk log with times, notes and photo; edit notes.",
+      "lead": "Your notes for this walk."
+    },
+    {
+      "id": "walker-inbox",
+      "surface": "walker",
+      "path": "/walker/inbox",
+      "title": "Updates",
+      "roles": "WALKER",
+      "kind": "inbox",
+      "about": "Notifications for the walker."
+    },
+    {
+      "id": "walker-profile",
+      "surface": "walker",
+      "path": "/walker/profile",
+      "title": "Your details",
+      "roles": "WALKER",
+      "kind": "settings",
+      "entity": "WalkerProfile",
+      "about": "Edit phone and whether you are taking bookings; accountSettings and sessions.",
+      "lead": "Your contact details and sign-in settings.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "Your details",
+            "intent": "See your name and email, and update your phone number and whether you are taking bookings.",
+            "shows": {
+              "entity": "WalkerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "active"
+              ],
+              "filter": "the signed-in walker's own profile"
+            }
+          },
+          {
+            "id": "account-settings",
+            "title": "Password and sign-in",
+            "intent": "Change your password, email and two-step sign-in (accountSettings)."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of devices you don't use (sessions)."
+          }
+        ]
+      }
+    },
+    {
+      "id": "booking-board",
+      "surface": "manager",
+      "path": "/manager",
+      "title": "Booking board",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "entity": "Booking",
+      "about": "Kanban board of bookings by state (Requested, Walker assigned, Completed, Cancelled): drag or open a request to assign a walker.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "requests-to-assign",
+            "title": "Requested",
+            "intent": "Work through new requests that need a walker; open one or drag it to Walker assigned to assign.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "owner.fullName",
+                "rate.label",
+                "startsAt",
+                "walker.fullName"
+              ],
+              "filter": "bookings in REQUESTED state, soonest start first"
+            },
+            "actions": [
+              "assign"
+            ],
+            "links": [
+              "manager-booking"
+            ]
+          },
+          {
+            "id": "walker-assigned",
+            "title": "Walker assigned",
+            "intent": "Watch bookings that have a walker and are waiting to be walked; reassign if needed.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "walker.fullName",
+                "startsAt",
+                "rate.label"
+              ],
+              "filter": "bookings in ASSIGNED state, soonest start first"
+            },
+            "actions": [
+              "assign",
+              "cancel"
+            ],
+            "links": [
+              "manager-booking"
+            ]
+          },
+          {
+            "id": "completed",
+            "title": "Completed",
+            "intent": "See finished walks at a glance and open one for its walk log.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "walker.fullName",
+                "startsAt",
+                "completedAt"
+              ],
+              "filter": "bookings in COMPLETED state, most recently completed first"
+            },
+            "links": [
+              "manager-booking"
+            ]
+          },
+          {
+            "id": "cancelled",
+            "title": "Cancelled",
+            "intent": "Review cancelled bookings.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "owner.fullName",
+                "startsAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings in CANCELLED state, most recently cancelled first"
+            },
+            "links": [
+              "manager-booking",
+              "booking-week",
+              "manager-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "booking-week",
+      "surface": "manager",
+      "path": "/manager/week",
+      "title": "Week of bookings",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "entity": "Booking",
+      "about": "Weekly calendar of bookings by start time showing dog, walker and state; open one to assign.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "week-calendar",
+            "title": "This week's walks",
+            "intent": "The manager sees the week's bookings laid out by start time and opens one to assign a walker.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "dog.name",
+                "rate.label",
+                "walker.fullName",
+                "owner.fullName"
+              ],
+              "filter": "bookings starting in the selected week (not cancelled), by start time"
+            },
+            "actions": [
+              "assign"
+            ],
+            "links": [
+              "manager-booking",
+              "booking-board"
+            ]
+          },
+          {
+            "id": "needs-walker",
+            "title": "Waiting for a walker",
+            "intent": "The manager sees requests this week that have no walker yet and opens one to assign.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "dog.name",
+                "startsAt",
+                "rate.label",
+                "requestNotes"
+              ],
+              "filter": "requested bookings with no walker, soonest first"
+            },
+            "actions": [
+              "assign"
+            ],
+            "links": [
+              "manager-booking",
+              "manager-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-bookings",
+      "surface": "manager",
+      "path": "/manager/bookings",
+      "title": "Bookings",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings: filter by state and walker, search by reference or dog.",
+      "lead": "Every booking, newest first.",
+      "empty": "No bookings yet. They appear when owners book."
+    },
+    {
+      "id": "manager-booking",
+      "surface": "manager",
+      "path": "/manager/bookings/[id]",
+      "title": "Booking",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking details with Assign walker, Finish and log, Cancel actions, state history and the walk log.",
+      "lead": "One booking, its walker and its log."
+    },
+    {
+      "id": "manager-walks",
+      "surface": "manager",
+      "path": "/manager/walks",
+      "title": "Walk logs",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Walk",
+      "about": "All walk logs with booking, times and notes.",
+      "lead": "Notes from finished walks.",
+      "empty": "No walks logged yet."
+    },
+    {
+      "id": "manager-walk",
+      "surface": "manager",
+      "path": "/manager/walks/[id]",
+      "title": "Walk log",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Walk",
+      "about": "One walk log with notes and photo.",
+      "lead": "What happened on this walk."
+    },
+    {
+      "id": "manager-dogs",
+      "surface": "manager",
+      "path": "/manager/dogs",
+      "title": "Dogs",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "All dogs with owner and breed; search by name.",
+      "lead": "Every dog we walk.",
+      "empty": "No dogs registered yet."
+    },
+    {
+      "id": "manager-dog",
+      "surface": "manager",
+      "path": "/manager/dogs/[id]",
+      "title": "Dog",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Dog",
+      "about": "One dog with owner, care notes and bookings.",
+      "lead": "A dog's care notes and bookings."
+    },
+    {
+      "id": "manager-owners",
+      "surface": "manager",
+      "path": "/manager/owners",
+      "title": "Dog owners",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "OwnerProfile",
+      "about": "All owners with phone, email and address.",
+      "lead": "Owners and how to reach them.",
+      "empty": "No owners have signed up yet."
+    },
+    {
+      "id": "manager-owner",
+      "surface": "manager",
+      "path": "/manager/owners/[id]",
+      "title": "Dog owner",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "One owner with contact details, dogs and bookings.",
+      "lead": "An owner, their dogs and bookings."
+    },
+    {
+      "id": "manager-rates",
+      "surface": "manager",
+      "path": "/manager/prices",
+      "title": "Walk prices",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "WalkRate",
+      "about": "Walk lengths with minutes and price; add or open one.",
+      "lead": "The flat price for each walk length.",
+      "empty": "No prices yet. Add a walk length and price."
+    },
+    {
+      "id": "manager-rate-edit",
+      "surface": "manager",
+      "path": "/manager/prices/[id]",
+      "title": "Walk price",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "WalkRate",
+      "about": "Create or edit a walk price: name, minutes, price.",
+      "lead": "Set the name, minutes and flat price.",
+      "map": {
+        "sections": [
+          {
+            "id": "walk-price",
+            "title": "Walk price",
+            "intent": "Name the walk length, set its minutes and flat price, then save a new or existing price.",
+            "shows": {
+              "entity": "WalkRate",
+              "fields": [
+                "label",
+                "minutes",
+                "price"
+              ],
+              "filter": "the walk price being edited, or blank when adding a new one"
+            },
+            "links": [
+              "manager-rates"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-walkers",
+      "surface": "manager",
+      "path": "/manager/walkers",
+      "title": "Walkers",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "WalkerProfile",
+      "about": "Walkers with contact and whether taking bookings.",
+      "lead": "The walking team.",
+      "empty": "No walkers yet. Invite one from People."
+    },
+    {
+      "id": "manager-walker",
+      "surface": "manager",
+      "path": "/manager/walkers/[id]",
+      "title": "Walker",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "WalkerProfile",
+      "about": "One walker with contact details, availability and assigned bookings.",
+      "lead": "A walker and their bookings."
+    },
+    {
+      "id": "manager-people",
+      "surface": "manager",
+      "path": "/manager/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "userAdmin: accounts of owners, walkers and managers, and inviting new walkers.",
+      "lead": "Accounts and walker invitations.",
+      "map": {
+        "sections": [
+          {
+            "id": "walker-roster",
+            "title": "Walkers",
+            "intent": "See each walker's contact details and whether they are taking bookings, and open one.",
+            "shows": {
+              "entity": "WalkerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "active"
+              ],
+              "filter": "all walkers, active first, then by name"
+            },
+            "links": [
+              "manager-walker"
+            ]
+          },
+          {
+            "id": "owner-accounts",
+            "title": "Dog owners",
+            "intent": "Look up owner accounts and open one to see their dogs and bookings.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all owners by name"
+            },
+            "links": [
+              "manager-owner"
+            ]
+          },
+          {
+            "id": "invite-walker",
+            "title": "Invite a new walker",
+            "intent": "Add a new walker by sending an invitation to their email so they can set up their account.",
+            "links": [
+              "manager-walkers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-reports",
+      "surface": "manager",
+      "path": "/manager/reports",
+      "title": "Weekly bookings",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Bookings per week by state and by walker, with total value.",
+      "map": {
+        "sections": [
+          {
+            "id": "weekly-by-state",
+            "title": "Bookings per week",
+            "intent": "The manager reads how many bookings each week fall in each state and their total value.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "price",
+                "owner.fullName"
+              ],
+              "filter": "all bookings grouped by week of start time and by state (requested, assigned, completed, cancelled)"
+            },
+            "links": [
+              "manager-bookings",
+              "booking-week"
+            ]
+          },
+          {
+            "id": "by-walker",
+            "title": "Bookings by walker",
+            "intent": "The manager compares the load and value of bookings for each walker.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "walker.fullName",
+                "startsAt",
+                "price"
+              ],
+              "filter": "assigned and completed bookings grouped by walker, with total value"
+            },
+            "links": [
+              "manager-walkers",
+              "manager-walker"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-inbox",
+      "surface": "manager",
+      "path": "/manager/inbox",
+      "title": "Updates",
+      "roles": "MANAGER",
+      "kind": "inbox",
+      "about": "Notifications: new requests and cancellations."
+    },
+    {
+      "id": "manager-settings",
+      "surface": "manager",
+      "path": "/manager/settings",
+      "title": "Your settings",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "accountSettings and sessions: password, email, two-step sign-in.",
+      "lead": "Your sign-in and account settings.",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your sign-in email and password."
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of the ones you don't recognise."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "owner": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/owner",
+      "home": "owner-bookings",
+      "menu": "owner"
+    },
+    "walker": {
+      "layout": "console",
+      "access": "WALKER",
+      "basePath": "/walker",
+      "home": "my-route",
+      "menu": "walker"
+    },
+    "manager": {
+      "layout": "console",
+      "access": "MANAGER",
+      "basePath": "/manager",
+      "home": "booking-board",
+      "menu": "manager"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        }
+      ],
+      "byRole": {
+        "OWNER": [],
+        "WALKER": [],
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "manager-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Leash Lane"
+  },
+  "menus": {
+    "owner": [
+      {
+        "label": "Walks",
+        "items": [
+          {
+            "label": "Bookings",
+            "page": "owner-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Dogs",
+            "page": "owner-dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "Walk logs",
+            "page": "owner-walks",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Prices",
+            "page": "owner-prices",
+            "icon": "PoundSterling"
+          },
+          {
+            "label": "Updates",
+            "page": "owner-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "You",
+            "page": "owner-profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "walker": [
+      {
+        "label": "My day",
+        "items": [
+          {
+            "label": "Route",
+            "page": "my-route",
+            "icon": "Route"
+          },
+          {
+            "label": "Logs",
+            "page": "walker-walks",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Updates",
+            "page": "walker-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "You",
+            "page": "walker-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "manager": [
+      {
+        "label": "Planning",
+        "items": [
+          {
+            "label": "Board",
+            "page": "booking-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Week",
+            "page": "booking-week",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings",
+            "page": "manager-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Walk logs",
+            "page": "manager-walks",
+            "icon": "NotebookPen"
+          }
+        ]
+      },
+      {
+        "label": "Clients",
+        "items": [
+          {
+            "label": "Owners",
+            "page": "manager-owners",
+            "icon": "Users"
+          },
+          {
+            "label": "Dogs",
+            "page": "manager-dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "Prices",
+            "page": "manager-rates",
+            "icon": "PoundSterling"
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "Walkers",
+            "page": "manager-walkers",
+            "icon": "Footprints"
+          },
+          {
+            "label": "People",
+            "page": "manager-people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Weekly report",
+            "page": "manager-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Updates",
+            "page": "manager-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "OwnerProfile": {
+        "name": "Dog owner",
+        "plural": "Dog owners",
+        "icon": "Users"
+      },
+      "Dog": {
+        "name": "Dog",
+        "plural": "Dogs",
+        "icon": "Dog"
+      },
+      "WalkRate": {
+        "name": "Walk price",
+        "plural": "Walk prices",
+        "icon": "PoundSterling"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "Walk": {
+        "name": "Walk log",
+        "plural": "Walk logs",
+        "icon": "NotebookPen"
+      },
+      "WalkerProfile": {
+        "name": "Walker",
+        "plural": "Walkers",
+        "icon": "Footprints"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "ASSIGNED": {
+          "text": "Walker assigned",
+          "tone": "info",
+          "icon": "UserCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "owner-bookings",
+      "WALKER": "my-route",
+      "MANAGER": "booking-board"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "OwnerProfile": {
+      "api": {
+        "list": "WALKER|MANAGER|OWNER",
+        "detail": "WALKER|MANAGER|OWNER",
+        "create": "WALKER|MANAGER",
+        "update": "WALKER|MANAGER|OWNER",
+        "delete": "WALKER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "address"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "address",
+          "user",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "dogs": [
+            "reference",
+            "name",
+            "breed"
+          ],
+          "bookings": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Dog": {
+      "api": {
+        "list": "WALKER|MANAGER|OWNER",
+        "detail": "WALKER|MANAGER|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "breed",
+          "owner"
+        ],
+        "form": [
+          "owner",
+          "name",
+          "breed",
+          "careNotes"
+        ],
+        "search": [
+          "name",
+          "breed"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "WalkRate": {
+      "api": {
+        "list": "WALKER|MANAGER|OWNER",
+        "detail": "WALKER|MANAGER|OWNER",
+        "create": "WALKER|MANAGER",
+        "update": "WALKER|MANAGER",
+        "delete": "WALKER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "label",
+          "minutes",
+          "price"
+        ],
+        "form": [
+          "label",
+          "minutes",
+          "price"
+        ],
+        "search": [
+          "label"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "WALKER|MANAGER|OWNER",
+        "detail": "WALKER|MANAGER|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "dog",
+          "owner",
+          "rate",
+          "startsAt",
+          "walker",
+          "state",
+          "price"
+        ],
+        "form": [
+          "owner",
+          "dog",
+          "rate",
+          "startsAt",
+          "requestNotes"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "walkLogs": [
+            "reference",
+            "startedAt",
+            "endedAt",
+            "notes"
+          ]
+        }
+      }
+    },
+    "Walk": {
+      "api": {
+        "list": "WALKER|MANAGER|OWNER",
+        "detail": "WALKER|MANAGER|OWNER",
+        "create": "WALKER|MANAGER",
+        "update": "WALKER|MANAGER",
+        "delete": "WALKER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "booking",
+          "startedAt",
+          "endedAt",
+          "notes"
+        ],
+        "form": [
+          "booking",
+          "startedAt",
+          "endedAt",
+          "notes",
+          "photo"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "startedAt"
+      }
+    },
+    "WalkerProfile": {
+      "api": {
+        "list": "WALKER|MANAGER|OWNER",
+        "detail": "WALKER|MANAGER|OWNER",
+        "create": "WALKER|MANAGER",
+        "update": "WALKER|MANAGER",
+        "delete": "WALKER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "active"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "active"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "booking-board",
+    "because": "because the manager assigns walkers to new requests there each morning"
+  }
+}

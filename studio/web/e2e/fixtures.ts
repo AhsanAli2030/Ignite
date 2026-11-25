@@ -184,3 +184,21 @@ export async function held(before: object[], after: object[] = [], opts: { drop?
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/turn`, bodies, release, send: (list: object[]) => void open?.write(frames(list)), close: () => new Promise<void>((done) => { release(); server.closeAllConnections(); server.close(() => done()); }) };
 }
+
+/**
+ * Puts the caret at the end of what has the focus (a sentence written in place, an input), as a person who clicks in to add to it. A key chord for it is not the
+ * same on every platform's Chromium (⌘/Ctrl+End moves nothing in a contenteditable on macOS), so the selection is set directly.
+ */
+export async function caretToEnd(page: Page) {
+  await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el) return;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) { el.setSelectionRange(el.value.length, el.value.length); return; }
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(false);
+    const s = getSelection()!;
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+}

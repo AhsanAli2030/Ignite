@@ -6,18 +6,16 @@
  * opens it; if that fails the words stay in the composer. On a first visit it carries Studio's first question and three
  * starter ideas, each drawn as what it would become (home-tiles.js): choosing one fills the composer, it does not start.
  *
- * The page's live Cinder waits on this composer (the building tile's heat tells the work): it listens while someone types and while
- * Studio reads the words (first-read.ts), looks at each part as it lands (piece.tsx), nods at an idea and gets to work on Start.
+ * The page's live Cinder waits on this composer (the building tile's heat tells the work): it nods at an idea and gets to work on Start.
+ * A starter idea is carried or clicked onto the composer and types itself in (any key skips to the end); App | Website follows the idea until the person has touched the switch.
  *
- * The first read (spec 2026-11-17-studio-home-alive-design.md): the words are fed to `firstRead` as they change; what it understands is
- * marked in the composer (marks.tsx) and drawn as the piece beside it (first visit: beside the block from 1024px, under the composer
- * when narrower; not there at all until something is understood). A starter idea is carried or clicked onto the composer and types itself in (any key skips to the end), its stored read
- * landing as its words are written, with no call. App | Website follows what the read says until the person has touched the switch.
+ * Home no longer reads the words as they are typed (2026-11-25): there is no first read, no piece beside the composer and no marks in it (first-read.ts,
+ * piece.tsx and marks.tsx are not used), and Start sends no hint. On Start the composer lifts, and once the project is made it glides into the project's
+ * conversation as the workspace eases in (frame/enter.ts).
  */
 import { useRouter } from 'next/navigation';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { FIRST_READ, type FirstRead } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
@@ -28,13 +26,10 @@ import { createProjectKey, useCreateProject } from '@/lib/studio/api';
 import type { Project } from '@/lib/mock/studio/schemas';
 import { useDetail } from '@/lib/studio/detail';
 import { actionFailed } from '@/lib/studio/failure';
-import { readIn } from '@/lib/mock/studio/first-read';
-import { firstRead, useFirstRead } from './first-read';
+import { enterProject } from '@/components/studio/frame/enter';
 import { AboutChip, useAskAbout } from './ask-about';
 import { useIdeaHand } from './idea-hand';
-import { Marks } from './marks';
 import { fitKilnPage, useResize } from './measure';
-import { FAILED, Piece } from './piece';
 import './forming.css';
 
 type Kind = 'APP' | 'SITE';
@@ -79,36 +74,18 @@ const Bakery = () => (
     <div className="m-menu"><p><span>Country sourdough</span><b>£4.80</b></p><p><span>Seeded rye</span><b>£4.20</b></p><p><span>Cardamom bun</span><b>£3.10</b></p></div>
   </>
 );
-const IDEAS: { key: string; name: string; kind: Kind; idea: string; look: string; draw: () => React.ReactNode; read: FirstRead }[] = [
+const IDEAS: { key: string; name: string; kind: Kind; idea: string; look: string; draw: () => React.ReactNode }[] = [
   {
     key: 'clinic', name: 'Clinic bookings', kind: 'APP', look: 'harbour', draw: Clinic,
     idea: 'A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic',
-    read: readIn('A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic', {
-      kind: 'APP',
-      pages: [['Bookings', 'calendar', 'booking'], ['My day', 'calendar', 'their day'], ['Every clinic', 'dashboard', 'every clinic']],
-      people: [['Front desk', 'front desk'], ['Physio', 'physios'], ['Operations manager', 'operations manager']],
-      records: [['Clinic', 'clinics']],
-    }),
   },
   {
     key: 'inspect', name: 'Site inspections', kind: 'APP', look: 'fn', draw: Inspect,
     idea: 'Site inspections from a phone, with photos, defects and sign-off by the site manager',
-    read: readIn('Site inspections from a phone, with photos, defects and sign-off by the site manager', {
-      kind: 'APP',
-      pages: [['Inspections', 'list', 'inspections'], ['Photos', 'page', 'photos'], ['Defects', 'board', 'defects'], ['Sign-off', 'form', 'sign-off']],
-      people: [['Site manager', 'site manager']],
-      records: [['Inspection', 'inspections'], ['Defect', 'defects']],
-    }),
   },
   {
     key: 'bakery', name: 'Bakery website', kind: 'SITE', look: 'bake', draw: Bakery,
     idea: 'A website for a neighbourhood bakery: the menu, opening hours and orders for collection',
-    read: readIn('A website for a neighbourhood bakery: the menu, opening hours and orders for collection', {
-      kind: 'SITE',
-      pages: [['Home', 'page', 'website'], ['Menu', 'list', 'menu'], ['Opening hours', 'page', 'opening hours'], ['Order', 'form', 'orders for collection']],
-      people: [],
-      records: [['Order', 'orders for collection']],
-    }),
   },
 ];
 
@@ -141,21 +118,19 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
   const [detail] = useDetail();
   const { text, set: setText } = useKeptWords('new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
   const [kind, setKind] = useState<Kind>('APP');
-  const touched = useRef(false);   // the person has used App | Website: it no longer follows what the first read says
+  const touched = useRef(false);   // the person has used App | Website: it no longer follows the idea that was picked
   const [depth, setDepth] = useState<Depth>('standard');
   const cinder = useCinder(HOME);
   const about = useAskAbout();   // a tile dropped on Gather addresses the composer to its project: the words are then a question about it, not a new idea
   const { set: address } = about;
-  const { kind: readKind, phase, parts, failed } = useFirstRead();
-  const formed = parts.length > 0 && !about.project;   // something is understood: there is a piece, and Home makes room for it
   const choose = (k: Kind) => { touched.current = true; setKind(k); };
   // what is done with the project once it is made. It is the mutation's own last step, so the start stays under way (here, and in a Home opened again) until the page has left
   const arrive = async (p: Project) => {
-    setText('');   // the kept words go with the project, in every Home that is open
     const open = () => router.push(`/p/${p.slug}`);
-    // where the person is when it answers decides: on Home, the project opens (and Home is held until it has); anywhere else they are not taken away from it, and a toast says it was started and offers to open it
-    if (window.location.pathname === '/') { open(); await leftHome(); }
-    else toast({ text: `Started ${p.name}`, onAct: open });
+    // where the person is when it answers decides: on Home, the project opens (the composer glides into its conversation, and Home is held until it has); anywhere else they are not taken away from it, and a toast says it was started and offers to open it
+    // (the kept words go with the project, in every Home that is open: on Home once the page as it was is pictured for the glide, so the words glide with it)
+    if (window.location.pathname === '/') { await enterProject(() => { setText(''); open(); }, composer()); await leftHome(); }
+    else { setText(''); toast({ text: `Started ${p.name}`, onAct: open }); }
   };
   const { mutateAsync: create } = useCreateProject(arrive);
   // a start is on its way: asked of the mutation cache, so it is true on a Home opened again while the first goes on, and the second Enter in the same tick sees it too
@@ -163,24 +138,9 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
   const starting = useIsMutating({ mutationKey: createProjectKey }) > 0;
   const input = useRef<HTMLTextAreaElement>(null);
   const empty = !text.trim();
-  // Cinder's mood is true to the start: working while one is on its way, listening while Studio waits to read and reads the words (no spinner: the character is how it shows),
-  // Home's resting mood otherwise, set when Home opens and whenever that changes
-  const reading = phase !== 'idle';
-  useEffect(() => {
-    cinder?.mood(starting ? 'working' : reading ? 'listening' : 'idle');
-    const box = composer();
-    if (cinder && reading && !starting && box) cinder.attend(box, FIRST_READ.waitMs + FIRST_READ.pauseMs.subscription);   // its eyes stay on the words until the read is in
-  }, [starting, reading, cinder]);
-  // the first read follows the words (whoever changes them: the keys, an idea, another Home), is held while a start is on its way, and goes with Home
-  const kindNow = useRef(kind);
-  useEffect(() => { kindNow.current = kind; });
-  // (addressed to a project, the words are not read: the read is emptied, and comes back with the words when the chip is taken away)
-  // (the kind goes with the words only when the person chose it: a switch that is only following the last read would tell the next read what to say)
-  useEffect(() => { firstRead.feed(about.project ? '' : text, touched.current ? kindNow.current : undefined); }, [text, about.project]);
-  useEffect(() => { firstRead.hold(starting); }, [starting]);
-  useEffect(() => () => { firstRead.reset(); address(null); }, [address]);   // Home is left: nothing is read, and the composer is not still addressed to a project when it is next seen
-  // (with nothing read, the composer emptied, the switch is back where it starts: it does not keep what the last words were when the next ones are something else)
-  useEffect(() => { if (!touched.current) setKind(readKind ?? 'APP'); }, [readKind]);
+  // Cinder's mood is true to the start: working while one is on its way (no spinner: the character is how it shows), Home's resting mood otherwise
+  useEffect(() => { cinder?.mood(starting ? 'working' : 'idle'); }, [starting, cinder]);
+  useEffect(() => () => address(null), [address]);   // Home is left: the composer is not still addressed to a project when it is next seen
   // a start that ends while the person is on another page (not a project, whose own mood is set by its page, and not Home, which is the effect above) leaves no working Cinder behind
   const rest = () => {
     const at = window.location.pathname;
@@ -193,9 +153,10 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
     if (about.project) { setText(''); about.send(line); return; }   // a question about a project: it opens with the words waiting in its own composer
     if (line.length < 8) { toast({ text: 'Say a little more about what you want to make.', kind: 'error' }); return; }
     // on the promise, not per call: the callbacks of `mutate` are dropped when this page is left while the start is on its way
-    create({ line, kind, depth: detail === 'technical' ? depth : 'standard', hint: firstRead.last() }).then(
+    composer()?.setAttribute('data-lift', '');   // it lifts at once; it glides into the project once the project is made (frame/enter.ts)
+    create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }).then(
       rest,
-      (e) => { rest(); toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' }); },
+      (e) => { rest(); composer()?.removeAttribute('data-lift'); toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' }); },
     );
   };
   // an idea writing itself: where it has got to, and how to stop it (any key, or a touch of the box, takes it to the end)
@@ -212,7 +173,7 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
     if (starting) return;
     writing.current?.stop();
     const el = input.current, full = idea.idea;
-    firstRead.idea(full, idea.read);   // its read is stored: it lands as its words are written, with no call
+    if (!touched.current) setKind(idea.kind);   // the switch follows the idea until the person has used it
     if (el) el.focus();
     if (cinder) void cinder.react('nod');
     const end = () => { writing.current = null; setText(full); if (el) { el.setSelectionRange(full.length, full.length); el.scrollTop = el.scrollHeight; } };
@@ -239,7 +200,6 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
       <div className="k-composer s-home-composer" data-cinder-perch="right" data-own-cursor="">
         <AboutChip />
         <div className="s-fr-field">
-          <Marks text={text} field={input} />
           <textarea
             ref={input}
             className="k-composer__input s-fr-input"
@@ -252,8 +212,6 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
             onPointerDown={() => writing.current?.skip()}
-            onCompositionStart={() => firstRead.compose(true)}
-            onCompositionEnd={() => firstRead.compose(false)}
           />
         </div>
         <div className="k-composer__bar">
@@ -274,9 +232,6 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
           </span>
         </div>
       </div>
-      {/* (said aloud by the piece's own status: this is the line for the eye, where no piece is drawn to carry it) */}
-      {failed && !formed && !about.project && <p className="s-fr-fail" aria-hidden="true">{FAILED}</p>}
-      {first && <Piece className="s-fr-first__piece" />}
       {first && (
         <ul className="k-hstart__ideas" aria-label="Starter ideas">
           {IDEAS.map((idea, i) => <li key={idea.key}><Idea idea={idea} i={i} onPick={pickIdea(idea)} /></li>)}
@@ -284,6 +239,6 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
       )}
     </div>
   );
-  // the first visit: the question, the composer and the ideas, and the piece that forms from the words: beside them from 1024px, under the composer when narrow (home.css)
-  return first ? <div className={className ? `s-fr-first ${className}` : 's-fr-first'} data-open={formed ? '' : undefined}>{main}</div> : main;
+  // the first visit: the question, the composer and the ideas, in the middle of the page (home.css)
+  return first ? <div className={className ? `s-fr-first ${className}` : 's-fr-first'}>{main}</div> : main;
 }

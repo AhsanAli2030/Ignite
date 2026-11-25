@@ -131,8 +131,16 @@ function mapping(at: (o: number, e: Scripted[1]) => void, lane: (o: number, l: '
  * (`lookOnly`: just a new look). `fail`: the checker keeps finding errors and the job stops. `compiled`: the plan of a
  * Brief whose skeleton compiles (store.ts `fromBrief`): its data model, workflows and look are told within the first
  * second, as spec-run compiles them and takes the Brief's look, and the pages of the site map land as late as ever.
+ * The app's database, as spec-run loads it (`loadData`, the Build film of the 2026-11-24 plan-mode design §6.6): the seed
+ * lane's words (what older pages read) and each real moment as `spec.db` (creating, pushed once the tables are in, loaded
+ * with the demo rows, ready). A compiled plan has its demo rows at once and loads them from 2 s, its tables in a while after
+ * (the project's shell, the schema, the push: long enough to watch "Database is being created"), the rows once the demo data's
+ * scene has begun (so its "Loading the demo data" plays); any other first plan loads them once its checks pass. `lookAt`: a
+ * compiled plan follows the look a LOOK job is still making for its Brief (store.ts `startSpec` lends it the slot, as the
+ * worker does): the look is in place at `lookAt` s, and the plan is not done before it; `null`: that job holds, so the plan
+ * never is.
  */
-export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly?: boolean; fail?: boolean; compiled?: boolean } = {}): Scripted[] {
+export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly?: boolean; fail?: boolean; compiled?: boolean; lookAt?: number | null } = {}): Scripted[] {
   const { prev, lookOnly } = opts;
   const { model } = plan;
   const out: Scripted[] = [];
@@ -159,6 +167,23 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
   let t = 3;
   // a compiled plan's lanes say what the worker's say: made from the brief, with no agent (the Build view's agents say "no AI" of them)
   const fromBrief = opts.compiled && !prev;
+  // the app's database loaded from `o` s: its tables in `push` s later, the demo rows `rows` s after them
+  const tables = model.entities.length;
+  const load = (o: number, push: number, rows: number) => {
+    lane(o, 'seed', 'working', 'Loading the demo data into the database');
+    at(o, { type: 'spec.db', step: 'creating', tables, fresh: true });
+    at(o + push, { type: 'spec.db', step: 'pushed', tables });
+    at(o + push + rows, { type: 'spec.db', step: 'loaded', tables, rows: plan.seed.rows, people: plan.seed.users });
+    lane(o + push + rows, 'seed', 'done', `${plan.seed.rows} rows in the database`);
+    at(o + push + rows + 0.05, { type: 'spec.db', step: 'ready' });
+    return o + push + rows + 0.05;
+  };
+  if (fromBrief) {
+    // as spec-run's one run: the demo rows made from the Brief at once, then into the app's database
+    at(1.2, { type: 'spec.seed', ...plan.seed, skipped: {}, final: true });
+    lane(1.25, 'seed', 'done', `${plan.seed.rows} rows · ${plan.seed.users} people · from your brief`);
+    load(2, 6, 5);
+  }
   if (writeData) {
     lane(soon(2), 'schema', 'working', fromBrief ? 'Preparing your schema from the brief' : 'Writing the tables');
     if (model.workflows.length) lane(soon(2), 'workflows', 'working', fromBrief ? 'Preparing your workflows from the brief' : 'Writing the workflows');
@@ -168,11 +193,22 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
     for (const w of changedFlows) at(soon((t += 2)), { type: 'spec.workflow', op: 'put', key: wfKey(w), workflow: w, by: prev ? 'editor' : 'workflows' });
     if (model.workflows.length) lane(soon(t + 1), 'workflows', 'done', `${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}${fromBrief ? ' · ready from your brief' : ''}`);
   }
+  // a look still being made for the Brief at Approve (a LOOK job at work): followed, as spec-run follows it (`--prep`), and in place once it is made
+  const follows = fromBrief && opts.lookAt !== undefined;
   if (!prev || lookOnly) {
     if (!opts.compiled) lane(2, 'look', 'working', 'Choosing colours and type');   // (the Brief's look is put in place, not chosen)
-    at(soon(4), { type: 'spec.direction', ...plan.direction });
-    at(soon(Math.max(8, t - 2)), { type: 'spec.look', design: plan.look, direction: plan.direction.summary });
-    lane(soon(Math.max(8, t - 2) + 1), 'look', 'done', fromBrief ? 'From your brief' : [plan.look.fonts.headingFamily, plan.look.fonts.bodyFamily].filter(Boolean).join(' & '));
+    if (follows) {
+      lane(0.2, 'look', 'working', 'Finishing the look from your brief');
+      if (opts.lookAt != null) {
+        at(opts.lookAt, { type: 'spec.direction', ...plan.direction });
+        at(opts.lookAt, { type: 'spec.look', design: plan.look, direction: plan.direction.summary });
+        lane(opts.lookAt, 'look', 'done', 'From your brief');
+      }
+    } else {
+      at(soon(4), { type: 'spec.direction', ...plan.direction });
+      at(soon(Math.max(8, t - 2)), { type: 'spec.look', design: plan.look, direction: plan.direction.summary });
+      lane(soon(Math.max(8, t - 2) + 1), 'look', 'done', fromBrief ? 'From your brief' : [plan.look.fonts.headingFamily, plan.look.fonts.bodyFamily].filter(Boolean).join(' & '));
+    }
   }
   if (!prev) {
     lane(opts.compiled ? 1 : t + 1, 'screens', 'working', 'Planning every page and the way around them');   // a compiled plan's site map is begun at once, and takes as long
@@ -182,9 +218,12 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
     at(frame, { type: 'spec.screens', plan: { ...plan.screens, pages: pages.map(unmapped) } });
     t = mapping(at, lane, plan, frame);
     lane(t, 'screens', 'done', `${pages.length} pages · ${Object.keys(plan.screens.surfaces).length} areas`);
-    lane(t + 1, 'seed', 'working', 'Making the demo people');
-    at((t += 2), { type: 'spec.seed', ...plan.seed, skipped: {}, final: true });
-    lane(t + 1, 'seed', 'done', `${plan.seed.rows} rows · ${plan.seed.users} people`);
+    // (a compiled plan made its demo rows at the start: its checks come when they always did)
+    if (!fromBrief) {
+      lane(t + 1, 'seed', 'working', 'Making the demo people');
+      at((t += 2), { type: 'spec.seed', ...plan.seed, skipped: {}, final: true });
+      lane(t + 1, 'seed', 'done', `${plan.seed.rows} rows · ${plan.seed.users} people`);
+    } else t += 2;
   }
   at(t + 1, { type: 'usage', turns: prev ? 6 : 14, costUsd: lookOnly ? 0.31 : prev ? 0.22 : 0.94 });
   at((t += 2), { type: 'phase', phase: 'check', label: 'Checking' });
@@ -202,10 +241,17 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
   at(t + 2, { type: 'spec.issue', level: 'warning', where: '#/backend/entities/0', message: 'No unique key besides the id: duplicates are possible' });
   at(t + 3, { type: 'spec.check', ok: true, errors: 0, warnings: 1, round: 1 });
   lane(t + 3, 'check', 'done', '1 note');
+  // any other first plan loads its database once its checks pass, as spec-run does
+  let end = !prev && !fromBrief ? load(t + 3.1, 1, 1) + 0.45 : t + 4;
+  // a plan following a look still being made ends once it is in place; never while the job making it holds
+  if (follows) {
+    if (opts.lookAt == null) return byTime(out);
+    end = Math.max(end, opts.lookAt + 0.5);
+  }
   const said = opts.edit ? EDITS.find(([re]) => re.test(opts.edit!))?.[1] : undefined;
-  if (said) { at(t + 4, { type: 'spec.title', title: said.title }); at(t + 4, { type: 'spec.say', text: said.say }); }
-  at(t + 4, { type: 'phase', phase: 'done', label: 'Done' });
-  at(t + 4, { type: 'done', ok: true, summary: lookOnly ? 'A new look, ready for you to review.' : prev ? said?.say ?? 'The plan is changed and checked.' : `${model.entities.length} tables, ${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}, ${plan.screens.pages.length} pages and a look, ready for you to review.`, gaps: [] });
+  if (said) { at(end, { type: 'spec.title', title: said.title }); at(end, { type: 'spec.say', text: said.say }); }
+  at(end, { type: 'phase', phase: 'done', label: 'Done' });
+  at(end, { type: 'done', ok: true, summary: lookOnly ? 'A new look, ready for you to review.' : prev ? said?.say ?? 'The plan is changed and checked.' : `${model.entities.length} tables, ${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}, ${plan.screens.pages.length} pages and a look, ready for you to review.`, gaps: [] });
   return byTime(out);
 }
 
@@ -226,10 +272,13 @@ const LIMIT = {
  * on that page (nothing failed: it was being written). `after`: the build follows its plan in one run (it starts with it, and
  * hears nothing until the plan's site map has its pages): every event comes that many seconds later. As the worker's: each page
  * has its writer (`w1` …), which sends what it has written live too (`build.draft`), the checker counts the pages ready, the
- * fixer says what it mends, the app's address comes as it starts (`build.app`), and with `shots` (where the prototype draws a
- * page) each page is photographed once it is ready (`build.shot`).
+ * fixer says what it mends, the app's address comes as it starts (`build.app`, with the demo people one can sign in as), and with
+ * `shots` (where the prototype draws a page) each page is photographed once it is ready (`build.shot`, as the person who may open it).
+ * `app`: where the prototype serves the app while it is built (its mock live app, a path on Studio's own origin, which the events
+ * route makes whole): the app then answers as soon as its first page is ready, as the worker's does once a page is real; without
+ * one, it answers as the build ends, on `port`.
  */
-export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?: string[]; fail?: string; fix?: string; limit?: { page: string; kind: 'cost' | 'time' }; after?: number; shots?: string } = {}): Scripted[] {
+export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?: string[]; fail?: string; fix?: string; limit?: { page: string; kind: 'cost' | 'time' }; after?: number; shots?: string; app?: string } = {}): Scripted[] {
   const pages = plan.screens.pages;
   const kept = new Set(opts.ready ?? []);
   const out: Scripted[] = [];
@@ -242,6 +291,20 @@ export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?:
   const agent = (o: number, id: string, label: string, state: 'waiting' | 'working' | 'done' | 'failed', text: string) => at(o, { type: 'build.agent', id, label, model: id === 'checker' ? 'generator' : 'claude-sonnet-5-5', state, text });
   let ready = 0;
   const checker = (o: number, state: 'working' | 'done' | 'failed' = 'working') => agent(o, 'checker', 'Checker', state, `${ready} of ${pages.length} pages ready`);
+  // the demo people, one per role, as the worker's `build.app` lists them (studio/api logins.ts: "Name · Role", the role's own key)
+  const roleLabel = (r: string) => plan.model.roles.find((x) => x.name === r)?.label ?? r;
+  const logins = plan.seed.demo
+    .filter((d, i, all) => d.email && d.password && all.findIndex((x) => x.role === d.role) === i)
+    .map((d) => ({ label: `${[d.firstName, d.lastName].filter(Boolean).join(' ') || d.email} · ${roleLabel(d.role)}`, email: d.email, password: d.password, role: d.role }));
+  // the mock live app answers once a page is real (the first one ready, or one a stopped build kept)
+  let answered = false;
+  const live = (o: number) => { if (opts.app && !answered) { answered = true; at(o, { type: 'build.app', webUrl: opts.app, logins }); } };
+  // who a page is photographed as: a demo person whose role may open it (its own roles, else its area's), '' signed out (pages-run's rolesFor, simplified)
+  const asOf = (p: (typeof pages)[number]) => {
+    const access = plan.screens.surfaces[p.surface]?.access ?? 'public';
+    const roles = (p.roles || (access === 'public' ? '' : access)).split('|').filter(Boolean);
+    return roles.length ? logins.find((l) => roles.includes(l.role))?.email ?? '' : '';
+  };
 
   at(0, { type: 'phase', phase: 'manifest', label: 'Designing the screens' });
   at(0, { type: 'build.plan', tables: plan.model.entities.length, workflows: plan.model.workflows.length, people: plan.seed.users, screens: pages.map((p) => ({ title: p.title, roles: p.roles })) });
@@ -254,7 +317,7 @@ export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?:
   let t = 2;
   for (const p of pages) {
     const sk = sketchOf(p.id), w = writer(p);
-    if (kept.has(p.id)) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); ready++; continue; }
+    if (kept.has(p.id)) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); ready++; live(1.6); continue; }
     const len = 3 + 1.5 * sk.length;
     at(t, { type: 'build.page', op: 'put', id: p.id, state: 'writing', by: w });
     agent(t, w, p.title, 'working', `Writing ${p.title}`);
@@ -287,7 +350,8 @@ export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?:
     agent(done, w, p.title, 'done', `Put ${p.title}`);
     ready++;
     checker(done);
-    if (opts.shots) at(done + 1.5, { type: 'build.shot', page: p.id, title: p.title, path: p.path, url: `${opts.shots}${p.path}` });
+    live(done + 1);
+    if (opts.shots) at(done + 1.5, { type: 'build.shot', page: p.id, title: p.title, path: p.path, as: asOf(p), url: `${opts.shots}${p.path}` });
     t = done + 0.5;
   }
   if (opts.fail) {
@@ -316,7 +380,7 @@ export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?:
   at(end + 5, { type: 'phase', phase: 'seed', label: 'Assembling the app' });
   at(end + 11, { type: 'gate', gate: 'seed', ok: true, errors: 0, warnings: 0, detail: `3 scenarios · ${plan.seed.rows} rows replayed` });
   at(end + 12, { type: 'phase', phase: 'start', label: 'Starting the app' });
-  at(end + 13, { type: 'build.app', webUrl: `http://localhost:${port}` });
+  if (!opts.app) at(end + 13, { type: 'build.app', webUrl: `http://localhost:${port}`, logins });
   at(end + 14, { type: 'note', text: `Web on :${port} · API on :${port + 1}` });
   at(done - 2, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `${pages.length * 3} page visits` });
   at(done - 1, { type: 'usage', turns: 12 + 4 * pages.length, costUsd: 1.84 });

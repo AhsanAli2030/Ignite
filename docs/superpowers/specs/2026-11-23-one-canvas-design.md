@@ -83,6 +83,7 @@ the Brief's own order of roles, so a role keeps its colour for the life of the p
    between the brief's sentences and the canvas's pieces (`data-key`), a press on a piece opens its sentence, an
    answer's preview as ghost pieces (dashed; what is real does not move), the open questions' notes beside their piece,
    read-only once approved.
+   *Superseded by `2026-11-24-plan-mode-interview-and-film-design.md` (for apps the Brief canvas plays the interview film: the app, its modules, its roles, then each module's workflows; the data model, look, demo rows and screens are prepared but not drawn).*
 8. **The Build view** runs his director, clock and live events, starting from the world the Brief view drew (nothing is
    drawn again from blank at Approve: the brief-to-build rule stands). The Ready and Stopped panels are our Build view's
    own end states; his `ReadyBody` and `Stopped` are not ported. "Watch the build" replays a finished run (his `watch`
@@ -91,9 +92,11 @@ the Brief's own order of roles, so a role keeps its colour for the life of the p
    box on the canvas.
 10. **Region order: workflows first.** The world's first row is Workflows, Data model, Look, Demo data (his has the data
     model first), and his Build performance plays the workflows before the data model too.
+    *Superseded by `2026-11-24-plan-mode-interview-and-film-design.md` (row one is the film's App, Modules and Roles, then Workflows, Database, Demo data, Look; after Approve the Build plays the database, the demo data and the look, in that order).*
 11. **The site map is lanes per role.** His areas (one per surface, which is one per role or the public site) take their
     role's colour on their head and border: the swimlanes the person referred to. Before Approve, the Brief's screens
     are drawn in the same areas, by the roles each screen is for.
+    *Superseded by `2026-11-24-plan-mode-interview-and-film-design.md` (before Approve an app's screens are not drawn; the site map and its lanes arrive in the Build, at its Site map scene).*
 12. **Not in this piece:** websites (their Brief and Build views keep today's map; his site theater is a later piece),
     Home's tile pictures (they keep today's drawing), his build card, Brief sheet and home composer.
 

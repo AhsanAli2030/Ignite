@@ -3,16 +3,17 @@
 /**
  * What the Build view places over and around the canvas (one-canvas design §3.6), drawn in Kiln: the scenes in order
  * (where the build is, each one a way to fly there), the controls (Skip, Follow, Overview, Watch the build, the replay's
- * speed), the close-up of the page being written, and the launch's steps. The agents rail is ./agents-rail.tsx. Not
- * here: the line saying what Studio is doing now (the thread's job) and the Ready and Stopped panels (the Build view's own).
+ * speed), the close-up of the page being written, the database's steps while it is made, and the launch's steps. The agents
+ * rail is ./agents-rail.tsx. Not here: the line saying what Studio is doing now (the thread's job) and the Ready and Stopped
+ * panels (the Build view's own).
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
-import { Mark, Steps, type MarkState, type StepState } from '@/components/kiln/steps';
+import { Mark, Steps, type MarkState, type StepItem, type StepState } from '@/components/kiln/steps';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import type { Clock, Speed } from '@/lib/studio/theater/use-theater-clock';
-import type { Frame, SceneKey } from '@/lib/studio/theater/types';
+import type { DbFrame, Frame, SceneKey } from '@/lib/studio/theater/types';
 import { cn } from '@/lib/utils';
 import { Shot } from './nodes';
 import { plainTitle } from './pages';
@@ -182,6 +183,40 @@ export function LaunchSteps({ step, name, className }: { step: Frame['launch']; 
   return (
     <div className={cn('w-[min(22rem,60vw)] rounded-xl border border-border bg-card p-3 shadow-[var(--shadow-md)]', className)}>
       <Steps label="Launch" enter steps={words.map(([todo, doing, done], i) => { const s = stateOf(i); return { label: s === 'done' ? done : s === 'doing' ? doing : todo, state: s }; })} />
+    </div>
+  );
+}
+
+/* ---------- the database ---------- */
+
+/**
+ * The app's database while the Build makes it (the director's `frame.db`, from the Spec's `spec.db`), as the launch's steps are drawn: its
+ * tables created (brought up to date when the app had them already), then the demo rows loaded. A step the database refused says so,
+ * and Studio fixes the data model (`failedAt`: the tables, or the rows after them). `line`: what is happening, written above the steps
+ * (the director's caption: "Database is being created…", "Loading the demo data: 64 rows, 10 people…"), the one place the Build view
+ * writes it (the steps' own name is only read out).
+ */
+export function DatabaseSteps({ db, line, className }: { db: DbFrame; line?: string; className?: string }) {
+  const tables = `${db.tables} table${db.tables === 1 ? '' : 's'}`;
+  const rows = db.rows ? `${db.rows} demo row${db.rows === 1 ? '' : 's'}` : null;
+  const create: StepState = db.state === 'waiting' ? 'todo' : db.state === 'creating' ? 'doing' : db.state === 'failed' && db.failedAt === 0 ? 'failed' : 'done';
+  const load: StepState = db.state === 'loading' ? 'doing' : db.state === 'ready' ? 'done' : db.state === 'failed' && db.failedAt === 1 ? 'failed' : 'todo';
+  // (said under the step that failed, unless the line above says it already)
+  const fixing = line ? {} : { sub: 'Studio is fixing the data model' };
+  const steps: StepItem[] = [
+    {
+      label: create === 'done' ? `${tables} in the database` : create === 'doing' ? `${db.fresh ? 'Creating' : 'Updating'} ${tables}` : `${db.fresh ? 'Create' : 'Update'} ${tables}`,
+      state: create, ...(create === 'failed' ? fixing : {}),
+    },
+    {
+      label: load === 'done' ? (rows ? `${rows} loaded` : 'The demo data loaded') : load === 'doing' ? (rows ? `Loading ${rows}` : 'Loading the demo data') : 'Load the demo data',
+      state: load, ...(load === 'failed' ? fixing : {}),
+    },
+  ];
+  return (
+    <div className={cn('w-[min(22rem,60vw)] rounded-xl border border-border bg-card p-3 shadow-[var(--shadow-md)]', className)}>
+      {line && <p className="s-bc__db-line m-0 mb-2 text-[13px] leading-snug font-medium text-foreground">{line}</p>}
+      <Steps label="Database" enter steps={steps} />
     </div>
   );
 }

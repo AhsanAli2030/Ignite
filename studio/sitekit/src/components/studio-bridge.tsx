@@ -10,12 +10,35 @@ import { studioPoint } from './studio-point';
  * follows the agent while it edits). Only paths cross, and only with a Studio on this machine (or the one
  * NEXT_PUBLIC_STUDIO_ORIGIN names); outside a frame it does nothing.
  *
- *   app → Studio  { source: 'studio-app', type: 'ready' | 'route', path }   (`ready` also says `v: 3`)
+ *   app → Studio  { source: 'studio-app', type: 'ready' | 'route', path, who }   (`ready` also says `v: 4`)
+ *                 { source: 'studio-app', type: 'who', who }   (the person signed in changed, on the same page)
+ *                 { source: 'studio-app', type: 'signedIn' | 'signedOut', n?, ok, path?, error? }
  *   Studio → app  { source: 'studio', type: 'hello' | 'navigate' | 'refresh', path? }
+ *                 { source: 'studio', type: 'signIn', email, password, to?, n? } | { source: 'studio', type: 'signOut', to?, n? }
  *
  * `v: 3` says the app can be pointed into: every other message Studio sends goes to `studioPoint` (./studio-point.ts, which has the list), and what it says back
  * is posted here, to the Studio that said hello and no other.
+ *
+ * `v: 4` says it can be signed in as one of its demo people, and says who is (`who`: their email, '' when nobody is). `signIn` signs in through the app's own
+ * sign-in (an app with accounts hands them to the bridge as `account`; a website has none, and answers that it has no sign-in), answers `signedIn` (with the `n`
+ * it was asked with; `path`: where it goes now), then loads that page afresh: `to`, else the person's own first page. `signOut` the same, to `to` or the app's
+ * home. The password comes only from the Studio that said hello, goes only to the app's own sign-in, and is never told back, kept or put in an address.
  */
+
+/** What an answer to `signIn` or `signOut` is: the page to open now, or why it could not be done. */
+export type StudioAnswer = { ok: true; to: string } | { ok: false; error: string };
+
+/** The app's own accounts, as the bridge uses them (a generated app with sign-in passes them; a website has none). */
+export type StudioAccount = {
+  /** The email of the person signed in now, '' when nobody is. */
+  who: () => string;
+  /** Calls `changed` whenever the person signed in may have changed; returns what stops it. */
+  watch: (changed: () => void) => () => void;
+  /** Signs in with the app's own sign-in; ok: the page to open next (`to`, else the person's own first page). */
+  signIn: (email: string, password: string, to?: string) => Promise<StudioAnswer>;
+  /** Signs out; ok: the page to open next (`to`, else the app's home). */
+  signOut: (to?: string) => Promise<StudioAnswer>;
+};
 
 const ALLOWED = process.env.NEXT_PUBLIC_STUDIO_ORIGIN;
 
@@ -45,22 +68,61 @@ function parentOrigin(): string | null {
 
 const here = () => `${window.location.pathname}${window.location.search}`;
 
-export function StudioBridge() {
+/** A page of this app the frame may be sent to (its path, query and hash on this origin), or undefined for anything else. */
+function pageOf(to: unknown): string | undefined {
+  if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//') || to.length > 2048) return undefined;
+  try {
+    const u = new URL(to, window.location.origin);
+    return u.origin === window.location.origin ? `${u.pathname}${u.search}${u.hash}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const NO_SIGN_IN: StudioAnswer = { ok: false, error: 'There is no sign-in here' };
+
+export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const parent = React.useRef<string | null>(null);
+  /** Who is signed in, as the bridge last read the accounts (for the route effect, which runs on its own). */
+  const whoNow = React.useRef<() => string>(() => '');
 
   React.useEffect(() => {
     if (window.parent === window) return;
-    const tell = (type: 'ready' | 'route') => {
-      if (parent.current) window.parent.postMessage({ source: 'studio-app', type, path: here(), ...(type === 'ready' ? { v: 3 } : {}) }, parent.current);
+    const who = () => {
+      try {
+        return account?.who() ?? '';
+      } catch {
+        return '';
+      }
     };
-    const point = studioPoint((type, fields) => {
-      if (parent.current) window.parent.postMessage({ source: 'studio-app', type, ...fields }, parent.current);
-    });
+    whoNow.current = who;
+    const say = (msg: Record<string, unknown>) => {
+      if (parent.current) window.parent.postMessage({ source: 'studio-app', ...msg }, parent.current);
+    };
+    const tell = (type: 'ready' | 'route') => say({ type, path: here(), who: who(), ...(type === 'ready' ? { v: 4 } : {}) });
+    const point = studioPoint((type, fields) => say({ type, ...fields }));
+    // signing in or out: the answer goes to the Studio that asked, then the page loads afresh (it asks the API who is signed in, and keeps nothing of the person before)
+    let busy = false;
+    const settle = async (type: 'signedIn' | 'signedOut', n: unknown, run: () => Promise<StudioAnswer>) => {
+      const asked = typeof n === 'number' && Number.isFinite(n) ? { n } : {};
+      if (busy) return say({ type, ...asked, ok: false, error: 'Still signing in' });
+      busy = true;
+      let r: StudioAnswer;
+      try {
+        r = await run();
+      } catch (err) {
+        r = { ok: false, error: String((err as { message?: unknown } | null)?.message ?? '') || 'It did not work' };
+      }
+      busy = false;
+      const to = r.ok ? pageOf(r.to) ?? '/' : undefined;
+      say({ type, ...asked, ...(to ? { ok: true, path: to } : { ok: false, error: String((r as { error?: unknown }).error ?? '').slice(0, 300) || 'It did not work' }) });
+      if (to) window.location.replace(to);
+    };
     const onMessage = (e: MessageEvent) => {
       if (e.source !== window.parent || !trusted(e.origin)) return;
-      const m = e.data as { source?: unknown; type?: unknown; path?: unknown } | null;
+      const m = e.data as { source?: unknown; type?: unknown; path?: unknown; email?: unknown; password?: unknown; to?: unknown; n?: unknown } | null;
       if (!m || m.source !== 'studio') return;
       if (m.type === 'hello') {
         parent.current = e.origin;
@@ -71,6 +133,15 @@ export function StudioBridge() {
         if (m.path !== here()) router.push(m.path);
       } else if (m.type === 'refresh') {
         router.refresh();
+      } else if (m.type === 'signIn') {
+        const { email, password, to } = m;
+        void settle('signedIn', m.n, async () =>
+          !account ? NO_SIGN_IN
+          : typeof email !== 'string' || !email || typeof password !== 'string' || !password ? { ok: false, error: 'An email and a password are needed' }
+          : account.signIn(email, password, pageOf(to)),
+        );
+      } else if (m.type === 'signOut') {
+        void settle('signedOut', m.n, async () => (account ? account.signOut(pageOf(m.to)) : NO_SIGN_IN));
       } else {
         point.handle(m);
       }
@@ -78,15 +149,24 @@ export function StudioBridge() {
     window.addEventListener('message', onMessage);
     parent.current = parentOrigin();
     tell('ready');
+    // the person signed in changed on this page (the app's own sign-in form, a session that ran out): Studio hears who it is now
+    let was = who();
+    const unwatch = account?.watch(() => {
+      const now = who();
+      if (now === was) return;
+      was = now;
+      say({ type: 'who', who: now });
+    });
     return () => {
       window.removeEventListener('message', onMessage);
       point.stop();
+      unwatch?.();
     };
-  }, [router]);
+  }, [router, account]);
 
   React.useEffect(() => {
     if (window.parent !== window && parent.current) {
-      window.parent.postMessage({ source: 'studio-app', type: 'route', path: here() }, parent.current);
+      window.parent.postMessage({ source: 'studio-app', type: 'route', path: here(), who: whoNow.current() }, parent.current);
     }
   }, [pathname]);
 

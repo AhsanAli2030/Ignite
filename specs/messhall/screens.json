@@ -1,0 +1,1507 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for students and mess staff on a full-bleed photo of the mess hall with the form on a floating card; link to student sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to the mess",
+            "intent": "Students and mess staff enter their email and password on a floating card over a full-bleed photo of the mess hall to reach their home.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Student sign-up",
+      "kind": "auth",
+      "about": "Students create their own account with name, roll number, email, hostel and room; creates their student profile.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "A new student enters their name, roll number and email to create their mess account.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "fullName",
+                "rollNumber",
+                "email"
+              ]
+            }
+          },
+          {
+            "id": "hostel-and-room",
+            "title": "Hostel and room",
+            "intent": "The student says where they live so the mess knows their hostel and room, then submits to create the profile.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "hostel",
+                "roomNumber"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's meals",
+      "roles": "MESS_MANAGER",
+      "kind": "dashboard",
+      "about": "Today's breakfast, lunch and dinner as large tokens, each with enrolled count and one-tap mark eaten or not attended for each planned meal; narrow column of bills waiting to be issued or overdue.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-meals",
+            "title": "Today's meals",
+            "intent": "See today's breakfast, lunch and dinner with how many students are enrolled, and open each meal's menu entry.",
+            "shows": {
+              "entity": "MenuEntry",
+              "fields": [
+                "mealType",
+                "mealDate",
+                "dishes",
+                "price",
+                "skipCutoff"
+              ],
+              "filter": "today's menu entries, ordered breakfast, lunch, dinner"
+            },
+            "links": [
+              "desk-menu-entry",
+              "desk-menu"
+            ]
+          },
+          {
+            "id": "meals-to-mark",
+            "title": "Planned meals to mark",
+            "intent": "Mark each planned meal of today as eaten or not attended with one tap.",
+            "shows": {
+              "entity": "MealRecord",
+              "fields": [
+                "student.fullName",
+                "student.rollNumber",
+                "menuEntry.mealType",
+                "menuEntry.mealDate",
+                "reference"
+              ],
+              "filter": "today's meals still planned, by meal type then student"
+            },
+            "actions": [
+              "markEaten",
+              "markMissed"
+            ],
+            "links": [
+              "desk-meal",
+              "desk-meals"
+            ]
+          },
+          {
+            "id": "bills-waiting",
+            "title": "Bills needing action",
+            "intent": "Narrow column of bills waiting to be issued or already overdue, so the manager can issue them or follow up.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "student.fullName",
+                "month",
+                "amount",
+                "dueDate",
+                "reference"
+              ],
+              "filter": "bills in draft waiting to be issued, and overdue bills, by due date"
+            },
+            "actions": [
+              "issue"
+            ],
+            "links": [
+              "desk-bill",
+              "desk-bills"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-menu",
+      "surface": "desk",
+      "path": "/desk/menu",
+      "title": "Menu",
+      "roles": "MESS_MANAGER",
+      "kind": "list",
+      "entity": "MenuEntry",
+      "about": "Menu entries by date and meal with price and state; filter by state and meal, search dishes, open one or add one.",
+      "lead": "Every meal on the mess calendar, drafted, published or closed",
+      "empty": "No menu entries yet. Add the first day's meal and publish it so students can enrol."
+    },
+    {
+      "id": "desk-menu-entry",
+      "surface": "desk",
+      "path": "/desk/menu/[id]",
+      "title": "Menu entry",
+      "roles": "MESS_MANAGER",
+      "kind": "record",
+      "entity": "MenuEntry",
+      "about": "Meal token with date, meal, dishes, price and skip cutoff; publish and close moves under it; enrolled meals listed below.",
+      "lead": "One meal, its dishes, price and who is enrolled"
+    },
+    {
+      "id": "desk-menu-new",
+      "surface": "desk",
+      "path": "/desk/menu/new",
+      "title": "New menu entry",
+      "roles": "MESS_MANAGER",
+      "kind": "form",
+      "entity": "MenuEntry",
+      "about": "Create a menu entry grouped as meal, dishes and price, with a note on when students are told and the skip cutoff.",
+      "lead": "Set a meal's dishes, price and the time students can skip until"
+    },
+    {
+      "id": "desk-menu-edit",
+      "surface": "desk",
+      "path": "/desk/menu/[id]/edit",
+      "title": "Edit menu entry",
+      "roles": "MESS_MANAGER",
+      "kind": "form",
+      "entity": "MenuEntry",
+      "about": "Edit an existing menu entry.",
+      "lead": "Change a meal's dishes, price or skip cutoff"
+    },
+    {
+      "id": "desk-meals",
+      "surface": "desk",
+      "path": "/desk/meals",
+      "title": "Meals",
+      "roles": "MESS_MANAGER",
+      "kind": "list",
+      "entity": "MealRecord",
+      "about": "All meals with student, menu entry and state; filter by state, search by student or reference.",
+      "lead": "Who enrolled, skipped, ate or missed each meal",
+      "empty": "No meals enrolled yet. They appear when students enrol in published menu entries."
+    },
+    {
+      "id": "desk-meal",
+      "surface": "desk",
+      "path": "/desk/meals/[id]",
+      "title": "Meal",
+      "roles": "MESS_MANAGER",
+      "kind": "record",
+      "entity": "MealRecord",
+      "about": "Meal token with student, menu entry, price and note; mark eaten, mark not attended and skip moves.",
+      "lead": "One student's meal and what happened to it"
+    },
+    {
+      "id": "desk-students",
+      "surface": "desk",
+      "path": "/desk/students",
+      "title": "Students",
+      "roles": "MESS_MANAGER",
+      "kind": "list",
+      "entity": "StudentProfile",
+      "about": "Students by name, roll number, hostel and room; search and filter by hostel.",
+      "lead": "Directory of students with hostel and room",
+      "empty": "No students yet. Students appear when they sign up or you add them."
+    },
+    {
+      "id": "desk-student",
+      "surface": "desk",
+      "path": "/desk/students/[id]",
+      "title": "Student",
+      "roles": "MESS_MANAGER",
+      "kind": "record",
+      "entity": "StudentProfile",
+      "about": "Student details with their meals and bills listed below.",
+      "lead": "A student's contact details, meals and bills"
+    },
+    {
+      "id": "desk-student-new",
+      "surface": "desk",
+      "path": "/desk/students/new",
+      "title": "Add student",
+      "roles": "MESS_MANAGER",
+      "kind": "form",
+      "entity": "StudentProfile",
+      "about": "Create a student profile with name, roll number, email, hostel, room and phone.",
+      "lead": "Add a student to the mess directory"
+    },
+    {
+      "id": "desk-student-edit",
+      "surface": "desk",
+      "path": "/desk/students/[id]/edit",
+      "title": "Edit student",
+      "roles": "MESS_MANAGER",
+      "kind": "form",
+      "entity": "StudentProfile",
+      "about": "Edit a student's hostel, room, phone and name.",
+      "lead": "Correct a student's details"
+    },
+    {
+      "id": "desk-bills",
+      "surface": "desk",
+      "path": "/desk/bills",
+      "title": "Bills",
+      "roles": "MESS_MANAGER",
+      "kind": "list",
+      "entity": "Bill",
+      "about": "Bills by month with student, meals eaten, amount, paid so far and state; filter by state and month.",
+      "lead": "Monthly bills for every student and what is still owed",
+      "empty": "No bills yet. Create a bill for a student's month and issue it."
+    },
+    {
+      "id": "desk-bill",
+      "surface": "desk",
+      "path": "/desk/bills/[id]",
+      "title": "Bill",
+      "roles": "MESS_MANAGER",
+      "kind": "record",
+      "entity": "Bill",
+      "about": "Receipt with month, meals eaten and amount large; issue, mark overdue and mark paid moves; payments as receipt lines below.",
+      "lead": "A bill drawn as a receipt with its payments"
+    },
+    {
+      "id": "desk-bill-new",
+      "surface": "desk",
+      "path": "/desk/bills/new",
+      "title": "New bill",
+      "roles": "MESS_MANAGER",
+      "kind": "form",
+      "entity": "Bill",
+      "about": "Create a draft bill with student, month, meals eaten, amount and due date.",
+      "lead": "Draft a student's bill for a month"
+    },
+    {
+      "id": "desk-payments",
+      "surface": "desk",
+      "path": "/desk/payments",
+      "title": "Payments",
+      "roles": "MESS_MANAGER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments with bill, amount, method and received time; filter by method.",
+      "lead": "Money received against bills",
+      "empty": "No payments recorded yet. Record one when a student pays a bill."
+    },
+    {
+      "id": "desk-payment",
+      "surface": "desk",
+      "path": "/desk/payments/[id]",
+      "title": "Payment",
+      "roles": "MESS_MANAGER",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "Payment receipt with bill, amount, method and time.",
+      "lead": "One payment received"
+    },
+    {
+      "id": "desk-payment-new",
+      "surface": "desk",
+      "path": "/desk/payments/new",
+      "title": "Record payment",
+      "roles": "MESS_MANAGER",
+      "kind": "form",
+      "entity": "Payment",
+      "about": "Record a payment against a bill with amount and method.",
+      "lead": "Record cash, bank transfer or card money received"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "roles": "MESS_MANAGER",
+      "kind": "dashboard",
+      "about": "Meals eaten per day by meal type, and total billed versus paid with overdue amounts by month.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "meals-eaten",
+            "title": "Meals eaten per day",
+            "intent": "See how many meals were eaten each day, split by breakfast, lunch and dinner.",
+            "shows": {
+              "entity": "MealRecord",
+              "fields": [
+                "menuEntry.mealDate",
+                "menuEntry.mealType",
+                "eatenAt"
+              ],
+              "filter": "meals marked eaten, grouped by day and meal type, recent days first"
+            },
+            "links": [
+              "desk-meals"
+            ]
+          },
+          {
+            "id": "billed-vs-paid",
+            "title": "Billed versus paid by month",
+            "intent": "Compare total billed with total paid and the overdue amount for each month.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "month",
+                "amount",
+                "amountPaid",
+                "dueDate"
+              ],
+              "filter": "issued, paid and overdue bills grouped by month, latest month first"
+            },
+            "links": [
+              "desk-bills",
+              "desk-payments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "MESS_MANAGER",
+      "kind": "settings",
+      "about": "Accounts and invitations for mess staff and students.",
+      "lead": "Staff and student accounts and invitations",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The mess manager reviews who has an account, staff and students, and manages their access and invitations.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "fullName",
+                "rollNumber",
+                "email",
+                "hostel",
+                "roomNumber"
+              ],
+              "filter": "all student accounts, by name"
+            },
+            "links": [
+              "desk-student",
+              "desk-student-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Notifications",
+      "roles": "MESS_MANAGER",
+      "kind": "inbox",
+      "about": "Notifications as a timeline, each opening its record."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "MESS_MANAGER",
+      "kind": "settings",
+      "about": "Account settings and sessions.",
+      "lead": "Your password, sign-in security and sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "The mess manager reviews and updates their own account details and password.",
+            "links": []
+          },
+          {
+            "id": "sessions",
+            "title": "Signed-in devices",
+            "intent": "See where the account is signed in and sign out of other sessions."
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-home",
+      "surface": "mess",
+      "path": "/mess",
+      "title": "My mess",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "Next meal with its skip cutoff and a skip button first, then today's and tomorrow's menu with enrol buttons, upcoming meals and the current bill.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "next-meal",
+            "title": "Your next meal",
+            "intent": "Show the student's next planned meal with its skip cutoff and let them skip it before the cutoff.",
+            "shows": {
+              "entity": "MealRecord",
+              "fields": [
+                "menuEntry.mealDate",
+                "menuEntry.mealType",
+                "menuEntry.dishes",
+                "menuEntry.price",
+                "menuEntry.skipCutoff"
+              ],
+              "filter": "this student's next planned meal by date, only planned"
+            },
+            "actions": [
+              "skip"
+            ],
+            "links": [
+              "student-meal"
+            ]
+          },
+          {
+            "id": "todays-tomorrows-menu",
+            "title": "Today and tomorrow's menu",
+            "intent": "Let the student see published meals for today and tomorrow and enrol in the ones they want.",
+            "shows": {
+              "entity": "MenuEntry",
+              "fields": [
+                "mealDate",
+                "mealType",
+                "dishes",
+                "price",
+                "skipCutoff"
+              ],
+              "filter": "published menu entries for today and tomorrow, by date and meal"
+            },
+            "actions": [
+              "enrol"
+            ],
+            "links": [
+              "student-menu-entry",
+              "student-menu"
+            ]
+          },
+          {
+            "id": "upcoming-meals",
+            "title": "Upcoming meals",
+            "intent": "Let the student review the meals they are enrolled in and open one to skip it.",
+            "shows": {
+              "entity": "MealRecord",
+              "fields": [
+                "menuEntry.mealDate",
+                "menuEntry.mealType",
+                "menuEntry.price",
+                "menuEntry.skipCutoff"
+              ],
+              "filter": "this student's planned meals from now on, by date"
+            },
+            "actions": [
+              "skip"
+            ],
+            "links": [
+              "student-meal",
+              "student-meals"
+            ]
+          },
+          {
+            "id": "current-bill",
+            "title": "Current bill",
+            "intent": "Show the student's latest bill and how much is paid so they can open it or pay.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "month",
+                "mealsEaten",
+                "amount",
+                "amountPaid",
+                "dueDate"
+              ],
+              "filter": "this student's most recent bill"
+            },
+            "links": [
+              "student-bill",
+              "student-bills",
+              "student-payment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-menu",
+      "surface": "mess",
+      "path": "/mess/menu",
+      "title": "Menu",
+      "kind": "list",
+      "entity": "MenuEntry",
+      "about": "Published menus by date and meal with price; filter by meal; enrol from a row.",
+      "lead": "What the mess is serving and what each meal costs",
+      "empty": "No menu published yet. Check back once the mess manager publishes.",
+      "map": {
+        "sections": [
+          {
+            "id": "filters",
+            "title": "Find a meal",
+            "intent": "Narrow the published menus by meal type (breakfast, lunch, dinner)."
+          },
+          {
+            "id": "menus",
+            "title": "Published menus",
+            "intent": "Browse published menus by date and meal, and enrol in a meal straight from its row.",
+            "shows": {
+              "entity": "MenuEntry",
+              "fields": [
+                "mealDate",
+                "mealType",
+                "dishes",
+                "price",
+                "skipCutoff"
+              ],
+              "filter": "published menu entries only, by date then meal, filtered by the chosen meal type"
+            },
+            "actions": [
+              "enrol"
+            ],
+            "links": [
+              "student-menu-entry"
+            ]
+          },
+          {
+            "id": "empty",
+            "title": "Nothing published yet",
+            "intent": "When no menus are published, tell the student to check back later and point to their meals.",
+            "links": [
+              "student-meals"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-menu-entry",
+      "surface": "mess",
+      "path": "/mess/menu/[id]",
+      "title": "Menu entry",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "MenuEntry",
+      "about": "Meal token with dishes, price, skip cutoff and the Enrol in this meal action when published.",
+      "lead": "A meal's dishes, price and skip cutoff",
+      "map": {
+        "sections": [
+          {
+            "id": "meal-token",
+            "title": "This meal",
+            "intent": "Shows the meal's date, type, dishes, price and skip cutoff so the student knows what is being served and what it costs.",
+            "shows": {
+              "entity": "MenuEntry",
+              "fields": [
+                "mealDate",
+                "mealType",
+                "dishes",
+                "price",
+                "skipCutoff",
+                "publishedAt"
+              ],
+              "filter": "the menu entry being viewed"
+            },
+            "actions": [
+              "enrol"
+            ],
+            "links": [
+              "student-meals",
+              "student-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-meals",
+      "surface": "mess",
+      "path": "/mess/meals",
+      "title": "My meals",
+      "kind": "list",
+      "entity": "MealRecord",
+      "about": "Own meals by state; filter by state; skip planned meals before cutoff.",
+      "lead": "Your enrolled, skipped and eaten meals",
+      "empty": "You have not enrolled in any meal yet. Open the menu and enrol.",
+      "map": {
+        "sections": [
+          {
+            "id": "meal-filters",
+            "title": "Filter by state",
+            "intent": "Lets the student narrow their meals to planned, skipped, eaten or missed.",
+            "links": []
+          },
+          {
+            "id": "my-meals",
+            "title": "My meals",
+            "intent": "Lists the student's own meals so they can open one or skip a planned meal before its cutoff.",
+            "shows": {
+              "entity": "MealRecord",
+              "fields": [
+                "menuEntry.mealDate",
+                "menuEntry.mealType",
+                "menuEntry.dishes",
+                "price",
+                "menuEntry.skipCutoff",
+                "note"
+              ],
+              "filter": "only this student's own meals, newest meal date first, narrowed by the chosen state"
+            },
+            "actions": [
+              "skip"
+            ],
+            "links": [
+              "student-meal"
+            ]
+          },
+          {
+            "id": "no-meals",
+            "title": "No meals yet",
+            "intent": "Shown when the student has no meals in this view; points them to the published menu to enrol.",
+            "links": [
+              "student-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-meal",
+      "surface": "mess",
+      "path": "/mess/meals/[id]",
+      "title": "Meal",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "MealRecord",
+      "about": "Meal token with menu entry, price, state and the skip move.",
+      "lead": "One of your meals and its cutoff",
+      "map": {
+        "sections": [
+          {
+            "id": "meal-token",
+            "title": "Your meal",
+            "intent": "See the meal at a glance: which menu entry, its price and where it stands, and skip it if it is still planned.",
+            "shows": {
+              "entity": "MealRecord",
+              "fields": [
+                "reference",
+                "menuEntry.mealDate",
+                "menuEntry.mealType",
+                "menuEntry.dishes",
+                "price",
+                "note",
+                "skippedAt",
+                "eatenAt",
+                "missedAt"
+              ],
+              "filter": "this meal record, own only"
+            },
+            "actions": [
+              "mealRecordFlow.skip"
+            ],
+            "links": [
+              "student-meals"
+            ]
+          },
+          {
+            "id": "menu-entry",
+            "title": "On the menu",
+            "intent": "Check the dishes, price and skip cutoff of the menu entry this meal belongs to.",
+            "shows": {
+              "entity": "MenuEntry",
+              "fields": [
+                "reference",
+                "mealDate",
+                "mealType",
+                "dishes",
+                "price",
+                "skipCutoff"
+              ],
+              "filter": "the menu entry of this meal"
+            },
+            "links": [
+              "student-menu-entry"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-bills",
+      "surface": "mess",
+      "path": "/mess/bills",
+      "title": "My bills",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Bill",
+      "about": "Own bills by month with amount, paid so far and state.",
+      "lead": "Your monthly mess bills and what you owe",
+      "empty": "No bills yet. Your first bill arrives after a month of meals.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-bills",
+            "title": "Your bills",
+            "intent": "Look through your monthly mess bills and open one to see its receipt.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "month",
+                "mealsEaten",
+                "amount",
+                "amountPaid",
+                "dueDate",
+                "reference"
+              ],
+              "filter": "own bills, newest month first; filterable by state and month"
+            },
+            "links": [
+              "student-bill"
+            ]
+          },
+          {
+            "id": "pay-bill",
+            "title": "Pay a bill",
+            "intent": "Go on to record a payment when a bill is still unpaid.",
+            "links": [
+              "student-payments",
+              "student-payment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-bill",
+      "surface": "mess",
+      "path": "/mess/bills/[id]",
+      "title": "Bill",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Bill",
+      "about": "Receipt with month, meals eaten and amount; payments listed below.",
+      "lead": "Your bill as a receipt with payments made",
+      "map": {
+        "sections": [
+          {
+            "id": "bill-receipt",
+            "title": "Your bill",
+            "intent": "See the month, meals eaten, amount, due date and state of this bill as a receipt.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "reference",
+                "month",
+                "mealsEaten",
+                "amount",
+                "amountPaid",
+                "dueDate",
+                "issuedAt",
+                "paidAt",
+                "overdueAt"
+              ],
+              "filter": "this bill only, which must belong to the signed-in student"
+            },
+            "links": [
+              "student-payments",
+              "student-payment-new"
+            ]
+          },
+          {
+            "id": "bill-payments",
+            "title": "Payments",
+            "intent": "Read the payments recorded against this bill as receipt lines, and start a new payment if something is still due.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "amount",
+                "method",
+                "paidAt"
+              ],
+              "filter": "payments of this bill, newest first"
+            },
+            "links": [
+              "student-payment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-payments",
+      "surface": "mess",
+      "path": "/mess/payments",
+      "title": "My payments",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Own payments with bill, amount and method.",
+      "lead": "Payments you have made against bills",
+      "empty": "No payments yet. Pay a bill once it is issued.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-payments",
+            "title": "Your payments",
+            "intent": "Look through the payments you have made, with the bill each one went to, and open the bill.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "bill.month",
+                "bill.reference",
+                "amount",
+                "method",
+                "paidAt"
+              ],
+              "filter": "own payments only, newest first"
+            },
+            "links": [
+              "student-bill",
+              "student-payment-new"
+            ]
+          },
+          {
+            "id": "payments-empty",
+            "title": "No payments yet",
+            "intent": "When nothing has been paid, point to the bills and to recording a first payment.",
+            "links": [
+              "student-bills",
+              "student-payment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-payment-new",
+      "surface": "mess",
+      "path": "/mess/payments/new",
+      "title": "Pay a bill",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "Payment",
+      "about": "Choose a bill, amount and method to record a payment.",
+      "lead": "Record a payment against one of your bills",
+      "map": {
+        "sections": [
+          {
+            "id": "bill-to-pay",
+            "title": "Which bill are you paying?",
+            "intent": "Pick one of your own issued or overdue bills to pay against.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "month",
+                "mealsEaten",
+                "amount",
+                "dueDate"
+              ],
+              "filter": "this student's own bills that are issued or overdue, by due date"
+            },
+            "links": [
+              "student-bills",
+              "student-bill"
+            ]
+          },
+          {
+            "id": "payment-details",
+            "title": "Payment details",
+            "intent": "Enter the amount and choose how you paid, then record the payment.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "bill",
+                "amount",
+                "method"
+              ]
+            },
+            "links": [
+              "student-payments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-inbox",
+      "surface": "mess",
+      "path": "/mess/inbox",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "Bill issued, overdue and payment received notices as a timeline."
+    },
+    {
+      "id": "student-settings",
+      "surface": "mess",
+      "path": "/mess/settings",
+      "title": "Your details",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "entity": "StudentProfile",
+      "about": "Edit own hostel, room and phone, with account settings and sessions.",
+      "lead": "Your hostel, room, phone, password and sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ]
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "MESS_MANAGER",
+      "basePath": "/desk",
+      "home": "manager-today",
+      "menu": "desk"
+    },
+    "mess": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/mess",
+      "home": "student-home",
+      "menu": "mess"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "MESS_MANAGER",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Ticket"
+        }
+      ],
+      "byRole": {
+        "MESS_MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "STUDENT": [
+          {
+            "label": "Your details",
+            "page": "student-settings",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "student-inbox",
+            "icon": "Bell"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PIEAS Mess System",
+    "about": "Menus, meals and bills for the campus mess.",
+    "columns": []
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today's meals",
+            "page": "manager-today",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Menu",
+            "page": "desk-menu",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Meals",
+            "page": "desk-meals",
+            "icon": "Soup",
+            "badge": {
+              "entity": "MealRecord",
+              "states": [
+                "PLANNED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Students and money",
+        "items": [
+          {
+            "label": "Students",
+            "page": "desk-students",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Bills",
+            "page": "desk-bills",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Bill",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Payments",
+            "page": "desk-payments",
+            "icon": "Banknote"
+          }
+        ]
+      },
+      {
+        "label": "Running the mess",
+        "items": [
+          {
+            "label": "Reports",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "Users"
+          }
+        ]
+      }
+    ],
+    "mess": [
+      {
+        "label": "My mess",
+        "items": [
+          {
+            "label": "My mess",
+            "page": "student-home",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Menu",
+            "page": "student-menu",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "My meals",
+            "page": "student-meals",
+            "icon": "Soup"
+          },
+          {
+            "label": "My bills",
+            "page": "student-bills",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Bill",
+              "states": [
+                "ISSUED",
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Payments",
+            "page": "student-payments",
+            "icon": "Banknote"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MenuEntry": {
+        "name": "Menu entry",
+        "plural": "Menu",
+        "icon": "BookOpen"
+      },
+      "StudentProfile": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "MealRecord": {
+        "name": "Meal",
+        "plural": "Meals",
+        "icon": "Soup"
+      },
+      "Bill": {
+        "name": "Bill",
+        "plural": "Bills",
+        "icon": "Receipt"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      }
+    },
+    "states": {
+      "menuEntryFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Open for enrolment",
+          "tone": "primary",
+          "icon": "CircleCheck"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "neutral",
+          "icon": "Lock"
+        }
+      },
+      "mealRecordFlow": {
+        "PLANNED": {
+          "text": "Planned",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "SKIPPED": {
+          "text": "Skipped",
+          "tone": "muted",
+          "icon": "Ban"
+        },
+        "EATEN": {
+          "text": "Eaten",
+          "tone": "success",
+          "icon": "Check"
+        },
+        "MISSED": {
+          "text": "Not attended",
+          "tone": "warning",
+          "icon": "CircleX"
+        }
+      },
+      "billFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "ISSUED": {
+          "text": "Issued",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "icon": "AlarmClock"
+        }
+      }
+    },
+    "enums": {
+      "MenuEntry.mealType": {
+        "BREAKFAST": {
+          "text": "Breakfast",
+          "icon": "Coffee"
+        },
+        "LUNCH": {
+          "text": "Lunch",
+          "icon": "Sandwich"
+        },
+        "DINNER": {
+          "text": "Dinner",
+          "icon": "Moon"
+        }
+      },
+      "Payment.method": {
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        },
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        }
+      }
+    },
+    "fields": {
+      "MenuEntry.skipCutoff": "Skip until",
+      "MenuEntry.price": "Price per meal",
+      "StudentProfile.rollNumber": "Roll number",
+      "Bill.amountPaid": "Paid so far"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MESS_MANAGER": "manager-today",
+      "STUDENT": "student-home"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "MenuEntry": {
+      "api": {
+        "list": "MESS_MANAGER|STUDENT",
+        "detail": "MESS_MANAGER|STUDENT",
+        "create": "MESS_MANAGER",
+        "update": "MESS_MANAGER",
+        "delete": "MESS_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "mealDate",
+          "mealType",
+          "dishes",
+          "price",
+          "skipCutoff",
+          "state"
+        ],
+        "form": [
+          "mealDate",
+          "mealType",
+          "dishes",
+          "price",
+          "skipCutoff"
+        ],
+        "search": [
+          "dishes",
+          "reference"
+        ],
+        "dateField": "mealDate",
+        "filters": {
+          "mealTypeFilter": {
+            "field": "mealType",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "meals": [
+            "reference",
+            "student",
+            "state",
+            "price"
+          ]
+        }
+      }
+    },
+    "StudentProfile": {
+      "api": {
+        "list": "MESS_MANAGER|STUDENT",
+        "detail": "MESS_MANAGER|STUDENT",
+        "create": "MESS_MANAGER",
+        "update": "MESS_MANAGER|STUDENT",
+        "delete": "MESS_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "rollNumber",
+          "hostel",
+          "roomNumber",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "rollNumber",
+          "hostel",
+          "roomNumber",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "rollNumber",
+          "email"
+        ],
+        "filters": {
+          "hostel": {
+            "field": "hostel",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "meals": [
+            "reference",
+            "menuEntry",
+            "state"
+          ],
+          "bills": [
+            "reference",
+            "month",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "MealRecord": {
+      "api": {
+        "list": "MESS_MANAGER|STUDENT",
+        "detail": "MESS_MANAGER|STUDENT",
+        "create": "STUDENT",
+        "update": "STUDENT",
+        "delete": "STUDENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "menuEntry",
+          "price",
+          "state"
+        ],
+        "form": [
+          "menuEntry",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "note"
+        ],
+        "filters": {}
+      }
+    },
+    "Bill": {
+      "api": {
+        "list": "MESS_MANAGER|STUDENT",
+        "detail": "MESS_MANAGER|STUDENT",
+        "create": "MESS_MANAGER",
+        "update": "MESS_MANAGER",
+        "delete": "MESS_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "month",
+          "mealsEaten",
+          "amount",
+          "amountPaid",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "student",
+          "month",
+          "mealsEaten",
+          "amount",
+          "dueDate"
+        ],
+        "search": [
+          "reference",
+          "month"
+        ],
+        "dateField": "dueDate",
+        "filters": {
+          "month": {
+            "field": "month",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "payments": [
+            "reference",
+            "amount",
+            "method",
+            "paidAt"
+          ]
+        }
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "MESS_MANAGER|STUDENT",
+        "detail": "MESS_MANAGER|STUDENT",
+        "create": "MESS_MANAGER|STUDENT",
+        "update": "MESS_MANAGER",
+        "delete": "MESS_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "bill",
+          "amount",
+          "method",
+          "paidAt"
+        ],
+        "form": [
+          "bill",
+          "amount",
+          "method"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "paidAt",
+        "filters": {
+          "methodFilter": {
+            "field": "method",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "manager-today",
+    "because": "because the mess staff open it first to mark meals eaten"
+  }
+}

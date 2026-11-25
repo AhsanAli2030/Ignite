@@ -1,0 +1,27 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookClass",
+    "label": "Book a class",
+    "roles": "MEMBER",
+    "input": {"session": {"type": "ref", "entity": "ClassSession", "required": true, "label": "Class"}},
+    "steps": [
+      {"find": "ClassSession", "id": "$input.session", "as": "s"},
+      {"assert": {"$s.state": "SCHEDULED"}, "message": "This class is not open for booking."},
+      {"create": "Booking", "data": {"member": "$actor.memberProfile.id", "session": "$input.session"}, "as": "made"}
+    ],
+    "returns": {"id": "$made.id"}
+  },
+  {
+    "name": "joinWaitlist",
+    "label": "Join waiting list",
+    "roles": "MEMBER",
+    "input": {"session": {"type": "ref", "entity": "ClassSession", "required": true, "label": "Full class"}},
+    "steps": [
+      {"find": "ClassSession", "id": "$input.session", "as": "s"},
+      {"assert": {"$s.state": "SCHEDULED"}, "message": "This class is not open."},
+      {"create": "Booking", "data": {"member": "$actor.memberProfile.id", "session": "$input.session"}, "as": "made"},
+      {"transition": {"workflow": "bookingFlow", "action": "waitlist", "target": "$made.id"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

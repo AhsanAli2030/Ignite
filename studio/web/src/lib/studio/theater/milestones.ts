@@ -3,31 +3,60 @@
  * the demo rows made and loaded, the site map's frame and each page mapped, the first writer, each page photographed,
  * every page written, the app answering, the end. Read once from every event the page has (`milestonesOf`), then seen
  * as of a moment (`asOf`), so a replay knows only what had happened by then — as the live page did.
+ *
+ * The app's database (the Build film, docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md §6.2): each step
+ * the Spec told of it (`spec.db`: creating, pushed, loaded, ready, failed) is kept in order (`db`), and the first of each is a
+ * moment: it began being made (`dbStart`), its tables are in (`dbPushed`), the demo rows are (`seedLoaded`). An older run told
+ * it only in its seed lane's words ("Loading the demo data into the database", "64 rows in the database"): those stand in for
+ * the steps. A change to the plan starts from a database that exists (its `spec.snapshot`): every one of its moments is then,
+ * and whatever the change loads is not the film's. `dbTold` (the run tells its database at all) and `compiled` (its workflows
+ * were compiled from the Brief: the interview's film drew them) are read once, so a replay agrees with itself from its start.
  */
-import type { StoredJobEvent } from 'studio-shared';
+import type { DbStep, StoredJobEvent } from 'studio-shared';
 import { atOf } from './timeline';
-import type { Milestones, RunEnd, RunEvents } from './types';
+import type { DbEntry, Milestones, RunEnd, RunEvents } from './types';
 
 const EMPTY: Milestones = {
   plan: null, schemaDone: null, workflowsDone: null, look: null, seedMade: null, seedLoaded: null, frame: null, mapsDone: null,
-  firstWriter: null, firstShot: null, allPagesReady: null, app: null, done: null, stopped: null, mapAt: {}, shotAt: {}, lookMode: null,
-  builds: [], specEnd: null,
+  firstWriter: null, firstShot: null, allPagesReady: null, app: null, done: null, stopped: null, mapAt: {}, shotAt: {}, readyAt: {}, lookMode: null,
+  builds: [], specEnd: null, dbStart: null, dbPushed: null, db: [], dbTold: false, compiled: false,
 };
 
 type Ev<T extends StoredJobEvent['type']> = Extract<StoredJobEvent, { type: T }>;
 
 export function milestonesOf(run: RunEvents): Milestones {
-  const m: Milestones = { ...EMPTY, mapAt: {}, shotAt: {}, builds: [] };
+  const m: Milestones = { ...EMPTY, mapAt: {}, shotAt: {}, readyAt: {}, builds: [], db: [] };
   const rel = (e: StoredJobEvent) => Math.max(0, atOf(e) - run.t0);
-  const first = (key: keyof Omit<Milestones, 'mapAt' | 'shotAt' | 'lookMode' | 'builds' | 'specEnd'>, e: StoredJobEvent) => { if (m[key] === null) m[key] = rel(e); };
+  const first = (key: keyof Omit<Milestones, 'mapAt' | 'shotAt' | 'readyAt' | 'lookMode' | 'builds' | 'specEnd' | 'db' | 'dbTold' | 'compiled'>, e: StoredJobEvent) => { if (m[key] === null) m[key] = rel(e); };
+  // a change to the plan (it starts from a `spec.snapshot`) loads a database that exists: its steps are not the film's
+  const edit = run.spec.events.some((e) => e.type === 'spec.snapshot');
+  // a run that tells its database step by step (`spec.db`); an older one is read from its seed lane's words instead
+  const typed = run.spec.events.some((e) => e.type === 'spec.db');
+  const told = (e: StoredJobEvent, step: DbStep, more: Omit<DbEntry, 'at' | 'step'> = {}) => {
+    const entry: DbEntry = { at: rel(e), step };
+    for (const [k, v] of Object.entries(more)) if (v !== undefined) Object.assign(entry, { [k]: v });
+    m.db.push(entry);
+  };
 
   const mapped = new Set<string>();
   for (const e of run.spec.events) {
     switch (e.type) {
       case 'spec.plan': first('plan', e); break;
       // a change starts from the plan as it was: its look and its demo rows are there from the start (it tells a look only when it is a new
-      // one, and makes the demo rows again never)
-      case 'spec.snapshot': first('plan', e); first('seedMade', e); if ((e as Ev<'spec.snapshot'>).look) first('look', e); break;
+      // one, and makes the demo rows again never), and so is its database, with the demo rows in it
+      case 'spec.snapshot':
+        first('plan', e); first('seedMade', e); if ((e as Ev<'spec.snapshot'>).look) first('look', e);
+        first('dbStart', e); first('dbPushed', e); first('seedLoaded', e);
+        break;
+      case 'spec.db': {
+        if (edit) break;
+        const d = e as Ev<'spec.db'>;
+        told(e, d.step, { tables: d.tables, rows: d.rows, people: d.people, reason: d.reason, fresh: d.fresh });
+        if (d.step === 'creating') first('dbStart', e);
+        if (d.step === 'pushed') first('dbPushed', e);
+        if (d.step === 'loaded') first('seedLoaded', e);
+        break;
+      }
       case 'spec.look': first('look', e); break;
       case 'spec.screens': {
         first('frame', e);
@@ -39,10 +68,26 @@ export function milestonesOf(run: RunEvents): Milestones {
       case 'lane': {
         const l = e as Ev<'lane'>;
         if (l.lane === 'schema' && l.state === 'done') first('schemaDone', e);
-        if (l.lane === 'workflows' && l.state === 'done') first('workflowsDone', e);
-        if (l.lane === 'seed' && l.state === 'done') {
-          first('seedMade', e);
-          if (/in the database/i.test(l.text ?? '')) first('seedLoaded', e);
+        if (l.lane === 'workflows' && l.state === 'done') {
+          first('workflowsDone', e);
+          // compiled from the Brief's skeleton ("3 workflows · ready from your brief"): the interview's film drew them
+          if (/from your brief/i.test(l.text ?? '')) m.compiled = true;
+        }
+        if (l.lane === 'seed' && l.state === 'done') first('seedMade', e);
+        // an older run's database, from its seed lane's words (a run that tells `spec.db` says each step itself; a change's is not the film's)
+        if (l.lane === 'seed' && !typed && !edit) {
+          const text = l.text ?? '';
+          if (l.state === 'working' && /into the database|rebuilding the app['’]s database/i.test(text)) {
+            first('dbStart', e);
+            // (the database made again from the same data model is the same step)
+            if (m.db[m.db.length - 1]?.step !== 'creating') told(e, 'creating');
+          }
+          if (l.state === 'working' && /refused the demo data/i.test(text)) told(e, 'failed', { reason: text });
+          if (l.state === 'done' && /in the database/i.test(text)) {
+            first('seedLoaded', e);
+            const n = /(\d+) rows in the database/i.exec(text);
+            told(e, 'loaded', n ? { rows: Number(n[1]) } : {});
+          }
         }
         if (l.lane === 'screens' && l.state === 'done') first('mapsDone', e);
         if (l.lane === 'look' && m.lookMode === null) {
@@ -53,6 +98,8 @@ export function milestonesOf(run: RunEvents): Milestones {
       case 'done': m.specEnd = { at: rel(e), ok: (e as Ev<'done'>).ok }; break;
     }
   }
+  // a change's database is there from its start; any other run tells it, or never does (`dbTimes` plays that one from its end)
+  m.dbTold = edit || m.db.length > 0;
   // the look may also have arrived only on the job that prepares it, while the Spec waited for it
   if (m.look === null && run.look) {
     const l = run.look.events.find((e) => e.type === 'spec.look' && atOf(e) >= run.t0);
@@ -66,7 +113,12 @@ export function milestonesOf(run: RunEvents): Milestones {
     };
     for (const e of b.events) {
       switch (e.type) {
-        case 'build.page': if ((e as Ev<'build.page'>).state === 'writing') first('firstWriter', e); break;
+        case 'build.page': {
+          const p = e as Ev<'build.page'>;
+          if (p.state === 'writing') first('firstWriter', e);
+          if (p.state === 'ready' && m.readyAt[p.id] === undefined) m.readyAt[p.id] = rel(e);
+          break;
+        }
         case 'build.agent': {
           const a = e as Ev<'build.agent'>;
           if (/^w\d+$/.test(a.id) && a.state === 'working') first('firstWriter', e);
@@ -109,6 +161,9 @@ function endsAt(m: Milestones, t: number): Pick<Milestones, 'allPagesReady' | 'd
   };
 }
 
+/** A run the page has no event of yet: nothing has happened. */
+export const noMilestones = (): Milestones => ({ ...EMPTY, mapAt: {}, shotAt: {}, readyAt: {}, builds: [], db: [] });
+
 /** The milestones as they stood `t` ms after the Approve: anything later hasn't happened yet. */
 export function asOf(m: Milestones, t: number): Milestones {
   const by = (x: number | null) => (x !== null && x <= t ? x : null);
@@ -116,7 +171,9 @@ export function asOf(m: Milestones, t: number): Milestones {
   return {
     plan: by(m.plan), schemaDone: by(m.schemaDone), workflowsDone: by(m.workflowsDone), look: by(m.look), seedMade: by(m.seedMade),
     seedLoaded: by(m.seedLoaded), frame: by(m.frame), mapsDone: by(m.mapsDone), firstWriter: by(m.firstWriter), firstShot: by(m.firstShot),
-    app: by(m.app), mapAt: pick(m.mapAt), shotAt: pick(m.shotAt), lookMode: m.lookMode, builds: m.builds, specEnd: m.specEnd,
+    app: by(m.app), mapAt: pick(m.mapAt), shotAt: pick(m.shotAt), readyAt: pick(m.readyAt), lookMode: m.lookMode, builds: m.builds, specEnd: m.specEnd,
+    // the database's steps told by then; whether the run tells its database at all, and was compiled, are known from the start
+    dbStart: by(m.dbStart), dbPushed: by(m.dbPushed), db: m.db.filter((x) => x.at <= t), dbTold: m.dbTold, compiled: m.compiled,
     ...endsAt(m, t),
   };
 }

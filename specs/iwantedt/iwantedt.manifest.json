@@ -1,0 +1,875 @@
+{
+  "version": 2,
+  "app": {"name": "iwantedt", "title": "I Wantedt", "description": "A shared web app where a small team tracks stock levels, stock movements and purchase requests instead of spreadsheets and email.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5810, "apiPort": 5811}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the business, sees all stock and approves purchases"},
+      {"name": "WAREHOUSE", "label": "Warehouse staff", "staff": true, "description": "Receives, counts and moves stock"}
+    ],
+    "entities": [
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"sku": "string!unique", "name": "string", "category": "string?", "unit": {"values": ["EACH", "BOX", "KG", "LITRE", "METRE"], "default": "EACH"}, "reorderLevel": "int=0", "unitCost": "money?", "supplier": "string?", "onHand": {"sum": "movements.quantity"}, "barcode": "string!unique?"},
+        "api": {"list": "OWNER|WAREHOUSE", "detail": "OWNER|WAREHOUSE", "create": "OWNER|WAREHOUSE", "update": "OWNER|WAREHOUSE", "delete": "OWNER"},
+        "attachments": true,
+        "ui": {"list": ["sku", "name", "category", "onHand", "reorderLevel", "unit", "supplier"], "form": ["sku", "name", "category", "unit", "reorderLevel", "unitCost", "supplier", "barcode"], "search": ["sku", "name", "barcode"], "filters": {
+          "category": {"field": "category", "op": "eq"},
+          "unitFilter": {"field": "unit", "op": "in"}
+        }},
+        "detail": {"include": {
+          "movements": ["kind", "quantity", "movedAt", "location"],
+          "purchaseRequests": ["reference", "quantity", "state", "supplier"]
+        }}
+      },
+      {
+        "model": "Location",
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "notes": "text?"},
+        "api": {"list": "OWNER|WAREHOUSE", "detail": "OWNER|WAREHOUSE", "create": "OWNER|WAREHOUSE", "update": "OWNER|WAREHOUSE", "delete": "OWNER"},
+        "ui": {"list": ["code", "name", "notes"], "form": ["code", "name", "notes"], "search": ["code", "name"]},
+        "detail": {"include": {"movements": ["reference", "product", "kind", "quantity", "movedAt"]}}
+      },
+      {
+        "model": "StockMovement",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "movements"},
+          "location": {"relation": "Location", "onDelete": "SetNull", "optional": true, "inverse": "movements"},
+          "kind": {"values": ["RECEIPT", "ISSUE", "ADJUSTMENT", "COUNT_CORRECTION"]},
+          "quantity": "int",
+          "movedAt": "datetime=now",
+          "reason": "text?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "MOV-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|WAREHOUSE", "detail": "OWNER|WAREHOUSE", "create": "OWNER|WAREHOUSE", "update": "OWNER|WAREHOUSE", "delete": "OWNER"},
+        "ui": {"list": ["reference", "product", "location", "kind", "quantity", "movedAt"], "form": ["product", "location", "kind", "quantity", "movedAt", "reason"], "search": ["reference", "reason"], "dateField": "movedAt", "filters": {"kindFilter": {"field": "kind", "op": "in"}}}
+      },
+      {
+        "model": "PurchaseRequest",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "purchaseRequests"}, "quantity": "int", "supplier": "string?", "estimatedCost": "money?", "note": "text?", "approvedAt": "datetime?", "rejectedAt": "datetime?", "orderedAt": "datetime?", "receivedAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "approvedAt", "rejectedAt", "orderedAt", "receivedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "PR-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|WAREHOUSE", "detail": "OWNER|WAREHOUSE", "create": "OWNER|WAREHOUSE", "update": "OWNER|WAREHOUSE", "delete": "OWNER"},
+        "ui": {"list": ["reference", "product", "quantity", "supplier", "estimatedCost", "state"], "form": ["product", "quantity", "supplier", "estimatedCost", "note"], "search": ["reference", "supplier", "note"], "filters": {}}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "OWNER", "roles": "WAREHOUSE|OWNER"}, "twoFactor": true, "magicLink": true, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "dm-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "I Wantedt", "tagline": "Every unit counted, every request answered", "logoIcon": "PackageCheck"},
+    "design": {
+      "colors": {"background": "#F6EFE2", "foreground": "#1F1B12", "primary": "#C98200", "primaryForeground": "#1A0F00", "card": "#FFFFFF", "muted": "#EADFCB", "mutedForeground": "#5E584A", "accent": "#7A4200", "border": "#D9CCB3", "dark": {
+        "background": "#1A1710",
+        "foreground": "#F0EBDD",
+        "primary": "#E6A21C",
+        "primaryForeground": "#1F1500",
+        "card": "#24211A",
+        "muted": "#2F2B22",
+        "mutedForeground": "#B9B2A0",
+        "accent": "#E6A21C",
+        "border": "#433E31"
+      }},
+      "typography": {"heading": "quicksand", "body": "dm-sans", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "square", "shadows": "soft", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "signalLabel": "text-xs font-semibold uppercase tracking-widest text-primary", "toolPanel": "bg-card border border-border rounded-lg shadow-sm p-6", "slideButton": "inline-flex items-center gap-2 bg-primary text-primary-foreground rounded font-medium px-5 py-2.5 transition-transform hover:translate-x-1.5", "slideLink": "inline-flex items-center gap-2 font-medium text-foreground transition-transform hover:translate-x-1.5 hover:text-primary", "tintTag": "inline-flex items-center rounded bg-primary/10 text-primary text-xs font-medium px-2 py-0.5", "figureLine": "border-t border-border pt-4 text-3xl font-semibold tracking-tight text-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "quietNote": "text-sm text-muted-foreground", "stackedCard": "bg-card border border-border rounded-lg shadow-md p-6", "sectionTitle": "text-title font-semibold tracking-tight text-foreground", "fieldGroup": "grid gap-6 border-t border-border pt-6 md:grid-cols-[14rem_1fr]"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "text-xs font-semibold uppercase tracking-widest text-primary",
+          "title": "font-semibold tracking-tight text-foreground"
+        }},
+        "card": {
+          "parts": {"root": "bg-card border border-border", "title": "font-semibold text-foreground", "meta": "text-xs uppercase tracking-wider text-muted-foreground"},
+          "variant": "poster"
+        },
+        "status": {"variant": "pill", "parts": {"root": "bg-primary/10 text-primary font-medium"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-muted-foreground font-semibold",
+          "row": "border-b border-border",
+          "number": "font-semibold tabular-nums"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "font-medium", "list": "bg-muted"}},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border bg-card",
+          "header": "font-semibold text-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary text-primary-foreground",
+          "weekday": "text-muted-foreground"
+        }},
+        "map": {"variant": "inset", "parts": {"pin": "text-accent", "item": "border-b border-border bg-card"}},
+        "filters": {"variant": "bar", "parts": {"pill": "border border-border bg-card"}},
+        "chart": {"variant": "card", "parts": {
+          "root": "bg-card border border-border",
+          "title": "font-semibold text-foreground",
+          "delta": "text-accent"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "label": "text-xs uppercase tracking-wider text-muted-foreground",
+          "value": "font-semibold text-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-base font-medium text-foreground"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted/40 border border-border",
+          "card": "bg-card border border-border shadow-sm",
+          "columnTitle": "font-semibold text-foreground"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "group": "font-semibold text-foreground"}},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "border-2 border-dashed border-border bg-card",
+          "chip": "border border-border bg-muted"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "border border-border bg-card",
+          "unreadDot": "bg-primary",
+          "groupLabel": "text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky"},
+        "scanner": {"variant": "viewfinder", "parts": {
+          "frame": "border-2 border-primary",
+          "line": "bg-primary",
+          "manual": "border border-border bg-card"
+        }},
+        "barcode": {"variant": "tag", "parts": {
+          "root": "border border-border bg-card",
+          "title": "font-semibold text-foreground",
+          "caption": "text-muted-foreground"
+        }},
+        "labels": {"variant": "sheet", "parts": {
+          "label": "border border-border bg-card",
+          "title": "font-semibold text-foreground",
+          "perforation": "border-border"
+        }},
+        "sortableList": {"variant": "handles", "parts": {
+          "item": "border border-border bg-card",
+          "handle": "text-muted-foreground",
+          "number": "font-semibold text-accent"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10", "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "purchase-requests", "WAREHOUSE": "stock-movements"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-muted", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-5xl gap-6 px-4 py-8 md:grid-cols-[1fr_auto] md:items-end", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "div", "class": "flex flex-col gap-2 md:items-end", "children": [
+                {"el": "themeToggle", "variant": "text"},
+                {"el": "smallPrint", "variant": "stacked"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "OWNER|WAREHOUSE", "basePath": "/desk", "home": "purchase-requests", "menu": "desk", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 py-2 border-b border-border bg-background", "children": [
+              {"el": "div", "class": "flex items-center gap-4 min-w-0", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "breadcrumbs", "variant": "slash", "class": "hidden sm:flex text-sm text-muted-foreground"}
+              ]},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating"}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-4 py-3 pb-24 text-center", "children": [
+            {"el": "smallPrint", "variant": "inline", "class": "text-xs text-muted-foreground"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OWNER|WAREHOUSE", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in to your stock", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"OWNER": [], "WAREHOUSE": []}
+    }},
+    "footer": {"note": "© I Wantedt"},
+    "menus": {"desk": [
+      {"label": "Buying", "items": [
+        {"label": "Requests", "page": "purchase-requests", "icon": "ClipboardList", "badge": {"entity": "PurchaseRequest", "states": ["REQUESTED"]}}
+      ]},
+      {"label": "Stock", "items": [
+        {"label": "Movements", "page": "stock-movements", "icon": "ArrowLeftRight"},
+        {"label": "Stock levels", "page": "products", "icon": "Boxes"},
+        {"label": "Low stock", "page": "low-stock", "icon": "TriangleAlert"},
+        {"label": "Labels", "page": "product-labels", "icon": "Barcode"},
+        {"label": "Locations", "page": "locations", "icon": "Warehouse"}
+      ]},
+      {"label": "You", "items": [
+        {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "People", "page": "people", "icon": "Users", "roles": "OWNER"},
+        {"label": "Your account", "page": "profile", "icon": "IdCard"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Product": {"name": "Product", "plural": "Products", "icon": "Package"}, "Location": {"name": "Location", "plural": "Locations", "icon": "MapPin"}, "StockMovement": {"name": "Stock movement", "plural": "Stock movements", "icon": "ArrowLeftRight"}, "PurchaseRequest": {
+        "name": "Purchase request",
+        "plural": "Purchase requests",
+        "icon": "ClipboardList"
+      }},
+      "states": {"purchaseRequestFlow": {
+        "REQUESTED": {"text": "Requested", "tone": "info", "icon": "Hourglass"},
+        "APPROVED": {"text": "Approved", "tone": "primary", "icon": "BadgeCheck"},
+        "ORDERED": {"text": "Ordered", "tone": "warning", "icon": "Truck"},
+        "RECEIVED": {"text": "Received", "tone": "success", "icon": "PackageCheck"},
+        "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "Ban"}
+      }},
+      "enums": {
+        "StockMovement.kind": {"RECEIPT": {"text": "Receipt", "icon": "PackagePlus"}, "ISSUE": {"text": "Issue", "icon": "PackageMinus"}, "ADJUSTMENT": {"text": "Adjustment", "icon": "SlidersHorizontal"}, "COUNT_CORRECTION": {"text": "Count correction", "icon": "ListChecks"}},
+        "Product.unit": {"EACH": {"text": "Each"}, "BOX": {"text": "Box"}, "KG": {"text": "Kg"}, "LITRE": {"text": "Litre"}, "METRE": {"text": "Metre"}}
+      },
+      "bands": {"Product.onHand": [
+        {"lt": 1, "text": "Out of stock", "tone": "danger"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Product.onHand": "On hand", "Product.unitCost": "Unit cost", "StockMovement.quantity": "Quantity (+ in, - out)", "StockMovement.movedAt": "When"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen grid md:grid-cols-[1fr_1fr] bg-background", "children": [
+          {"el": "section", "class": "hidden md:flex flex-col justify-between bg-muted border-r border-border p-10", "label": "Stock at a glance", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "grid grid-cols-3 gap-4 max-w-md", "children": [
+              {"el": "div", "class": "col-span-2 row-span-2 bg-card border border-border rounded-lg shadow-md p-6 flex flex-col gap-4", "children": [
+                {"el": "use", "view": "binTag"},
+                {"el": "p", "class": "text-4xl font-semibold tracking-tight text-foreground", "text": "+12"},
+                {"el": "p", "class": "@quietNote", "text": "Received and counted"}
+              ]},
+              {"el": "div", "class": "bg-card border border-border rounded-lg p-4 flex items-center justify-center", "children": [{"el": "icon", "icon": "Boxes", "label": "Stock levels"}]},
+              {"el": "div", "class": "bg-primary/10 border border-border rounded-lg p-4 flex items-center justify-center", "children": [{"el": "icon", "icon": "TriangleAlert", "label": "Low stock"}]},
+              {"el": "div", "class": "bg-card border border-border rounded-lg p-4 flex items-center justify-center", "children": [{"el": "icon", "icon": "ClipboardList", "label": "Requests"}]},
+              {"el": "div", "class": "bg-card border border-border rounded-lg p-4 flex items-center justify-center", "children": [{"el": "icon", "icon": "Barcode", "label": "Barcodes"}]},
+              {"el": "div", "class": "bg-card border border-border rounded-lg p-4 flex items-center justify-center", "children": [{"el": "use", "view": "tallyMark"}]}
+            ]},
+            {"el": "p", "class": "@quietNote", "text": "Every unit counted, every request answered"}
+          ]},
+          {"el": "section", "class": "flex flex-col justify-center gap-10 px-6 py-12 sm:px-12 max-w-xl w-full mx-auto", "children": [
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "h1", "class": "text-display font-semibold tracking-tight text-foreground", "text": "Sign in"},
+                {"el": "use", "view": "tallyMark"}
+              ]},
+              {"el": "p", "class": "@quietNote", "text": "Use the email and password the owner set up for you."},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@slideButton", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6 flex flex-col gap-2", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "Need an account?"},
+              {"el": "p", "class": "@quietNote", "text": "There is no sign-up. The owner creates accounts, or invites warehouse staff by email. Ask the owner for an invite. If you forgot your password, the owner can send you a fresh link to get back in."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "purchase-requests", "surface": "desk", "path": "/desk/purchase-requests", "title": "Purchase requests", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tallyMark"},
+          {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "Purchase requests"}
+        ]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "waiting for approval", "entity": "PurchaseRequest", "state": ["REQUESTED"]},
+          {"label": "on order", "entity": "PurchaseRequest", "state": ["ORDERED"]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_24rem]", "children": [
+          {"el": "section", "class": "min-w-0 space-y-4", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "Waiting on you, oldest first"},
+            {"el": "each", "tag": "div", "source": {"entity": "PurchaseRequest", "filter": {"state": ["REQUESTED"]}, "sort": "createdAt:asc", "limit": 8}, "as": "r", "empty": [{"el": "p", "class": "@quietNote", "text": "Nothing is waiting for approval."}], "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "a", "class": "@slideLink", "to": {"page": "purchase-request", "params": {"id": "$r.id"}}, "text": "{$r.reference} · {$r.product.name} · +{$r.quantity}"},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "button", "action": {"transition": "purchaseRequestFlow.approve", "record": "$r"}, "text": "Approve", "pendingText": "Approving…"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "What changed"},
+            {"el": "notificationCenter", "variant": "feed", "title": "Inbox", "limit": 5, "tabs": false, "chips": false, "density": "compact"}
+          ]}
+        ]},
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "Every request, by stage"},
+            {"el": "a", "class": "@slideButton", "to": "purchase-request-new", "children": [{"el": "icon", "icon": "Plus"}, "New request"]}
+          ]},
+          {"el": "board", "variant": "lanes", "source": {"entity": "PurchaseRequest", "sort": "createdAt:desc"}, "as": "p", "title": "{$p.reference} · {$p.product.name}", "subtitle": "{$p.quantity} units · {$p.supplier}", "meta": "{money:$p.estimatedCost}", "to": {"page": "purchase-request", "params": {"id": "$p.id"}}, "live": 20},
+          {
+            "el": "each",
+            "source": {"entity": "PurchaseRequest", "limit": 1},
+            "as": "x",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "ClipboardList", "title": "No requests yet", "text": "Nothing has been raised. When stock runs short, ask for more here.", "action": {"label": "Raise the first request", "to": "purchase-request-new"}}
+            ],
+            "children": [{"el": "span", "class": "hidden", "text": " "}]
+          }
+        ]}
+      ]},
+      {"id": "purchase-request", "surface": "desk", "path": "/desk/purchase-requests/[id]", "title": "Purchase request {$page.pr.reference}", "layout": "narrow", "load": {"pr": {"entity": "PurchaseRequest", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "purchase-requests", "class": "@slideLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All requests"]},
+        {"el": "section", "class": "@toolPanel mt-6 flex flex-col gap-6", "children": [
+          {"el": "use", "view": "binTag"},
+          {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Purchase request"},
+              {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "{$page.pr.reference}"}
+            ]},
+            {"el": "status", "value": "$page.pr.state", "size": "lg"}
+          ]},
+          {"el": "div", "class": "flex items-end gap-3", "children": [
+            {"el": "span", "class": "text-5xl font-semibold tracking-tight", "text": "+{$page.pr.quantity}"},
+            {"el": "span", "class": "@quietNote pb-2", "text": "units of {$page.pr.product}"}
+          ]},
+          {"el": "dl", "class": "flex flex-col", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Product"},
+              {"el": "dd", "text": "{$page.pr.product}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Supplier"},
+              {"el": "dd", "text": "{$page.pr.supplier}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Estimated cost"},
+              {"el": "dd", "text": "{money:$page.pr.estimatedCost}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Note"},
+              {"el": "dd", "class": "text-right max-w-sm", "text": "{$page.pr.note}"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "pr", "workflow": "purchaseRequestFlow"}}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@sectionTitle mb-4", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "pr", "workflow": "purchaseRequestFlow"}}
+        ]}
+      ]},
+      {"id": "purchase-request-new", "surface": "desk", "path": "/desk/purchase-requests/new", "title": "New purchase request", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "purchase-requests", "label": "Purchase requests"}, "lead": "Ask the owner to buy more of a product"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Ask the owner to buy more of a product"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PurchaseRequest",
+              "mode": "create",
+              "fields": ["product", "quantity", "supplier", "estimatedCost", "note"],
+              "onSuccess": {"page": "purchase-requests"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "stock-movements", "surface": "desk", "path": "/desk/stock-movements", "title": "Stock movements", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "tallyMark"},
+            {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "Stock movements"}
+          ]},
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "dialog", "variant": "sheet", "title": "Scan a product code", "description": "Point the camera at the barcode to start a movement for that product.", "trigger": [{"el": "icon", "icon": "ScanLine"}, "Scan a code"], "children": [
+              {"el": "scanner", "variant": "viewfinder", "to": {"page": "stock-movement-new"}, "param": "code", "label": "Scan a product code"}
+            ]},
+            {"el": "a", "class": "@slideButton", "to": "stock-movement-new", "children": [{"el": "icon", "icon": "Plus"}, "Record a movement"]}
+          ]}
+        ]},
+        {"el": "tabs", "variant": "underline", "param": "tab", "tabs": [
+          {"id": "inbox", "label": "What changed", "icon": "Bell", "children": [
+            {"el": "notificationCenter", "variant": "feed", "title": "Inbox", "limit": 8, "tabs": false, "chips": false}
+          ]},
+          {"id": "movements", "label": "Newest movements", "icon": "ArrowLeftRight", "children": [
+            {
+              "el": "dataTable",
+              "variant": "lined",
+              "source": {"entity": "StockMovement", "sort": "movedAt:desc", "limit": 100},
+              "as": "m",
+              "search": true,
+              "filters": ["kind"],
+              "pageSize": 25,
+              "columns": [
+                {"label": "Movement", "value": "{$m.reference}", "sort": "reference"},
+                {"label": "When", "value": "{datetime:$m.movedAt}", "hide": "sm", "sort": "movedAt"},
+                {"label": "Product", "value": "{$m.product.name}"},
+                {"label": "Kind", "value": "{$m.kind}", "hide": "md"},
+                {"label": "Location", "value": "{$m.location.name}", "hide": "md"},
+                {"label": "Quantity", "value": "{$m.quantity}", "align": "end", "sort": "quantity"}
+              ],
+              "to": {"page": "stock-movement", "params": {"id": "$m.id"}},
+              "empty": "No movements match. Clear the filters or record a movement."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "stock-movement", "surface": "desk", "path": "/desk/stock-movements/[id]", "title": "Movement {$page.m.reference}", "layout": "narrow", "load": {"m": {"entity": "StockMovement", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "stock-movements", "class": "@slideLink text-sm mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All movements"]},
+        {"el": "div", "class": "@stackedCard flex flex-col gap-6", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Stock movement"},
+              {"el": "h1", "class": "ds-display text-title font-semibold tracking-tight", "text": "{$page.m.reference}"}
+            ]},
+            {"el": "use", "view": "binTag"}
+          ]},
+          {"el": "div", "class": "flex items-end justify-between gap-4 border-t border-border pt-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Quantity"},
+              {"el": "p", "class": "text-display font-semibold tracking-tight text-foreground", "when": {"$page.m.quantity": {"gt": 0}}, "text": "+{$page.m.quantity}"},
+              {"el": "p", "class": "text-display font-semibold tracking-tight text-foreground", "when": {"$page.m.quantity": {"lte": 0}}, "text": "{$page.m.quantity}"}
+            ]},
+            {"el": "span", "class": "@tintTag", "text": "{$page.m.kind}"}
+          ]},
+          {"el": "dl", "class": "flex flex-col", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Product"},
+              {"el": "dd", "class": "font-medium", "text": "{$page.m.product}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Location"},
+              {"el": "dd", "class": "font-medium", "text": "{$page.m.location}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "When"},
+              {"el": "dd", "class": "font-medium", "text": "{datetime:$page.m.movedAt}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Reason"},
+              {"el": "dd", "class": "font-medium text-right", "text": "{$page.m.reason}"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "flex flex-wrap gap-4 mt-6", "children": [
+          {"el": "a", "to": {"page": "product", "params": {"id": "$page.m.product.id"}}, "class": "@slideButton", "children": ["Open the product", {"el": "icon", "icon": "ArrowRight"}]},
+          {"el": "a", "to": "stock-movement-new", "class": "@slideLink", "children": [{"el": "icon", "icon": "Plus"}, "Record another movement"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@sectionTitle mb-2", "text": "Earlier counts of this product"},
+          {
+            "el": "each",
+            "source": {"entity": "StockMovement", "filter": {"where": {"product": "$page.m.product"}}, "sort": "movedAt:desc", "limit": 8},
+            "as": "x",
+            "children": [
+              {"el": "a", "to": {"page": "stock-movement", "params": {"id": "$x.id"}}, "class": "@ruledRow hover:text-primary", "children": [
+                {"el": "span", "text": "{$x.reference} · {$x.kind}"},
+                {"el": "span", "class": "font-semibold", "text": "{$x.quantity}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "flex items-center gap-3 py-4", "children": [
+                {"el": "use", "view": "tallyMark"},
+                {"el": "p", "class": "@quietNote", "text": "No other movements for this product yet."}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "stock-movement-new", "surface": "desk", "path": "/desk/stock-movements/new", "title": "Record a movement", "layout": "wide", "query": {"code": "string"}, "load": {"p": {"entity": "Product", "by": {"barcode": "$query.code"}}}, "view": [
+        {"el": "div", "class": "flex items-center gap-3 mb-8", "children": [
+          {"el": "h1", "class": "text-title font-bold tracking-tight text-foreground", "text": "Record a movement"},
+          {"el": "use", "view": "tallyMark"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "section", "class": "@toolPanel space-y-4", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "Scan a product code"},
+              {"el": "p", "class": "@quietNote", "text": "Point the camera at a product's barcode to fill in the product instead of searching for it."},
+              {"el": "scanner", "to": {"page": "stock-movement-new"}, "param": "code", "formats": ["qr", "ean13", "code128"], "label": "Scan a product code", "hint": "The product matching the code is filled in below"},
+              {"el": "div", "when": {"$page.p.id": {"isNull": false}}, "class": "@ruledRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-semibold text-foreground", "text": "{$page.p.name}"},
+                  {"el": "p", "class": "@quietNote", "text": "{$page.p.sku} · {$page.p.barcode} · {$page.p.unit}"}
+                ]},
+                {"el": "a", "class": "@slideLink", "to": {"page": "product", "params": {"id": "$page.p.id"}}, "text": "Open product"}
+              ]}
+            ]},
+            {"el": "section", "class": "@toolPanel space-y-4", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "Movement details"},
+              {"el": "form", "create": "StockMovement", "columns": 2, "fields": ["product", "location", "kind", "quantity", "movedAt", {"name": "reason", "wide": true}], "initial": {"product": "$page.p"}, "submit": "Record movement", "onDone": {
+                "to": {"page": "stock-movement", "params": {"id": "$result.id"}},
+                "toast": "Movement recorded"
+              }},
+              {"el": "a", "class": "@slideLink", "to": "stock-movements", "text": "Back to all movements"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-3 border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pl-6", "children": [
+            {"el": "h2", "class": "@signalLabel", "text": "What happens next"},
+            {"el": "p", "class": "@quietNote", "text": "The movement is added to the product's history and its on-hand figure changes at once."},
+            {"el": "p", "class": "@quietNote", "text": "Use a positive quantity for stock coming in and a negative one for stock going out, like +12 or -3."},
+            {"el": "p", "class": "@quietNote", "text": "You need a product, a kind and a quantity. Location, time and reason are optional."}
+          ]}
+        ]}
+      ]},
+      {"id": "products", "surface": "desk", "path": "/desk/products", "title": "Stock levels", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 mb-4", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "h1", "class": "text-title font-bold tracking-tight text-foreground", "text": "Stock levels"},
+            {"el": "use", "view": "tallyMark"}
+          ]},
+          {"el": "a", "class": "@slideButton", "to": "product-new", "text": "New product"}
+        ]},
+        {"el": "figures", "variant": "inline", "items": [{"label": "products", "entity": "Product"}]},
+        {"el": "section", "class": "mt-6 space-y-3", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Find a product"},
+          {"el": "p", "class": "@quietNote", "text": "Search by SKU, name or barcode, and narrow by unit."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Product", "sort": "name:asc", "limit": 100},
+            "as": "p",
+            "search": true,
+            "filters": ["unit"],
+            "pageSize": 25,
+            "caption": "Products",
+            "empty": "No products match. Try another search, or add a product.",
+            "columns": [
+              {"label": "SKU", "value": "{$p.sku}", "sort": "sku"},
+              {"label": "Name", "value": "{$p.name}", "sort": "name"},
+              {"label": "Category", "value": "{$p.category}", "hide": "md"},
+              {"label": "Unit", "value": "{$p.unit}", "hide": "md"},
+              {"label": "Supplier", "value": "{$p.supplier}", "hide": "lg"},
+              {"label": "Reorder at", "value": "{$p.reorderLevel}", "align": "end", "hide": "sm"},
+              {"label": "On hand", "value": "{$p.onHand}", "align": "end", "sort": "onHand"}
+            ],
+            "to": {"page": "product", "params": {"id": "$p.id"}}
+          }
+        ]},
+        {"el": "section", "class": "mt-10 space-y-3", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Reorder levels"},
+          {"el": "p", "class": "@quietNote", "text": "Drag products to put them in order. The order sets each reorder level."},
+          {"el": "sortableList", "source": {"entity": "Product", "sort": "reorderLevel:asc", "limit": 100}, "as": "p", "title": "{$p.name}", "text": "{$p.sku} · on hand {$p.onHand} · reorder at {$p.reorderLevel}", "order": "reorderLevel", "handle": true, "label": "Products by reorder level", "empty": "No products yet. Add one to start counting.", "to": {"page": "product", "params": {"id": "$p.id"}}},
+          {"el": "div", "class": "flex flex-wrap gap-6 pt-2", "children": [
+            {"el": "a", "class": "@slideLink", "to": "product-labels", "text": "Print barcode labels"},
+            {"el": "a", "class": "@slideLink", "to": "low-stock", "text": "See low stock"},
+            {"el": "a", "class": "@slideLink", "to": "product-new", "text": "Add a product"}
+          ]}
+        ]}
+      ]},
+      {"id": "product", "surface": "desk", "path": "/desk/products/[id]", "title": "Product {$page.p.sku}", "layout": "wide", "load": {"p": {"entity": "Product", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[22rem_1fr] mt-4", "children": [
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@stackedCard flex flex-col gap-4", "children": [
+              {"el": "use", "view": "binTag"},
+              {"el": "p", "class": "@labelPlate", "text": "{$page.p.sku}"},
+              {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "{$page.p.name}"},
+              {"el": "div", "class": "flex items-end justify-between gap-4 border-t border-border pt-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-5xl font-semibold tracking-tight", "text": "{$page.p.onHand}"},
+                  {"el": "p", "class": "@quietNote", "text": "on hand · reorder at {$page.p.reorderLevel}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@tintTag", "when": {"$page.p.onHand": {"lt": 1}}, "text": "Out of stock"},
+                  {"el": "p", "class": "@tintTag", "when": {"$page.p.onHand": {"gte": 1}}, "text": "In stock"}
+                ]}
+              ]},
+              {"el": "p", "class": "@tintTag w-fit", "when": {"$page.p.onHand": {"lte": "$page.p.reorderLevel"}}, "text": "At or below reorder level"},
+              {"el": "dl", "class": "text-sm", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Category"},
+                  {"el": "dd", "text": "{$page.p.category}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Unit"},
+                  {"el": "dd", "text": "{$page.p.unit}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Unit cost"},
+                  {"el": "dd", "text": "{money:$page.p.unitCost}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Usual supplier"},
+                  {"el": "dd", "text": "{$page.p.supplier}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Barcode"},
+                  {"el": "dd", "text": "{$page.p.barcode}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "class": "@slideButton", "to": "stock-movement-new", "children": [{"el": "icon", "icon": "ArrowLeftRight"}, "Record a movement"]},
+              {"el": "a", "class": "@slideLink", "to": "purchase-request-new", "children": [{"el": "icon", "icon": "ClipboardList"}, "Raise a request"]},
+              {"el": "a", "class": "@slideLink", "to": {"page": "product-edit", "params": {"id": "$page.p.id"}}, "roles": "OWNER|WAREHOUSE", "children": [{"el": "icon", "icon": "Pencil"}, "Edit"]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@sectionTitle mb-2", "text": "Stock movements"},
+              {
+                "el": "each",
+                "source": {"entity": "StockMovement", "filter": {"where": {"product": "$page.p"}}, "sort": "movedAt:desc", "limit": 20},
+                "as": "m",
+                "children": [
+                  {"el": "a", "class": "@ruledRow hover:bg-muted/50", "to": {"page": "stock-movement", "params": {"id": "$m.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$m.reference}"},
+                      {"el": "span", "class": "@quietNote ml-2", "text": "{$m.kind} · {$m.location} · {date:$m.movedAt}"}
+                    ]},
+                    {"el": "span", "class": "text-2xl font-semibold", "text": "{$m.quantity}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "div", "class": "flex items-center gap-3 py-4", "children": [
+                    {"el": "use", "view": "tallyMark"},
+                    {"el": "p", "class": "@quietNote", "text": "No movements yet. Record the first receipt to start the count."}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@sectionTitle mb-2", "text": "Purchase requests"},
+              {
+                "el": "each",
+                "source": {"entity": "PurchaseRequest", "filter": {"where": {"product": "$page.p"}}, "sort": "createdAt:desc", "limit": 20},
+                "as": "r",
+                "children": [
+                  {"el": "a", "class": "@ruledRow hover:bg-muted/50", "to": {"page": "purchase-request", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$r.reference}"},
+                      {"el": "span", "class": "@quietNote ml-2", "text": "{$r.supplier}"}
+                    ]},
+                    {"el": "span", "class": "flex items-center gap-4", "children": [
+                      {"el": "span", "class": "text-xl font-semibold", "text": "{$r.quantity}"},
+                      {"el": "span", "class": "@tintTag", "text": "{$r.state}"}
+                    ]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "div", "class": "flex items-center gap-3 py-4", "children": [
+                    {"el": "use", "view": "tallyMark"},
+                    {"el": "p", "class": "@quietNote", "text": "No requests for this product. Raise one when stock runs low."}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "product-new", "surface": "desk", "path": "/desk/products/new", "title": "New product", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Stock levels"}, "lead": "Add something you keep in stock"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add something you keep in stock"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "create",
+              "fields": ["sku", "name", "category", "unit", "reorderLevel", "unitCost", "supplier", "barcode"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "product-edit", "surface": "desk", "path": "/desk/products/[id]/edit", "title": "Edit product", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Stock levels"}, "lead": "Change a product's details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change a product's details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["sku", "name", "category", "unit", "reorderLevel", "unitCost", "supplier", "barcode"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "product-labels", "surface": "desk", "path": "/desk/products/labels", "title": "Barcode labels", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Stock", "title": "Barcode labels", "lead": "Find products, tick the ones you need and print a sheet of labels.", "children": [{"el": "use", "view": "tallyMark"}]},
+        {"el": "section", "class": "mt-8 space-y-3", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Find and pick products"},
+          {"el": "p", "class": "@quietNote", "text": "Search by SKU, name or barcode. A product with no barcode can't be labelled: add one by editing the product."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Product", "sort": "name:asc", "limit": 100},
+            "as": "p",
+            "search": true,
+            "filters": ["unit"],
+            "select": true,
+            "pageSize": 15,
+            "caption": "Products",
+            "empty": "No products match. Try another SKU, name or barcode.",
+            "columns": [
+              {"label": "Name", "value": "{$p.name}", "sort": "name"},
+              {"label": "SKU", "value": "{$p.sku}", "sort": "sku"},
+              {"label": "Category", "value": "{$p.category}", "hide": "sm"},
+              {"label": "Barcode", "value": "{$p.barcode}", "hide": "sm"},
+              {"label": "Unit", "value": "{$p.unit}", "hide": "md"}
+            ],
+            "to": {"page": "product", "params": {"id": "$p.id"}}
+          }
+        ]},
+        {"el": "section", "class": "mt-12 space-y-3", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Label sheet"},
+          {"el": "p", "class": "@quietNote", "text": "One label for each product that has a barcode, showing its barcode, SKU and name."},
+          {"el": "labels", "source": {"entity": "Product", "sort": "name:asc", "limit": 100}, "as": "p", "code": "barcode", "format": "CODE128", "title": "{$p.name}", "text": "{$p.sku}", "size": "medium", "label": "Product barcode labels"},
+          {"el": "div", "class": "flex gap-6 pt-2", "children": [
+            {"el": "a", "class": "@slideLink", "to": "products", "text": "Back to stock levels"}
+          ]}
+        ]}
+      ]},
+      {"id": "low-stock", "surface": "desk", "path": "/desk/low-stock", "title": "Low stock", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Products at or below their reorder level", "actions": [{"label": "New product", "to": "product-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Product",
+          "search": true,
+          "rowLink": {"page": "product"},
+          "empty": "Nothing is running low. Every product is above its reorder level.",
+          "facets": ["unit"]
+        }}
+      ]},
+      {"id": "locations", "surface": "desk", "path": "/desk/locations", "title": "Locations", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Shelves, bays and rooms where stock is kept", "actions": [{"label": "New location", "to": "location-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Location",
+          "search": true,
+          "rowLink": {"page": "location"},
+          "empty": "No locations yet. Add a shelf, bay or room."
+        }}
+      ]},
+      {"id": "location", "surface": "desk", "path": "/desk/locations/[id]", "title": "Location {$page.loc.code}", "layout": "wide", "load": {"loc": {"entity": "Location", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "locations", "class": "@slideLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All locations"]},
+        {"el": "div", "class": "grid gap-8 mt-6 lg:grid-cols-[22rem_1fr] items-start", "children": [
+          {"el": "article", "class": "@stackedCard flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "div", "class": "h-4 w-4 rounded-full border-2 border-border bg-background"},
+              {"el": "use", "view": "tallyMark"}
+            ]},
+            {"el": "p", "class": "@labelPlate", "text": "Location"},
+            {"el": "h1", "class": "text-display font-bold tracking-tight text-foreground", "text": "{$page.loc.code}"},
+            {"el": "p", "class": "text-lg text-foreground", "text": "{$page.loc.name}"},
+            {"el": "p", "class": "@quietNote", "when": {"$page.loc.notes": {"isNull": false}}, "text": "{$page.loc.notes}"},
+            {"el": "div", "class": "flex gap-3 border-t border-border pt-4", "children": [
+              {"el": "a", "to": {"page": "stock-movement-new"}, "class": "@slideButton", "children": ["Record a movement"]}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@sectionTitle mb-2", "text": "Recent stock movements"},
+            {
+              "el": "each",
+              "source": {"entity": "StockMovement", "filter": {"where": {"location": "$page.loc"}}, "sort": "movedAt:desc", "limit": 20},
+              "as": "m",
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "icon": "ArrowLeftRight", "title": "Nothing has moved here yet", "text": "Movements recorded against this location will be listed here.", "action": {"label": "Record a movement", "to": "stock-movement-new"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "stock-movement", "params": {"id": "$m.id"}}, "class": "@ruledRow hover:bg-muted/50", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "text": "{$m.product}"},
+                    {"el": "span", "class": "@quietNote", "text": "{$m.reference} · {$m.kind} · {datetime:$m.movedAt}"}
+                  ]},
+                  {"el": "span", "class": "text-2xl font-semibold text-foreground", "text": "{$m.quantity}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "location-new", "surface": "desk", "path": "/desk/locations/new", "title": "New location", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "locations", "label": "Locations"}, "lead": "Add a shelf, bay or room"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a shelf, bay or room"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Location",
+              "mode": "create",
+              "fields": ["code", "name", "notes"],
+              "onSuccess": {"page": "locations"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "desk", "path": "/desk/inbox", "title": "Notifications", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Requests raised, decided and products running low"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "profile", "surface": "desk", "path": "/desk/me", "title": "Your account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "You", "title": "Your account", "lead": "Your details, how you sign in and where you're signed in."},
+        {"el": "section", "class": "mt-8 space-y-4", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Your details, password and sign-in"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "mt-12 space-y-4", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote", "text": "Sign out any device or browser you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "tallyMark"},
+          {"el": "pageHeader", "eyebrow": "Accounts and invitations", "title": "People", "lead": "Who can sign in to I Wantedt, what they can do, and who has been invited."}
+        ]},
+        {"el": "section", "class": "mt-8", "label": "Accounts", "children": [
+          {"el": "h2", "class": "@sectionTitle mb-1", "text": "Accounts"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Owners and warehouse staff with an account. Change a role, pause access or send a password reset from each row."},
+          {"el": "userAdmin", "variant": "table"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "tallyMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 20, "y1": 24, "x2": 20, "y2": 72, "stroke": "foreground", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 36, "y1": 24, "x2": 36, "y2": 72, "stroke": "foreground", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 52, "y1": 24, "x2": 52, "y2": 72, "stroke": "foreground", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 68, "y1": 24, "x2": 68, "y2": 72, "stroke": "foreground", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 10, "y1": 66, "x2": 80, "y2": 30, "stroke": "primary", "strokeWidth": 6, "round": true}
+        ]}
+      ],
+      "binTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M24 10 H72 V86 H24 Z", "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 24, "r": 6, "fill": "background", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 34, "y1": 46, "x2": 62, "y2": 46, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 34, "y1": 58, "x2": 62, "y2": 58, "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 34, "y": 68, "width": 28, "height": 8, "fill": "primary", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-xl flex-col gap-4 px-4 py-16", "children": [
+        {"el": "use", "view": "tallyMark"},
+        {"el": "h1", "class": "@sectionTitle", "text": "That shelf is empty"},
+        {"el": "p", "class": "@quietNote", "text": "The page you asked for isn't here. Head back to sign in and pick up where you left off."},
+        {"el": "a", "to": "sign-in", "class": "@slideLink", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

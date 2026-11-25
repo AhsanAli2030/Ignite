@@ -249,6 +249,11 @@ describe('piecesOf: every piece a patch writes', () => {
     expect(writingTask({ path: 'screens' })).toBe('Adding screens');   // still being written: how many is not known yet
     expect(writingTask({ path: 'screens.-', name: 'My day' })).toBe('Adding the My day screen');
   });
+  test('an app’s round and its end, as the interviewer starts them: the calls, not pieces of the brief', () => {
+    expect(writingTask({ path: 'ask_batch' })).toBe('Writing the questions');
+    expect(writingTask({ path: 'finish' })).toBe('Finishing the brief');
+    expect(writingTask({ path: 'ask' })).toBe('Choosing the next question');   // a website's question, as before
+  });
 });
 
 describe('pieceOf: the piece a patch writes', () => {

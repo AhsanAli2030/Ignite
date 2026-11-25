@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
 import { Mentions } from './mention';
@@ -21,15 +21,78 @@ export type Think = {
 };
 
 /**
- * Kiln StudioMessage: Studio's words set on the canvas, no bubble. `streaming`: `text` is still arriving, so each word fades
- * in and an ember caret trails the last one (grow `text` as chunks come; words already shown do not fade again).
+ * How a line's words come in when it is paced (`pace`): one after another, `WORD_MS` apart, each fading up into place, never more than about `BEHIND` words behind
+ * what has arrived (a long chunk is caught up a little faster). `fresh`: the line is new to the person, its words come in from the first (less what they already
+ * saw of the same words, in another line that showed them: a read-back that streamed, then stands as the round's recap). `seen`: it was there when the page
+ * opened, so what it has shows at once and only words added after come in.
  */
-export function StudioLine({ text, streaming, think, tight }: { text?: string; streaming?: boolean; think?: Think; /** Kiln's `k-msg--tight`: the thought sits close to what follows it (a change turn's steps and card). */ tight?: boolean }) {
+export type Pace = 'fresh' | 'seen';
+const WORD_MS = 30, BEHIND = 80;
+const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
+/** How many words of each text the person has seen come in, this page: the longest text that the words begin with says where a line starts. */
+const shownOf = new Map<string, number>();
+/** The lines seen whole, kept for the tab (a reload plays none of them again): a short hash of each, the newest last. */
+const SEEN_KEY = 'kiln-msg-seen', SEEN_MAX = 300;
+const hash = (t: string) => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193); return (h >>> 0).toString(36); };
+let kept: string[] | null = null;
+const keptSeen = (): string[] => {
+  if (kept) return kept;
+  try { const v: unknown = JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? '[]'); kept = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { kept = []; }
+  return kept;
+};
+function seenOf(text: string): number {
+  const t = norm(text);
+  if (t && keptSeen().includes(hash(t))) return Infinity;
+  let best = 0;
+  for (const [k, n] of shownOf) if (k && (t.startsWith(k) || k.startsWith(t))) best = Math.max(best, k.startsWith(t) ? Infinity : n);
+  return best;
+}
+function remember(text: string, n: number, whole: boolean) {
+  const t = norm(text);
+  if (!t) return;
+  for (const k of shownOf.keys()) if (t.startsWith(k)) shownOf.delete(k);   // (the same words, fewer of them: this one says more)
+  shownOf.set(t, n);
+  if (shownOf.size > 200) shownOf.delete(shownOf.keys().next().value!);
+  const h = hash(t), list = keptSeen();
+  if (!whole || list.includes(h)) return;
+  list.push(h);
+  if (list.length > SEEN_MAX) list.splice(0, list.length - SEEN_MAX);
+  try { sessionStorage.setItem(SEEN_KEY, JSON.stringify(list)); } catch {}
+}
+const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The words of `text` shown so far when it is paced (all of them when it is not): the count grows on a timer until it has caught up. */
+function useShown(words: string[], pace: Pace | undefined, text: string, streaming: boolean): { n: number; had: number } {
+  const [had] = useState(() => (!pace || pace === 'seen' || still() ? words.length : Math.min(words.length, seenOf(text))));
+  const [n, setN] = useState(had);
+  const total = words.length;
+  useEffect(() => {
+    if (!pace || still()) return;
+    if (n >= total) { remember(text, total, !streaming); return; }
+    const t = window.setTimeout(() => {
+      const next = Math.min(total, n + Math.max(1, Math.ceil((total - n) / BEHIND)));
+      remember(text, next, false);
+      setN(next);
+    }, WORD_MS);
+    return () => clearTimeout(t);
+  }, [pace, n, total, text, streaming]);
+  return { n: pace && !still() ? Math.min(n, total) : total, had };   // (reduced motion: the words are there as they arrive)
+}
+
+/**
+ * Kiln StudioMessage: Studio's words set on the canvas, no bubble. `streaming`: `text` is still arriving, so each word fades
+ * in and an ember caret trails the last one (grow `text` as chunks come; words already shown do not fade again). `pace`: the words come in one by one as they
+ * arrive, and when the line is first shown (see `Pace`), the caret trailing them until they have all come in.
+ */
+export function StudioLine({ text, streaming, think, tight, pace }: { text?: string; streaming?: boolean; think?: Think; /** Kiln's `k-msg--tight`: the thought sits close to what follows it (a change turn's steps and card). */ tight?: boolean; pace?: Pace }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const words = streaming ? (text ?? '').match(/\S+\s*/g) ?? [] : null;
+  const all = (text ?? '').match(/\S+\s*/g) ?? [];
+  const { n, had } = useShown(all, pace, text ?? '', !!streaming);
+  const coming = streaming || n < all.length;
+  const words = coming && (streaming || pace) ? all.slice(0, n) : null;
   return (
-    <div className={cn('k-msg', streaming && 'k-msg--streaming', tight && 'k-msg--tight')}>
+    <div className={cn('k-msg', coming && 'k-msg--streaming', tight && 'k-msg--tight')}>
       {think && (
         <>
           <div className="k-msg__think" data-state={think.state}>
@@ -55,9 +118,9 @@ export function StudioLine({ text, streaming, think, tight }: { text?: string; s
         </>
       )}
       {(text || streaming) && (
-        <p className="k-msg__text" aria-live="polite" aria-busy={streaming || undefined}>
-          {words ? words.map((w, i) => <span key={i} className="k-msg__w">{w}</span>) : text}
-          {streaming && <span className="k-msg__caret" aria-hidden="true" />}
+        <p className="k-msg__text" aria-live="polite" aria-busy={coming || undefined}>
+          {words ? words.map((w, i) => <span key={i} className="k-msg__w" data-had={i < had ? '' : undefined}>{w}</span>) : text}
+          {coming && <span className="k-msg__caret" aria-hidden="true" />}
         </p>
       )}
     </div>

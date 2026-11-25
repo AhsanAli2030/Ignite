@@ -1,0 +1,51 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment lifecycle",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "ARRIVED", "IN_CONSULT", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "ARRIVED", "roles": "RECEPTIONIST", "effects": [{"set": {"arrivedAt": "$now"}}]},
+    {"action": "startConsult", "label": "Start consult", "from": ["ARRIVED"], "to": "IN_CONSULT", "roles": "VET", "effects": [{"set": {"inConsultAt": "$now"}}]},
+    {"action": "complete", "label": "Complete visit", "from": ["IN_CONSULT"], "to": "COMPLETED", "roles": "VET", "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your pet's visit is complete", "kind": "appointments"}}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED", "ARRIVED"],
+      "to": "CANCELLED",
+      "roles": "RECEPTIONIST",
+      "effects": [
+        {"set": {"cancelledAt": "$now"}},
+        {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your appointment was cancelled", "kind": "appointments"}}
+      ],
+      "ui": {"confirm": "Cancel this appointment?"}
+    },
+    {"action": "noShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "RECEPTIONIST", "effects": [{"set": {"noShowAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "requestCancel",
+      "label": "Request cancellation",
+      "subject": "Appointment",
+      "roles": "OWNER",
+      "when": ["BOOKED"],
+      "pre": {"where": [
+        {"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this appointment can do this."}
+      ]},
+      "steps": [
+        {"set": {"cancelRequested": true}},
+        {"notify": {
+          "to": {"roles": ["RECEPTIONIST"]},
+          "title": "An owner asked to cancel a visit",
+          "kind": "appointments"
+        }}
+      ],
+      "ui": {"successToast": "The clinic has your request"}
+    }
+  ]
+}

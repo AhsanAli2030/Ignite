@@ -242,8 +242,98 @@
 .world-wash { animation: world-wash 1300ms cubic-bezier(0.65, 0, 0.35, 1) both; }
 .world-grow { animation: world-grow 700ms var(--ease-quiet) both; }
 .world-fade { animation: studio-rise 600ms var(--ease-quiet) both; }
+/* the film's words arriving on a card (theater/film-nodes.tsx): a line fading up into its place, after the card's title has typed in */
+.world-fade-up { animation: world-fade-up 560ms var(--ease-quiet) both; }
 .world-show { animation: world-show 320ms ease 560ms both; }
 .world-bar { transform-origin: left center; animation: world-bar 900ms var(--ease-quiet) both; }
+/* a word of a line streaming in (the film's app: its words one after another, each a little after the last) */
+.world-word { display: inline-block; animation: world-word 460ms var(--ease-quiet) both; }
+/* a module's card opening from its head down (its head `--fold` tall, read first) */
+.world-unfold { animation: world-unfold 900ms var(--ease-quiet) both; }
+/* the app's card (theater/film-nodes.tsx `Idea`): the person's idea shrinking to a small quote as what Studio understood comes in under it (from the size
+   it was quoted at, `--idea-from`); while Studio reads the idea (the Brief view's canvas: `data-reading`), a soft line under it says so, a light passing
+   over its words and its dot breathing. Elsewhere (a page at rest, the Build view's world) the line is not drawn */
+.world-idea-shrink { animation: world-idea-shrink 700ms var(--ease-quiet) both; }
+.s-intro-reading { display: none; color: var(--text-muted); }
+.s-brief-canvas[data-reading] .s-intro-reading { display: flex; animation: world-show 600ms ease both; }
+.s-intro-reading__words {
+  background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 35%, var(--text) 50%, var(--text-muted) 65%, var(--text-muted) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: world-shimmer 2.4s linear infinite;
+}
+.s-intro-reading__dot { animation: studio-dot 1.6s ease-in-out infinite both; }
+/* the film's glass (theater/film-nodes.tsx, nodes.tsx's film cards): the Home piece's plate (home/glass.ts, forming.css) in CSS, in Kiln's tokens, light and
+   dark. A card is a translucent layered surface over a blur of what is behind it (the canvas, the scene's glow), a soft gradient fill, a light along its top
+   edge, a hairline of light round it and a deep soft shadow; a pane on a card (`--inset`: a fact, a part of the story) and a card inside a card (`--flat`: a
+   workflow, the quick actions) are the same glass with no blur of their own. A piece that lands blooms warm inside its glass and cools (`world-land`), as a
+   part landing on the plate does. Behind the scene the camera is on, a slow glow (`world-aura`, the Brief canvas's `data-there`), brighter while it plays */
+.theater {
+  --glass-fill: color-mix(in oklab, var(--surface-raised) 66%, transparent);
+  --glass-fill-2: color-mix(in oklab, var(--surface-sunken) 52%, transparent);
+  --glass-sheen: color-mix(in oklab, var(--ink) 7%, transparent);
+  --glass-edge: color-mix(in oklab, var(--ink) 14%, transparent);
+  --glass-shine: color-mix(in oklab, var(--ink) 20%, transparent);
+  --glass-pane: color-mix(in oklab, var(--surface-sunken) 46%, transparent);
+  --glass-shadow: 0 1px 2px -1px rgba(0, 0, 0, .5), 0 22px 48px -20px rgba(0, 0, 0, .72), 0 48px 100px -48px rgba(0, 0, 0, .6);
+  --glass-shadow-sm: 0 10px 24px -14px rgba(0, 0, 0, .6);
+  --glass-glow: color-mix(in oklab, var(--ember) 22%, transparent);
+  --glass-bloom: color-mix(in oklab, var(--ember) 34%, transparent);
+  --glass-bloom-2: color-mix(in oklab, var(--amber) 16%, transparent);
+}
+[data-theme="light"] .theater {
+  --glass-fill: color-mix(in oklab, var(--surface) 64%, transparent);
+  --glass-fill-2: color-mix(in oklab, var(--surface-sunken) 60%, transparent);
+  --glass-sheen: rgba(255, 255, 255, .7);
+  --glass-edge: color-mix(in oklab, var(--ink) 10%, transparent);
+  --glass-shine: rgba(255, 255, 255, .95);
+  --glass-pane: color-mix(in oklab, var(--surface) 52%, transparent);
+  --glass-shadow: 0 1px 2px -1px rgba(17, 17, 18, .08), 0 22px 44px -22px rgba(17, 17, 18, .2), 0 48px 90px -48px rgba(17, 17, 18, .16);
+  --glass-shadow-sm: 0 10px 22px -14px rgba(17, 17, 18, .18);
+  --glass-glow: color-mix(in oklab, var(--ember) 15%, transparent);
+  --glass-bloom: color-mix(in oklab, var(--ember) 22%, transparent);
+  --glass-bloom-2: color-mix(in oklab, var(--amber) 14%, transparent);
+}
+.theater .world-glass {
+  position: relative; isolation: isolate;
+  border: 1px solid var(--glass-edge);
+  background-color: var(--glass-fill);
+  background-image: linear-gradient(180deg, var(--glass-sheen) 0%, transparent 38%), linear-gradient(160deg, transparent 35%, var(--glass-fill-2) 100%);
+  box-shadow: inset 0 1px 0 0 var(--glass-shine), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+}
+.theater .world-glass:is(.world-glass--flat, .world-glass--inset, .world-glass--said) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.theater .world-glass--inset { background-color: var(--glass-pane); background-image: linear-gradient(180deg, var(--glass-sheen) 0%, transparent 55%); box-shadow: inset 0 1px 0 0 var(--glass-shine), var(--glass-shadow-sm); }
+.theater .world-glass--ember { background-color: color-mix(in oklab, var(--ember) 8%, var(--glass-pane)); border-color: color-mix(in oklab, var(--ember) 32%, transparent); }
+/* Studio's line: an ember pane, its hairline drawn inside (it is laid out with none, theater/film-world.ts `SAID_PANEL`) */
+.theater .world-glass--said {
+  border: 0; background-color: color-mix(in oklab, var(--ember) 10%, var(--glass-pane));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ember) 30%, transparent), inset 0 1px 0 0 var(--glass-shine), var(--glass-shadow-sm);
+}
+.theater .world-glass[data-lit] { background-color: var(--surface-hover); }
+/* a module's card's well, where its workflows sit; an icon's round well */
+.theater .world-glass-well { border-top: 1px solid var(--glass-edge); background: linear-gradient(180deg, color-mix(in oklab, var(--surface-sunken) 55%, transparent), color-mix(in oklab, var(--surface-sunken) 30%, transparent)); }
+.theater .world-well { background: linear-gradient(180deg, var(--glass-sheen), transparent), var(--glass-pane); box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 0 var(--glass-shine); }
+/* the land: a warm bloom under the glass's words (behind them, over its fill), cooling */
+.theater .world-glass::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(90% 75% at 50% 0%, var(--glass-bloom), transparent 70%), radial-gradient(70% 60% at 50% 100%, var(--glass-bloom-2), transparent 72%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ember) 55%, transparent);
+}
+.theater .world-land::before { animation: world-land 1500ms var(--ease-out) both; }
+/* the scene's glow: lit behind the scene the camera is on, breathing slowly; brighter while it plays */
+.theater .world-aura {
+  position: absolute; inset: -14% -10%; z-index: -1; pointer-events: none; opacity: 0; border-radius: 50%;
+  background: radial-gradient(50% 50% at 50% 42%, var(--glass-glow), transparent 72%);
+  transition: opacity 1400ms var(--ease-quiet);
+}
+.s-brief-canvas:is([data-there="intro"], [data-scene="intro"]) [data-key="region:intro"] > .world-aura,
+.s-brief-canvas:is([data-there="roles"], [data-scene="roles"]) [data-key="region:roles"] > .world-aura,
+.s-brief-canvas:is([data-there="workflows"], [data-scene="workflows"]) [data-key="region:workflows"] > .world-aura { opacity: .8; animation: world-breathe 9s ease-in-out infinite alternate; }
+.s-brief-canvas[data-scene="intro"] [data-key="region:intro"] > .world-aura,
+.s-brief-canvas[data-scene="roles"] [data-key="region:roles"] > .world-aura,
+.s-brief-canvas[data-scene="workflows"] [data-key="region:workflows"] > .world-aura { opacity: 1; }
+@keyframes world-land { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes world-breathe { from { transform: scale(.96); } to { transform: scale(1.05); } }
 /* a workflow's state (theater/nodes.tsx StateNode): a box on the card's raised surface, a hairline of ink round it; a good end an ink edge inside its
    hairline. Lit (the pointer on it, softer on one of its moves) and the box the token is on (.world-token): a step of ink over its surface, which reads
    in the dark too, where the raised surface and the hover surface are a shade apart */
@@ -255,6 +345,58 @@
    pointing at it) steps its name's plate, never its weight */
 .theater g[data-move] > path[data-line] { stroke-width: 2px !important; transition: stroke 500ms var(--ease-out), stroke-width var(--dur-hover) var(--ease-out); }
 .theater g[data-move][data-lit] > path[data-line] { stroke-width: 3px !important; }
+/* The Build's technical film (theater/build-nodes.tsx), in the same glass. The database's card: its cylinder drawn on, its discs lit one after another
+   as its steps are done (`--lit`, `data-on`) in the canvas's accent, a glow breathing under it while it works; its steps, each a mark and its words. The
+   schema's tables stroke on and rise. A table's demo rows: its card grows into the room kept under its fields (`.s-seed-card`, its height easing out), the
+   panel's words rising in it; each row waits as a faint line breathing while the rows load (`.s-seed-ghost`), then types in, lit a moment in the accent;
+   "+N more rows" shows once the last is in. A swatch washes in from below. */
+.theater .s-db-cyl { position: relative; display: grid; place-items: center; width: 112px; height: 124px; flex-shrink: 0; }
+.theater .s-db-cyl::before {
+  content: ""; position: absolute; inset: 6px; z-index: -1; border-radius: 50%; opacity: calc(0.25 + var(--lit, 0) * 0.15);
+  background: radial-gradient(50% 50% at 50% 55%, color-mix(in oklab, var(--theater-accent) 42%, transparent), transparent 72%);
+  transition: opacity 900ms var(--ease-quiet);
+}
+.theater .s-db-cyl--working::before { animation: world-db-glow 2.6s ease-in-out infinite alternate; }
+.theater .s-db-cyl--failed::before { background: radial-gradient(50% 50% at 50% 55%, color-mix(in oklab, var(--danger) 36%, transparent), transparent 72%); }
+.theater .s-db-cyl__body, .theater .s-db-cyl__band { fill: none; stroke: var(--line-strong); stroke-width: 2.25; stroke-linecap: round; transition: stroke 700ms var(--ease-quiet), stroke-width 700ms var(--ease-quiet); }
+.theater .s-db-cyl__band[data-on] { stroke: var(--theater-accent); stroke-width: 3; filter: drop-shadow(0 0 6px color-mix(in oklab, var(--theater-accent) 55%, transparent)); }
+.theater .s-db-cyl__top { fill: var(--glass-pane); stroke: var(--line-strong); stroke-width: 2.25; transition: fill 900ms var(--ease-quiet), stroke 700ms var(--ease-quiet); }
+.theater .s-db-cyl__top[data-on] { fill: color-mix(in oklab, var(--theater-accent) 30%, var(--glass-pane)); stroke: var(--theater-accent); }
+.theater .s-db-cyl__ok { position: absolute; right: 4px; bottom: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--success); color: var(--surface); box-shadow: 0 0 0 3px var(--surface); }
+.theater .s-db-pill { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--glass-pane); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--glass-edge); transition: background-color 600ms var(--ease-quiet), color 600ms var(--ease-quiet); }
+.theater .s-db-pill:is([data-s='working'], [data-s='loading']) { color: var(--ember-text); background: color-mix(in oklab, var(--ember) 10%, var(--glass-pane)); }
+.theater .s-db-pill[data-s='ready'] { color: var(--success); background: color-mix(in oklab, var(--success) 12%, var(--glass-pane)); }
+.theater .s-db-pill[data-s='fixing'] { color: var(--danger); background: color-mix(in oklab, var(--danger) 10%, var(--glass-pane)); }
+.theater .s-db-step { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 12px; border-radius: 14px; color: var(--text-muted); transition: background-color 600ms var(--ease-quiet), color 600ms var(--ease-quiet); }
+.theater .s-db-step[data-s='doing'] { color: var(--text); background: color-mix(in oklab, var(--theater-accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--theater-accent) 22%, transparent); }
+.theater .s-db-step[data-s='done'] { color: var(--text); }
+.theater .s-db-step[data-s='failed'] { color: var(--danger); background: color-mix(in oklab, var(--danger) 8%, transparent); }
+.theater .s-db-mark { display: grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); transition: background-color 500ms var(--ease-quiet), box-shadow 500ms var(--ease-quiet); }
+.theater .s-db-mark--doing { box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--theater-accent) 30%, transparent); position: relative; }
+.theater .s-db-mark--doing::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--theater-accent); animation: world-spin 900ms linear infinite; }
+.theater .s-db-mark--done { background: var(--success); color: var(--surface); box-shadow: none; animation: world-pop 420ms cubic-bezier(0.2, 1.25, 0.4, 1) both; }
+.theater .s-db-mark--failed { color: var(--danger); box-shadow: none; }
+.theater .s-table--base { background-color: var(--glass-pane); }
+.theater .world-table-in { animation: world-table-in 640ms var(--ease-out) both; }
+.theater .s-demo-ghost { display: block; height: 10px; width: 70%; border-radius: 999px; background: linear-gradient(90deg, var(--glass-edge), transparent); opacity: .7; }
+.theater .s-demo-row-in { animation: world-row-in 520ms var(--ease-out) both; }
+.theater .s-seed-card { transition: height 640ms var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
+.theater .s-seed { border-top: 1px solid var(--glass-edge); }
+.theater .s-seed-in > * { animation: world-fade-up 560ms var(--ease-out) 160ms both; }
+.theater .s-seed-ghost { display: block; height: 10px; margin: 5px 0; border-radius: 999px; background: linear-gradient(90deg, var(--glass-edge), color-mix(in oklab, var(--glass-edge) 35%, transparent)); animation: world-seed-wait 1.6s ease-in-out infinite alternate both; }
+.theater .s-seed-more { animation: world-show 420ms ease 380ms both; }
+.theater .s-demo-state { display: inline-flex; width: fit-content; align-items: center; gap: 8px; margin: 16px 0 0; padding: 6px 12px; border-radius: 999px; font-size: 15px; font-weight: 500; color: var(--text-secondary); background: var(--glass-pane); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.theater .s-demo-state[data-s='in'] { color: var(--success); }
+.theater .s-demo-state[data-s='loading'] { color: var(--ember-text); }
+.theater .s-demo-state[data-s='fixing'] { color: var(--danger); }
+.theater .s-demo-signin { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text); background: color-mix(in oklab, var(--theater-accent) 12%, var(--glass-pane)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--theater-accent) 26%, transparent); }
+.theater .world-swatch { animation: world-swatch 900ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes world-db-glow { from { transform: scale(.92); opacity: .45; } to { transform: scale(1.08); opacity: .85; } }
+@keyframes world-spin { to { transform: rotate(360deg); } }
+@keyframes world-table-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes world-row-in { from { background-color: color-mix(in oklab, var(--theater-accent) 14%, transparent); } to { background-color: transparent; } }
+@keyframes world-seed-wait { from { opacity: .45; } to { opacity: 1; } }
+@keyframes world-swatch { from { clip-path: inset(100% 0 0 0 round 16px); filter: saturate(.2); } to { clip-path: inset(0 0 0 0 round 16px); filter: none; } }
 @keyframes world-draw { to { stroke-dashoffset: 0; } }
 @keyframes world-show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes world-fill { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -263,6 +405,11 @@
 @keyframes world-wash { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes world-grow { from { opacity: 0.2; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes world-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes world-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes world-word { from { opacity: 0; transform: translateY(0.3em); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes world-idea-shrink { from { font-size: var(--idea-from); line-height: var(--idea-from-lh); color: var(--text); } }
+@keyframes world-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+@keyframes world-unfold { from { clip-path: inset(0 0 calc(100% - var(--fold, 0px)) 0 round 24px); } to { clip-path: inset(0 0 0 0 round 24px); } }
 /* a change: a short step of the neutral surface on the piece, fading back (never a coloured ring: the token walking the line is the change's mark) */
 @keyframes world-change {
   0% { box-shadow: inset 0 0 0 100vmax color-mix(in oklab, var(--text) 9%, transparent); }
@@ -271,13 +418,17 @@
 @keyframes world-leave { to { opacity: 0; transform: scale(0.96); } }
 @keyframes world-undraw { to { stroke-dashoffset: 1; } }
 @keyframes world-cut { from { opacity: 0.55; } to { opacity: 1; } }
-.theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-show, .world-bar, .world-token, .world-change) { animation: none; stroke-dashoffset: 0; }
+.theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
 .theater[data-motion='reduce'] :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
-.theater[data-motion='reduce'] .react-flow__node { transition: none; }
+.theater[data-motion='reduce'] :is(.react-flow__node, .s-seed-card) { transition: none; }
+.theater[data-motion='reduce'] .world-land::before { animation: none; }
+.theater[data-motion='reduce'] :is(.s-db-mark--doing, .s-db-cyl)::before, .theater[data-motion='reduce'] .s-db-mark--doing::after { animation: none; }
 .theater.world-still .react-flow__node { transition: none; }   /* a preview: the world changes without gliding */
 .theater:not([data-fitted]) .react-flow__viewport { opacity: 0; }   /* laid out at its own size until the camera has framed it */
 @media (prefers-reduced-motion: reduce) {
-  .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-show, .world-bar, .world-token, .world-change) { animation: none; stroke-dashoffset: 0; }
+  .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
   .theater :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
-  .theater .react-flow__node { transition: none; }
+  .theater :is(.react-flow__node, .s-seed-card) { transition: none; }
+  .theater .world-land::before { animation: none; }
+  .theater .s-db-cyl::before, .theater .s-db-mark--doing::after { animation: none; }
 }

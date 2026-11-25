@@ -22,16 +22,179 @@
 .s-build-state__done-i { display: grid; place-items: center; width: 16px; }
 .s-build-state__light { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent); }   /* the app runs: a light, not a tick */
 .s-build-counts { margin-left: auto; }
-/* an app's head: the scenes in place of the counts (they scroll sideways where they do not fit), the turn's cost in Technical */
-/* (sized by the head, not by its scenes: `contain` keeps its whole width out of the panel's, which would otherwise grow past its column) */
-.s-build-rail { flex: 1 1 0; min-width: 0; contain: inline-size; padding: 0; border: 0; background: none; box-shadow: none; scroll-behavior: smooth; }
-.s-build-rail { padding-inline: 12px; mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); }   /* scenes scrolled out of view fade at the edge, never cut */
-.s-build-rail button { padding-block: 4px; }
-/* the head keeps every scene in view where it can: no rules between them, and only the scene playing says its count (the canvas shows the rest) */
-.s-build-rail li > span[aria-hidden] { display: none; }
-.s-build-rail li:not(:has([aria-current])) .s-scene__n { display: none; }
-.s-build-rail button > span:last-child { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }   /* a scene and its count on one line: the head keeps its height */
 .s-build-cost { flex: none; }
+
+/* ---------- an app's head: the stage's progress (build-header.tsx `StageHead`) ----------
+   One glass bar across the top of the Build view: the canvas's glass (globals.css .world-glass) in Kiln's tokens, light and dark. A translucent raised surface over a
+   soft gradient, a light along its top edge, a hairline under it and a deep soft shadow on the canvas. The steps across the whole width, a timeline (each mark on one
+   line with its name, its count hanging under it); under them what Studio is doing, the line of what is happening, and the clock and the controls at the right. One
+   layout at every width a desk has (as the stage takes the screen the steps only spread out, nothing jumps); a narrower panel shortens the links, then the steps
+   become marks and the one at work keeps its name, as on a phone.
+   Every change of state is a transition (a tick drawn in, a ring filling, a link filling): what is already done when the head is drawn is drawn done, never played. */
+.s-build-panel:has(> .s-bh) { grid-template-rows: auto minmax(0, 1fr); }   /* the head is as tall as its lines, not Kiln's 44px head */
+.s-bh {
+  --bh-fill: color-mix(in oklab, var(--surface-raised) 82%, transparent);
+  --bh-fill-2: color-mix(in oklab, var(--surface-sunken) 66%, transparent);
+  --bh-sheen: color-mix(in oklab, var(--ink) 6%, transparent);
+  --bh-edge: color-mix(in oklab, var(--ink) 11%, transparent);
+  --bh-shine: color-mix(in oklab, var(--ink) 15%, transparent);
+  --bh-shadow: 0 18px 36px -26px rgba(0, 0, 0, .9);
+  --bh-glow: color-mix(in oklab, var(--ember) 30%, transparent);
+  --bh-track: color-mix(in oklab, var(--ink) 12%, transparent);
+  --bh-done: color-mix(in oklab, var(--ink) 58%, transparent);
+  --bh-hover: color-mix(in oklab, var(--ink) 6%, transparent);
+  position: relative; z-index: var(--layer-sticky);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "steps steps steps" "state caption end";
+  align-items: center; column-gap: 12px; row-gap: 6px; min-width: 0;
+  padding: 11px 12px 8px 18px;
+  border-bottom: 1px solid var(--bh-edge);
+  background-color: var(--bh-fill);
+  background-image: linear-gradient(180deg, var(--bh-sheen) 0%, transparent 72%), linear-gradient(165deg, transparent 30%, var(--bh-fill-2) 100%);
+  box-shadow: inset 0 1px 0 0 var(--bh-shine), var(--bh-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+}
+[data-theme="light"] .s-bh {
+  --bh-fill: color-mix(in oklab, var(--surface) 86%, transparent);
+  --bh-fill-2: color-mix(in oklab, var(--surface-sunken) 76%, transparent);
+  --bh-sheen: rgba(255, 255, 255, .8);
+  --bh-edge: color-mix(in oklab, var(--ink) 9%, transparent);
+  --bh-shine: rgba(255, 255, 255, .95);
+  --bh-shadow: 0 16px 30px -24px rgba(17, 17, 18, .32);
+  --bh-glow: color-mix(in oklab, var(--ember) 18%, transparent);
+  --bh-track: color-mix(in oklab, var(--ink) 10%, transparent);
+  --bh-done: color-mix(in oklab, var(--ink) 72%, transparent);
+  --bh-hover: color-mix(in oklab, var(--ink) 5%, transparent);
+}
+
+/* what Studio is doing: a pill in its own tone (heat while it builds, a light once it runs), its word coming in as it changes */
+.s-bh > .s-build-state { grid-area: state; }
+/* (one word at a time, the one shown its own width: the line after it starts where it ends) */
+.s-bh > .s-build-state:not([data-state="running"]) > .s-build-state__run,
+.s-bh > .s-build-state:not([data-state="ready"]) > .s-build-state__ready,
+.s-bh > .s-build-state:not([data-state="stopped"]) > .s-build-state__stop,
+.s-bh > .s-build-state:not([data-state="failed"]) > .s-build-state__fail,
+.s-bh > .s-build-state:not([data-state="done"]) > .s-build-state__done { display: none; }
+.s-bh > .s-build-state > * {
+  animation: s-bh-in 420ms var(--ease-out) both;
+  justify-self: start; gap: 6px; height: 22px; padding: 0 9px 0 7px; border-radius: var(--radius-pill); font: 600 12px/16px var(--font-sans); letter-spacing: -.003em;
+  background: var(--bh-pill, color-mix(in oklab, var(--ink) 7%, transparent)); box-shadow: inset 0 0 0 1px var(--bh-pill-edge, var(--bh-edge));
+}
+.s-bh .s-build-state__run { color: var(--ember-text); --bh-pill: color-mix(in oklab, var(--ember) 11%, transparent); --bh-pill-edge: color-mix(in oklab, var(--ember) 30%, transparent); }
+.s-bh .s-build-state__live { animation: s-bh-dot var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.s-bh .s-build-state__done { color: var(--success); --bh-pill: color-mix(in oklab, var(--success) 12%, transparent); --bh-pill-edge: color-mix(in oklab, var(--success) 32%, transparent); }
+.s-bh .s-build-state__fail { color: var(--danger); --bh-pill: color-mix(in oklab, var(--danger) 10%, transparent); --bh-pill-edge: color-mix(in oklab, var(--danger) 30%, transparent); }
+.s-bh .s-build-state__stop, .s-bh .s-build-state__ready { color: var(--text-secondary); }
+
+/* the steps: each a mark and its name, its count under it; the links between them fill as the build moves on */
+.s-bh__steps { grid-area: steps; display: flex; align-items: flex-start; min-width: 0; max-width: 1400px; margin: 0 0 1px; padding: 0; list-style: none; }
+.s-bh__step { display: flex; align-items: flex-start; min-width: 0; flex: 1 1 auto; animation: s-bh-in 460ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }   /* the steps come in one after another as the stage opens */
+.s-bh__step:first-child { flex: none; }
+/* (on the marks' line: a mark is 18px, its centre 9px down) */
+.s-bh__link { position: relative; flex: 1 1 auto; min-width: 16px; height: 2px; margin: 8px 12px 0 10px; border-radius: 2px; background: var(--bh-track); overflow: hidden; }
+.s-bh__link::before, .s-bh__link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; transform-origin: left center; }
+.s-bh__link::after { background: var(--bh-done); transform: scaleX(0); transition: transform 900ms var(--ease-cool), background-color 600ms ease; }
+.s-bh__link[data-s="done"]::after { transform: scaleX(1); }
+/* the step before it at work: as far as it has come (its count's share, else a little), in ember, and a light running along the rest */
+.s-bh__link[data-s="live"]::after { background-color: var(--ember); transform: scaleX(var(--bh-share, .22)); }
+.s-bh__link[data-s="live"]::before {
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--amber) 75%, transparent), transparent) no-repeat; background-size: 36% 100%;
+  animation: s-bh-run 2s var(--ease-in-out) infinite;
+}
+.s-bh__btn {
+  position: relative; display: flex; align-items: flex-start; gap: 8px; flex: none; margin: -5px -8px -5px -6px; padding: 5px 8px 5px 6px; border: 0; border-radius: var(--radius-lg);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, transform var(--dur-press) var(--ease-out);
+}
+.s-bh__step:last-child .s-bh__btn { margin-right: 0; }   /* (the last keeps its pad inside the rail: nothing runs past its edge) */
+@media (hover: hover) and (pointer: fine) { .s-bh__btn:hover { background: var(--bh-hover); } }
+.s-bh__btn:active { transform: scale(.97); }
+.s-bh__btn[aria-pressed="true"] { background: var(--bh-hover); box-shadow: inset 0 0 0 1px var(--bh-edge); }
+.s-bh__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.s-bh__words { display: grid; min-width: 0; }
+.s-bh__label { font: 500 13px/18px var(--font-sans); letter-spacing: -.005em; color: var(--text-muted); white-space: nowrap; transition: color 600ms var(--ease-out); }
+.s-bh__n { min-height: 15px; margin-top: -1px; font: 400 11.5px/15px var(--font-sans); color: var(--text-subtle); white-space: nowrap; transition: color 600ms var(--ease-out); }
+.s-bh__step[data-s="done"] .s-bh__label { color: var(--text-secondary); }
+.s-bh__step[data-s="done"] .s-bh__n { color: var(--text-muted); }
+.s-bh__step:is([data-s="live"], [data-s="waiting"]) .s-bh__label { color: var(--ink); }
+.s-bh__step:is([data-s="live"], [data-s="waiting"]) .s-bh__n { color: var(--ember-text); }
+.s-bh__step[data-s="failed"] .s-bh__label { color: var(--danger); }
+/* the mark: a hollow ring to come; at work an ember dot breathing in an ember ring, a warm glow behind it; done a disc of ink, its tick drawn in */
+.s-bh__node {
+  position: relative; display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%;
+  color: var(--surface); background-color: transparent; box-shadow: inset 0 0 0 1.5px var(--line-control);
+  transition: background-color 460ms var(--ease-out), box-shadow 460ms var(--ease-out);
+}
+.s-bh__node::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ember); opacity: 0; transform: scale(0); transition: transform 420ms var(--ease-cool), opacity 260ms ease; }
+.s-bh__node::after {
+  content: ""; position: absolute; inset: -13px; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, var(--bh-glow), transparent); opacity: 0; transition: opacity 900ms var(--ease-out);
+}
+.s-bh__tick { position: absolute; inset: 0; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.s-bh__tick path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 480ms var(--ease-out) 160ms; }
+.s-bh__step[data-s="done"] .s-bh__node { background-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.s-bh__step[data-s="done"] .s-bh__tick path { stroke-dashoffset: 0; }
+.s-bh__step[data-s="live"] .s-bh__node { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ember) 65%, transparent); animation: s-bh-ring var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.s-bh__step:is([data-s="live"], [data-s="failed"]) .s-bh__node::before { opacity: 1; transform: scale(1); }
+.s-bh__step[data-s="live"] .s-bh__node::before { animation: s-bh-dot var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.s-bh__step:is([data-s="live"], [data-s="waiting"])[data-now] .s-bh__node::after { opacity: 1; }
+.s-bh__step[data-s="waiting"] .s-bh__node { box-shadow: inset 0 0 0 1.5px var(--ember); animation: s-bh-wait 1.6s ease-in-out infinite alternate; }
+.s-bh__step[data-s="failed"] .s-bh__node { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.s-bh__step[data-s="failed"] .s-bh__node::before { background: var(--danger); }
+/* where a stopped build stopped: a small square, as Kiln's stopped mark */
+.s-bh__step[data-s="stopped"] .s-bh__node { box-shadow: inset 0 0 0 1.5px var(--line-control); }
+.s-bh__step[data-s="stopped"] .s-bh__node::before { width: 7px; height: 7px; border-radius: 1.5px; background: var(--text-muted); opacity: 1; transform: none; }
+.s-bh__step[data-s="stopped"] .s-bh__label { color: var(--text-secondary); }
+.s-bh__step[data-s="skipped"] .s-bh__node { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.s-bh__step[data-s="skipped"] .s-bh__node::before { width: 8px; height: 1.5px; border-radius: 1px; background: var(--text-subtle); opacity: 1; transform: none; }
+@keyframes s-bh-ring {
+  from { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ember) 60%, transparent), 0 0 0 0 color-mix(in oklab, var(--ember) 26%, transparent); }
+  to { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ember) 85%, transparent), 0 0 0 5px color-mix(in oklab, var(--ember) 0%, transparent); }
+}
+@keyframes s-bh-dot { from { transform: scale(.72); } to { transform: scale(1); } }
+@keyframes s-bh-wait { from { opacity: .55; } to { opacity: 1; } }
+@keyframes s-bh-run { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+
+/* the line under the steps: what is happening now (a new sentence comes in; a count changing in it does not) */
+.s-bh__caption { grid-area: caption; display: flex; align-items: baseline; gap: 8px; min-width: 0; min-height: 18px; margin: 0; font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-bh__title { flex: none; font-weight: 600; color: var(--text); animation: s-bh-in 440ms var(--ease-out) both; }
+.s-bh__line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: s-bh-in 440ms var(--ease-out) 60ms both; }
+.s-bh__title + .s-bh__line::before { content: "—"; margin-right: 8px; color: var(--text-subtle); }
+.s-bh__caption:empty { display: none; }
+@keyframes s-bh-in { from { opacity: 0; transform: translateY(3px); filter: blur(2px); } }
+
+/* the clock and the controls */
+.s-bh__end { grid-area: end; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.s-bh__time { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 4px; font: 500 12px/16px var(--font-sans); color: var(--text-muted); white-space: nowrap; }
+.s-bh__time .s-build-clock { min-width: 5.5ch; font-weight: 500; color: var(--text-secondary); }
+.s-bh__cost { padding: 0 6px; font: 500 12px/16px var(--font-sans); color: var(--text-muted); }
+
+/* a narrower panel (the conversation open beside it): the links between the steps shorten */
+@container (max-width: 980px) { .s-bh__link { min-width: 10px; margin-inline: 8px 6px; } }
+/* narrower still: the steps are marks, and the one at work (else the last done) keeps its name and count (the others are named to a screen reader) */
+@container (max-width: 760px) {
+  .s-bh__link { min-width: 8px; margin-inline: 7px; }
+  .s-bh__step:not([data-now]) .s-bh__words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .s-bh__step:not([data-now]) .s-bh__btn { margin-inline: -4px; padding-inline: 4px; }
+  .s-bh__step[data-now]:not(:first-child) { flex: 1 0 auto; }   /* (it keeps its words, and its link grows with the others) */
+}
+/* a phone: the steps across the top, the state and the controls under them (Stop by its icon), then the line, on two lines at most */
+@container (max-width: 560px) {
+  .s-bh { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "steps steps" "state end" "caption caption"; row-gap: 8px; padding: 10px 8px 10px 12px; }
+  .s-bh__btn-words { display: none; }
+  .s-bh__line { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .s-bh__title + .s-bh__line::before { content: none; }
+  .s-bh__caption { display: block; }
+  .s-bh__title { margin-right: 6px; }
+}
+@media (max-width: 760px) { .s-bh__chat { display: none; } }   /* the conversation is the phone's other tab */
+@media (prefers-reduced-motion: reduce) {
+  .s-bh .s-build-state__live, .s-bh__node, .s-bh__node::before { animation: none !important; }
+  .s-bh__link::before { animation: none; opacity: 0; }
+  .s-bh__title, .s-bh__line, .s-bh__step, .s-bh > .s-build-state > * { animation-name: s-bh-fade; }
+  .s-bh__tick path { transition: stroke-dashoffset 1ms linear; }
+  .s-bh__btn:active { transform: none; }
+}
+@keyframes s-bh-fade { from { opacity: 0; } }
 
 /* an app's canvas (build-canvas.tsx): the canvas fills the pane; what sits on it keeps to its edges, the agents in a fold at the right */
 .s-bc { position: relative; min-height: 0; min-width: 0; overflow: hidden; }

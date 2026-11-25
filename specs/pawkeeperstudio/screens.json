@@ -1,0 +1,1522 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for staff and pet owners, with a link to create an owner account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawKeeper",
+            "intent": "Staff and pet owners enter their email and password to reach their desk or their pets.",
+            "actions": [],
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-owner",
+            "title": "New here?",
+            "intent": "A pet owner without an account goes on to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Pet owners register themselves with name, email and password; their owner profile is created with the account",
+      "map": {
+        "sections": [
+          {
+            "id": "owner-details",
+            "title": "Create your owner account",
+            "intent": "A pet owner enters their name, email and password; their owner profile is created with the account.",
+            "shows": {
+              "entity": "PetOwnerProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "owner-home"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Existing users go back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "today-schedule",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's schedule",
+      "kind": "home",
+      "about": "The day's appointments in time order on the eventCalendar, with requests waiting to be confirmed alongside; confirm, complete and mark no-show from each visit, open the pet or the visit",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "requests-to-confirm",
+            "title": "Requests waiting for confirmation",
+            "intent": "Review new appointment requests and confirm or cancel them so owners get an answer.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "pet.name",
+                "owner.fullName",
+                "reason",
+                "notes"
+              ],
+              "filter": "appointments in the requested state, soonest first"
+            },
+            "actions": [
+              "confirm",
+              "cancel"
+            ],
+            "links": [
+              "appointment",
+              "pet"
+            ]
+          },
+          {
+            "id": "todays-calendar",
+            "title": "Today's appointments",
+            "intent": "See the day's visits in time order on the calendar and open a visit or its pet.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "pet.name",
+                "owner.fullName",
+                "reason",
+                "reference"
+              ],
+              "filter": "today's appointments that are not cancelled, by start time"
+            },
+            "links": [
+              "appointment",
+              "pet",
+              "appointments"
+            ]
+          },
+          {
+            "id": "visit-moves",
+            "title": "Visits to close out",
+            "intent": "Mark confirmed visits as completed or no-show as the day goes on.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "owner.fullName",
+                "reason",
+                "stateNote"
+              ],
+              "filter": "today's confirmed appointments, by start time"
+            },
+            "actions": [
+              "complete",
+              "noShow",
+              "cancel"
+            ],
+            "links": [
+              "appointment",
+              "pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment, soonest first: filter by state and reason, search by reference, pet or owner, open one",
+      "lead": "Every visit booked at the practice, from request to completion",
+      "empty": "No appointments yet. They appear here as soon as an owner books a visit."
+    },
+    {
+      "id": "appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "MANAGER|VET",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with pet, owner, time, reason and notes, its state history, and the confirm, complete, no-show and cancel buttons",
+      "lead": "The visit, who it is for and where it stands"
+    },
+    {
+      "id": "pets",
+      "surface": "desk",
+      "path": "/desk/pets",
+      "title": "Pets",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "Every pet with owner and species: filter by species, search by name, reference or owner, open a profile",
+      "lead": "Every pet the practice looks after",
+      "empty": "No pets registered yet. Add the first pet to start their health record."
+    },
+    {
+      "id": "pet",
+      "surface": "desk",
+      "path": "/desk/pets/[id]",
+      "title": "Pet profile",
+      "roles": "MANAGER|VET",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "A pet's profile with photo, allergies and owner, plus their vaccinations, health notes and appointments",
+      "lead": "Everything the practice knows about this pet"
+    },
+    {
+      "id": "pet-new",
+      "surface": "desk",
+      "path": "/desk/pets/new",
+      "title": "Add a pet",
+      "roles": "MANAGER|VET",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Register a new pet: owner, species, breed, birth date, weight, photo and allergies",
+      "lead": "Register a pet under its owner"
+    },
+    {
+      "id": "owners",
+      "surface": "desk",
+      "path": "/desk/owners",
+      "title": "Owners",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "PetOwnerProfile",
+      "about": "Pet owners with contact details: search by name, email or phone, open one",
+      "lead": "The people who bring their pets to the practice",
+      "empty": "No owners yet. Add an owner, or wait for owners to sign up themselves."
+    },
+    {
+      "id": "owner",
+      "surface": "desk",
+      "path": "/desk/owners/[id]",
+      "title": "Owner",
+      "roles": "MANAGER|VET",
+      "kind": "record",
+      "entity": "PetOwnerProfile",
+      "about": "An owner's contact details and emergency contact, with their pets and appointments",
+      "lead": "Who they are, how to reach them and which pets are theirs"
+    },
+    {
+      "id": "owner-new",
+      "surface": "desk",
+      "path": "/desk/owners/new",
+      "title": "Add an owner",
+      "roles": "MANAGER|VET",
+      "kind": "form",
+      "entity": "PetOwnerProfile",
+      "about": "Create an owner's contact record: name, email, phone, address, emergency contact",
+      "lead": "Add an owner who has not signed up yet"
+    },
+    {
+      "id": "vaccinations",
+      "surface": "desk",
+      "path": "/desk/vaccinations",
+      "title": "Vaccinations",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "Vaccinations given, soonest due first: search by vaccine or pet, spot those due within a week",
+      "lead": "Vaccines given and the ones coming due",
+      "empty": "No vaccinations recorded yet. Record one from a pet's profile or with New."
+    },
+    {
+      "id": "vaccination-new",
+      "surface": "desk",
+      "path": "/desk/vaccinations/new",
+      "title": "Record a vaccination",
+      "roles": "MANAGER|VET",
+      "kind": "form",
+      "entity": "Vaccination",
+      "about": "Record a vaccine given to a pet: vaccine, date given, next due date, batch number",
+      "lead": "Log a vaccine and when the next one is due"
+    },
+    {
+      "id": "health-notes",
+      "surface": "desk",
+      "path": "/desk/health-notes",
+      "title": "Health notes",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "HealthNote",
+      "about": "Visit notes, medications, weight checks and treatments, newest first: filter by kind, search by pet or summary",
+      "lead": "What has been noted, prescribed and measured",
+      "empty": "No health notes yet. Write one after a visit."
+    },
+    {
+      "id": "health-note-new",
+      "surface": "desk",
+      "path": "/desk/health-notes/new",
+      "title": "Write a health note",
+      "roles": "MANAGER|VET",
+      "kind": "form",
+      "entity": "HealthNote",
+      "about": "Add a visit note, medication, weight check or treatment to a pet's record",
+      "lead": "Add to a pet's health history"
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Appointments by week",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Booked, completed, cancelled and no-show appointments per week, as a chart and table",
+      "lead": "How busy the practice is and how many visits are lost",
+      "map": {
+        "sections": [
+          {
+            "id": "weekly-chart",
+            "title": "Appointments per week",
+            "intent": "See at a glance how many appointments were booked, completed, cancelled and no-show each week.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "confirmedAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "appointments grouped by week, counted by outcome, most recent weeks"
+            },
+            "links": [
+              "appointments"
+            ]
+          },
+          {
+            "id": "weekly-table",
+            "title": "Week by week",
+            "intent": "Read the exact weekly counts of booked, completed, cancelled and no-show appointments.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "one row per week, newest first, with a count for each outcome"
+            },
+            "links": [
+              "appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Staff and owner accounts with invitations for vets, using userAdmin",
+      "lead": "Invite vets and look after who can sign in",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Staff and owner accounts",
+            "intent": "See everyone with an account, staff and pet owners, and find a person by name or email.",
+            "shows": {
+              "entity": "PetOwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all owner accounts, by name"
+            },
+            "links": [
+              "owner"
+            ]
+          },
+          {
+            "id": "invite-vet",
+            "title": "Invite a vet",
+            "intent": "Send an invitation so a new vet can join the practice, and review invitations still waiting."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "MANAGER|VET",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and signed-in sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your password and email, set up two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Signed-in sessions",
+            "intent": "Review where you are signed in and sign out of other sessions."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "MANAGER|VET",
+      "kind": "inbox",
+      "about": "Alerts such as cancelled appointments, newest first"
+    },
+    {
+      "id": "owner-home",
+      "surface": "my",
+      "path": "/my",
+      "title": "My pets",
+      "roles": "PET_OWNER",
+      "kind": "dashboard",
+      "about": "The owner's pets as cards, their next appointments and vaccinations due soon, with a prominent Book a visit button",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "book-a-visit",
+            "title": "Book a visit",
+            "intent": "Start a new visit request straight away from the owner's landing page.",
+            "links": [
+              "book-visit"
+            ]
+          },
+          {
+            "id": "my-pets",
+            "title": "My pets",
+            "intent": "See each of your pets as a card and open one, or add a new pet.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "breed"
+              ],
+              "filter": "the signed-in owner's own pets, by name"
+            },
+            "links": [
+              "my-pet",
+              "my-pets",
+              "my-pet-new"
+            ]
+          },
+          {
+            "id": "next-appointments",
+            "title": "Next appointments",
+            "intent": "Check your upcoming visits and their state, and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "reason",
+                "durationMinutes"
+              ],
+              "filter": "the owner's upcoming requested or confirmed appointments, soonest first"
+            },
+            "links": [
+              "my-appointment",
+              "my-appointments",
+              "book-visit"
+            ]
+          },
+          {
+            "id": "vaccinations-due-soon",
+            "title": "Vaccinations due soon",
+            "intent": "See which of your pets' vaccinations fall due soon so you can book a visit in time.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet.name",
+                "vaccine",
+                "nextDueOn"
+              ],
+              "filter": "vaccinations of the owner's pets due within the next 30 days, soonest due first"
+            },
+            "links": [
+              "my-vaccinations",
+              "book-visit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pets",
+      "surface": "my",
+      "path": "/my/pets",
+      "title": "My pets",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "The owner's own pets with species and breed, open one or add a pet",
+      "lead": "The pets you have registered with us",
+      "empty": "You have no pets registered. Add your first pet to book a visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-pets-list",
+            "title": "My pets",
+            "intent": "See all of your pets with species and breed, and open one to see its health history.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "breed",
+                "birthDate",
+                "weightKg"
+              ],
+              "filter": "pets belonging to the signed-in owner, by name"
+            },
+            "actions": [],
+            "links": [
+              "my-pet",
+              "my-pet-new"
+            ]
+          },
+          {
+            "id": "add-pet",
+            "title": "Add a pet",
+            "intent": "When you have no pets yet, or a new one joins the family, register it.",
+            "actions": [],
+            "links": [
+              "my-pet-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pet",
+      "surface": "my",
+      "path": "/my/pets/[id]",
+      "title": "Pet profile",
+      "roles": "PET_OWNER",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One of the owner's pets with its vaccinations, health notes and appointments",
+      "lead": "Your pet's profile and health history",
+      "map": {
+        "sections": [
+          {
+            "id": "pet-profile",
+            "title": "Pet profile",
+            "intent": "Read the pet's photo, details and allergies at a glance.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "reference",
+                "species",
+                "breed",
+                "birthDate",
+                "weightKg",
+                "allergies"
+              ],
+              "filter": "this pet, only if it belongs to the signed-in owner"
+            },
+            "links": [
+              "my-pets"
+            ]
+          },
+          {
+            "id": "pet-appointments",
+            "title": "Appointments",
+            "intent": "See this pet's upcoming and past visits and open one, or book another.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "reason",
+                "durationMinutes",
+                "confirmedAt",
+                "cancelledAt"
+              ],
+              "filter": "appointments for this pet, upcoming first"
+            },
+            "links": [
+              "my-appointment",
+              "book-visit"
+            ]
+          },
+          {
+            "id": "pet-vaccinations",
+            "title": "Vaccinations",
+            "intent": "Check which vaccines this pet has had and when the next is due.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "vaccine",
+                "givenOn",
+                "nextDueOn",
+                "batch"
+              ],
+              "filter": "vaccinations for this pet, soonest due first"
+            },
+            "links": [
+              "my-vaccinations"
+            ]
+          },
+          {
+            "id": "pet-health-notes",
+            "title": "Health notes",
+            "intent": "Read visit notes, medications, weight checks and treatments recorded for this pet.",
+            "shows": {
+              "entity": "HealthNote",
+              "fields": [
+                "recordedOn",
+                "kind",
+                "summary",
+                "weightKg"
+              ],
+              "filter": "health notes for this pet, newest first"
+            },
+            "links": [
+              "my-health-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pet-new",
+      "surface": "my",
+      "path": "/my/pets/new",
+      "title": "Add a pet",
+      "roles": "PET_OWNER",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Register a new pet: name, species, breed, birth date, weight, photo and allergies",
+      "lead": "Tell us about your pet",
+      "map": {
+        "sections": [
+          {
+            "id": "about-your-pet",
+            "title": "About your pet",
+            "intent": "Enter the pet's name, species, breed and birth date so the practice knows who they are looking after.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "species",
+                "breed",
+                "birthDate"
+              ]
+            }
+          },
+          {
+            "id": "health-details",
+            "title": "Weight, photo and allergies",
+            "intent": "Add the pet's weight, a photo and any allergies, then save the pet to your account.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "weightKg",
+                "photo",
+                "allergies"
+              ]
+            },
+            "links": [
+              "my-pets"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "my",
+      "path": "/my/appointments",
+      "title": "My appointments",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The owner's appointments with state, upcoming first; open one or book a new visit",
+      "lead": "Your visits, past and upcoming",
+      "empty": "You have no appointments. Book a visit for one of your pets.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-appointments",
+            "title": "Your appointments",
+            "intent": "See your visits with their state, upcoming first, and open one to see details or cancel it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "reason",
+                "durationMinutes",
+                "confirmedAt",
+                "cancelledAt"
+              ],
+              "filter": "this owner's appointments, upcoming first, then past ones"
+            },
+            "links": [
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "book-a-visit",
+            "title": "Book a visit",
+            "intent": "Start a new booking when there is nothing coming up, or whenever a visit is needed.",
+            "links": [
+              "book-visit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "my",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PET_OWNER",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with time, pet, reason and state, and a Cancel button that asks for a note",
+      "lead": "Your visit and where it stands",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-summary",
+            "title": "Your visit",
+            "intent": "See when the visit is, which pet it is for, why, and where it stands.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "pet.name",
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "reason",
+                "notes",
+                "confirmedAt",
+                "stateNote"
+              ],
+              "filter": "this appointment, only if it belongs to the signed-in owner"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-pet",
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "visit-history",
+            "title": "What has happened",
+            "intent": "Follow the request through confirmation, completion, cancellation or a missed visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "confirmedAt",
+                "completedAt",
+                "noShowAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this appointment's state dates and notes, in time order"
+            },
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-visit",
+      "surface": "my",
+      "path": "/my/appointments/book",
+      "title": "Book a visit",
+      "roles": "PET_OWNER",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step by step: choose one of your pets, a reason, a date and time not in the past and length, add notes, then send the request for the practice to confirm",
+      "lead": "Request a visit for your pet",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "choose-pet",
+            "title": "Which pet is it for?",
+            "intent": "Pick one of your own pets for the visit.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "species",
+                "breed",
+                "photo"
+              ],
+              "filter": "the signed-in owner's own pets, by name"
+            },
+            "links": [
+              "my-pet-new"
+            ]
+          },
+          {
+            "id": "reason",
+            "title": "Why are you coming in?",
+            "intent": "Choose the reason for the visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reason"
+              ]
+            }
+          },
+          {
+            "id": "date-time",
+            "title": "When and for how long?",
+            "intent": "Choose a start date and time that is not in the past, and the length of the visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes"
+              ]
+            }
+          },
+          {
+            "id": "notes-and-send",
+            "title": "Anything we should know?",
+            "intent": "Add notes, review the request and send it for the practice to confirm.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "notes"
+              ]
+            },
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-vaccinations",
+      "surface": "my",
+      "path": "/my/vaccinations",
+      "title": "Vaccinations",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "Vaccinations given to the owner's pets and when each is next due",
+      "lead": "What your pets have had and what is coming due",
+      "empty": "No vaccinations recorded for your pets yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "vaccinations-due-soon",
+            "title": "Due soon",
+            "intent": "Spot vaccinations that are due within the next week so the owner can book a visit.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet.name",
+                "vaccine",
+                "nextDueOn"
+              ],
+              "filter": "vaccinations for the owner's pets due within a week, soonest due first"
+            },
+            "links": [
+              "book-visit"
+            ]
+          },
+          {
+            "id": "all-vaccinations",
+            "title": "Vaccinations given",
+            "intent": "Read every vaccination given to the owner's pets and when each is next due; open the pet.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet.name",
+                "vaccine",
+                "givenOn",
+                "nextDueOn",
+                "batch"
+              ],
+              "filter": "vaccinations for the owner's own pets, soonest due first"
+            },
+            "links": [
+              "my-pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-health-notes",
+      "surface": "my",
+      "path": "/my/health-notes",
+      "title": "Health notes",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "HealthNote",
+      "about": "Visit notes, medications and weight checks for the owner's pets, newest first",
+      "lead": "What the vets have noted about your pets",
+      "empty": "No health notes yet. They appear after a visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "filter-notes",
+            "title": "Find a note",
+            "intent": "Narrow the notes by pet or by kind (visit note, medication, weight check, treatment).",
+            "shows": {
+              "entity": "HealthNote",
+              "fields": [
+                "pet.name",
+                "kind"
+              ],
+              "filter": "notes for this owner's pets only"
+            }
+          },
+          {
+            "id": "health-notes-list",
+            "title": "Health notes",
+            "intent": "Read the visit notes, medications, weight checks and treatments recorded for your pets, newest first.",
+            "shows": {
+              "entity": "HealthNote",
+              "fields": [
+                "recordedOn",
+                "pet.name",
+                "kind",
+                "summary",
+                "weightKg"
+              ],
+              "filter": "health notes for this owner's pets, newest first"
+            },
+            "links": [
+              "my-pet"
+            ]
+          },
+          {
+            "id": "no-notes",
+            "title": "No notes yet",
+            "intent": "When nothing has been recorded, explain that the practice adds notes after visits and point to booking a visit.",
+            "links": [
+              "book-visit",
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-settings",
+      "surface": "my",
+      "path": "/my/settings",
+      "title": "Your details",
+      "roles": "PET_OWNER",
+      "kind": "settings",
+      "entity": "PetOwnerProfile",
+      "about": "The owner's contact details and emergency contact, account settings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your contact details and sign-in"
+    },
+    {
+      "id": "my-inbox",
+      "surface": "my",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "PET_OWNER",
+      "kind": "inbox",
+      "about": "Confirmations, appointment reminders and vaccination due alerts, newest first"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "MANAGER|VET",
+      "basePath": "/desk",
+      "home": "today-schedule",
+      "menu": "desk"
+    },
+    "my": {
+      "layout": "account",
+      "access": "PET_OWNER",
+      "basePath": "/my",
+      "home": "owner-home",
+      "menu": "my"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "MANAGER|VET|PET_OWNER",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        }
+      ],
+      "byRole": {
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "VET": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "Stethoscope"
+          }
+        ],
+        "PET_OWNER": [
+          {
+            "label": "Your details",
+            "page": "my-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawKeeper"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today's schedule",
+            "page": "today-schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Pets",
+            "page": "pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Owners",
+            "page": "owners",
+            "icon": "Users"
+          },
+          {
+            "label": "Vaccinations",
+            "page": "vaccinations",
+            "icon": "Syringe"
+          },
+          {
+            "label": "Health notes",
+            "page": "health-notes",
+            "icon": "ClipboardPlus"
+          }
+        ]
+      },
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "Appointments by week",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "my": [
+      {
+        "label": "My care",
+        "items": [
+          {
+            "label": "My pets",
+            "page": "owner-home",
+            "icon": "House"
+          },
+          {
+            "label": "Pets",
+            "page": "my-pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book-visit",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "Health",
+        "items": [
+          {
+            "label": "Vaccinations",
+            "page": "my-vaccinations",
+            "icon": "Syringe"
+          },
+          {
+            "label": "Health notes",
+            "page": "my-health-notes",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PetOwnerProfile": {
+        "name": "Owner",
+        "plural": "Owners",
+        "icon": "Users"
+      },
+      "Pet": {
+        "name": "Pet",
+        "plural": "Pets",
+        "icon": "PawPrint"
+      },
+      "Vaccination": {
+        "name": "Vaccination",
+        "plural": "Vaccinations",
+        "icon": "Syringe"
+      },
+      "HealthNote": {
+        "name": "Health note",
+        "plural": "Health notes",
+        "icon": "ClipboardPlus"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for the practice to confirm",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Confirmed",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Visit done",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Pet.species": {
+        "DOG": {
+          "text": "Dog",
+          "icon": "Dog"
+        },
+        "CAT": {
+          "text": "Cat",
+          "icon": "Cat"
+        },
+        "RABBIT": {
+          "text": "Rabbit",
+          "icon": "Rabbit"
+        },
+        "BIRD": {
+          "text": "Bird",
+          "icon": "Bird"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "PawPrint"
+        }
+      },
+      "HealthNote.kind": {
+        "VISIT_NOTE": {
+          "text": "Visit note"
+        },
+        "MEDICATION": {
+          "text": "Medication"
+        },
+        "WEIGHT_CHECK": {
+          "text": "Weight check"
+        },
+        "TREATMENT": {
+          "text": "Treatment"
+        }
+      },
+      "Appointment.reason": {
+        "CHECK_UP": {
+          "text": "Check-up"
+        },
+        "VACCINATION": {
+          "text": "Vaccination"
+        },
+        "ILLNESS": {
+          "text": "Illness"
+        },
+        "GROOMING": {
+          "text": "Grooming"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up"
+        }
+      }
+    },
+    "fields": {
+      "Pet.weightKg": "Weight (kg)",
+      "Pet.birthDate": "Date of birth",
+      "Vaccination.nextDueOn": "Next due",
+      "Appointment.durationMinutes": "Length (min)"
+    },
+    "formats": {
+      "Pet.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MANAGER": "today-schedule",
+      "VET": "today-schedule",
+      "PET_OWNER": "owner-home"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PetOwnerProfile": {
+      "api": {
+        "list": "MANAGER|VET|PET_OWNER",
+        "detail": "MANAGER|VET|PET_OWNER",
+        "create": "MANAGER|VET",
+        "update": "MANAGER|VET|PET_OWNER",
+        "delete": "MANAGER|VET"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "address",
+          "emergencyContact",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "pets": [
+            "reference",
+            "name",
+            "species",
+            "breed"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "reason",
+            "state"
+          ]
+        }
+      }
+    },
+    "Pet": {
+      "api": {
+        "list": "MANAGER|VET|PET_OWNER",
+        "detail": "MANAGER|VET|PET_OWNER",
+        "create": "MANAGER|VET|PET_OWNER",
+        "update": "MANAGER|VET|PET_OWNER",
+        "delete": "MANAGER|VET|PET_OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "reference",
+          "owner",
+          "species",
+          "breed"
+        ],
+        "form": [
+          "name",
+          "owner",
+          "species",
+          "breed",
+          "birthDate",
+          "weightKg",
+          "photo",
+          "allergies"
+        ],
+        "search": [
+          "name",
+          "reference",
+          "breed"
+        ],
+        "filters": {
+          "speciesFilter": {
+            "field": "species",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "vaccinations": [
+            "vaccine",
+            "givenOn",
+            "nextDueOn"
+          ],
+          "healthNotes": [
+            "recordedOn",
+            "kind",
+            "summary"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "reason",
+            "state"
+          ]
+        }
+      }
+    },
+    "Vaccination": {
+      "api": {
+        "list": "MANAGER|VET|PET_OWNER",
+        "detail": "MANAGER|VET|PET_OWNER",
+        "create": "MANAGER|VET",
+        "update": "MANAGER|VET",
+        "delete": "MANAGER|VET"
+      },
+      "ui": {
+        "list": [
+          "pet",
+          "vaccine",
+          "givenOn",
+          "nextDueOn",
+          "batch"
+        ],
+        "form": [
+          "pet",
+          "vaccine",
+          "givenOn",
+          "nextDueOn",
+          "batch"
+        ],
+        "search": [
+          "vaccine",
+          "batch"
+        ],
+        "dateField": "nextDueOn"
+      }
+    },
+    "HealthNote": {
+      "api": {
+        "list": "MANAGER|VET|PET_OWNER",
+        "detail": "MANAGER|VET|PET_OWNER",
+        "create": "MANAGER|VET",
+        "update": "MANAGER|VET",
+        "delete": "MANAGER|VET"
+      },
+      "ui": {
+        "list": [
+          "recordedOn",
+          "pet",
+          "kind",
+          "summary",
+          "weightKg"
+        ],
+        "form": [
+          "pet",
+          "recordedOn",
+          "kind",
+          "summary",
+          "weightKg"
+        ],
+        "search": [
+          "summary"
+        ],
+        "dateField": "recordedOn",
+        "filters": {
+          "kindFilter": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "MANAGER|VET|PET_OWNER",
+        "detail": "MANAGER|VET|PET_OWNER",
+        "create": "PET_OWNER",
+        "update": "PET_OWNER",
+        "delete": "PET_OWNER"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "pet",
+          "owner",
+          "reason",
+          "durationMinutes",
+          "state"
+        ],
+        "form": [
+          "pet",
+          "owner",
+          "startsAt",
+          "durationMinutes",
+          "reason",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "reasonFilter": {
+            "field": "reason",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "today-schedule",
+    "because": "because staff start every day working through the schedule"
+  }
+}

@@ -19,7 +19,7 @@ test(`${KIND === 'SITE' ? 'a website' : 'an app'}: Approve and build, then the p
   await page.reload();
   if (LIMIT) await api(page, '/studio/admin/settings', { method: 'PATCH', json: { limits: { costUsd: LIMIT } } });
   try {
-    await page.getByRole('group', { name: 'The brief is ready to build' }).getByRole('button', { name: /Approve and build/ }).click();
+    await page.locator('.s-brief-approve').click();
     await page.waitForURL(/view=build/, { timeout: 30_000 });
     const plan = await untilJobEnds(page, SLUG, 'plan', 15_000, (j) => j.kind === 'SPEC');
     expect(plan.status).toBe('PASSED');

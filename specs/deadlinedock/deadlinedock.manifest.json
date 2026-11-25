@@ -1,0 +1,896 @@
+{
+  "version": 2,
+  "app": {"name": "deadlinedock", "title": "TaskFlow", "description": "A task and project manager where people set deadlines and priorities, assign work, comment, share files and see what is done, pending or overdue.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5832, "apiPort": 5833}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Creates and works on tasks, comments and uploads files."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "ProjectMember", "via": "member"},
+        {"entity": "Task", "via": "assignee"},
+        {"entity": "Comment", "via": "author"},
+        {"entity": "TaskFile", "via": "uploadedBy"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string", "email": "email!unique", "jobTitle": "string?", "photo": "image?"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN|MEMBER", "delete": "ADMIN"},
+        "ui": {"list": ["displayName", "email", "jobTitle"], "form": ["displayName", "email", "jobTitle", "photo", "user"], "search": ["displayName", "email", "jobTitle"]},
+        "detail": {"include": {"projects": ["project"], "assignedTasks": ["title", "priority", "dueDate", "state"]}}
+      },
+      {
+        "model": "Project",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "name": "string", "description": "text?", "startDate": "date?", "dueDate": "date?", "taskCount": {"count": "tasks"}, "completedAt": "datetime?", "activeAt": "datetime?", "archivedAt": "datetime?"},
+        "system": ["reference", "completedAt", "activeAt", "archivedAt"],
+        "numbering": {"field": "reference", "prefix": "PRJ-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "name", "state", "startDate", "dueDate"], "form": ["name", "description", "startDate", "dueDate"], "search": ["name", "reference"]},
+        "detail": {"include": {"members": ["member"], "tasks": ["title", "assignee", "priority", "dueDate", "state"]}}
+      },
+      {
+        "model": "ProjectMember",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "project": {"relation": "Project", "onDelete": "Cascade", "inverse": "members"}, "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "projects"}, "addedOn": "datetime=now"},
+        "system": ["reference", "addedOn"],
+        "numbering": {"field": "reference", "prefix": "PM-", "pad": 5, "start": 1},
+        "unique": [["project", "member"]],
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["project", "member", "addedOn"], "form": ["project", "member"], "filters": {}}
+      },
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "description": "text?",
+          "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "tasks"},
+          "assignee": {"relation": "MemberProfile", "onDelete": "SetNull", "optional": true, "inverse": "assignedTasks"},
+          "priority": {"values": ["LOW", "MEDIUM", "HIGH", "URGENT"], "default": "MEDIUM"},
+          "dueDate": "date?",
+          "completedAt": "datetime?",
+          "inProgressAt": "datetime?"
+        },
+        "system": ["reference", "completedAt", "inProgressAt"],
+        "numbering": {"field": "reference", "prefix": "TSK-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "title", "project", "assignee", "priority", "dueDate", "state"], "form": ["title", "description", "project", "assignee", "priority", "dueDate"], "search": ["title", "reference"], "dateField": "dueDate", "filters": {
+          "priorityFilter": {"field": "priority", "op": "in"},
+          "stateFilter": {"field": "title", "op": "in"}
+        }},
+        "detail": {"include": {
+          "comments": ["body", "author", "postedAt"],
+          "files": ["label", "file", "uploadedBy", "uploadedAt"]
+        }}
+      },
+      {
+        "model": "Comment",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "task": {"relation": "Task", "onDelete": "Cascade", "inverse": "comments"},
+          "author": {"relation": "MemberProfile", "onDelete": "SetNull", "optional": true, "inverse": "comments"},
+          "body": "text",
+          "postedAt": "datetime=now"
+        },
+        "system": ["reference", "author", "postedAt"],
+        "numbering": {"field": "reference", "prefix": "CMT-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["task", "author", "body", "postedAt"], "form": ["task", "body"], "search": ["body"], "dateField": "postedAt"}
+      },
+      {
+        "model": "TaskFile",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "task": {"relation": "Task", "onDelete": "Cascade", "inverse": "files"},
+          "label": "string",
+          "file": "file?",
+          "uploadedBy": {"relation": "MemberProfile", "onDelete": "SetNull", "optional": true, "inverse": "uploads"},
+          "uploadedAt": "datetime=now"
+        },
+        "system": ["reference", "uploadedBy", "uploadedAt"],
+        "numbering": {"field": "reference", "prefix": "FILE-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["label", "task", "uploadedBy", "uploadedAt"], "form": ["task", "label", "file"], "search": ["label"], "dateField": "uploadedAt"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": {"by": "ADMIN", "roles": "ADMIN"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "figtree", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "TaskFlow", "tagline": "Every deadline, in view", "logoIcon": "ListChecks"},
+    "design": {
+      "colors": {"background": "#04211C", "foreground": "#E8F5F0", "primary": "#3FD6A4", "primaryForeground": "#04211C", "card": "#0A2D27", "muted": "#103A33", "mutedForeground": "#A5C7BD", "accent": "#5EEAD4", "border": "#1D4D44", "dark": {
+        "background": "#031A16",
+        "foreground": "#E4F2ED",
+        "primary": "#4BDDAE",
+        "primaryForeground": "#031A16",
+        "card": "#082822",
+        "muted": "#0E352E",
+        "mutedForeground": "#9EC2B7",
+        "accent": "#6EF0DB",
+        "border": "#1A463E"
+      }},
+      "typography": {"heading": "zilla-slab", "body": "figtree", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"deadlineSlip": "bg-card border border-border rounded-2xl shadow-md", "slipRule": "border-b border-dashed border-border", "tallyHeadline": "font-semibold tracking-tight text-foreground", "dueTick": "inline-flex items-center rounded-full bg-accent text-background text-xs font-semibold px-2.5 py-0.5", "doneTick": "inline-flex items-center rounded-full bg-primary text-primary-foreground text-xs font-semibold px-2.5 py-0.5", "queueRow": "flex items-center justify-between gap-4 border-b border-border py-3", "dayFigure": "text-title font-semibold tracking-tight text-foreground", "marginNote": "text-sm text-muted-foreground", "focusLink": "text-primary font-medium hover:underline", "quietChip": "bg-muted text-foreground rounded-full text-xs font-medium px-3 py-1"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-card rounded-lg",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border rounded-2xl shadow-md",
+          "title": "font-semibold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-muted text-foreground font-semibold text-xs"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "border border-border rounded-2xl bg-card",
+          "row": "border-b border-border",
+          "head": "text-muted-foreground"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"list": "bg-muted rounded-xl", "tab": "text-muted-foreground"}},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border rounded-lg",
+          "header": "font-semibold text-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {"tile": "rounded-xl border border-border", "caption": "text-muted-foreground"}},
+        "schedule": {"variant": "timeline", "parts": {"event": "bg-primary text-primary-foreground rounded-md", "now": "bg-accent"}},
+        "filters": {"variant": "bar", "parts": {"pill": "bg-muted text-foreground rounded-full"}},
+        "thread": {"variant": "cards", "parts": {
+          "bubble": "bg-card border border-border rounded-xl",
+          "time": "text-muted-foreground"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "root": "bg-card border border-border rounded-2xl shadow-md",
+          "title": "font-semibold text-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/40 border border-border rounded-2xl",
+          "card": "bg-card border border-border rounded-xl shadow-md",
+          "columnTitle": "font-semibold text-foreground",
+          "due": "text-accent"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary rounded-md",
+          "row": "border-b border-border",
+          "today": "bg-accent"
+        }},
+        "attachments": {"variant": "grid", "parts": {
+          "tile": "bg-card border border-border rounded-xl",
+          "name": "text-foreground font-medium",
+          "meta": "text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border rounded-xl",
+          "itemTitle": "font-semibold text-foreground",
+          "unreadDot": "bg-accent"
+        }},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"ADMIN": "dashboard", "MEMBER": "dashboard"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-4 border-b border-dashed border-border", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-10 border-t border-dashed border-border text-center", "children": [
+            {"el": "div", "class": "flex flex-col items-center gap-2", "children": [
+              {"el": "brand", "variant": "mark"},
+              {"el": "p", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Every deadline, in view"},
+              {"el": "smallPrint", "variant": "stacked"}
+            ]}
+          ]}
+        ]
+      }},
+      "work": {"layout": "console", "access": "ADMIN|MEMBER", "basePath": "/work", "home": "dashboard", "menu": "work", "chrome": {
+        "frame": "launcher",
+        "class": "min-h-screen bg-background",
+        "main": "max-w-6xl mx-auto w-full px-6 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto w-full px-6 h-14 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex-1 min-w-0 overflow-hidden", "children": [{"el": "breadcrumbs", "variant": "chevron"}]},
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto w-full px-6 py-3 flex items-center justify-between gap-4 text-sm text-muted-foreground", "children": [
+              {"el": "span", "text": "Every deadline, in view"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-desk", "menu": "admin", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background",
+        "main": "max-w-5xl mx-auto w-full px-6 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-dashed border-border bg-card", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto w-full px-6 py-3 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "inline", "label": "Admin desk", "home": "admin-desk"},
+              {"el": "breadcrumbs", "variant": "chevron", "class": "flex-1 min-w-0 text-sm text-muted-foreground"},
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto w-full px-6 py-3 flex items-center justify-between gap-4 text-sm text-muted-foreground", "children": [
+              {"el": "span", "text": "Admin desk · people, projects and accounts"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|MEMBER", "page": "notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Join the team", "page": "sign-up", "icon": "Handshake"}
+      ],
+      "byRole": {
+        "MEMBER": [
+          {"label": "Your profile", "page": "profile", "icon": "IdCard"},
+          {"label": "Account settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "Your profile", "page": "profile", "icon": "IdCard"},
+          {"label": "Account settings", "page": "settings", "icon": "SlidersHorizontal"},
+          {"label": "Admin desk", "page": "admin-desk", "icon": "ShieldCheck"}
+        ]
+      }
+    }},
+    "footer": {"note": "© TaskFlow"},
+    "menus": {
+      "work": [
+        {"label": "Work", "items": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "Gauge"},
+          {"label": "Task board", "page": "task-board", "icon": "KanbanSquare"},
+          {"label": "All tasks", "page": "tasks", "icon": "ListChecks"},
+          {"label": "Projects", "page": "projects", "icon": "FolderKanban"},
+          {"label": "Comments", "page": "comments", "icon": "MessagesSquare"},
+          {"label": "Files", "page": "files", "icon": "Paperclip"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Admin", "items": [
+          {"label": "Project people", "page": "project-people", "icon": "UsersRound"},
+          {"label": "People", "page": "people", "icon": "Contact"},
+          {"label": "Accounts", "page": "accounts", "icon": "KeySquare"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"MemberProfile": {"name": "Person", "plural": "People", "icon": "Contact"}, "Project": {"name": "Project", "plural": "Projects", "icon": "FolderKanban"}, "ProjectMember": {"name": "Project member", "plural": "Project people", "icon": "UsersRound"}, "Task": {"name": "Task", "plural": "Tasks", "icon": "ListChecks"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquareText"}, "TaskFile": {"name": "File", "plural": "Files", "icon": "Paperclip"}},
+      "states": {
+        "projectFlow": {"ACTIVE": {"text": "Active", "tone": "info", "icon": "Play"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}},
+        "taskFlow": {"TODO": {"text": "To do", "tone": "neutral", "icon": "Circle"}, "IN_PROGRESS": {"text": "In progress", "tone": "primary", "icon": "Loader"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}}
+      },
+      "enums": {"Task.priority": {
+        "LOW": {"text": "Low", "tone": "muted"},
+        "MEDIUM": {"text": "Medium", "tone": "info"},
+        "HIGH": {"text": "High", "tone": "warning"},
+        "URGENT": {"text": "Urgent", "tone": "danger"}
+      }},
+      "formats": {"MemberProfile.photo": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-6 py-12 bg-background", "children": [
+          {"el": "div", "class": "w-full max-w-md", "children": [
+            {"el": "div", "class": "flex justify-center mb-4", "children": [{"el": "use", "view": "slipNotch"}]},
+            {"el": "section", "class": "@deadlineSlip p-8", "children": [
+              {"el": "h1", "class": "@tallyHeadline text-title", "text": "Sign in to TaskFlow"},
+              {"el": "p", "class": "@marginNote mt-2 pb-5 @slipRule", "text": "Members and admins enter their email and password to reach their work."},
+              {"el": "div", "class": "pt-5", "children": [{"el": "form", "action": {"auth": "signIn"}, "onDone": {"to": "dashboard"}}]}
+            ]},
+            {"el": "p", "class": "@marginNote text-center mt-6", "children": [
+              "New here? ",
+              {"el": "a", "to": "sign-up", "class": "@focusLink", "text": "Create a member account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join TaskFlow", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center justify-center px-6 py-12", "children": [
+          {"el": "section", "class": "@deadlineSlip w-full max-w-md p-8 relative", "children": [
+            {"el": "use", "view": "slipNotch"},
+            {"el": "h1", "class": "ds-display text-title @tallyHeadline mt-4", "text": "Join the team"},
+            {"el": "p", "class": "@marginNote @slipRule pb-5 mt-2", "text": "Your name, email and a password. You will land on your dashboard, ready for your first task."},
+            {"el": "form", "class": "mt-6", "action": {"auth": "register"}, "submit": "Create my account"},
+            {"el": "p", "class": "@marginNote mt-6", "children": [
+              "Already on a team? ",
+              {"el": "a", "class": "@focusLink", "to": "sign-in", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "work", "path": "/work", "title": "Dashboard", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 @slipRule pb-6", "children": [
+          {"el": "h1", "class": "@tallyHeadline text-display", "children": [
+            {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS"]}}},
+            " open, deadlines first"
+          ]},
+          {"el": "a", "class": "@focusLink", "to": "task-new", "text": "New task"}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "full", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS"]}, "sort": "dueDate:asc", "limit": 8},
+            "as": "t",
+            "live": 30,
+            "empty": [
+              {"el": "use", "view": "slipNotch"},
+              {"el": "p", "class": "@marginNote", "text": "Nothing is waiting on you. Create a task to plan the next piece of work."}
+            ],
+            "children": [
+              {"el": "div", "class": "@queueRow", "children": [
+                {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "task", "params": {"id": "$t.id"}}, "children": [
+                  {"el": "strong", "class": "@tallyHeadline text-xl block", "text": "{$t.title}"},
+                  {"el": "span", "class": "@marginNote", "text": "{$t.project} · {$t.assignee} · {$t.priority}"}
+                ]},
+                {"el": "span", "class": "@dueTick", "when": {"$t.dueDate": {"lt": "$now"}}, "text": "Overdue · {date:$t.dueDate}"},
+                {"el": "span", "class": "@quietChip", "when": {"$t.dueDate": {"gte": "$now"}}, "text": "{date:$t.dueDate}"},
+                {"el": "button", "action": {"transition": "taskFlow.startTask", "record": "$t"}, "text": "Start", "pendingText": "Starting…"},
+                {"el": "button", "action": {"transition": "taskFlow.completeTask", "record": "$t"}, "text": "Mark done", "pendingText": "Saving…"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-2 @deadlineSlip p-6", "children": [
+            {"el": "h2", "class": "@tallyHeadline text-title", "text": "Done, pending and overdue"},
+            {"el": "chart", "type": "donut", "source": {"entity": "Task", "limit": 100}, "group": "state", "field": "count", "title": "Tasks by step"},
+            {"el": "use", "view": "dayRuler"}
+          ]},
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "@tallyHeadline text-title mb-3", "text": "Changes to tasks"},
+            {"el": "notificationCenter", "variant": "cards", "limit": 4}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 @slipRule pb-2", "children": [
+          {"el": "h2", "class": "@marginNote mb-3", "text": "Where to work"},
+          {"el": "launcher", "variant": "icons"}
+        ]}
+      ]},
+      {"id": "task-board", "surface": "work", "path": "/work/board", "title": "Task board", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Task board", "lead": "Every task by step. Drag a card to start it, finish it or reopen it.", "actions": [
+          {"label": "New task", "to": "task-new", "icon": "Plus"},
+          {"label": "Search all tasks", "to": "tasks", "icon": "ListChecks", "variant": "outline"}
+        ]},
+        {"el": "board", "variant": "columns", "source": {"entity": "Task", "sort": "dueDate:asc"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.assignee.displayName", "due": "$t.dueDate", "tag": "priority", "to": {"page": "task", "params": {"id": "$t.id"}}, "add": "task-new", "live": 20}
+      ]},
+      {"id": "tasks", "surface": "work", "path": "/work/tasks", "title": "All tasks", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every task on your projects, with overdue ones flagged", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task"},
+          "empty": "No tasks yet. Create the first task for a project.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "To do", "state": ["TODO"]},
+            {"label": "In progress", "state": ["IN_PROGRESS"]},
+            {"label": "Done", "state": ["DONE"]}
+          ],
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "task-new", "surface": "work", "path": "/work/tasks/new", "title": "New task", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "task-board", "label": "Task board"}, "lead": "Set what needs doing, who does it and by when"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set what needs doing, who does it and by when"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "create",
+              "fields": ["title", "description", "project", "assignee", "priority", "dueDate"],
+              "onSuccess": {"page": "task-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "task", "surface": "work", "path": "/work/tasks/[id]", "title": "{$page.t.title}", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "nav", "label": "Back", "class": "mb-4", "children": [
+          {"el": "a", "to": "tasks", "class": "@focusLink", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All tasks"]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-10", "children": [
+            {"el": "header", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@marginNote", "text": "{$page.t.reference} · {$page.t.project.name}"},
+              {"el": "h1", "class": "text-display @tallyHeadline", "text": "{$page.t.title}"},
+              {"el": "p", "class": "text-lede text-muted-foreground", "text": "{$page.t.description}", "when": {"$page.t.description": {"isNull": false}}}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title @tallyHeadline", "text": "Comments"},
+                {"el": "a", "to": "comment-new", "class": "@focusLink", "text": "Write a comment"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Comment", "filter": {"where": {"task": "$page.t"}}, "sort": "postedAt:asc", "limit": 50},
+                "as": "c",
+                "empty": [
+                  {"el": "emptyState", "icon": "MessageSquareText", "title": "No comments yet", "text": "Start the conversation on this task.", "action": {"label": "Write a comment", "to": "comment-new"}}
+                ],
+                "children": [
+                  {"el": "div", "class": "@queueRow items-start", "children": [
+                    {"el": "div", "class": "space-y-1", "children": [
+                      {"el": "p", "class": "font-medium text-foreground", "text": "{$c.author}"},
+                      {"el": "p", "class": "text-foreground", "text": "{$c.body}"}
+                    ]},
+                    {"el": "a", "to": {"page": "comment", "params": {"id": "$c.id"}}, "class": "@marginNote", "text": "{datetime:$c.postedAt}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title @tallyHeadline", "text": "Files"},
+                {"el": "a", "to": "file-new", "class": "@focusLink", "text": "Upload with a name"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "TaskFile", "filter": {"where": {"task": "$page.t"}}, "sort": "uploadedAt:desc", "limit": 50},
+                "as": "f",
+                "empty": [
+                  {"el": "emptyState", "icon": "Paperclip", "title": "No files yet", "text": "Attach a file to this task.", "action": {"label": "Upload a file", "to": "file-new"}}
+                ],
+                "children": [
+                  {"el": "div", "class": "@queueRow items-start", "children": [
+                    {"el": "div", "class": "space-y-1", "children": [
+                      {"el": "a", "to": {"page": "file", "params": {"id": "$f.id"}}, "class": "@focusLink", "text": "{$f.label}"},
+                      {"el": "p", "class": "@marginNote", "text": "{$f.uploadedBy}"}
+                    ]},
+                    {"el": "p", "class": "@marginNote", "text": "{datetime:$f.uploadedAt}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-title @tallyHeadline", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "t", "workflow": "taskFlow"}},
+              {"el": "dl", "class": "space-y-2", "children": [
+                {"el": "div", "class": "@queueRow", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Started"},
+                  {"el": "dd", "text": "{datetime:$page.t.inProgressAt}"}
+                ]},
+                {"el": "div", "class": "@queueRow", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Completed"},
+                  {"el": "dd", "text": "{datetime:$page.t.completedAt}"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-6", "children": [
+            {"el": "div", "class": "@deadlineSlip p-6 space-y-5", "children": [
+              {"el": "use", "view": "dayRuler"},
+              {"el": "status", "value": "$page.t.state"},
+              {"el": "p", "class": "@dayFigure", "text": "{date:$page.t.dueDate}", "when": {"$page.t.dueDate": {"isNull": false}}},
+              {"el": "p", "class": "@marginNote", "text": "Deadline"},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "button", "action": {"transition": "taskFlow.startTask", "record": "$page.t"}, "text": "Start"},
+                {"el": "button", "action": {"transition": "taskFlow.completeTask", "record": "$page.t"}, "text": "Mark done"},
+                {"el": "button", "action": {"transition": "taskFlow.reopenTask", "record": "$page.t"}, "text": "Reopen"}
+              ]},
+              {"el": "form", "action": {"procedure": "assignTask", "record": "$page.t"}, "submit": "Assign"},
+              {"el": "dl", "class": "space-y-2", "children": [
+                {"el": "div", "class": "@slipRule pb-2", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Assigned to"},
+                  {"el": "dd", "text": "{$page.t.assignee}"}
+                ]},
+                {"el": "div", "class": "@slipRule pb-2", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Priority"},
+                  {"el": "dd", "text": "{$page.t.priority}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Project"},
+                  {"el": "dd", "children": [
+                    {"el": "a", "to": "projects", "class": "@focusLink", "text": "{$page.t.project.name}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "to": {"page": "task-edit", "params": {"id": "$page.t.id"}}, "class": "@focusLink", "text": "Edit task"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "task-edit", "surface": "work", "path": "/work/tasks/[id]/edit", "title": "Edit task", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "task-board", "label": "Task board"}, "lead": "Update the details of this task"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the details of this task"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "description", "project", "assignee", "priority", "dueDate"],
+              "onSuccess": {"page": "task-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "comments", "surface": "work", "path": "/work/comments", "title": "Comments", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The latest discussion across your tasks", "actions": [{"label": "New comment", "to": "comment-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Comment",
+          "search": true,
+          "sort": "postedAt:desc",
+          "rowLink": {"page": "comment"},
+          "empty": "No comments yet. Open a task to start the discussion."
+        }}
+      ]},
+      {"id": "comment-new", "surface": "work", "path": "/work/comments/new", "title": "New comment", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Comments"}, "lead": "Add a note to a task's discussion"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a note to a task's discussion"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Comment",
+              "mode": "create",
+              "fields": ["task", "body"],
+              "onSuccess": {"page": "comments"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "comment", "surface": "work", "path": "/work/comments/[id]", "title": "Comment", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"r": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Comments"}, "title": "{$page.r.reference}", "lead": "A single note from a task's discussion"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "files", "surface": "work", "path": "/work/files", "title": "Files", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every document and picture attached to your tasks", "actions": [{"label": "New task file", "to": "file-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TaskFile",
+          "search": true,
+          "sort": "uploadedAt:desc",
+          "rowLink": {"page": "file"},
+          "empty": "No files yet. Attach one from a task."
+        }}
+      ]},
+      {"id": "file-new", "surface": "work", "path": "/work/files/new", "title": "Upload a file", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "files", "label": "Files"}, "lead": "Attach a document or picture to a task"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Attach a document or picture to a task"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TaskFile",
+              "mode": "create",
+              "fields": ["task", "label", "file"],
+              "onSuccess": {"page": "files"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "file", "surface": "work", "path": "/work/files/[id]", "title": "File", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"r": {"entity": "TaskFile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "files", "label": "Files"}, "title": "{$page.r.reference}", "lead": "An attachment and where it belongs"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "projects", "surface": "work", "path": "/work/projects", "title": "Projects", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The bodies of work you take part in", "actions": [{"label": "New project", "to": "project-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Project",
+          "search": true,
+          "rowLink": {"page": "project"},
+          "empty": "No projects yet. Admins create projects and add people to them.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ]
+        }}
+      ]},
+      {"id": "project", "surface": "work", "path": "/work/projects/[id]", "title": "Project", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "projects", "label": "Projects"},
+          "title": "{$page.r.name}",
+          "lead": "The project, its team and its tasks",
+          "actions": [
+            {"label": "Edit", "to": {"page": "project-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "members",
+              "columns": ["member"],
+              "title": "Members"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "tasks",
+              "columns": ["title", "assignee", "priority", "dueDate", "state"],
+              "title": "Tasks"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "projectFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "projectFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "project-new", "surface": "work", "path": "/work/projects/new", "title": "New project", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Start a new body of work for the team"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start a new body of work for the team"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "create",
+              "fields": ["name", "description", "startDate", "dueDate"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "project-edit", "surface": "work", "path": "/work/projects/[id]/edit", "title": "Edit project", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Update the details of this project"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the details of this project"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "description", "startDate", "dueDate"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "notifications", "surface": "work", "path": "/work/notifications", "title": "Notifications", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "work", "path": "/work/profile", "title": "Your profile", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "How your teammates see you"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "How your teammates see you"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MemberProfile",
+              "mode": "create",
+              "fields": ["displayName", "email", "jobTitle", "photo", "user"]
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "settings", "surface": "work", "path": "/work/settings", "title": "Settings", "roles": "ADMIN|MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your sign-in, kept the way you want it."},
+        {"el": "section", "class": "@deadlineSlip p-6 mt-6", "children": [
+          {"el": "use", "view": "slipNotch"},
+          {"el": "h2", "class": "@tallyHeadline text-title mt-4", "text": "Your account"},
+          {"el": "p", "class": "@marginNote mb-4", "text": "Change your password and email, turn two-step sign-in on or off, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+          {"el": "p", "class": "@marginNote mt-4", "children": [
+            {"el": "a", "class": "@focusLink", "to": "profile", "text": "Edit your name, job title and photo on your profile"}
+          ]}
+        ]},
+        {"el": "section", "class": "@deadlineSlip p-6 mt-6", "children": [
+          {"el": "h2", "class": "@tallyHeadline text-title", "text": "Where you're signed in"},
+          {"el": "p", "class": "@marginNote mb-4", "text": "See the devices and browsers signed in to your account and sign out the ones you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "admin-desk", "surface": "admin", "path": "/admin", "title": "Admin", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Admin desk", "lead": "Who is on each project, who is on the team, and who can sign in."},
+        {"el": "use", "view": "slipNotch"},
+        {"el": "launcher", "variant": "tiles", "menu": "admin"},
+        {"el": "section", "class": "mt-16 pt-8 border-t border-dashed border-border", "children": [
+          {"el": "h2", "class": "@tallyHeadline text-title", "text": "Back to tasks and projects"},
+          {"el": "p", "class": "@marginNote mt-1", "text": "Leave the admin desk and return to the day-to-day work."},
+          {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "tasks", "class": "@quietChip", "children": [{"el": "icon", "icon": "ListChecks"}, " All tasks"]},
+            {"el": "a", "to": "projects", "class": "@quietChip", "children": [{"el": "icon", "icon": "FolderKanban"}, " Projects"]},
+            {"el": "a", "to": "dashboard", "class": "@quietChip", "children": [{"el": "icon", "icon": "Gauge"}, " Work dashboard"]}
+          ]}
+        ]}
+      ]},
+      {"id": "project-people", "surface": "admin", "path": "/admin/project-people", "title": "Project people", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is on which project", "actions": [{"label": "New project member", "to": "project-member-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ProjectMember",
+          "search": false,
+          "empty": "Nobody is on a project yet. Add people to a project."
+        }}
+      ]},
+      {"id": "project-member-new", "surface": "admin", "path": "/admin/project-people/new", "title": "Add to project", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "project-people", "label": "Project people"}, "lead": "Choose a project and the person joining it"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Choose a project and the person joining it"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ProjectMember",
+              "mode": "create",
+              "fields": ["project", "member"],
+              "onSuccess": {"page": "project-people"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "admin", "path": "/admin/people", "title": "People", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who works in TaskFlow", "actions": [{"label": "New member profile", "to": "person-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MemberProfile",
+          "search": true,
+          "rowLink": {"page": "person"},
+          "empty": "No people yet. Invite someone from Accounts."
+        }}
+      ]},
+      {"id": "person", "surface": "admin", "path": "/admin/people/[id]", "title": "Person", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "title": "{$page.r.displayName}", "lead": "A teammate, their projects and their work", "actions": [
+          {"label": "Edit", "to": {"page": "person-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "projects",
+              "columns": ["project"],
+              "title": "Projects"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "assignedTasks",
+              "columns": ["title", "priority", "dueDate", "state"],
+              "title": "Assigned tasks"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "person-new", "surface": "admin", "path": "/admin/people/new", "title": "New person", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "lead": "Record who a new teammate is"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record who a new teammate is"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MemberProfile",
+              "mode": "create",
+              "fields": ["displayName", "email", "jobTitle", "photo", "user"],
+              "onSuccess": {"page": "people"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "person-edit", "surface": "admin", "path": "/admin/people/[id]/edit", "title": "Edit person", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "lead": "Update this teammate's details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this teammate's details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MemberProfile",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["displayName", "email", "jobTitle", "photo", "user"],
+              "onSuccess": {"page": "people"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "accounts", "surface": "admin", "path": "/admin/accounts", "title": "Accounts", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-6 flex-wrap", "children": [
+          {"el": "div", "class": "max-w-xl", "children": [
+            {"el": "h1", "class": "@tallyHeadline text-display", "text": "Who can sign in"},
+            {"el": "p", "class": "@marginNote mt-2", "text": "Invite people by email, create admin accounts, change roles and close accounts you no longer need."}
+          ]},
+          {"el": "div", "class": "flex gap-4 items-center", "children": [
+            {"el": "a", "to": "admin-desk", "class": "@focusLink", "text": "Back to the admin desk"},
+            {"el": "a", "to": "people", "class": "@focusLink", "text": "See people profiles"}
+          ]}
+        ]},
+        {"el": "div", "class": "@slipRule my-6"},
+        {"el": "div", "class": "@deadlineSlip p-4 md:p-6", "children": [{"el": "userAdmin", "variant": "table"}]}
+      ]}
+    ],
+    "views": {
+      "dayRuler": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 60, "x2": 88, "y2": 60, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 20, "y1": 50, "x2": 20, "y2": 60, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 36, "y1": 50, "x2": 36, "y2": 60, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 52, "y1": 28, "x2": 52, "y2": 60, "stroke": "mark", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 68, "y1": 50, "x2": 68, "y2": 60, "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 80, "y1": 50, "x2": 80, "y2": 60, "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "slipNotch": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 24, "width": 68, "height": 48, "rx": 8, "fill": "surface", "stroke": "border", "strokeWidth": 3},
+          {"kind": "circle", "cx": 14, "cy": 48, "r": 7, "fill": "background", "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 30, "y1": 24, "x2": 30, "y2": 72, "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 42, "y1": 42, "x2": 70, "y2": 42, "stroke": "muted", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-20 text-center", "children": [
+        {"el": "use", "view": "slipNotch"},
+        {"el": "h1", "class": "@dayFigure", "text": "This slip isn't on the board"},
+        {"el": "p", "class": "@marginNote mt-3", "text": "The page you were after has moved or never existed. Head back to sign in and pick up your tasks."},
+        {"el": "a", "to": "sign-in", "class": "@focusLink mt-6 inline-block", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

@@ -23,6 +23,10 @@ import { flushSync } from 'react-dom';
  *   that comes back is there at once and fades in.
  * While it moves, the columns are written to the container as `--split-live` (frame.css reads it before `--split-cols`), so a drag does not
  * render React; the state follows when the edge comes to rest.
+ *
+ * A fold for a moment (the Build stage, which takes the screen after Approve: `fold(k, { keep: true })` and `unfold`, through `splitOf`) is always animated,
+ * whatever began it (⌘↵ too): the edge springs, the pane slides out as it fades (a fade under reduced motion); `keep`: it is not saved, so every other
+ * project, and the next visit, are laid out as the person left them.
  */
 export type Side = 'a' | 'b';
 export type FoldSpec = { icon: string; label: string; foot?: boolean };
@@ -47,8 +51,17 @@ export type SplitOptions = {
 };
 type State = { w: number | null; fold: Side | null; auto: Side | null };
 
+/** Folds made for a moment, not for good (the Build stage): `keep`, not saved. */
+export type FoldOptions = { keep?: boolean };
 /** A mounted split, as the Layout menu sees it. */
-export type SplitEntry = { key: string; spec: SplitOptions['fold']; folded: (k: Side) => boolean; toggle: (k: Side) => void; open: (k: Side, now?: boolean) => void; reset: () => void; min: () => number; el: () => HTMLElement | null };
+export type SplitEntry = {
+  key: string; spec: SplitOptions['fold']; folded: (k: Side) => boolean; toggle: (k: Side) => void; open: (k: Side, now?: boolean) => void;
+  /** Folds `k` by the spring (a fade under reduced motion), whatever began it, a key too; nothing when it is folded already. */
+  fold: (k: Side, o?: FoldOptions) => void;
+  /** Opens `k` again by the spring (under reduced motion it is there at once, and fades in); nothing when it is open. */
+  unfold: (k: Side, o?: FoldOptions) => void;
+  reset: () => void; min: () => number; el: () => HTMLElement | null;
+};
 
 const RAIL = 40;
 const HYSTERESIS = 10;   // px of travel before the edge follows the pointer
@@ -56,6 +69,8 @@ const RUBBER = 120;   // the dimension of the rubber band: how far past its limi
 const FLICK = 300;   // px/s: a release slower than this is a placing, not a flick
 const PULL = 0.55;   // how hard the rubber band pulls (Kiln.motion's default)
 const MOVE = { damping: 1, response: 0.35 };   // critically damped; the edge never overshoots
+const SLIDE = 32;   // px a pane folded for a moment travels toward its rail as it fades (and comes back from)
+const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';   // Kiln's --ease-out, for the Web Animations
 const other = (k: Side): Side => (k === 'a' ? 'b' : 'a');
 const store = (key: string) => `studio-pane-${key}`;
 const DESK = '(min-width: 761px)';
@@ -79,6 +94,9 @@ export function useSplits(): SplitEntry[] {
   useSyncExternalStore(subscribe, getVersion, () => 0);
   return [...splits.values()].sort((x, y) => (x.el()?.contains(y.el()) ? -1 : y.el()?.contains(x.el()) ? 1 : 0));
 }
+
+/** A mounted split by its key, for a caller outside it (the Build stage folds the conversation); none while it is not mounted. Not a hook: read it where it is used. */
+export const splitOf = (key: string): SplitEntry | undefined => splits.get(key);
 
 /** The room a split inside `el` needs, or `fallback` when there is none. */
 export function minInside(el: Element | null | undefined, fallback: number): number {
@@ -192,7 +210,27 @@ export function useSplit(o: SplitOptions, on = true) {
     crop(sides.current.b, m.b - (room.current - H - pA), m.b);
   };
   const clearLive = () => { box.current?.style.removeProperty('--split-live'); crop(sides.current.a, 0, 0); crop(sides.current.b, 0, 0); };
-  const fading = () => { for (const k of ['a', 'b'] as const) { sides.current[k]?.removeAttribute('data-fold-ready'); sides.current[k]?.removeAttribute('data-folding'); } };
+  /** The stage's slide (a fold for a moment): the pane going toward its rail as it fades, or coming back from there. */
+  const slide = useRef<Animation | null>(null);
+  const towards = (k: Side) => ((k === 'a') !== sw ? -1 : 1) * SLIDE;
+  const slideOut = (k: Side) => {
+    const el = sides.current[k];
+    if (!el) return;
+    slide.current?.cancel();
+    el.style.transitionDuration = 'var(--dur-enter)';   // (the fade `data-folding` makes, a beat longer: the stage clears, it does not blink)
+    slide.current = el.animate([{ transform: 'none', filter: 'blur(0)' }, { transform: `translateX(${towards(k)}px)`, filter: 'blur(4px)' }], { duration: 420, easing: EASE_OUT, fill: 'forwards' });
+  };
+  const slideIn = (k: Side) => {
+    const el = sides.current[k];
+    if (!el) return;
+    slide.current?.cancel();
+    slide.current = el.animate([{ transform: `translateX(${towards(k)}px)` }, { transform: 'none' }], { duration: 420, easing: EASE_OUT });
+  };
+  const fading = () => {
+    for (const k of ['a', 'b'] as const) { sides.current[k]?.removeAttribute('data-fold-ready'); sides.current[k]?.removeAttribute('data-folding'); sides.current[k]?.style.removeProperty('transition-duration'); }
+    slide.current?.cancel();
+    slide.current = null;
+  };
   /** The edge is where it is drawn and the state says so: leaves the springs, the live columns and the dimming. */
   const arrived = (change: () => void) => { run.current = null; flushSync(change); clearLive(); fading(); };
   /**
@@ -236,34 +274,60 @@ export function useSplit(o: SplitOptions, on = true) {
    * Reduced motion: the pane fades out over dur-base (`data-folding`), and when it is clear the fold is made; the other pane takes the room while the
    * folded one cannot be seen. The edge stays where it was let go. A press, a key or a tap in the middle of it is taken like a spring's.
    */
-  const fadeFold = (k: Side) => {
+  const fadeFold = (k: Side, keep = false) => {
     halt();
     const w0 = st.w, pane = sides.current[k];
     const stop = () => { clearTimeout(timer); pane?.removeEventListener('transitionend', end); };
-    const arrive = () => { stop(); arrived(() => set(k, w0)); reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null); };
+    const arrive = () => { stop(); arrived(() => set(k, w0, keep)); reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null); };
     const end = (e: TransitionEvent) => { if (e.target === pane && e.propertyName === 'opacity') arrive(); };
     const timer = window.setTimeout(arrive, 400);   // (should the fade never run: a pane already clear)
     pane?.addEventListener('transitionend', end);
     pane?.setAttribute('data-folding', '');
-    run.current = { stop, arrive, again: () => fadeFold(k) };
+    run.current = { stop, arrive, again: () => fadeFold(k, keep) };
   };
-  /** Folds `k` into its rail: the edge springs to the rail's width, the pane dims on the way, and the state follows when it is there. */
-  const foldTo = (k: Side, from = widthA(), v?: number) => {
-    if (reduced()) { fadeFold(k); return; }
+  /**
+   * Folds `k` into its rail: the edge springs to the rail's width, the pane dims on the way, and the state follows when it is there. `keep`: not saved;
+   * `slides`: the pane slides toward its rail as it fades (a fold for a moment, the stage's).
+   */
+  const foldTo = (k: Side, from = widthA(), v?: number, keep = false, slides = false) => {
+    if (reduced()) { fadeFold(k, keep); return; }
     const w0 = st.w, to = k === 'a' ? RAIL : boxW() - H - RAIL;
     const arrive = () => {
-      arrived(() => set(k, w0));
+      arrived(() => set(k, w0, keep));
       reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null);
     };
-    glide(from, to, arrive, v, () => sides.current[k]?.setAttribute('data-folding', ''));
+    glide(from, to, arrive, v, () => { sides.current[k]?.setAttribute('data-folding', ''); if (slides) slideOut(k); });
   };
-  /** Opens `k` from its rail: the state is final at once, the edge starts at the rail's width and springs to the pane's. */
-  const unfoldTo = (k: Side, w: number | null = st.w) => {
+  /** Opens `k` from its rail: the state is final at once, the edge starts at the rail's width and springs to the pane's. `keep`, `slides`: as `foldTo`'s. */
+  const unfoldTo = (k: Side, w: number | null = st.w, keep = false, slides = false) => {
     const from = k === 'a' ? RAIL : boxW() - H - RAIL, v = halt();
     room.current = boxW();
     paint(from);
-    flushSync(() => set(null, w));
+    flushSync(() => set(null, w, keep));
+    if (slides) slideIn(k);
     glide(from, clamp(w ?? defPx()), () => arrived(() => {}), v);
+  };
+  /**
+   * A fold for a moment (`splitOf(key).fold`: the Build stage folds the conversation): by the spring, the pane sliding out as it fades, whatever began it, a
+   * key too; a fade under reduced motion. On a phone the panes are tabs: the state alone. `keep`: not saved.
+   */
+  const foldFor = (k: Side, { keep = false }: FoldOptions = {}) => {
+    if (fold === k || !o.fold[k]) return;
+    if (!desk() || fold === other(k)) { halt(true); fading(); clearLive(); set(k, undefined, keep); return; }   // (the other side folded: they trade at once)
+    foldTo(k, widthA(), undefined, keep, true);
+  };
+  /** Opens it again the same way (`splitOf(key).unfold`); one on its way to its rail turns back where it is drawn. Under reduced motion it is there at once, and fades in. */
+  const unfoldFor = (k: Side, { keep = false }: FoldOptions = {}) => {
+    if (fold !== k) {
+      if (!run.current || !sides.current[k]?.hasAttribute('data-folding')) return;
+      fading();   // folding now: it comes back from where the edge is drawn
+      if (reduced()) { halt(); clearLive(); return; }
+      glide(widthA(), clamp(st.w ?? defPx()), () => arrived(() => {}));
+      return;
+    }
+    if ((st.auto === k || boxW() < m.a + H + m.b) && o.fold[other(k)]) { halt(true); set(other(k), undefined, keep); return; }
+    if (reduced() || !desk()) { halt(true); set(null, undefined, keep); return; }
+    unfoldTo(k, st.w, keep, true);
   };
   // no room for both: opening one folds the other (whether it was folded by hand or by itself)
   const open = (k: Side, now = false) => {   // `now`: the caller reads the pane's layout next (it scrolls to a sentence in it), so it opens at once
@@ -376,7 +440,7 @@ export function useSplit(o: SplitOptions, on = true) {
   };
 
   // the newest closures for the Layout menu and for an outer split's minimum
-  useLayoutEffect(() => { last.current = st; opts.current = o; if (on) splits.set(o.key, { key: o.key, spec: o.fold, folded: (k) => fold === k, toggle, open, reset, min, el: () => box.current }); });
+  useLayoutEffect(() => { last.current = st; opts.current = o; if (on) splits.set(o.key, { key: o.key, spec: o.fold, folded: (k) => fold === k, toggle, open, fold: foldFor, unfold: unfoldFor, reset, min, el: () => box.current }); });
   useEffect(() => { if (on) return () => { splits.delete(o.key); changed(); }; }, [o.key, on]);
   useEffect(() => () => { const r = run.current; run.current = null; r?.stop(); }, []);
   useLayoutEffect(() => { if (!on) halt(); }, [on]);   // a spring in the middle goes with the second pane

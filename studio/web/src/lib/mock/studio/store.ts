@@ -2,9 +2,12 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, demoKey, emptyBrief, isBlocked, lint, lookKey, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type DesignTokens, type JobEvent, type LiveEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
-import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
-import { held, openStep } from './interview-script';
+import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, demoKey, emptyBrief, lookKey, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type DesignTokens, type JobEvent, type LiveEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { answersText, briefReady, formOf, interviewStateOf, type AnswersBody, type BatchAnswer, type BatchQuestion, type InterviewState, type MessageForm } from 'studio-shared';
+import { ACCENTS, BRIEFS, HARBOUR_DESCRIPTION, TRANSCRIPTS } from './fixtures';
+import { HARBOUR_DECIDED, HARBOUR_RECAP, HARBOUR_SUMMARY, beforeRound, harbourRound, withPicks } from './interview-script';
+import { filmChunks, understandingOf } from './interviewer';
+import { live, reading } from './runs';
 import { messagesOf, seededAs, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, isLive, passingRun, screensAt, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
@@ -69,6 +72,7 @@ function seed(): State {
     limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 },
     concurrency: 2,
     review: false,
+    savedLooksOnly: false,
     interview: { ...SERVER_INTERVIEW, env: { ...SERVER_INTERVIEW }, models: PRICED_MODELS, set: { model: false, effort: false } },
     image: { tag: 'codecraft-builder:7f3c2e1', builtAt: iso(now - 26 * H) },
   } };
@@ -78,6 +82,7 @@ function seed(): State {
     s.messages[slug] = messagesOf(slug, TRANSCRIPTS[slug] ?? [], (i, all) => now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5);
   };
   add('harbour', 'Harbour Clinics', 30);
+  s.messages.harbour = harbourTalk('done', (i) => now - 15 * H + i * 90_000);   // interviewed in plan mode (the others as they were: one question a turn)
   add('fieldnote', 'Fieldnote', 2);
   add('tidemark', 'Tidemark', 72, { upFor: 25 * H, changedAgoH: 72 });   // settings.html: Running · 1d 1h; home.html: 3d ago
   add('copperleaf-lettings', 'Copperleaf Lettings', 20);
@@ -112,7 +117,7 @@ function seed(): State {
 }
 
 const g = globalThis as unknown as { __studioMock?: State & { rev?: number } };
-const REV = 11;
+const REV = 12;
 
 /** Runs recorded before builds were marked simulated: only Tidemark (and Harbour, whose preview is a page) has an app behind it. */
 function relabel(s: State) {
@@ -233,19 +238,23 @@ function fromBrief(plan: Plan, b: Brief): Plan | null {
  * Approving the brief builds the app in one run, as the API does for a Brief with its skeleton: the plan (a SPEC job approved at its
  * creation) and, beside it, its Build (`ref` = the plan, on the same clock), which hears nothing until the plan's site map has its pages.
  * From a Brief whose skeleton compiles, the plan has its data model and its look within the first second (`fromBrief`); from any other, they are written one by one.
- * A look still being made for the brief is waited for, as the worker queues the plan behind it: both start once it is made (behind a look that holds, a day later).
+ * A look still being made for the brief does not hold the plan back: it starts at once beside it, as the worker lends it a slot, and a compiled plan follows
+ * it (`lookAt`: when it is made, in seconds from the plan's start; null while it holds), its look in place only then. Its build, as the real companion
+ * follows the plan, writes no page before the look is in place, and nothing at all behind a look that holds.
  */
 export function startSpec(slug: string): Job {
   const brief = latestBrief(slug)!;
   const compiled = fromBrief(planOf(slug, brief.data), brief.data);
   const plan = (db().plans[slug] = compiled ?? planOf(slug, brief.data));
-  const script = specRun(plan, { compiled: !!compiled });
   const making = db().jobs.find((j) => j.slug === slug && j.kind === 'LOOK' && activeJob(jobView(j)));
-  const after = making && (making.hold === undefined ? making.startedAt + scriptLength(making.script) * 1000 + 1500 : Date.now() + 24 * H);
-  const spec = queue(slug, 'SPEC', script, { approvedAt: iso(Date.now()), ...(after ? { startedAt: after } : {}) });
+  const starts = Date.now() + 1500;
+  const lookAt = !making || !compiled ? undefined : making.hold !== undefined ? null : Math.max(0.2, (making.startedAt + scriptLength(making.script) * 1000 - starts) / 1000 + 0.2);
+  const script = specRun(plan, { compiled: !!compiled, lookAt });
+  const spec = queue(slug, 'SPEC', script, { approvedAt: iso(Date.now()), startedAt: starts });
   const row = projectRow(slug);
   if (row) row.previewAwake = true;
-  queue(slug, 'BUILD', buildRun(plan, brief.data, spec.port, { after: screensAt(script) + 1, shots: SHOTS[slug] }), { ref: spec.id, startedAt: spec.startedAt, port: spec.port });
+  const after = Math.max(screensAt(script), lookAt ?? 0) + 1;
+  queue(slug, 'BUILD', buildRun(plan, brief.data, spec.port, { after, shots: SHOTS[slug], app: APPS[slug] }), { ref: spec.id, startedAt: spec.startedAt, port: spec.port, ...(lookAt === null ? { hold: 0 } : {}) });
   return jobView(spec);
 }
 
@@ -316,7 +325,7 @@ export function startBuild(slug: string, opts: { ready?: string[]; ref?: string 
   const row = projectRow(slug);
   if (row) row.previewAwake = true;
   const port = portOf(slug);
-  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, latestBrief(slug)!.data, port, { ready: opts.ready, shots: SHOTS[slug] }), { port, ref: opts.ref ?? null }));
+  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, latestBrief(slug)!.data, port, { ready: opts.ready, shots: SHOTS[slug], app: APPS[slug] }), { port, ref: opts.ref ?? null }));
 }
 
 /** Another build from the same project's latest plan; a SPEC job is made again. */
@@ -351,6 +360,8 @@ export function cancelJob(id: string) {
 
 /** Where the prototype draws an app's pages before and after a change (Harbour only: its pages are mocked). */
 const SHOTS: Record<string, string> = { harbour: '/api/mock/studio/app-shot/harbour' };
+/** Where the prototype serves an app while it is built, on Studio's own origin (the events route makes the address whole): Harbour only, as SHOTS. */
+const APPS: Record<string, string> = { harbour: '/api/mock/studio/app-preview/harbour' };
 
 /** A change to the running app, in the person's words (a CHANGE job); `assets`: the keys of the project's images that go with it (already checked). */
 export function requestChange(slug: string, prompt: string, pagePath?: string | null, assets: string[] = [], target?: Target, notes: Note[] = []): Job | string {
@@ -419,7 +430,8 @@ function lookFor(slug: string, b: Brief, another = false): Pick<Brief, 'look' | 
     return { look: { ...b.look, tokens, direction: { ...b.look.direction, summary: `${d.summary.split(':')[0]}: ${next.name}`, fromPerson: false } }, demo: b.demo };
   }
   const look: NonNullable<Brief['look']> = { key: lookKey(b), theme: {}, design: {}, tokens: plan.look, direction: { seed: {}, seedIds: {}, summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: { kind: 'new', text: 'Designed for this brief' } } };
-  const seed = b.skeleton === 1 ? { key: `mock-${slug}`, briefKey: demoKey(b), catalog: plan.seed.sample, users: {}, names: {}, counts: plan.seed.counts, rows: plan.seed.rows, people: plan.seed.users, logins: plan.seed.demo, skipped: {} } : b.demo.seed;
+  // (with the data check the LOOK job runs on the data model these rows were made for: `demo.seed.checked`)
+  const seed = b.skeleton === 1 ? { key: `mock-${slug}`, briefKey: demoKey(b), catalog: plan.seed.sample, users: {}, names: {}, counts: plan.seed.counts, rows: plan.seed.rows, people: plan.seed.users, logins: plan.seed.demo, skipped: {}, checked: { ok: true, errors: 0, warnings: 0 } } : b.demo.seed;
   return { look, demo: { ...b.demo, ...(seed ? { seed } : {}) } };
 }
 /** Writes what a LOOK job made into the latest brief, as the API does when the job ends; nothing when the job was stopped or is gone (a scenario put the project back). */
@@ -430,12 +442,18 @@ function lookMade(slug: string, made: Pick<Brief, 'look' | 'demo'>, jobId?: stri
 }
 
 /**
- * The look and the demo rows made in the background for the brief as it is, once it is open for review (the API's `lookAfter` after a turn, an edit or a change
+ * The working brief is open for review and not approved yet (the API's `briefOpen`): it covers enough and nothing in it blocks the build. Only the brief: an app's
+ * interview may still wait for its round's answers (the round is asked once the brief holds Studio's picks), and the look is made meanwhile.
+ */
+export const briefOpen = (slug: string) => { const cur = latestBrief(slug); return !!cur && !cur.approvedAt && briefReady(cur.data); };
+
+/**
+ * The look and the demo rows made in the background for the brief as it is, once it is open for review (the API's `lookAfter` after a read, an edit or a change
  * to the brief): a LOOK job, and nothing while both still fit the brief, the brief is approved or something is running. What it made lands in the brief as it ends.
  */
 export function lookAfter(slug: string) {
   const row = projectRow(slug), cur = latestBrief(slug);
-  if (!row || !cur || cur.approvedAt || !projectView(row).briefReady || busy(slug)) return;
+  if (!row || !cur || !briefOpen(slug) || busy(slug)) return;
   const b = cur.data;
   if (b.look?.key === lookKey(b) && (b.skeleton !== 1 || b.demo.seed?.briefKey === demoKey(b))) return;
   const made = lookFor(slug, b), job = queue(slug, 'LOOK', LOOK_RUN);
@@ -453,7 +471,7 @@ export function anotherLook(slug: string): Job | string {
   const row = projectRow(slug), cur = latestBrief(slug);
   if (!row || !cur) return 'No such project';
   if (cur.approvedAt) return 'This brief is approved: ask for a different look in the Preview instead';
-  if (!projectView(row).briefReady) return 'The brief isn’t ready to review yet';
+  if (!briefOpen(slug)) return 'The brief isn’t ready to review yet';
   const b = cur.data;
   const active = jobsFor(slug).find(activeJob);
   if (active) return active.kind === 'LOOK' ? 'A look is already being made: wait for it, then ask for another' : 'Wait for the run that is going on to finish';
@@ -514,27 +532,109 @@ export function specAt(slug: string, want: string | null): { versions: SpecVersi
 
 /* ---------- projects, briefs, messages ---------- */
 
-/** Harbour's brief and transcript as they start: `mid` the interview partway (`harbourMid`), else the whole of it. What a test or a visit changed on the way does not stay. */
-function resetHarbour(mid: boolean) {
-  const s = db(), versions = s.briefs.harbour, was = versions[versions.length - 1], from = mid ? harbourMid() : { brief: BRIEFS.harbour, transcript: TRANSCRIPTS.harbour };
-  versions.splice(0, versions.length, { version: 1, data: structuredClone(from.brief), coverage: coverage(from.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
+/** Where Harbour's interview is put by a scenario (batch-runs.ts `InterviewScenario`): Studio reading its description, its round waiting, done, or stalled. */
+type HarbourAt = 'reading' | 'asking' | 'done' | 'stalled';
+
+/**
+ * Harbour's brief at each point of its plan-mode interview (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md): its name and its description
+ * before Studio has read it (`reading`); what Studio understood before it asks, the app, its parts and its people (`asking`: it asks first, then plans, so the
+ * rest waits for the answers; a read that stopped had written the same, `stalled`); the whole brief, as every other status has it (`done`).
+ */
+function harbourBrief(at: HarbourAt): Brief {
+  if (at === 'done') return BRIEFS.harbour;
+  const idea = emptyBrief();
+  idea.app.name = BRIEFS.harbour.app.name; idea.app.slug = 'harbour'; idea.app.oneLiner = HARBOUR_DESCRIPTION;
+  if (at === 'reading') return idea;
+  const understood = understandingOf(withPicks(beforeRound(BRIEFS.harbour)), idea);
+  return (filmChunks(idea, understood, idea, { keep: true })[0] ?? []).reduce(applyPatch, idea);
+}
+
+/**
+ * Harbour's conversation at each point of its plan-mode interview, as the API keeps it (a form on each of Studio's messages and on the answers): the description;
+ * Studio's round, its read-back and three questions with its picks (`asking`); the answers (the patient alone hears of a change; the rest kept Studio's pick) and the
+ * end, what Studio will build and what it decided (`done`). `at`: when each was said (ms).
+ */
+function harbourTalk(state: HarbourAt, at: (i: number) => number): Message[] {
+  // each time it is put back its messages are new ones (a draft of the round a page kept is for the round it was made on: `studio-batch-<id>`)
+  const id = (i: number) => `msg_harbour_${Date.now().toString(36)}_${i}`;
+  const round = harbourRound(), answers: BatchAnswer[] = [{ id: 'notify', selected: ['The patient'], other: '' }], ids = [0, 1, 2, 3].map(id);
+  const lines: { role: Message['role']; text: string; form?: MessageForm }[] = [{ role: 'PERSON', text: HARBOUR_DESCRIPTION }];
+  if (state === 'asking' || state === 'done') lines.push({ role: 'STUDIO', text: [HARBOUR_RECAP, ...round.map((q) => `${q.header}: ${q.question}`)].join('\n'), form: { kind: 'questions', batch: 1, recap: HARBOUR_RECAP, questions: round } });
+  if (state === 'done') {
+    lines.push({ role: 'PERSON', text: answersText(round, answers), form: { kind: 'answers', batch: 1, questionsId: ids[1], answers, note: '' } });
+    lines.push({ role: 'STUDIO', text: [HARBOUR_SUMMARY, 'Studio decided:', ...HARBOUR_DECIDED.map((d) => `- ${d}`)].join('\n'), form: { kind: 'done', summary: HARBOUR_SUMMARY, decided: HARBOUR_DECIDED, ready: true } });
+  }
+  return lines.map((l, i) => ({ id: ids[i], role: l.role, text: l.text, dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: new Date(at(i)).toISOString(), ...(l.form ? { form: l.form } : {}) }));
+}
+
+/** Harbour's brief and conversation as a scenario puts them (`HarbourAt`). What a test or a visit changed on the way does not stay. */
+function resetHarbour(state: HarbourAt) {
+  const s = db(), versions = s.briefs.harbour, was = versions[versions.length - 1], brief = harbourBrief(state);
+  versions.splice(0, versions.length, { version: 1, data: structuredClone(brief), coverage: coverage(brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
   const first = s.messages.harbour[0]?.createdAt ? Date.parse(s.messages.harbour[0].createdAt) : Date.now();
-  s.messages.harbour = messagesOf('harbour', from.transcript, (i) => first + i * 90_000);
+  s.messages.harbour = harbourTalk(state, (i) => first + i * 90_000);
   const row = projectRow('harbour');
-  if (row) { row.name = from.brief.app.name; row.oneLiner = from.brief.app.oneLiner || null; }
+  if (row) { row.name = brief.app.name; row.oneLiner = brief.app.oneLiner || null; }
 }
 
 export const latestBrief = (slug: string) => db().briefs[slug]?.[db().briefs[slug].length - 1];
-/** The questions the person has answered: their messages less the first, the one-liner (as the API counts them). */
-export const answeredCount = (slug: string) => Math.max(0, (db().messages[slug] ?? []).filter((m) => m.role === 'PERSON').length - 1);
 export const touch = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); if (p) p.updatedAt = iso(Date.now()); };
+
+/* ---------- an app's interview, plan mode ---------- */
+
+/**
+ * Why each app's last read stopped, by slug: the sentence the project says beside Try again (the API's `interviewErrors`, kept in memory there too). A read that starts
+ * clears it (batch-runs.ts). Kept on globalThis under a `__studio` key, so `_scenario { reset }` clears it with everything else.
+ */
+const stalled = () => ((globalThis as unknown as { __studioStalled?: Record<string, string> }).__studioStalled ??= {});
+export const stalledOf = (slug: string): string | null => stalled()[slug] ?? null;
+export const setStalled = (slug: string, why: string | null) => { if (why) stalled()[slug] = why; else delete stalled()[slug]; };
+
+/**
+ * Where an app's interview stands (studio-shared `interviewStateOf`, as the API's `interviewOf` reads it), from its messages' forms, and the round waiting for its
+ * answers while it is asking. `thinking`: whether Studio is reading; by default, whether a run that reads is under way (runs.ts).
+ */
+export function interviewOf(slug: string, thinking = reading(live(slug))): { state: InterviewState; round: { id: string; batch: number; questions: BatchQuestion[] } | null } {
+  const ms = db().messages[slug] ?? [];
+  const state = interviewStateOf(ms, thinking), last = ms.at(-1), form = state === 'asking' && last ? formOf(last) : null;
+  return { state, round: last && form?.kind === 'questions' ? { id: last.id, batch: form.batch, questions: form.questions } : null };
+}
+
+/**
+ * The apps whose first round's answers ask a follow-up round (`_scenario { followUp: true }`, batch-runs.ts `batchScenario`), kept on globalThis under a
+ * `__studio` key, so `_scenario { reset }` clears it with everything else.
+ */
+const followUps = () => ((globalThis as unknown as { __studioFollowUp?: Record<string, true> }).__studioFollowUp ??= {});
+export const followsUp = (slug: string) => !!followUps()[slug];
+export const setFollowUp = (slug: string, on: boolean) => { if (on) followUps()[slug] = true; else delete followUps()[slug]; };
+
+/**
+ * The person's answers to an app's round, kept as one message (the API's `addAnswers`): its words for any reader without the form (`answersText`), and the answers form
+ * the next read gets. Kept to what the card could send: one answer per question of the round, the answers it offered (a stale draft's other labels are dropped; a single
+ * pick keeps one), a number only on a number question, the person's own words trimmed. An answer that says nothing is left out (blank: Studio's pick), except a
+ * pick-several sent with nothing ticked, the person's own "None".
+ */
+export function addAnswers(slug: string, body: AnswersBody, questions: BatchQuestion[], batch = 1): Message {
+  const answers = questions.flatMap((q): BatchAnswer[] => {
+    const a = body.answers.find((x) => x.id === q.id);
+    if (!a) return [];
+    const labels = new Set(q.suggestions.map((s) => s.label)), picked = [...new Set(a.selected.filter((l) => labels.has(l)))];
+    const selected = q.control.kind === 'multi' ? picked : picked.slice(0, 1);
+    const value = q.control.kind === 'number' && typeof a.value === 'number' && Number.isFinite(a.value) ? a.value : undefined;
+    const other = a.other.trim();
+    if (!selected.length && value === undefined && !other && (q.control.kind !== 'multi' || a.selected.length)) return [];
+    return [{ id: q.id, selected, ...(value === undefined ? {} : { value }), other }];
+  });
+  const note = body.note.trim();
+  return addMessage(slug, { role: 'PERSON', text: answersText(questions, answers, note, batch), dimension: null, suggestions: [], label: null, about: null, form: { kind: 'answers', batch, questionsId: body.questionsId, answers, note } });
+}
 
 /** The demo accounts of each app's preview. */
 function loginsOf(slug: string) {
-  if (slug === 'tidemark') return [{ label: 'Admin', email: 'admin@tidemark.dev', password: 'tidemark123' }, { label: 'Engineer', email: 'maya@tidemark.dev', password: 'tidemark123' }, { label: 'QA', email: 'omar@tidemark.dev', password: 'tidemark123' }];
+  if (slug === 'tidemark') return [{ label: 'Admin', email: 'admin@tidemark.dev', password: 'tidemark123', role: 'ADMIN' }, { label: 'Engineer', email: 'maya@tidemark.dev', password: 'tidemark123', role: 'EMPLOYEE' }, { label: 'QA', email: 'omar@tidemark.dev', password: 'tidemark123', role: 'EMPLOYEE' }];
   if (slug !== 'harbour') return [];
   const labels: Record<string, string> = { FRONT_DESK: 'Front desk', PHYSIO: 'Physio', MANAGER: 'Operations manager' };
-  return planFor(slug)!.seed.demo.filter((d) => labels[d.role]).map((d) => ({ label: labels[d.role], email: d.email, password: d.password }));
+  return planFor(slug)!.seed.demo.filter((d) => labels[d.role]).map((d) => ({ label: labels[d.role], email: d.email, password: d.password, role: d.role }));
 }
 
 export function projectView(p: ProjectRow): Project {
@@ -554,11 +654,14 @@ export function projectView(p: ProjectRow): Project {
     : (last?.status === 'FAILED' || last?.status === 'CANCELLED') && current(last) ? 'FAILED'
     : brief?.approvedAt ? 'READY' : 'DRAFTING';
   const passed = builds.find((j) => j.status === 'PASSED' && j.webPort);
-  const lint_ = brief ? lint(brief.data) : [];
-  const covered = held(brief?.approvedAt ? null : openStep(db().messages[p.slug]), brief?.coverage ?? 0);   // held under the approval line while the scripted interview is on its questions
+  // the interview (plan mode), as the API reads it: from the messages' forms while the brief is drafted, over once it is approved. The brief opens for review once it can
+  // be approved and the interview is done (or is an older one, which Studio can wrap up or the person approves as it is): never while the round waits for its answers
+  const thinking = reading(live(p.slug));
+  const interview: InterviewState = brief?.approvedAt ? 'done' : interviewOf(p.slug, thinking).state;
   return {
     id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: 'APP',
-    coverage: covered, briefVersion: brief?.version ?? 1,
+    coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
+    thinking, interview, interviewError: interview === 'stalled' || interview === 'legacy' ? stalledOf(p.slug) : null,
     lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: last.startedAt, endedAt: last.endedAt } : null,
     // Harbour's app is a page the mock serves; every other app would answer on its own port
     preview: passed?.webPort ? { webUrl: p.slug === 'harbour' ? `${previewOrigin()}/api/mock/studio/app-preview/harbour` : `http://localhost:${passed.webPort}`, awake: p.previewAwake, logins: loginsOf(p.slug) } : null,
@@ -567,7 +670,7 @@ export function projectView(p: ProjectRow): Project {
     changing: jobs.some((j) => j.kind === 'CHANGE' && activeJob(j)),
     spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt, endedAt: specs[0].endedAt } : null,
     accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: seededAs(p.createdAt, db().seededAt), updatedAt: seededAs(p.updatedAt, db().seededAt),
-    briefReady: !!brief?.approvedAt || (!!brief && covered >= 85 && !isBlocked(lint_)), briefApproved: !!brief?.approvedAt,
+    briefReady: !!brief?.approvedAt || (!!brief && briefReady(brief.data) && (interview === 'done' || interview === 'legacy')), briefApproved: !!brief?.approvedAt,
     specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
   };
 }
@@ -602,10 +705,8 @@ export function createProject(line: string): Project {
   brief.app.name = name; brief.app.slug = slug; brief.app.oneLiner = line.trim();
   s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: line.trim(), archived: false, createdAt: iso(now), updatedAt: iso(now), previewAwake: false });
   s.briefs[slug] = [{ version: 1, data: brief, coverage: coverage(brief).total, approvedAt: null, createdAt: iso(now) }];
-  s.messages[slug] = [
-    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], label: null, about: null, effects: null, control: { kind: 'choice' }, focus: 'each kind of person', createdAt: iso(now + 800) },
-  ];
+  // the description is the interview's first message; Studio reads it in plan mode (the route starts the read: batch-runs.ts `openRun`)
+  s.messages[slug] = [{ id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) }];
   return projectView(s.projects[s.projects.length - 1]);
 }
 
@@ -688,9 +789,12 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  * into its run; `at`: a build held that many seconds into its run, a moment to look at; `changes`: a live Harbour has had
  * live.html's four changes, the third undone; `limit`: a FAILED build was stopped by that limit, with nothing failed). The brief stays whatever it was, approved unless DRAFTING.
  *
- * Harbour always starts from its own brief and transcript, as a website's fixture does: DRAFTING reads like interview-v2 partway through (`harbourMid`: six
- * answers in, two questions held open, the seventh asked with what each answer would do); `finished` (and any other status) is the whole interview, the closing
- * line and the brief it ends with.
+ * Harbour always starts from its own brief and conversation, as a website's fixture does, interviewed in plan mode (docs/superpowers/specs/2026-11-24-plan-mode-
+ * interview-and-film-design.md; `harbourTalk`). DRAFTING puts its interview where `interview` says (`HarbourAt`): its round of three questions waiting, with
+ * Studio's picks in the brief (`asking`, the default); the round answered and the interview done (`done`, and with `finished`, the kits' word for it); Studio
+ * reading its description (`reading`: the read itself is started by the route, batch-runs.ts `batchScenario`); or the read stopped, with what it had written
+ * (`stalled`). Any other status is the whole interview, done, and the brief it ends with. Another app's conversation stays as it is (one question a turn: an older
+ * interview, or a done one once its brief is approved).
  *
  * Harbour's plan has had one edit by the time it is ready (`plan-spec.js`: the first plan, then "Added an emergency contact"), so the spec
  * has two versions to compare; `onePlan` keeps only the first plan, as the plan was before this history existed.
@@ -701,11 +805,11 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  * `look`: the look and the demo rows a LOOK job made before Approve, for the brief as it is (`ready`) or an earlier one (`stale`), or one being made (`preparing`); `again`: a ready look
  * and another being made, `fails`: a ready look whose next other look comes to nothing.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false, oneRun = false, look?: 'ready' | 'stale' | 'preparing' | 'again' | 'fails'): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false, oneRun = false, look?: 'ready' | 'stale' | 'preparing' | 'again' | 'fails', interview?: HarbourAt): Project | string {
   const s = db();
   const row = projectRow(slug);
   if (row) row.lookFails = false;
-  if (slug === 'harbour') resetHarbour(status === 'DRAFTING' && !finished);
+  if (slug === 'harbour') resetHarbour(status === 'DRAFTING' ? interview ?? (finished ? 'done' : 'asking') : 'done');
   const brief = latestBrief(slug);
   if (!row || !brief) return 'No such app';
   const first = planOf(slug, brief.data);
@@ -753,22 +857,22 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
     case 'BUILDING': {
       if (oneRun) {   // as Approve starts it (`startSpec`)
         const compiled = fromBrief(plan, brief.data), one = compiled ? (s.plans[slug] = compiled) : plan, sp = compiled ? specRun(one, { compiled: true }) : spec;
-        const b = buildRun(one, brief.data, port, { after: screensAt(sp) + 1, shots: SHOTS[slug] });
+        const b = buildRun(one, brief.data, port, { after: screensAt(sp) + 1, shots: SHOTS[slug], app: APPS[slug] });
         const when: Partial<JobRow> = play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4);
         add('SPEC', sp, 0, { ...when, approvedAt: iso(when.startedAt!), spec: { brief: brief.data, plan: one } });
         add('BUILD', b, 0, { ...when, ref: s.jobs[s.jobs.length - 1].id, spec: { brief: brief.data, plan: one } });
         break;
       }
-      planned(); const b = buildRun(plan, brief.data, port, { shots: SHOTS[slug] }); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break;
+      planned(); const b = buildRun(plan, brief.data, port, { shots: SHOTS[slug], app: APPS[slug] }); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break;
     }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
       planned();
       const stuck = plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id;
-      const b = buildRun(plan, brief.data, port, limit ? { limit: { page: stuck, kind: limit }, shots: SHOTS[slug] } : { fail: stuck, shots: SHOTS[slug] });
+      const b = buildRun(plan, brief.data, port, limit ? { limit: { page: stuck, kind: limit }, shots: SHOTS[slug], app: APPS[slug] } : { fail: stuck, shots: SHOTS[slug], app: APPS[slug] });
       add('BUILD', b, play ? 0 : 24, play ? { startedAt: now - Math.max(0, scriptLength(b) - 6) * 1000 } : {});
       break;
     }
-    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, brief.data, port, { shots: SHOTS[slug] }), built); break;
+    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, brief.data, port, { shots: SHOTS[slug], app: APPS[slug] }), built); break;
   }
   if (made.length) {
     for (const c of made) {

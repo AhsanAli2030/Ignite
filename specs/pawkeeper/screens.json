@@ -1,0 +1,942 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in page for everyone, with a link for pet owners to create an account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawKeeper",
+            "intent": "Clinic staff and pet owners enter their email and password to sign in and land on their own home.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "email"
+              ]
+            }
+          },
+          {
+            "id": "new-owner",
+            "title": "New here? Create an owner account",
+            "intent": "Pet owners without an account follow the link to register themselves and add their pets.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Pet owners register themselves with name, email and password and land on their pets",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new pet owner enters their name, email and password to register and land on their pets.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "my-pets",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Existing users go back to sign in instead of registering again.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "today-schedule",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's schedule",
+      "roles": "MANAGER|VET",
+      "kind": "dashboard",
+      "about": "Day and week calendar of appointments (eventCalendar) in time order, with a queue of requested appointments waiting to be confirmed and one-tap confirm",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "requests-queue",
+            "title": "Requests waiting to be confirmed",
+            "intent": "Work through appointment requests in the order they were asked for and confirm each with one tap, or open it to review.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "pet.name",
+                "owner.fullName",
+                "reason",
+                "startsAt",
+                "durationMinutes",
+                "ownerNote"
+              ],
+              "filter": "appointments in the REQUESTED state, soonest start first"
+            },
+            "actions": [
+              "confirm"
+            ],
+            "links": [
+              "desk-appointment"
+            ]
+          },
+          {
+            "id": "schedule-calendar",
+            "title": "Day and week schedule",
+            "intent": "See the clinic's appointments in time order on a day or week calendar and open one to treat or manage the visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "pet.name",
+                "owner.fullName",
+                "reason",
+                "confirmedAt"
+              ],
+              "filter": "confirmed and requested appointments for the selected day or week, by start time"
+            },
+            "links": [
+              "desk-appointment",
+              "desk-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments, soonest first: filter by state and reason, search by reference, open one",
+      "lead": "Every visit booked or requested at the clinic",
+      "empty": "No appointments yet. Requests from owners will appear here for you to confirm."
+    },
+    {
+      "id": "desk-appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "MANAGER|VET",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "The visit, its pet and owner, visit summary, the workflow buttons and linked health entries",
+      "lead": "One visit with its confirm, complete, no-show and cancel moves"
+    },
+    {
+      "id": "desk-pets",
+      "surface": "desk",
+      "path": "/desk/pets",
+      "title": "Pets",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "Every pet with photo, species and owner; filter by species, search by name or microchip",
+      "lead": "Every pet under the clinic's care",
+      "empty": "No pets registered yet. Pets appear when owners add them."
+    },
+    {
+      "id": "desk-pet",
+      "surface": "desk",
+      "path": "/desk/pets/[id]",
+      "title": "Pet profile",
+      "roles": "MANAGER|VET",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One pet's details and photo, health history with next due dates, and visits",
+      "lead": "Details, health history and visits for one pet"
+    },
+    {
+      "id": "desk-owners",
+      "surface": "desk",
+      "path": "/desk/owners",
+      "title": "Owners",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "OwnerProfile",
+      "about": "Owners with contact details; search by name or email, open one",
+      "lead": "Pet owners and how to reach them",
+      "empty": "No owners yet. Add one or wait for owners to sign up."
+    },
+    {
+      "id": "desk-owner",
+      "surface": "desk",
+      "path": "/desk/owners/[id]",
+      "title": "Owner",
+      "roles": "MANAGER|VET",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "An owner's details with their pets and appointments",
+      "lead": "Contact details and the pets of one owner"
+    },
+    {
+      "id": "desk-owner-new",
+      "surface": "desk",
+      "path": "/desk/owners/new",
+      "title": "New owner",
+      "roles": "MANAGER|VET",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Create an owner with name, email, phone and address",
+      "lead": "Add an owner who has not signed up yet"
+    },
+    {
+      "id": "desk-health",
+      "surface": "desk",
+      "path": "/desk/health",
+      "title": "Health history",
+      "roles": "MANAGER|VET",
+      "kind": "list",
+      "entity": "HealthEntry",
+      "about": "All health entries sorted by next due date; filter by kind",
+      "lead": "Vaccinations and medical entries, soonest due first",
+      "empty": "No health entries yet. Record one from a visit or a pet's profile."
+    },
+    {
+      "id": "desk-health-entry",
+      "surface": "desk",
+      "path": "/desk/health/[id]",
+      "title": "Health entry",
+      "roles": "MANAGER|VET",
+      "kind": "record",
+      "entity": "HealthEntry",
+      "about": "The entry, its pet, due date, details and attached documents",
+      "lead": "One vaccination or medical entry with its documents"
+    },
+    {
+      "id": "desk-health-new",
+      "surface": "desk",
+      "path": "/desk/health/new",
+      "title": "New health entry",
+      "roles": "MANAGER|VET",
+      "kind": "form",
+      "entity": "HealthEntry",
+      "about": "Create a health entry for a pet with kind, date, next due date and documents",
+      "lead": "Record a vaccination, treatment or note on a pet's history"
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Accounts and invitations for the clinic using userAdmin",
+      "lead": "Staff and owner accounts, and invitations for new vets",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "clinic-accounts",
+            "title": "Clinic accounts",
+            "intent": "The manager sees who has an account at the clinic and manages their access, using the user administration tool.",
+            "actions": [],
+            "links": []
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "The manager invites new staff (vets or managers) and keeps track of pending invitations, resending or revoking them.",
+            "actions": [],
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "MANAGER|VET",
+      "kind": "settings",
+      "about": "accountSettings and sessions for the signed-in staff member",
+      "lead": "Your password, email, two-step sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Staff member reviews and updates their own name, email and password."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Staff member sees their active sessions and signs out of other devices."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "MANAGER|VET",
+      "kind": "inbox",
+      "about": "New requests and cancellations for the clinic"
+    },
+    {
+      "id": "my-pets",
+      "surface": "mine",
+      "path": "/my",
+      "title": "My pets",
+      "kind": "dashboard",
+      "about": "The owner's pets as cards with upcoming visits and vaccinations coming due, plus buttons to add a pet and request a visit",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-pets-cards",
+            "title": "My pets",
+            "intent": "See each of your pets at a glance and open one; add a new pet when the list is empty or incomplete.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "breed",
+                "birthDate"
+              ],
+              "filter": "the signed-in owner's pets, by name"
+            },
+            "actions": [],
+            "links": [
+              "my-pet",
+              "my-pet-new",
+              "my-pet-list"
+            ]
+          },
+          {
+            "id": "upcoming-visits",
+            "title": "Upcoming visits",
+            "intent": "Check the visits coming up for your pets and open one, or request a new visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "pet.name",
+                "reason",
+                "startsAt",
+                "endsAt",
+                "state"
+              ],
+              "filter": "this owner's appointments that are requested or confirmed and start from now on, soonest first"
+            },
+            "actions": [],
+            "links": [
+              "my-appointment",
+              "my-appointments",
+              "my-appointment-new"
+            ]
+          },
+          {
+            "id": "vaccinations-due",
+            "title": "Vaccinations coming due",
+            "intent": "See which vaccinations are due soon so you can book a visit in time.",
+            "shows": {
+              "entity": "HealthEntry",
+              "fields": [
+                "pet.name",
+                "title",
+                "kind",
+                "nextDueOn"
+              ],
+              "filter": "this owner's vaccination entries with a next due date, soonest due first"
+            },
+            "actions": [],
+            "links": [
+              "my-health-entry",
+              "my-health",
+              "my-appointment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pet-list",
+      "surface": "mine",
+      "path": "/my/pets",
+      "title": "Pets",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "The owner's pets with photo and species",
+      "lead": "All the pets you have registered",
+      "empty": "You have not added a pet yet. Add your first one."
+    },
+    {
+      "id": "my-pet",
+      "surface": "mine",
+      "path": "/my/pets/[id]",
+      "title": "Pet profile",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One pet's details, health history with next due dates and visits, with a request-a-visit button",
+      "lead": "Your pet's details, health history and visits"
+    },
+    {
+      "id": "my-pet-new",
+      "surface": "mine",
+      "path": "/my/pets/new",
+      "title": "Add a pet",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Add a pet with name, species, breed, birth date, weight, microchip and photo",
+      "lead": "Tell us about your pet"
+    },
+    {
+      "id": "my-appointments",
+      "surface": "mine",
+      "path": "/my/appointments",
+      "title": "Appointments",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The owner's appointments with state, filter by state",
+      "lead": "Your pets' visits, past and upcoming",
+      "empty": "No visits yet. Request an appointment for one of your pets."
+    },
+    {
+      "id": "my-appointment",
+      "surface": "mine",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One visit with state, visit summary once complete and a cancel button needing a reason",
+      "lead": "Your visit and where it stands"
+    },
+    {
+      "id": "my-appointment-new",
+      "surface": "mine",
+      "path": "/my/appointments/new",
+      "title": "Request an appointment",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Choose a pet, reason, preferred time and add a note",
+      "lead": "Ask for a visit and the clinic will confirm it"
+    },
+    {
+      "id": "my-health",
+      "surface": "mine",
+      "path": "/my/health",
+      "title": "Health history",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "HealthEntry",
+      "about": "Health entries for the owner's pets, soonest due first",
+      "lead": "Vaccinations and treatments for your pets",
+      "empty": "No health entries yet. The vet will add them after visits."
+    },
+    {
+      "id": "my-health-entry",
+      "surface": "mine",
+      "path": "/my/health/[id]",
+      "title": "Health entry",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "HealthEntry",
+      "about": "The entry, due date, details and documents",
+      "lead": "One vaccination or treatment with its documents"
+    },
+    {
+      "id": "my-profile",
+      "surface": "mine",
+      "path": "/my/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Edit the owner's own name, phone and address",
+      "lead": "How the clinic can reach you"
+    },
+    {
+      "id": "my-settings",
+      "surface": "mine",
+      "path": "/my/settings",
+      "title": "Account settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "accountSettings and sessions, including closing the account",
+      "lead": "Your password, email, two-step sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Owner reviews and updates their sign-in details such as email and password."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Owner sees their active sessions and signs out of devices they don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Owner closes their account after confirming, ending access to their pets and visits."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inbox",
+      "surface": "mine",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Confirmations and completed-visit notices for your pets"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "MANAGER|VET",
+      "basePath": "/desk",
+      "home": "today-schedule",
+      "menu": "desk"
+    },
+    "mine": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/my",
+      "home": "my-pets",
+      "menu": "mine"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        },
+        {
+          "label": "Join as an owner",
+          "page": "sign-up",
+          "icon": "HeartHandshake"
+        }
+      ],
+      "byRole": {
+        "MANAGER": [
+          {
+            "label": "Account settings",
+            "page": "desk-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "VET": [
+          {
+            "label": "Account settings",
+            "page": "desk-settings",
+            "icon": "Stethoscope"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "my-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawKeeper"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Clinic day",
+        "items": [
+          {
+            "label": "Today's schedule",
+            "page": "today-schedule",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Appointments",
+            "page": "desk-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Pets",
+            "page": "desk-pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Owners",
+            "page": "desk-owners",
+            "icon": "Contact"
+          },
+          {
+            "label": "Health history",
+            "page": "desk-health",
+            "icon": "Syringe"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "Users",
+            "roles": "MANAGER"
+          }
+        ]
+      }
+    ],
+    "mine": [
+      {
+        "label": "My pets",
+        "items": [
+          {
+            "label": "My pets",
+            "page": "my-pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Health history",
+            "page": "my-health",
+            "icon": "Syringe"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "OwnerProfile": {
+        "name": "Owner",
+        "plural": "Owners",
+        "icon": "Contact"
+      },
+      "Pet": {
+        "name": "Pet",
+        "plural": "Pets",
+        "icon": "PawPrint"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "HealthEntry": {
+        "name": "Health entry",
+        "plural": "Health history",
+        "icon": "Syringe"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for the clinic",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Confirmed",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Visit done",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MANAGER": "today-schedule",
+      "VET": "today-schedule",
+      "OWNER": "my-pets"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "OwnerProfile": {
+      "api": {
+        "list": "MANAGER|VET|OWNER",
+        "detail": "MANAGER|VET|OWNER",
+        "create": "MANAGER|VET",
+        "update": "MANAGER|VET|OWNER",
+        "delete": "MANAGER|VET"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "address",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "pets": [
+            "name",
+            "species",
+            "breed"
+          ],
+          "appointments": [
+            "reference",
+            "reason",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Pet": {
+      "api": {
+        "list": "MANAGER|VET|OWNER",
+        "detail": "MANAGER|VET|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "species",
+          "breed",
+          "owner"
+        ],
+        "form": [
+          "name",
+          "species",
+          "breed",
+          "sex",
+          "birthDate",
+          "weightKg",
+          "microchip",
+          "photo",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "microchip",
+          "breed"
+        ],
+        "filters": {
+          "speciesFilter": {
+            "field": "species",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "reason",
+            "startsAt",
+            "state"
+          ],
+          "healthEntries": [
+            "title",
+            "kind",
+            "performedOn",
+            "nextDueOn"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "MANAGER|VET|OWNER",
+        "detail": "MANAGER|VET|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "pet",
+          "owner",
+          "reason",
+          "startsAt",
+          "state"
+        ],
+        "form": [
+          "pet",
+          "reason",
+          "startsAt",
+          "durationMinutes",
+          "ownerNote"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "reasonFilter": {
+            "field": "reason",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "healthEntries": [
+            "title",
+            "kind",
+            "performedOn"
+          ]
+        }
+      }
+    },
+    "HealthEntry": {
+      "api": {
+        "list": "MANAGER|VET|OWNER",
+        "detail": "MANAGER|VET|OWNER",
+        "create": "MANAGER|VET",
+        "update": "MANAGER|VET",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "pet",
+          "kind",
+          "performedOn",
+          "nextDueOn"
+        ],
+        "form": [
+          "pet",
+          "owner",
+          "kind",
+          "title",
+          "performedOn",
+          "nextDueOn",
+          "appointment",
+          "details"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "nextDueOn",
+        "filters": {
+          "kindFilter": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "today-schedule",
+    "because": "because staff open the clinic day and pending requests first"
+  }
+}

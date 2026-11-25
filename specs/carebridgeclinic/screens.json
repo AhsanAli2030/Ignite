@@ -1,0 +1,1230 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in card for patients and clinic staff, with a link to create a patient account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-card",
+            "title": "Sign in to CareBridge",
+            "intent": "Patients and clinic staff enter their email and password to reach their own area.",
+            "actions": [],
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-patient",
+            "title": "New to CareBridge?",
+            "intent": "A patient without an account is pointed to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Patients register themselves with name, email and password to book and follow their care",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your patient account",
+            "intent": "A new patient fills in their name, email and password to register and start booking visits.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already registered?",
+            "intent": "A returning patient goes back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's schedule",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "One line of figures in words, then requests awaiting confirmation oldest first with Confirm and Reschedule on each row, and today's visits in time order beside them",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "clinic-figures",
+            "title": "The clinic today",
+            "intent": "One line of figures in words so the administrator sees how busy the day is.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "visitType",
+                "confirmedAt",
+                "completedAt"
+              ],
+              "filter": "appointments today and requests still awaiting confirmation, counted into one sentence"
+            }
+          },
+          {
+            "id": "awaiting-confirmation",
+            "title": "Requests awaiting confirmation",
+            "intent": "Work through new visit requests, oldest first, confirming or rescheduling each.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "startsAt",
+                "visitType",
+                "reason"
+              ],
+              "filter": "appointments in the REQUESTED state, oldest request first"
+            },
+            "actions": [
+              "confirm",
+              "rescheduleAppointment"
+            ],
+            "links": [
+              "appointment",
+              "appointments"
+            ]
+          },
+          {
+            "id": "todays-visits",
+            "title": "Today's visits",
+            "intent": "See today's visits in time order and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "patient.fullName",
+                "visitType",
+                "durationMinutes"
+              ],
+              "filter": "today's appointments that are not cancelled, by start time"
+            },
+            "links": [
+              "appointment",
+              "calendar",
+              "appointment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "calendar",
+      "surface": "desk",
+      "path": "/desk/calendar",
+      "title": "Calendar",
+      "roles": "ADMIN",
+      "kind": "content",
+      "about": "A calendar of the clinic's visits by day and week (eventCalendar); open a visit from it",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "visit-calendar",
+            "title": "Clinic calendar",
+            "intent": "Browse the clinic's visits by day and week and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "patient.fullName",
+                "visitType",
+                "reference"
+              ],
+              "filter": "all appointments except cancelled, in the day or week shown"
+            },
+            "links": [
+              "appointment",
+              "appointment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments grouped by state, filter by state and type, search by patient or reference, open one",
+      "lead": "Every visit the clinic has been asked for or booked",
+      "empty": "No visits yet. Book one for a patient when they call."
+    },
+    {
+      "id": "appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "A visit card with time, patient, type and reason; Confirm, Mark completed, Cancel with a note, and Reschedule by dragging the visit to a new time (dragReschedule); visit notes listed below",
+      "lead": "One visit, its next step and its notes",
+      "custom": true,
+      "components": [
+        "dragReschedule"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "visit-card",
+            "title": "Visit",
+            "intent": "See the visit's time, patient, type, reason and status, and move it along: confirm it, mark it completed or cancel it with a note.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "visitType",
+                "reason",
+                "confirmedAt",
+                "completedAt",
+                "cancelledAt",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "confirm",
+              "complete",
+              "cancel"
+            ],
+            "links": [
+              "patient"
+            ]
+          },
+          {
+            "id": "reschedule",
+            "title": "Move the visit",
+            "intent": "Drag the visit to a new time to reschedule it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "patient.fullName"
+              ],
+              "filter": "this visit shown in its day alongside the clinic's other visits that day"
+            },
+            "actions": [
+              "rescheduleAppointment"
+            ]
+          },
+          {
+            "id": "visit-notes",
+            "title": "Visit notes",
+            "intent": "Read the notes written for this visit and open one, or add a new note.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "reference",
+                "summary",
+                "recordedAt"
+              ],
+              "filter": "notes linked to this appointment, newest first"
+            },
+            "links": [
+              "visit-note",
+              "visit-note-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-new",
+      "surface": "desk",
+      "path": "/desk/appointments/new",
+      "title": "Book a visit",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Choose patient, start, length, type of visit and reason",
+      "lead": "Book a visit for a patient who called in"
+    },
+    {
+      "id": "patients",
+      "surface": "desk",
+      "path": "/desk/patients",
+      "title": "Patients",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Every patient with contact details and last visit; search by name, email or reference",
+      "lead": "Everyone registered with the clinic",
+      "empty": "No patients yet. Add one, or they can sign up themselves."
+    },
+    {
+      "id": "patient",
+      "surface": "desk",
+      "path": "/desk/patients/[id]",
+      "title": "Patient",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "One patient's details, with their appointments and visit notes listed",
+      "lead": "Contact details, allergies and insurance"
+    },
+    {
+      "id": "patient-new",
+      "surface": "desk",
+      "path": "/desk/patients/new",
+      "title": "Add a patient",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Enter name, email, phone, birth date, allergies and insurance",
+      "lead": "Register a patient by hand"
+    },
+    {
+      "id": "patient-edit",
+      "surface": "desk",
+      "path": "/desk/patients/[id]/edit",
+      "title": "Edit patient",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Edit a patient's contact details, allergies and insurance",
+      "lead": "Correct a patient's details"
+    },
+    {
+      "id": "visit-notes",
+      "surface": "desk",
+      "path": "/desk/notes",
+      "title": "Visit notes",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "All visit notes newest first, search by patient or summary, open one",
+      "lead": "What was recorded after each visit",
+      "empty": "No visit notes yet. Write one after completing a visit."
+    },
+    {
+      "id": "visit-note",
+      "surface": "desk",
+      "path": "/desk/notes/[id]",
+      "title": "Visit note",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "The note with its patient and visit, edit or delete it",
+      "lead": "A note from one visit"
+    },
+    {
+      "id": "visit-note-new",
+      "surface": "desk",
+      "path": "/desk/notes/new",
+      "title": "Write a visit note",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "VisitNote",
+      "about": "Pick the patient, optionally the visit, and write the summary",
+      "lead": "Record what happened at a visit"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Accounts and invitations for staff and patients (userAdmin)",
+      "lead": "Accounts and invitations for the clinic",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Review and manage the accounts of clinic staff and patients, and invite new people to the clinic.",
+            "links": [
+              "patients"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Cancelled visits and other news, grouped by day"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions",
+      "lead": "Your password, email and sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password and email, set up two-step sign-in, or close your account."
+          },
+          {
+            "id": "active-sessions",
+            "title": "Active sessions",
+            "intent": "See where you are signed in and sign out of other sessions."
+          }
+        ]
+      }
+    },
+    {
+      "id": "care-home",
+      "surface": "care",
+      "path": "/care",
+      "title": "My care",
+      "roles": "PATIENT",
+      "kind": "dashboard",
+      "about": "The next visit as one large arch with its time, a Request a visit button, and the latest visit note beside it",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "next-visit",
+            "title": "Your next visit",
+            "intent": "See the next upcoming visit at a glance and request a new one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "visitType",
+                "reason",
+                "confirmedAt"
+              ],
+              "filter": "this patient's next upcoming visit that is not cancelled or completed"
+            },
+            "links": [
+              "book",
+              "my-appointment",
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "latest-note",
+            "title": "Latest visit note",
+            "intent": "Read the most recent note from the clinic about a visit.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "recordedAt",
+                "summary",
+                "appointment.startsAt"
+              ],
+              "filter": "this patient's most recent visit note"
+            },
+            "links": [
+              "my-note",
+              "my-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "care",
+      "path": "/care/appointments",
+      "title": "My visits",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own appointments grouped by state, open one",
+      "lead": "Your upcoming and past visits",
+      "empty": "You have no visits yet. Request one and the clinic will confirm it.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-visits",
+            "title": "Your visits",
+            "intent": "See your own appointments grouped by state (requested, confirmed, completed, cancelled) and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "visitType",
+                "durationMinutes",
+                "reason",
+                "reference"
+              ],
+              "filter": "only this patient's own appointments, grouped by state, soonest first within each group"
+            },
+            "links": [
+              "my-appointment",
+              "book"
+            ]
+          },
+          {
+            "id": "nothing-booked",
+            "title": "No visits yet",
+            "intent": "When the patient has no appointments, invite them to request their first visit.",
+            "links": [
+              "book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "care",
+      "path": "/care/appointments/[id]",
+      "title": "Visit",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "The patient's own visit card with status; Cancel with a note is the only move",
+      "lead": "Your visit and where it stands",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-card",
+            "title": "Your visit",
+            "intent": "Read the visit's time, type, reason and where it stands in its lifecycle.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "visitType",
+                "reason",
+                "confirmedAt",
+                "completedAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this appointment, which must belong to the signed-in patient"
+            }
+          },
+          {
+            "id": "cancel-visit",
+            "title": "Cancel this visit",
+            "intent": "Cancel a requested or confirmed visit by giving a note; the only move a patient has here.",
+            "actions": [
+              "cancel"
+            ]
+          },
+          {
+            "id": "visit-notes",
+            "title": "Notes from this visit",
+            "intent": "Read the notes the clinic wrote about this visit.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "recordedAt",
+                "summary"
+              ],
+              "filter": "notes linked to this appointment, newest first"
+            },
+            "links": [
+              "my-note"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book",
+      "surface": "care",
+      "path": "/care/appointments/book",
+      "title": "Request a visit",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Choose type of visit, day and time, and a short reason; the clinic confirms and the patient is told",
+      "lead": "Tell us when you'd like to come in",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-details",
+            "title": "What kind of visit do you need?",
+            "intent": "The patient picks the type of visit and says briefly why they are coming.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "visitType",
+                "reason"
+              ]
+            }
+          },
+          {
+            "id": "day-and-time",
+            "title": "When would you like to come?",
+            "intent": "The patient chooses a day and start time and sends the request; the clinic confirms it afterwards and the patient is told.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes"
+              ]
+            },
+            "links": [
+              "my-appointments",
+              "care-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-notes",
+      "surface": "care",
+      "path": "/care/notes",
+      "title": "My visit notes",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "The patient's own visit notes, newest first",
+      "lead": "What the clinic wrote after your visits",
+      "empty": "No notes yet. They appear after your visits.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-visit-notes",
+            "title": "Your visit notes",
+            "intent": "The patient reads their own visit notes, newest first, and opens one.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "recordedAt",
+                "summary",
+                "appointment.startsAt",
+                "appointment.visitType"
+              ],
+              "filter": "only this patient's own notes, newest first"
+            },
+            "links": [
+              "my-note"
+            ]
+          },
+          {
+            "id": "no-notes",
+            "title": "No notes yet",
+            "intent": "Shown when the list is empty: tells the patient notes appear here after a visit and points to booking one.",
+            "links": [
+              "book",
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-note",
+      "surface": "care",
+      "path": "/care/notes/[id]",
+      "title": "Visit note",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "One of the patient's own notes with the visit it belongs to",
+      "lead": "A note from your visit",
+      "map": {
+        "sections": [
+          {
+            "id": "note",
+            "title": "Visit note",
+            "intent": "Read one of your own visit notes in full.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "reference",
+                "recordedAt",
+                "summary"
+              ],
+              "filter": "the note being opened, only if it belongs to this patient"
+            }
+          },
+          {
+            "id": "note-visit",
+            "title": "The visit it belongs to",
+            "intent": "See which visit this note was written for and open it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "durationMinutes",
+                "visitType",
+                "reason"
+              ],
+              "filter": "the appointment linked to this note, if any"
+            },
+            "links": [
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "back-to-notes",
+            "title": "More notes",
+            "intent": "Go back to the full list of your visit notes.",
+            "links": [
+              "my-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "care",
+      "path": "/care/profile",
+      "title": "My profile",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "The patient's own details, allergies and insurance, with an edit button",
+      "lead": "Your details, allergies and insurance",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "Your details",
+            "intent": "See your own contact details and date of birth, and go to edit them.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "reference",
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth",
+                "lastAppointmentAt"
+              ],
+              "filter": "the signed-in patient's own profile"
+            },
+            "links": [
+              "my-profile-edit"
+            ]
+          },
+          {
+            "id": "my-health",
+            "title": "Allergies and insurance",
+            "intent": "Check the allergies and insurance the clinic has on file for you.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "allergies",
+                "insuranceProvider",
+                "insuranceNumber"
+              ],
+              "filter": "the signed-in patient's own profile"
+            },
+            "links": [
+              "my-profile-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile-edit",
+      "surface": "care",
+      "path": "/care/profile/edit",
+      "title": "Edit my details",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Edit phone, birth date, allergies and insurance",
+      "lead": "Keep your details up to date",
+      "map": {
+        "sections": [
+          {
+            "id": "contact-details",
+            "title": "Your contact details",
+            "intent": "Update your phone number and date of birth so the clinic can reach you.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "phone",
+                "dateOfBirth"
+              ],
+              "filter": "the signed-in patient's own profile"
+            }
+          },
+          {
+            "id": "health-and-insurance",
+            "title": "Allergies and insurance",
+            "intent": "Keep your allergies and insurance provider up to date, then save or cancel.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "allergies",
+                "insuranceProvider",
+                "insuranceNumber"
+              ],
+              "filter": "the signed-in patient's own profile"
+            },
+            "links": [
+              "my-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "care-inbox",
+      "surface": "care",
+      "path": "/care/notifications",
+      "title": "Notifications",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "Confirmations and changes to your visits, grouped by day"
+    },
+    {
+      "id": "care-settings",
+      "surface": "care",
+      "path": "/care/settings",
+      "title": "Your settings",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions",
+      "lead": "Your password, email and sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your password or email and set up two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of any you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close your account after confirming."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/desk",
+      "home": "today",
+      "menu": "desk"
+    },
+    "care": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/care",
+      "home": "care-home",
+      "menu": "care"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|PATIENT",
+      "page": "care-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join as a patient",
+          "page": "sign-up",
+          "icon": "HeartPulse"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "PATIENT": [
+          {
+            "label": "Your settings",
+            "page": "care-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© CareBridge Clinic",
+    "about": "From request to visit, one calm step"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Schedule",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Calendar",
+            "page": "calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "Stethoscope",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Book a visit",
+            "page": "appointment-new",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Add a patient",
+            "page": "patient-new",
+            "icon": "UserPlus"
+          },
+          {
+            "label": "Visit notes",
+            "page": "visit-notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Write a note",
+            "page": "visit-note-new",
+            "icon": "FilePen"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "care": [
+      {
+        "label": "Care",
+        "items": [
+          {
+            "label": "My care",
+            "page": "care-home",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "My visits",
+            "page": "my-appointments",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Request a visit",
+            "page": "book",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Visit notes",
+            "page": "my-notes",
+            "icon": "NotebookText"
+          },
+          {
+            "label": "My profile",
+            "page": "my-profile",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Notifications",
+            "page": "care-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "Users"
+      },
+      "VisitNote": {
+        "name": "Visit note",
+        "plural": "Visit notes",
+        "icon": "NotebookPen"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "Stethoscope"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for the clinic",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "customerText": "Confirmed",
+          "icon": "BadgeCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "customerText": "Done",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Appointment.visitType": {
+        "CONSULTATION": {
+          "text": "Consultation"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up"
+        },
+        "CHECK_UP": {
+          "text": "Check-up"
+        },
+        "VACCINATION": {
+          "text": "Vaccination"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.durationMinutes": "Length (minutes)",
+      "Appointment.startsAt": "Starts",
+      "Appointment.visitType": "Type of visit"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ADMIN": "today",
+      "PATIENT": "care-home"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PatientProfile": {
+      "api": {
+        "list": "ADMIN|PATIENT",
+        "detail": "ADMIN|PATIENT",
+        "create": "ADMIN",
+        "update": "ADMIN|PATIENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone",
+          "lastAppointmentAt"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "allergies",
+          "insuranceProvider",
+          "user",
+          "insuranceNumber"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "visitType",
+            "state"
+          ],
+          "visitNotes": [
+            "reference",
+            "summary",
+            "recordedAt"
+          ]
+        }
+      }
+    },
+    "VisitNote": {
+      "api": {
+        "list": "ADMIN|PATIENT",
+        "detail": "ADMIN|PATIENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "appointment",
+          "summary",
+          "recordedAt"
+        ],
+        "form": [
+          "patient",
+          "appointment",
+          "summary"
+        ],
+        "search": [
+          "reference",
+          "summary"
+        ],
+        "dateField": "recordedAt"
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "ADMIN|PATIENT",
+        "detail": "ADMIN|PATIENT",
+        "create": "ADMIN|PATIENT",
+        "update": "ADMIN|PATIENT",
+        "delete": "ADMIN|PATIENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "startsAt",
+          "patient",
+          "visitType",
+          "durationMinutes",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "startsAt",
+          "durationMinutes",
+          "visitType",
+          "reason"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "visitTypeFilter": {
+            "field": "visitType",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "today",
+    "because": "because the front desk confirms the day's requests there each morning"
+  }
+}

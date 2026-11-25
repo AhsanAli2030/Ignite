@@ -11,7 +11,7 @@ import type { DesignTokens } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
 import type { Detail } from '@/lib/studio/detail';
 import type { RoleBook } from '@/lib/studio/theater/roles';
-import type { PageDraft } from '@/lib/studio/theater/types';
+import type { DbFrame, PageDraft } from '@/lib/studio/theater/types';
 
 export type Phase = 'hidden' | 'enter' | 'change' | 'leave' | 'settled';
 
@@ -45,6 +45,8 @@ export type StageState = {
   thinking: string | null;
   /** page id → the mapper mapping it now ("Mapper 3") */
   mappers: Record<string, string>;
+  /** the app's database as the Build makes it (its card's steps, build-nodes.tsx): null where no run tells it (shown made) */
+  db: DbFrame | null;
   /** What the person is looking at (the canvas's own, not the run's): the piece under the pointer, and the piece whose facts are open (pressed) */
   hover: string | null;
   open: string | null;
@@ -61,7 +63,7 @@ export type StageState = {
 
 export const useStage = create<StageState>(() => ({
   t: 0, reveal: {}, changed: {}, leaving: {}, reduced: false, detail: 'simple', roles: {}, design: null, accent: false, grown: false, mapPhase: 'waiting',
-  pages: {}, drafts: {}, mapped: {}, paths: {}, focus: null, thinking: null, mappers: {},
+  pages: {}, drafts: {}, mapped: {}, paths: {}, focus: null, thinking: null, mappers: {}, db: null,
   hover: null, open: null, roleFocus: {}, peek: null, roleMoves: {}, stateRoles: {},
 }));
 

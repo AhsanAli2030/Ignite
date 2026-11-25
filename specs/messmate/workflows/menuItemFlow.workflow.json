@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "menuItemFlow", "label": "Menu item lifecycle", "subject": "MenuItem", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "MANAGER", "pre": {"requireFields": ["dishes", "price", "skipCutoff"]}, "effects": [{"set": {"publishedAt": "$now"}}]},
+  {"action": "unpublish", "label": "Back to draft", "from": ["PUBLISHED"], "to": "DRAFT", "roles": "MANAGER", "effects": [{"set": {"draftAt": "$now"}}]},
+  {"action": "close", "label": "Close meal", "from": ["PUBLISHED"], "to": "CLOSED", "roles": "MANAGER", "effects": [{"set": {"closedAt": "$now"}}], "ui": {"confirm": "Close this meal? Skipping will no longer be possible."}}
+]}

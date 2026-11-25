@@ -17,6 +17,7 @@ import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { HEAD, ROW, columnWords, shownColumns } from '@/components/studio/spec/erd-model';
 import { ARROW, boxWidth } from '@/components/studio/spec/workflow-model';
 import { srcUrl } from '@/lib/studio/api';
+import { LIST } from '@/lib/studio/theater/film-world';
 import { roleVars, toneOf } from '@/lib/studio/theater/roles';
 import type {
   AreaData, CountsData, FlowsListData, LookData, MachineData, MoveEdgeData, PageNodeData, PersonData, RegionData, RelationEdgeData, SeedTableData, StateNodeData, TableData,
@@ -28,8 +29,8 @@ import { phaseClass, useActiveRoles, usePhase, useStage, type Phase, type StageS
 
 const HIDDEN_HANDLE = '!h-2 !w-2 !border-0 !bg-transparent !min-w-0 !min-h-0';
 
-/** A hairline that strokes itself on around a node as it arrives (neutral: the canvas marks nothing with a coloured edge). */
-function DrawBox({ w, h, r = 12 }: { w: number; h: number; r?: number }) {
+/** A hairline that strokes itself on around a node as it arrives (neutral: the canvas marks nothing with a coloured edge). The film's cards draw with it too (./film-nodes.tsx). */
+export function DrawBox({ w, h, r = 12 }: { w: number; h: number; r?: number }) {
   return (
     <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} aria-hidden>
       <rect x={0.75} y={0.75} width={Math.max(0, w - 1.5)} height={Math.max(0, h - 1.5)} rx={r} pathLength={1} className="world-draw" fill="none" style={{ stroke: 'var(--line-strong)', strokeWidth: 1.25 }} />
@@ -68,15 +69,15 @@ const useRoleLine = (role: string | null | undefined) => useStage((s) => {
 const useRoleName = (role: string) => useStage((s) => toneOf(s.roles, role)?.label ?? human(role.replace(/^@/, '').toLowerCase()));
 
 /** A role's colour as a dot (grey for a role the project does not know): what marks a role on the workflows, where a chip would be loud. */
-function RoleDot({ role, size = 8 }: { role: string; size?: number }) {
+export function RoleDot({ role, size = 8 }: { role: string; size?: number }) {
   const line = useRoleLine(role);
   return <span aria-hidden className="inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: line ?? 'var(--text-muted)' }} />;
 }
 
-/** A role named quietly, its dot and its name (a page's people, a sign-up's, a piece's facts). */
-export function RoleTag({ role, size = 'sm' }: { role: string; size?: 'sm' | 'md' }) {
+/** A role named quietly, its dot and its name (a page's people, a sign-up's, a piece's facts; `lg`: a one-step action's in a part's lane of the film). */
+export function RoleTag({ role, size = 'sm' }: { role: string; size?: 'sm' | 'md' | 'lg' }) {
   const label = useRoleName(role);
-  return <span className={cn('inline-flex items-center whitespace-nowrap text-[var(--text-secondary)]', size === 'md' ? 'gap-1.5 text-[13px] leading-[22px]' : 'gap-1 text-[11px] leading-[18px]')}><RoleDot role={role} size={size === 'md' ? 8 : 6} />{label}</span>;
+  return <span className={cn('inline-flex items-center whitespace-nowrap text-[var(--text-secondary)]', size === 'lg' ? 'gap-2 text-[15px] leading-[22px]' : size === 'md' ? 'gap-1.5 text-[13px] leading-[22px]' : 'gap-1 text-[11px] leading-[18px]')}><RoleDot role={role} size={size === 'lg' ? 10 : size === 'md' ? 8 : 6} />{label}</span>;
 }
 
 /**
@@ -139,15 +140,30 @@ function RoleLines({ machine, roles }: { machine: string; roles: string[] }) {
 
 /* ---------- regions ---------- */
 
+/**
+ * A region: its heading over a hairline, when it has one (the film's first scene, the app, is bare: its name is its heading). In the film a heading has
+ * its step over it (`eyebrow`, in Studio's ember) and a line under it that says what the region shows (theater/film-world.ts `bandOf` sizes them).
+ */
 export const RegionNode = memo(function RegionNode({ data }: NodeProps<Node<RegionData, 'region'>>) {
   const ph = usePhase(`region:${data.region}`);
   if (ph === 'hidden') return null;
+  // a scene of the film (its step over its heading, or the app's, bare) has a slow glow behind it, lit while the camera is on it (app/globals.css `.world-aura`)
+  const scene = !!data.eyebrow || data.region === 'intro';
   return (
-    <div className={cn('pointer-events-none h-full w-full', phaseClass(ph, 'world-fade'))} data-key={`region:${data.region}`}>
-      <div className="border-b border-[color:var(--line)] pb-7">
-        {/* (its words take the pointer, so the character, which never stands over words, sees them) */}
-        <h2 className="pointer-events-auto m-0 w-fit text-[48px] font-semibold leading-[56px] tracking-[-0.02em] text-[var(--text)]">{data.title}</h2>
-      </div>
+    <div className={cn('pointer-events-none relative h-full w-full', phaseClass(ph, 'world-fade'))} data-key={`region:${data.region}`}>
+      {scene && <div aria-hidden className="world-aura" />}
+      {data.title && (
+        <div className={cn('border-b border-[color:var(--line)]', data.eyebrow ? 'pb-8' : 'pb-7')}>
+          {/* (its words take the pointer, so the character, which never stands over words, sees them) */}
+          {data.eyebrow && (
+            <p className="pointer-events-auto m-0 mb-2 flex w-fit items-center gap-3 text-[22px] font-semibold leading-[30px] text-[var(--ember-text)]">
+              <span aria-hidden className="h-[3px] w-8 rounded-full bg-[var(--ember)]" />{data.eyebrow}
+            </p>
+          )}
+          <h2 className="pointer-events-auto m-0 w-fit text-[48px] font-semibold leading-[56px] tracking-[-0.02em] text-[var(--text)]">{data.title}</h2>
+          {data.line && <p className="pointer-events-auto m-0 mt-2.5 w-fit max-w-full text-[22px] leading-[32px] text-[var(--text-muted)] [overflow-wrap:anywhere]">{data.line}</p>}
+        </div>
+      )}
     </div>
   );
 });
@@ -231,19 +247,43 @@ export function RelationEdge({ sourceX, sourceY, targetX, targetY, sourcePositio
 
 /**
  * A workflow's card: its title, its line under it, its roles as a legend (each a button: who can do what), what the roles shown can do, then its diagram
- * (spec/workflow-model.ts): boxes and the moves between them, the one thing on the card with colour. Quiet: a hairline and the card's surface.
+ * (spec/workflow-model.ts): boxes and the moves between them, the one thing on the card with colour. Quiet: a hairline and the card's surface. Where the
+ * world draws the interview's film, its line in Simple is the film's (`caption`: "A booking goes: Booked → In progress → Completed"); Technical, and every
+ * other world, keeps its count of states and moves.
  */
 export const MachineNode = memo(function MachineNode({ data }: NodeProps<Node<MachineData, 'machine'>>) {
   const ph = usePhase(data.key);
   const machine = data.key.slice(5);
   const active = useActiveRoles(machine);
+  const simple = useStage((s) => s.detail === 'simple');
   if (ph === 'hidden') return null;
+  const line = simple && data.caption ? data.caption : data.summary;
+  // in the film (Simple), the workflow's name in plain words: "Appointment lifecycle" reads as "Appointments", never the jargon; its line says how its
+  // record goes, its way through as chips under it
+  const title = data.film && simple ? plainFlow(data.label) : data.label;
+  const path = data.film ? data.path ?? [] : [];
+  const said = simple && data.goes && path.length ? `${data.goes}:` : line;
   return (
-    <article data-key={data.key} data-cinder-perch aria-label={`${data.label}: ${data.summary}`} className={cn('h-full w-full rounded-2xl border border-[color:var(--line)] bg-card transition-[width,height,background-color] duration-500', phaseClass(ph, 'world-fade'))}>
+    <article
+      data-key={data.key} data-cinder-perch aria-label={`${data.label}: ${line}`}
+      // (in the film, a pane of the film's glass in its module's card, blooming as it lands: app/globals.css `.world-glass`)
+      className={cn('h-full w-full rounded-2xl transition-[width,height,background-color] duration-500', data.film ? 'world-glass world-glass--flat' : 'border border-[color:var(--line)] bg-card', phaseClass(ph, 'world-fade'), data.film && ph === 'enter' && 'world-land')}
+    >
       {/* (its padding is the drawing's, spec/workflow-model.ts `PAD_X`: the first box stands under the title) */}
       <header className="px-7 pt-7">
-        <h3 key={data.label} className={cn('m-0 truncate text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]', ph === 'change' && 'world-type')}>{data.label}</h3>
-        <p className="m-0 mt-1 truncate text-[15px] leading-[22px] text-[var(--text-muted)]">{data.summary}</p>
+        {/* (in the film, every word whole: the card's head is as tall as they need, theater/film-world.ts `machineHeadH`) */}
+        <h3 key={data.label} className={cn('m-0 text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]', data.film ? '[overflow-wrap:anywhere]' : 'truncate', ph === 'change' && 'world-type')}>{title}</h3>
+        <p className={cn('m-0 mt-1 text-[15px] leading-[22px] text-[var(--text-muted)]', data.film ? '[overflow-wrap:anywhere]' : 'truncate')}>{said}</p>
+        {path.length > 0 && (
+          <ol className="m-0 mt-2 flex list-none flex-wrap gap-1.5 pl-0" aria-label="Its way through">
+            {path.map((x, i) => (
+              <li key={`${i}:${x}`} className="flex max-w-full items-center gap-1.5">
+                {i > 0 && <Icon name="arrow-right" size="sm" className="shrink-0 text-[var(--text-subtle)]" />}
+                <span className="min-w-0 rounded-md border border-[color:var(--line)] bg-[var(--surface-sunken)] px-2.5 py-0.5 text-[15px] font-medium leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">{x}</span>
+              </li>
+            ))}
+          </ol>
+        )}
         {data.roles.length > 0 && <div className="mt-4 flex w-fit flex-wrap gap-1.5" role="group" aria-label="Who can do what" data-own-hover>{data.roles.map((r) => <RoleToggle key={r} machine={machine} role={r} />)}</div>}
         {/* what the roles shown can do (read out as it changes): the drawing leaves room over its boxes for a line a role */}
         <div className="mt-3" role="status" aria-live="polite">{active && <RoleLines machine={machine} roles={active.split('|')} />}</div>
@@ -252,14 +292,19 @@ export const MachineNode = memo(function MachineNode({ data }: NodeProps<Node<Ma
   );
 });
 
-/** The workflows that aren't state machines (a sign-up, standalone actions), as a short list beside them. */
+/**
+ * The workflows that aren't state machines (a sign-up, standalone actions), as a short list beside them. In a part's lane of the film (`film`: its one-step
+ * actions, `title` and `line`) each reads at 15 px, 12 on screen at the workflows' floor (canvas.tsx `FLOOR`): its name, what it is done on, then who does it
+ * on a line of their own, every word and every role whole (wrapping onto more lines).
+ */
 export const FlowsListNode = memo(function FlowsListNode({ data }: NodeProps<Node<FlowsListData, 'flowsList'>>) {
   const ph = usePhase(data.key);
   if (ph === 'hidden') return null;
+  if (data.film) return <FilmList data={data} ph={ph} />;
   return (
     <article data-key={data.key} data-cinder-perch className={cn('h-full w-full rounded-2xl border border-[color:var(--line)] bg-card px-7 py-6', phaseClass(ph, 'world-fade'))}>
-      <h3 className="m-0 text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]">Sign-ups and actions</h3>
-      <p className="m-0 mt-1.5 text-[15px] leading-5 text-[var(--text-muted)]">What people do outside a workflow</p>
+      <h3 className="m-0 text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]">{data.title ?? 'Sign-ups and quick actions'}</h3>
+      <p className="m-0 mt-1.5 text-[15px] leading-5 text-[var(--text-muted)]">{data.line ?? 'Things people do in one click'}</p>
       <ul className="m-0 mt-4 list-none divide-y divide-[color:var(--line)] pl-0">
         {data.items.map((x, i) => (
           <li key={x.label} className={cn('flex items-center gap-3 py-3', ph === 'enter' && 'world-rise')} style={{ animationDelay: ph === 'enter' ? `${i * 160}ms` : undefined }}>
@@ -275,6 +320,45 @@ export const FlowsListNode = memo(function FlowsListNode({ data }: NodeProps<Nod
   );
 });
 
+/**
+ * A module's quick actions in the film (`flows:<part>`, theater/film-world.ts `LIST`, `laneListH`: the same numbers): its heading beside its icon, then a
+ * tidy row per action, its icon, its name, what it is done on, who does it, every word and every role whole (wrapping onto more lines). The rows rise one
+ * after another as the list arrives.
+ */
+function FilmList({ data, ph }: { data: FlowsListData; ph: Phase }) {
+  return (
+    <article
+      data-key={data.key} data-cinder-perch
+      className={cn('h-full w-full rounded-2xl world-glass world-glass--flat', phaseClass(ph, 'world-fade'), ph === 'enter' && 'world-land')}
+      style={{ padding: `${LIST.padTop}px ${LIST.padX}px ${LIST.padBottom}px` }}
+    >
+      <header className="flex items-start" style={{ gap: LIST.gap }}>
+        <span className="world-well grid shrink-0 place-items-center rounded-xl text-[var(--text-muted)]" style={{ width: LIST.icon, height: LIST.icon }}>
+          <Icon name="cursor-click" size="lg" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="m-0 text-[22px] font-semibold leading-[30px] text-[var(--text)] [overflow-wrap:anywhere]">{data.title ?? 'Quick actions'}</h3>
+          <p className="m-0 text-[15px] leading-[22px] text-[var(--text-muted)] [overflow-wrap:anywhere]">{data.line ?? 'Things people do in one click'}</p>
+        </div>
+      </header>
+      <ul className="m-0 mt-4 list-none divide-y divide-[color:var(--line)] border-t border-[color:var(--line)] pl-0">
+        {data.items.map((x, i) => (
+          <li key={x.label} className={cn('flex items-start py-3', ph === 'enter' && 'world-rise')} style={{ gap: LIST.gap, animationDelay: ph === 'enter' ? `${i * 160}ms` : undefined }}>
+            <span className="grid shrink-0 place-items-center rounded-full bg-[var(--surface-active)] text-[var(--text-muted)]" style={{ width: LIST.dot, height: LIST.dot }}>
+              <Icon name="arrow-right" size="sm" />
+            </span>
+            {/* (every word whole, every role's tag: the list is as tall as they need) */}
+            <div className="min-w-0 flex-1">
+              <div className="text-[16px] font-semibold leading-[24px] text-[var(--text)] [overflow-wrap:anywhere]">{x.label}</div>
+              <div className="text-[15px] leading-[22px] text-[var(--text-muted)] [overflow-wrap:anywhere]">{x.summary}</div>
+              {x.roles.length > 0 && <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">{x.roles.map((r) => <RoleTag key={r} role={r} size="lg" />)}</div>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
 
 const TOKEN_STEP = 450;
 /** Where the token walking a machine's happy path is: the state it is on, and the move it is making (from>to). */
@@ -468,8 +552,8 @@ const sampleSketch = (name: string): Sketch[] => [
   { k: 'grid', n: 3, c: [{ k: 'section', n: 3, tone: 'muted' }, { k: 'section', n: 3, tone: 'muted' }, { k: 'section', n: 3, tone: 'muted' }] },
 ];
 
-/** Shows its children from the moment `k` is revealed; `className` plays while it arrives, `base` always applies. */
-function Reveal({ k, className, base, children, style }: { k: string; className?: string; base?: string; children: ReactNode; style?: CSSProperties }) {
+/** Shows its children from the moment `k` is revealed; `className` plays while it arrives, `base` always applies. The film's pieces reveal their parts with it (./film-nodes.tsx). */
+export function Reveal({ k, className, base, children, style }: { k: string; className?: string; base?: string; children: ReactNode; style?: CSSProperties }) {
   const ph = usePhase(k);
   if (ph === 'hidden') return null;
   return <div className={cn(base, ph === 'enter' && className)} style={style}>{children}</div>;
@@ -855,3 +939,10 @@ export const nodeTypes = {
 };
 export const edgeTypes = { relation: RelationEdge, move: MoveEdge };
 export type { Phase };
+
+/** A workflow's name without the builder's words: "Appointment lifecycle" → "Appointments", "Order workflow" → "Orders". */
+function plainFlow(label: string): string {
+  const base = label.replace(/\s+(lifecycle|life cycle|workflow|flow|process|state machine)$/i, '').trim();
+  if (!base || base === label) return label;
+  return /s$/i.test(base) ? base : `${base}s`;
+}

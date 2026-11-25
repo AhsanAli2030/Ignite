@@ -246,6 +246,7 @@ export const StudioSettingScalarFieldEnum = {
   gateRounds: 'gateRounds',
   concurrency: 'concurrency',
   review: 'review',
+  savedLooksOnly: 'savedLooksOnly',
   interviewModel: 'interviewModel',
   interviewEffort: 'interviewEffort',
   updatedAt: 'updatedAt'

@@ -21,7 +21,7 @@
  * that answered); 2 = a piece still failing after its fixes, or the cost limit; 1 = a crash or bad input;
  * 3 = a change this runner can't make (no screens plan, or the app already fails the checker): the Builder makes it.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
@@ -43,7 +43,7 @@ import { authProblem } from './auth.ts';
 import { effort, model as modelFor, modelLabel, modelProblem } from './models.ts';
 import { normalizePhotos, repair } from './autofix.ts';
 import { ChangeShots, type ShotPage } from './change-shots.ts';
-import { PageShots } from './build-shots.ts';
+import { OWED_FILE, PageShots, type OwedShots } from './build-shots.ts';
 import { Checker, planOnDisk, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
@@ -388,13 +388,14 @@ function announce(p: Piece) {
   });
 }
 
-type Lane = { id: string; label: string; model: string; state: LaneState; text?: string };
+/** `page` and `pages`: where the agent works (the `build.agent` event's), so the Build page can show it on that page. */
+type Lane = { id: string; label: string; model: string; state: LaneState; text?: string; page?: string; pages?: string[] };
 const lanes = new Map<string, Lane>();
 function lane(id: string, patch: Partial<Lane>) {
   const next = { ...(lanes.get(id) ?? { id, label: id, model: '', state: 'waiting' as LaneState }), ...patch };
   const prev = lanes.get(id);
   lanes.set(id, next);
-  if (prev && prev.state === next.state && prev.text === next.text && prev.label === next.label) return;
+  if (prev && prev.state === next.state && prev.text === next.text && prev.label === next.label && prev.page === next.page && String(prev.pages) === String(next.pages)) return;
   emit({ type: 'build.agent', ...next });
 }
 
@@ -457,8 +458,33 @@ function rules(p: Piece): string[] {
  * their pieces: a clean piece is ready; a piece with problems is repaired in code where it can be (and checked
  * again), else goes to a fixer (unless one is on it). Errors no piece owns stay in `last` for the end.
  */
+/**
+ * The end's checks (resolveAll, the ladder, remaining) look at the same app several times over (four checks, ~0.5 s each
+ * on a 41-page app): once the end starts (`endChecks`), a check of exactly what the last one saw — the same app, the same
+ * pieces in the same states, the same compile errors, nothing repaired around them since (`checkEpoch`) — isn't run again.
+ */
+let endChecks = false;
+let checkEpoch = 0;
+let checkMemo: { key: string; v: Verdict } | null = null;
+function checkKey(m: Manifest): string {
+  return fingerprint({
+    m,
+    epoch: checkEpoch,
+    compile: [...compileErrors].map(([k, x]) => [k, x.json]),
+    pieces: [...pieces.values()].map((p) => `${p.key}:${p.state}:${p.fixing ? 1 : 0}:${p.zod.length}:${p.errors.length}`),
+  });
+}
+
 function checkAll(): Verdict {
-  const v = checker.check(assemble());
+  const m = assemble();
+  if (endChecks && checkMemo && checkMemo.key === checkKey(m)) return checkMemo.v;
+  const v = checkUncached(m);
+  if (endChecks) checkMemo = { key: checkKey(assemble()), v };
+  return v;
+}
+
+function checkUncached(m: Manifest): Verdict {
+  const v = checker.check(m);
   checks++;
   const found = new Map<string, string[]>();
   for (const e of v.errors) {
@@ -664,7 +690,7 @@ function writerTools(w: Writer): AnyTool[] {
     def(tool('put_page', 'Put one whole page (FORMAT §4.3, a view or blocks): the page object itself. The checker reviews it at once; what it refuses is repaired in code or by a fixer, and the reply carries its notes on your pages.', { page: OBJECT }, async ({ page }) => {
       const a = acceptPage(page, w.id, (id) => mine.has(id));
       if (!a.ok) return reply(`Refused: ${a.why}.`, true);
-      lane(w.id, { text: `Put ${pageTitle((page as { title?: unknown }).title, a.piece.name)}` });
+      lane(w.id, { text: `Put ${pageTitle((page as { title?: unknown }).title, a.piece.name)}`, page: a.piece.name });
       announce(a.piece);
       checkAll();
       const now = pieces.get(a.piece.key)!;
@@ -921,6 +947,8 @@ function fixerLane() {
   lane('fixer', {
     label: 'Fixer', model: modelLabel(modelFor('FIX')), state: on.length ? 'working' : [...pieces.values()].some((p) => p.attempts) ? 'done' : 'waiting',
     text: on.length ? `Fixing ${on.map((p) => `${labelOf(p)}${p.attempts > 1 ? ` · try ${p.attempts}` : ''}`).join(', ')}` : `${[...pieces.values()].filter((p) => p.attempts).length} pieces repaired`,
+    // the pages the fixers are on now (a view fragment or the 404 page has no place of its own on the Build page)
+    pages: on.flatMap((p) => (p.kind === 'page' ? [p.name] : p.kind === 'chrome' ? [`area:${p.name}`] : [])),
   });
 }
 
@@ -1045,6 +1073,12 @@ const appLive = {
   stale: new Map<string, { sig: string; n: number }>(),
   /** `id|sig` of pages with a [param] whose address no picture has shown a link to yet (tried again after the next one) */
   waiting: new Set<string>(),
+  /** the end: no new pictures (the rest are taken after the launch, OWED_FILE) */
+  closing: false,
+  /** every planned page was ready (said once): a round then goes at once, with no wait */
+  allReady: false,
+  /** page id → the version of it whose route was last warmed (a GET, so a first visit doesn't compile it) */
+  warmed: new Map<string, string>(),
 };
 
 /** Each piece's last clean JSON: shown live while a newer version of it is fixed. */
@@ -1154,10 +1188,39 @@ function markShown(m: Manifest) {
   }
 }
 
+/** Every planned page is ready and clean, and no fixer is at work or queued: what the app shows now is its last version. */
+function allPagesReady(): boolean {
+  return plan.pages.length > 0 && !fixRuns.size && !fixQueue.length && plan.pages.every((pg) => cleanPiece(pieces.get(pieceKey('page', pg.id))));
+}
+
 function scheduleAppLive() {
   if (!appLive.on || appLive.halted || appLive.failures >= 2 || abort.signal.aborted || changing) return;
   appLive.wanted = true;
-  if (!appLive.timer && !appLive.running) appLive.timer = setTimeout(pumpAppLive, LIVE_BUILD_WAIT);
+  // the last page ready: its round goes now, not a debounce later, so the final write (and the compiler's pass after
+  // it) is under way while the end's checks run
+  const now = allPagesReady();
+  if (now && !appLive.allReady) {
+    appLive.allReady = true;
+    log(`live app: all ${plan.pages.length} pages ready — the last round goes at once`);
+    // the end's demo-data repair, done now while the last writer finishes its turn (the end skips it if nothing changed)
+    setTimeout(() => {
+      const a = appLive.args;
+      if (!a || endChecks || abort.signal.aborted || changing) return;
+      const t0 = Date.now();
+      try {
+        const n = repairData(a);
+        log(`end: the demo data checked ahead (${n} repair${n === 1 ? '' : 's'}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      } catch (e) {
+        repairedKey = '';
+        log(`end: the demo data check ahead failed: ${(e as Error).message}`);
+      }
+    }, 0);
+  }
+  if (now && appLive.timer) {
+    clearTimeout(appLive.timer);
+    appLive.timer = null;
+  }
+  if (!appLive.timer && !appLive.running) appLive.timer = setTimeout(pumpAppLive, now ? 0 : LIVE_BUILD_WAIT);
 }
 
 function pumpAppLive() {
@@ -1203,10 +1266,14 @@ async function appLiveRound() {
   const a = appLive.args!;
   const spec = liveSpec;
   if (!spec) return;
+  const r0 = Date.now();
   let now = appNow();
   if (!now?.real.length) return;
   let fp = fingerprint(now.m);
-  if (fp === appLive.lastFp && !appLive.dirty) return;
+  if (fp === appLive.lastFp && !appLive.dirty) {
+    if (appLive.allReady) log(`live app: a round with nothing new (${now.real.length} of ${plan.pages.length} pages)`);
+    return;
+  }
   // the demo data as it is now (a repair writes it)
   spec.reseed();
   let made = spec.plan(now.m);
@@ -1265,14 +1332,15 @@ async function appLiveRound() {
     if (appLive.generatedAt.get(id)?.sig !== sig) appLive.generatedAt.set(id, { sig, at });
   }
   for (const id of [...appLive.generatedAt.keys()]) if (!now.real.includes(id)) appLive.generatedAt.delete(id);
-  log(`live app: ${how} in ${((Date.now() - t0) / 1000).toFixed(1)} s · ${now.real.length} of ${plan.pages.length} pages live`);
+  log(`live app: ${how} in ${((Date.now() - t0) / 1000).toFixed(1)} s (planned in ${((t0 - r0) / 1000).toFixed(1)} s) · ${now.real.length} of ${plan.pages.length} pages live`);
   if (!appLive.started) {
     appLive.started = true;
     emit({ type: 'build.live' });
-    // the code compiled from now (at low priority, so the app's own start comes first): the end needs its verdict
+    // the code compiled from now: the end needs its verdict
     startTypeWatch(a);
     void appUp(a);
   }
+  warmRoutes();
   pumpPhotos();
 }
 
@@ -1287,7 +1355,45 @@ async function appUp(a: Args) {
   if (appLive.photo && !appLive.halted) {
     appLive.photos = new PageShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(appLive.shown ?? assemble()), paths: plan.pages.map((p) => p.path) });
   }
+  warmRoutes();
   pumpPhotos();
+}
+
+/** Routes being warmed now, and the addresses waiting for it. */
+const WARM_AT_ONCE = 2;
+let warming = 0;
+const warmQueue: string[] = [];
+
+/**
+ * Each page the running app shows a new version of, opened once in the background (a plain GET, its body read and
+ * dropped): the dev server compiles a route on its first visit, so its picture, the launch and the person's first click
+ * don't wait for that. Only while the app answers; a page with a [param] has no one address and is left to its picture.
+ */
+function warmRoutes() {
+  const m = appLive.shown;
+  if (!appLive.up || appLive.halted || abort.signal.aborted || !m) return;
+  for (const [id, g] of appLive.generatedAt) {
+    if (appLive.warmed.get(id) === g.sig) continue;
+    appLive.warmed.set(id, g.sig);
+    const p = shotPageOf(m, id);
+    if (p && PageShots.can(p) && !warmQueue.includes(p.path)) warmQueue.push(p.path);
+  }
+  pumpWarm();
+}
+
+function pumpWarm() {
+  const port = appLive.args?.webPort;
+  while (port && warming < WARM_AT_ONCE && warmQueue.length && !appLive.halted && !abort.signal.aborted) {
+    const at = warmQueue.shift()!;
+    warming++;
+    void fetch(`http://localhost:${port}${at}`, { signal: AbortSignal.timeout(60_000), redirect: 'manual' })
+      .then((r) => r.arrayBuffer())
+      .catch(() => undefined)
+      .finally(() => {
+        warming--;
+        pumpWarm();
+      });
+  }
 }
 
 /** Pages owed a picture: the running app shows a version of them no picture has (and none is waiting or out of tries). */
@@ -1308,7 +1414,7 @@ const PHOTOS_AT_ONCE = 2;
  * page whose address needs a record ([id]) waits for a link to one on a page photographed before it.
  */
 function pumpPhotos() {
-  while (appLive.photos && !abort.signal.aborted && appLive.shooting.size < PHOTOS_AT_ONCE) {
+  while (appLive.photos && !appLive.closing && !abort.signal.aborted && appLive.shooting.size < PHOTOS_AT_ONCE) {
     const before = appLive.shooting.size;
     void shootOne();
     if (appLive.shooting.size === before) break;
@@ -1362,7 +1468,7 @@ process.on('exit', () => typeWatch?.stop());
 
 function startTypeWatch(a: Args) {
   if (typeWatch || changing) return;
-  const w = new TypeWatch(ROOT, a.slug, (errors) => onTypePass(a, errors));
+  const w = new TypeWatch(ROOT, a.slug, (errors) => onTypePass(a, errors), (line) => log(`live app: ${line}`));
   if (!w.start()) return;
   typeWatch = w;
   log('live app: its code is compiled as it is written (tsc --watch)');
@@ -1451,22 +1557,75 @@ async function appLiveHalt() {
 }
 
 /**
- * The end: the pages not photographed yet (or changed since) get their picture while the code's verdict comes (`until`),
- * and 3 s more at most (10 s in all): the launch never waits on pictures. Then the browser closes.
+ * The last pages into the running app at once (no debounce), then no more rounds: the final write lands while the end's
+ * checks run, and the compiler's pass after it is under way before the verdict is asked for. A round that fails leaves
+ * the rest to the end's own write (as a halt alone does). Only once the live app was generated: before that, the end's
+ * app:gen does it all.
  */
-async function appLiveFinish(until: Promise<unknown> = Promise.resolve()) {
-  await appLiveHalt();
-  let verdictAt = 0;
-  void until.finally(() => { verdictAt = Date.now(); });
-  for (const end = Date.now() + 10_000; appLive.photos && Date.now() < end && (appLive.shooting.size || photosOwed().length); ) {
-    if (verdictAt && Date.now() - verdictAt > 3_000) break;
-    pumpPhotos();
-    await nap(300);
+async function appLiveFlush() {
+  appLive.halted = true;
+  if (appLive.timer) clearTimeout(appLive.timer);
+  appLive.timer = null;
+  await appLive.running;
+  if (!appLive.on || !appLive.started || appLive.failures >= 2 || abort.signal.aborted || changing) return;
+  const t0 = Date.now();
+  const round = appLiveRound();
+  appLive.running = round.then(() => undefined, () => undefined);
+  try {
+    await round;
+    log(`live app: final round in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  } catch (e) {
+    appLive.failures++;
+    log(`live app: the final round failed (${(e as Error).message}); the end writes the rest`);
+  } finally {
+    appLive.running = null;
   }
-  const left = photosOwed().length;
-  if (left) log(`live app: ${left} page${left === 1 ? '' : 's'} not photographed before the launch`);
-  await appLive.photos?.close().catch(() => undefined);
+}
+
+/** How long the launch waits for a picture being taken when the build ends (the rest are taken after it). */
+const PHOTO_GRACE_MS = 1_000;
+
+/**
+ * The end: no new pictures (Turbopack compiling routes for them would starve the compiler whose verdict the launch waits
+ * for); the ones being taken get PHOTO_GRACE_MS to finish, then the browser closes. The pages still owed a picture are
+ * handed to the worker (OWED_FILE), which takes them after `done`: the launch never waits on pictures.
+ */
+async function appLiveFinish() {
+  await appLiveHalt();
+  appLive.closing = true;
+  for (const end = Date.now() + PHOTO_GRACE_MS; appLive.shooting.size && Date.now() < end; ) await nap(100);
+  const owed = photosOwed();
+  const links = appLive.photos?.linksSeen() ?? {};
+  // closing a browser mid-navigation took 10 s on a busy machine (2026-11-26): not waited for past half a second (the process
+  // ends soon after, and Playwright closes what it launched as it does)
+  const closing = appLive.photos?.close().catch(() => undefined);
   appLive.photos = null;
+  await Promise.race([closing, nap(500)]);
+  if (owed.length) log(`live app: ${owed.length} page${owed.length === 1 ? '' : 's'} not photographed before the launch — taken after it`);
+  handOffPhotos(owed.map(([id]) => id), links);
+}
+
+/** The pages owed a picture at the launch, for the worker to take after `done` (build-shots.ts takeOwed). */
+function handOffPhotos(ids: string[], links: Record<string, string[]>) {
+  const a = appLive.args;
+  const m = appLive.shown;
+  const file = a ? path.join(a.dir, OWED_FILE) : '';
+  try {
+    // (an app that never answered while the pages were written is photographed too: the worker's preview is up by then)
+    if (!a || !m || !appLive.photo || !ids.length) {
+      if (file && existsSync(file)) rmSync(file);
+      return;
+    }
+    const may = rolesFor(m);
+    const pages = ids.flatMap((id) => {
+      const s = shotPageOf(m, id);
+      return s ? [{ ...s, may: may(s) }] : [];
+    });
+    const owed: OwedShots = { job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, paths: plan.pages.map((p) => p.path), links, pages };
+    writeFileSync(file, JSON.stringify(owed));
+  } catch (e) {
+    log(`live app: the pictures owed could not be handed on: ${(e as Error).message}`);
+  }
 }
 
 /* ---------- what a reader would notice: measured on the running app, one polish round ---------- */
@@ -1723,7 +1882,7 @@ async function ladder() {
 function backOut(): number {
   if (!whole) return 0;
   let n = 0;
-  for (const e of whole.checkWithModel(assemble()).verdict.errors) {
+  for (const e of wholeCheck().errors) {
     if (e.owner.kind === 'entity' && patches.delete(e.owner.model)) {
       n++;
       log(`resolve: backed out the writers' additions to ${e.owner.model} (${e.message})`);
@@ -1762,7 +1921,7 @@ function remaining(): string[] {
   checkAll();
   const failed = [...pieces.values()].filter((p) => p.state === 'failed' || p.errors.length || p.zod.length).map((p) => `${p.key}: ${p.errors[0] ?? p.zod[0] ?? 'failed'}`);
   const missing = plan.pages.filter((pg) => !pieces.has(pieceKey('page', pg.id))).map((pg) => `page:${pg.id}: never written`);
-  const v = whole ? whole.checkWithModel(assemble()).verdict : last;
+  const v = whole ? wholeCheck() : last;
   const loose = v.errors.filter((e) => !keyOf(e.owner)).map((e) => `${pointer(e.where)}: ${e.message}`);
   return [...failed, ...missing, ...loose, ...(v.ran ? [] : ['the generator could not read the app'])];
 }
@@ -1772,14 +1931,45 @@ function remaining(): string[] {
  * backed out, every piece still failing through the ladder — in rounds, until nothing is left or nothing changes.
  * Returns what is still wrong (a workflow, the plan itself): only that stops a build, as `unresolved`.
  */
+/** The whole check (data model and all) of the app as it stands; at the end, not run again on what it last saw. */
+let wholeMemo: { key: string; v: Verdict } | null = null;
+function wholeCheck(): Verdict {
+  const m = assemble();
+  const key = endChecks ? checkKey(m) : '';
+  if (endChecks && wholeMemo?.key === key) return wholeMemo.v;
+  const v = whole!.checkWithModel(m).verdict;
+  if (endChecks) wholeMemo = { key, v };
+  return v;
+}
+
+/**
+ * The demo data repaired to fit the app as it stands (seed-fix.ts, ~2 s on a 24-page app): run once every page is ready,
+ * while the last writer finishes its turn, and at the end only if the app changed since (`repairedKey`).
+ */
+let repairedKey = '';
+function repairData(a: Args): number {
+  if (!whole) return 0;
+  if (checkKey(assemble()) === repairedKey) return 0;
+  const n = repairDemoData(ROOT, a.slug, whole, assemble(), log).length;
+  if (n) checkEpoch++;
+  repairedKey = checkKey(assemble());
+  return n;
+}
+
 async function resolveAll(a: Args, rounds = 2): Promise<string[]> {
   for (let round = 1; round <= rounds && !abort.signal.aborted; round++) {
-    const acted = repairDemoData(ROOT, a.slug, whole!, assemble(), log).length + backOut();
+    const r0 = Date.now();
+    const acted = repairData(a) + backOut();
+    if (acted) checkEpoch++;
+    const r1 = Date.now();
     checkAll();
     await settle();
+    const r2 = Date.now();
     await ladder();
     await settle();
+    const r3 = Date.now();
     const left = remaining();
+    log(`end: resolve round ${round} — repair ${((r1 - r0) / 1000).toFixed(1)} s, check ${((r2 - r1) / 1000).toFixed(1)} s, ladder ${((r3 - r2) / 1000).toFixed(1)} s, remaining ${((Date.now() - r3) / 1000).toFixed(1)} s`);
     if (!left.length) return [];
     log(`resolve round ${round}: ${left.length} left — ${left.slice(0, 3).join(' · ')}`);
     if (!acted && round > 1) break;
@@ -1956,7 +2146,7 @@ function draftOf(w: Writer) {
     if (!seen.has(id) && !pieces.has(pieceKey('page', id))) {
       seen.add(id);
       emit({ type: 'build.page', op: 'put', id, title, path: pageOf(id)?.path, surface: pageOf(id)?.surface, ...(pageOf(id)?.roles ? { roles: pageOf(id)!.roles } : {}), sketch: [], state: 'writing', by: w.id });
-      lane(w.id, { state: 'working', text: `Writing ${title}` });
+      lane(w.id, { state: 'working', text: `Writing ${title}`, page: id });
       activity();
     }
     emit({ type: 'build.draft', page: id, title, writer: w.id, sketch: sketchOf(page, ctx()) });
@@ -1973,7 +2163,9 @@ function activity() {
 }
 
 async function write(w: Writer, system: string, onStart?: () => void) {
-  lane(w.id, { label: w.label, model: modelLabel(modelFor('BUILD')), state: 'working', text: `Starting on ${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
+  // its pages, in its order: the area's header and footer first (its task sets them first), each page by id; a change writes any page and lists none
+  const mine = w.surface === '*' ? undefined : [...(w.chrome ? [`area:${w.surface}`] : []), ...w.pages.map((p) => p.id)];
+  lane(w.id, { label: w.label, model: modelLabel(modelFor('BUILD')), state: 'working', text: `Starting on ${w.pages.length} page${w.pages.length === 1 ? '' : 's'}`, page: undefined, pages: mine });
   const agent: Agent = {
     name: `writer ${w.id.slice(1)}`, model: modelFor('BUILD'), effort: effort('GENERATE'), maxTurns: w.pages.length * 2 + 8,
     // an hour when the Preview's changes run on the same model: they start from this same prompt (saved by main). On
@@ -1990,7 +2182,7 @@ async function write(w: Writer, system: string, onStart?: () => void) {
     log(`${w.id}: ${(e as Error).message}`);
   }
   const left = w.pages.filter((p) => !pieces.has(pieceKey('page', p.id))).length;
-  lane(w.id, { state: left ? 'failed' : 'done', text: left ? `${left} page${left === 1 ? '' : 's'} not written` : `${w.pages.length} page${w.pages.length === 1 ? '' : 's'} written` });
+  lane(w.id, { state: left ? 'failed' : 'done', text: left ? `${left} page${left === 1 ? '' : 's'} not written` : `${w.pages.length} page${w.pages.length === 1 ? '' : 's'} written`, page: undefined });
   activity();
 }
 
@@ -3016,10 +3208,11 @@ function absorbSpec(a: Args, stage: 'data' | 'end'): void {
   if (absorbed === 'end' || absorbed === stage) return;
   if (absorbed === 'data') {
     absorbed = 'end';
-    refreshMaps(a);
+    if (refreshMaps(a)) checkEpoch++;
     return;
   }
   absorbed = stage;
+  checkEpoch++;
   const fresh = specOnDisk(ROOT, a.slug);
   if (fresh.manifest?.backend?.entities?.length && fresh.manifest.frontend?.design) manifest = fresh.manifest;
   seeded = fresh.users;
@@ -3186,19 +3379,35 @@ async function main() {
   await settle();
   // the cost limit or Stop: the build ends here (what it accepted is kept: it can continue from here)
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
+  const e0 = Date.now();
+  const lap = (what: string, from: number) => log(`end: ${what} in ${((Date.now() - from) / 1000).toFixed(1)} s`);
+  endChecks = true;
+  // the last page into the running app now, beside the end's checks (the flush below writes what they change)
+  if (allPagesReady() && appLive.on && !appLive.running && appLive.started && !appLive.halted) {
+    appLive.wanted = true;
+    pumpAppLive();
+  }
   // every component the person asked for is on a page: what isn't goes back to a writer once, then is told as a gap
   await componentRound(writerSystem, writerCount);
+  lap('components', e0);
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
   // following a Spec: the app is generated only after it has ended, from what it finished with
+  const e1 = Date.now();
   if (a.follow) await joinSpec(a);
+  lap('the Spec joined', e1);
 
   // the end: whatever is still wrong is resolved, not stopped on — the demo data repaired, a writer's addition the
   // check refuses backed out, a piece out of fixes rewritten fresh and then simplified
+  const e2 = Date.now();
   const left = await resolveAll(a);
+  lap('resolved', e2);
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
   if (left.length) fail(`The build can't resolve ${left.length} problem${left.length === 1 ? '' : 's'} by itself: ${left.slice(0, 3).join(' · ').slice(0, 500)}`, 2, 'unresolved', stuckAt());
   if (simplified.size) emit({ type: 'note', text: `Simplified ${simplified.size} piece${simplified.size === 1 ? '' : 's'} to keep the build going: ${[...simplified.values()].map((x) => x.title).join(', ')} — each can be redesigned from the Build page` });
-  await appLiveHalt();
+  // the last pages into the running app now (the round a debounce would have run), then the end
+  const e3 = Date.now();
+  await appLiveFlush();
+  lap('final live round', e3);
   await assembleAndGenerate(a);
 }
 
@@ -3314,16 +3523,35 @@ function compileMessage(a: Args, p: Piece, e: string): string {
 }
 
 /**
+ * How long the launch waits for the running compiler's pass on the last write. A pass over the whole web app takes 15–100 s
+ * on a busy machine (measured 2026-11-26: the first pass 104 s, the one after the last write 22 s), longer than the pages
+ * take to write, so the launch doesn't wait for it: past this, the app launches and the web code as written last is
+ * compiled after `done` (COMPILE_AFTER, the worker; what it finds is in the job's QA). Every pass that finished while the
+ * pages were written already sent what it found to a fixer (onTypePass). STUDIO_LAUNCH_COMPILE=wait: the launch waits
+ * for that pass, as before.
+ */
+const VERDICT_WAIT_MS = Number(process.env.STUDIO_VERDICT_WAIT_MS) || 300;
+const LAUNCH_WAITS_FOR_COMPILE = process.env.STUDIO_LAUNCH_COMPILE === 'wait';
+/** The parts the worker compiles after `done` (in the job's folder): the launch didn't wait for their verdict. */
+const COMPILE_AFTER = 'compile-after.json';
+
+/**
  * The web code's verdict: the running compiler's (TypeWatch) on the last write, else one compile; the API's only if its
- * code changed since it last compiled clean.
+ * code changed since it last compiled clean. A pass that doesn't come within VERDICT_WAIT_MS is left for after the launch.
  */
 async function compileVerdict(a: Args): Promise<{ errors: string[]; timedOut: string[] }> {
   await apiChecking;
   const apiSame = !!apiChecked && sourceStamp(ROOT, a.slug, 'api') === apiChecked;
-  const watched = typeWatch?.running ? await typeWatch.after(appLive.lastCode, 120_000) : null;
-  if (watched) log(`type check: the web code as the running compiler saw it after the last write${apiSame ? '; the API is as it compiled during the build' : ''}`);
+  const watching = !!typeWatch?.running;
+  const watched = watching ? await typeWatch!.after(appLive.lastCode, LAUNCH_WAITS_FOR_COMPILE ? 120_000 : VERDICT_WAIT_MS) : null;
+  const later = !watched && watching && !!typeWatch?.running && !LAUNCH_WAITS_FOR_COMPILE;
+  rmSync(path.join(a.dir, COMPILE_AFTER), { force: true });
+  if (later) {
+    writeFileSync(path.join(a.dir, COMPILE_AFTER), JSON.stringify({ slug: a.slug, parts: ['web'] }));
+    log(`type check: no pass on the last write within ${(VERDICT_WAIT_MS / 1000).toFixed(1)} s (the last finished ${typeWatch?.last ? `in ${((typeWatch.last.endedAt - typeWatch.last.startedAt) / 1000).toFixed(1)} s` : 'never'}): the launch doesn't wait, the web is compiled after it`);
+  } else if (watched) log(`type check: the web code as the running compiler saw it after the last write${apiSame ? '; the API is as it compiled during the build' : ''}`);
   else if (apiSame) log('type check: the API is as it compiled during the build: only the web is checked');
-  const parts = [...(watched ? [] : ['web' as const]), ...(apiSame ? [] : ['api' as const])];
+  const parts = [...(watched || later ? [] : ['web' as const]), ...(apiSame ? [] : ['api' as const])];
   const once = parts.length ? await typeCheck(ROOT, a.slug, undefined, parts) : { errors: [], timedOut: [] };
   return { errors: [...(watched ?? []), ...once.errors], timedOut: once.timedOut };
 }
@@ -3399,7 +3627,9 @@ async function launchChecks(a: Args, m: Manifest, file: string, round: number): 
   markShown(m);
   emit({ type: 'activity', text: 'Compiling the generated code' });
   const verdict = compileVerdict(a);
-  const [typed] = await Promise.all([verdict, appLiveFinish(verdict)]);
+  const t0 = Date.now();
+  const [typed] = await Promise.all([verdict, appLiveFinish()]);
+  log(`type check: the verdict in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   if (typed.timedOut.length) log(`type check: ${typed.timedOut.join(' and ')} didn't finish in time, so it says nothing either way`);
   if (typed.errors.length) {
     for (const e of typed.errors.slice(0, 40)) log(`type error: ${e}`);

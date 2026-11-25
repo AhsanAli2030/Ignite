@@ -27,7 +27,7 @@ const tbl = (page: Page, model: string) => page.locator(`.s-bc [data-key="table:
 const cards = (page: Page) => page.locator('.s-bc [data-key^="page:"]');
 const writing = (page: Page) => page.locator('.s-bc [data-key^="page:"][data-state="writing"]');
 const canvas = (page: Page) => page.locator('.s-build-map .s-bc .react-flow__viewport');
-/** A scene of the head's rail by its label, which reads as the label then its count ("Pages1 / 8", "Data model4 tables"). */
+/** A scene of the head's rail by its label, which reads as the label then its count ("Pages1 / 8", "Database4 tables"). */
 const scene = (page: Page, label: string) => page.locator('ol.s-build-rail > li').filter({ hasText: new RegExp(`^${label}`) });
 /** A press on a piece of the canvas: the whole of it is brought into view first (Overview), as the camera may be on another scene. */
 async function press(page: Page, key: string) {
@@ -51,7 +51,7 @@ const fromScratch = (page: Page) => page.route(BRIEF, async (route) => {
 });
 
 /** What the page's tracker has seen (`track`). Page keys are `page:<id>`, a table's `table:<Model>`. */
-type Snap = { entering: Record<string, number>; changed: Record<string, number>; gone: string[]; pages: Record<string, string[]> };
+type Snap = { entering: Record<string, number>; changed: Record<string, number>; gone: string[]; pages: Record<string, string[]>; came: Record<string, number> };
 type Trace = Snap & {
   /** The Brief view's map (still the flow map): each piece's state as it last was drawn, before the Build canvas was. */
   brief: Record<string, string>;
@@ -72,16 +72,17 @@ type Trace = Snap & {
 /**
  * Kept in the page from where it is run (`watchCanvas`, or from its load, `traceMaps`), by what it sees change, which polling from outside cannot: on the
  * Build canvas, each piece (`.s-bc [data-key]`) that took an entering class (world-pop, world-fade, world-draw, world-fill, as a table fills) or its change
- * class, each piece that left the canvas after it was there, each page card's `data-state` as it went, the most being written at once, the keys at the first
+ * class, each piece that left the canvas after it was there, when each piece was first drawn (`came`, ms from the start), each page card's `data-state` as it went, the most being written at once, the keys at the first
  * frame, `data-accent`; on the thread, what the plan's turn listed as to do.
  */
 function track() {
-  const tr: Trace = { entering: {}, changed: {}, gone: [], pages: {}, brief: {}, first: null, atFirst: null, most: 0, accent: [], atWritten: null, pending: [], approval: false };
+  const tr: Trace = { entering: {}, changed: {}, gone: [], pages: {}, came: {}, brief: {}, first: null, atFirst: null, most: 0, accent: [], atWritten: null, pending: [], approval: false };
+  const t0 = performance.now();
   (window as unknown as { __tr: Trace }).__tr = tr;
   const BUILD = '.s-build-map .s-bc';
   const was = new WeakMap<Element, string>();
   let present = new Set<string>();
-  const snap = (): Snap => JSON.parse(JSON.stringify({ entering: tr.entering, changed: tr.changed, gone: tr.gone, pages: tr.pages }));
+  const snap = (): Snap => JSON.parse(JSON.stringify({ entering: tr.entering, changed: tr.changed, gone: tr.gone, pages: tr.pages, came: tr.came }));
   const scan = () => {
     if (document.querySelector('.s-thread .k-approval[data-kind="plan"][data-state="waiting"]')) tr.approval = true;
     const build = document.querySelector(BUILD), brief = document.querySelector('.s-brief-map .s-fm-board');
@@ -94,6 +95,7 @@ function track() {
       const key = el.dataset.key!, c = el.getAttribute('class') ?? '';
       const ph = /\bworld-(pop|fade|draw|fill)\b/.test(c) ? 'enter' : /\bworld-change\b/.test(c) ? 'change' : /\bworld-leave\b/.test(c) ? 'leave' : '';
       now.add(key);
+      if (!(key in tr.came)) tr.came[key] = Math.round(performance.now() - t0);
       if (ph === 'enter') enter.push(key);
       if (ph === 'leave') leave.push(key);
       if (ph !== (was.get(el) ?? '')) {
@@ -195,7 +197,7 @@ test.describe('the plan on the Build view', () => {
     });
     await expect(card(page)).toBeVisible({ timeout: 70_000 });
     const { run, cut } = await page.evaluate(() => (window as unknown as { __cuts: { run: number; cut: string[] } }).__cuts);
-    expect(run, 'colour changes of the canvas’s pieces in the run (there was something to cut)').toBeGreaterThan(8);
+    expect(run, 'colour changes of the canvas’s pieces in the run (there was something to cut)').toBeGreaterThan(4);   // (the build film plays the database, the demo data and the look as scenes of their own: fewer pieces ease their colour on the way)
     expect(cut, 'transitions ended early with nothing in their place').toEqual([]);
   });
 
@@ -250,13 +252,13 @@ test.describe('the plan on the Build view', () => {
   test('what the interview left open does not stop the approval: the Brief view shows its notes, and the Build canvas draws the plan page by page with no note on it', async ({ page, request }) => {
     test.setTimeout(90_000);
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true } })).ok()).toBe(true);
-    const questions = [['Who hears about changes?', 'page:appointments'], ['Do leave days count as covered?', 'rec:appointment']];
+    const questions = [['Who hears about changes?', 'role:patient'], ['Do leave days count as covered?', 'rec:appointment']];
     expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { patches: questions.map(([text, about]) => ({ path: 'openQuestions.-', value: { text, label: text, about } })) } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=brief');
-    const card = page.getByRole('group', { name: 'The brief is ready to build' });
-    await expect(card.locator('.k-approval__meta')).toContainText('2 questions still open');
-    await expect(page.locator('.s-brief-canvas [data-note]')).toHaveCount(2);   // (an app's Brief view draws its notes on the canvas)
-    await card.getByRole('button', { name: /Approve and build/ }).click();
+    const approveNow = page.locator('.s-brief-approve:not([data-held])');
+    await expect(approveNow).toBeVisible();   // an open question is not a block: Approve and build waits for nothing (spec C5)
+    await expect(page.locator('.s-brief-canvas [data-note]')).toHaveCount(2);   // (an app's Brief view draws its notes on the film: on the patient's card, on the appointment's workflow)
+    await approveNow.click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     // removed: the Build map's notes for the questions still open, through the plan and never over a page (the canvas draws no note)
     await expect(canvas(page)).toBeAttached();
@@ -273,9 +275,9 @@ test.describe('the plan on the Build view', () => {
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'ready');
     // the head's scenes say what the plan holds (an app's head has no counts): its tables and its site map, and the pages not begun
     await expect(page.locator('.s-build-counts')).toHaveCount(0);
-    await expect(scene(page, 'Data model')).toContainText('4 tables');
+    await expect(scene(page, 'Database')).toContainText('4 tables');
     await expect(scene(page, 'Site map')).toContainText('8 pages');
-    await expect(scene(page, 'Pages')).toHaveText('Pages—');
+    await expect(scene(page, 'Pages')).toHaveText('Pages');   // (no count yet: the pages are to come)
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' })).toHaveAttribute('aria-pressed', 'true');
     await expect(card(page)).toContainText('8 pages · 4 kinds of things');
     await expect(page.locator('.k-composer__hint')).toContainText('to approve');
@@ -377,7 +379,8 @@ test.describe('the plan on the Build view', () => {
     const views = page.getByRole('group', { name: 'View' });
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live', { timeout: 10_000 });
     await views.getByRole('button', { name: 'Brief' }).click();
-    await expect(page.locator('.s-brief-doc')).toBeVisible();
+    await expect(page.locator('.s-brief-canvas')).toBeVisible();   // an app's Brief view: the film, its brief in the drawer
+    await expect(page.locator('.s-brief-doc')).toBeAttached();
     await page.waitForTimeout(3000);
     await views.getByRole('button', { name: 'Build' }).click();
     await expect(canvas(page)).toBeAttached();
@@ -1164,7 +1167,7 @@ test.describe('the spec number in the thread', () => {
     let asked = 0;
     await page.route((u) => u.pathname === `${MOCK}/projects/harbour/spec`, (r) => { asked++; return r.fallback(); });
     await page.goto('/p/harbour?view=brief');
-    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeAttached();   // (an app's brief is in its drawer)
     await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
     await expect(canvas(page)).toBeAttached();
     await expect(card(page)).toContainText('spec v1');
@@ -1208,12 +1211,16 @@ test.describe('one run: the plan and its build together', () => {
     const errors = consoleErrors(page);
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=brief');
-    await page.getByRole('group', { name: 'The brief is ready to build' }).getByRole('button', { name: /Approve and build/ }).click();
+    await page.locator('.s-brief-approve').click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await expect(canvas(page)).toBeAttached();
-    // what the app keeps was made from the brief: it is on this canvas from the start, and the plan, which tells the same tables, does not draw it again
-    for (const m of TABLES) await expect(tbl(page, m)).toBeVisible();
+    // the build takes the stage: the conversation slides away (folded for this visit only, never saved) and the head offers it back
+    await expect(page.locator('.s-convo')).toHaveAttribute('data-folded', '', { timeout: 5_000 });
+    await expect(page.locator('.s-bh__chat')).toHaveText('Show chat');
+    expect(await page.evaluate(() => localStorage.getItem('studio-pane-chat'))).toBeNull();
+    // what the app keeps was made from the brief: the database scene draws its tables after Approve (once each), and the plan, which tells the same tables, does not draw them again
     const seen = await watchCanvas(page);
+    for (const m of TABLES) await expect(tbl(page, m)).toBeVisible({ timeout: 30_000 });
     // the jobs as the worker makes them: the plan approved at its creation, its build beside it
     const jobs = (await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { id: string; kind: string; ref: string | null; approvedAt: string | null }[];
     const spec = jobs.find((j) => j.kind === 'SPEC')!;
@@ -1230,12 +1237,15 @@ test.describe('one run: the plan and its build together', () => {
     await expect(thread(page).locator('.k-steps:not([aria-label="Pages"])')).toHaveCount(2, { timeout: 15_000 });   // (the build's pages are one step: their own list is folded in it)
     await expect(writing(page)).toHaveCount(1, { timeout: 15_000 });
     await expect(page.locator('.s-bc [data-key^="page:"][data-state="ready"]').first()).toBeVisible({ timeout: 30_000 });
-    await expect(scene(page, 'Pages')).toHaveText(/^Pages[1-8] \/ 8$/);
+    await expect(scene(page, 'Pages')).toHaveText(/^Pages[1-8] of 8 pages$/);
     const { approval, pages, most, entering } = await seen();
     expect(approval, 'Approve the plan and build never shows in a run that builds by itself').toBe(false);
     expect(wentBack(pages), 'a page the build has made is never drawn by the plan again').toEqual([]);
     expect(most, 'the mock writes one page at a time').toBe(1);
-    expect(Object.keys(entering).filter((k) => k.startsWith('table:')), 'a table the brief made is never drawn in again').toEqual([]);
+    expect(Object.entries(entering).filter(([k, n]) => k.startsWith('table:') && n > 1), 'a table is drawn in once, in the database scene, never again').toEqual([]);
+    // (the thread above is read where the stage folded it away) Show chat brings the conversation back, and its composer is the build's
+    await page.locator('.s-bh__chat').click();
+    await expect(page.locator('.s-convo')).not.toHaveAttribute('data-folded', '');
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('placeholder', 'Tell me what to change while I work');
     expect(errors).toEqual([]);
   });
@@ -1295,12 +1305,17 @@ async function readyBrief(request: APIRequestContext, edit: (b: Brief) => void) 
   expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { data: b } })).ok()).toBe(true);
   return b;
 }
-const approve = (page: Page) => page.getByRole('group', { name: 'The brief is ready to build' }).getByRole('button', { name: /Approve and build/ }).click();
+const approve = (page: Page) => page.locator('.s-brief-approve').click();
 /** A record of the brief as the table the canvas draws for it (the model is the key, capitalised). */
 const modelOf = (key: string) => key[0].toUpperCase() + key.slice(1);
 
-test.describe('the Build view starts as the Brief’s canvas', () => {
-  test('Approve: the first frame of Build is the Brief’s canvas, with its tables, workflow, look, demo counts and screens as pages, none of them drawing in or leaving; the plan’s new pages come in, a screen it has no page for leaves, and no page card is drawn and then taken away', async ({ page, request }) => {
+/**
+ * The build film (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md §6, C8): after Approve the Build performs what the interview's film did not
+ * draw, in order: the database (its tables, gated on the database being made), the demo data, the look, the site map, then the pages as they are built. What the
+ * film drew (the workflows) is done "From your interview" and there from the first frame.
+ */
+test.describe('the build film after Approve', () => {
+  test('Approve: the workflows the interview drew are there from the first frame and do not draw in again; the database’s tables draw in once, then the demo data, the look and the site map, in that order; the plan’s new pages come in, a screen it has no page for leaves, and no page card is drawn and then taken away', async ({ page, request }) => {
     test.setTimeout(120_000);
     const errors = consoleErrors(page);
     // a real plan names its pages afresh (the Brief's `invoiceList` is its `invoices`), has pages the Brief does not (`appointments`) and none for some it has (`reports`)
@@ -1310,33 +1325,36 @@ test.describe('the Build view starts as the Brief’s canvas', () => {
     });
     const trace = await traceMaps(page);
     await page.goto('/p/harbour?view=brief');
-    // the Brief view's canvas: the renamed screen as a page, the canvas wearing the look made for the brief, the demo rows counted
-    await expect(page.locator('.s-brief-canvas [data-key="page:invoice-list"]:not(g)')).toBeAttached();
-    await expect(page.locator('.s-brief-canvas .theater')).toHaveAttribute('data-accent', 'app');
-    await expect(page.locator('.s-brief-canvas [data-key="counts"]')).toContainText('Clinic');
+    // the Brief view's film: no table, no page, no look (they are prepared in the background, and performed after Approve)
+    await expect(page.locator('.s-brief-canvas [data-key="flow:appointmentFlow"]:not(g)')).toBeAttached();
+    await expect(page.locator('.s-brief-canvas [data-key^="table:"], .s-brief-canvas [data-key^="page:"], .s-brief-canvas [data-key="look"], .s-brief-canvas [data-key="counts"]')).toHaveCount(0);
     await approve(page);
     await expect.poll(async () => !!(await trace()).atWritten, { timeout: 60_000 }).toBe(true);
     const tr = await trace(), first = tr.first!, seen = tr.atWritten!;
-    // removed: the pieces planned on the Brief view's map (an app's Brief view draws the canvas, which has no planned or raw pieces)
-    // the first frame of Build: what the Brief made, as it made it (its records as tables, its workflow, the look, the demo counts, its screens as pages), settled
-    for (const r of b.records) expect(first, `the Brief’s ${r.key} as a table`).toContain(`table:${modelOf(r.key)}`);
-    expect(first.some((k) => k.startsWith('flow:')), 'the Brief’s workflow').toBe(true);
-    expect(first).toEqual(expect.arrayContaining(['look', 'counts']));
-    for (const s of b.screens) expect(first, `the Brief’s ${s.key} screen as a page`).toContain(`page:${s.key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}`);   // (by its key in kebab, as a plan's page is)
-    expect(tr.atFirst, 'nothing draws in or leaves in the first frame').toEqual({ enter: [], leave: [] });
-    // what the brief made is the plan’s too (it tells the same tables and workflow): none of it draws in again, none leaves
-    for (const k of first.filter((x) => x.startsWith('table:') || x.startsWith('flow:') || x === 'look' || x === 'counts')) {
-      expect([k, seen.entering[k] ?? 0], `${k} is what the brief made: it does not draw in`).toEqual([k, 0]);
+    // the first frame with a table: the workflow the interview drew is already there, and never draws in again
+    expect(first.some((k) => k.startsWith('flow:')), 'the interview’s workflow').toBe(true);
+    for (const k of Object.keys(seen.came).filter((x) => x.startsWith('flow:'))) expect([k, seen.entering[k] ?? 0], `${k} was drawn by the interview’s film`).toEqual([k, 0]);
+    // the database: each of the Brief's records a table, drawn in once
+    for (const r of b.records) {
+      const k = `table:${modelOf(r.key)}`;
+      expect(seen.came[k], `the Brief’s ${r.key} as a table`).toBeDefined();
+      expect([k, seen.entering[k] ?? 0], `${k} draws in once`).toEqual([k, 1]);
       expect(seen.gone, `${k} does not leave`).not.toContain(k);
     }
-    // the site map: a screen the plan has a page for does not blink, one it has none for leaves, and a page only the plan has comes in
-    const had = first.filter((k) => k.startsWith('page:')).map((k) => k.slice(5));
-    for (const id of had.filter((x) => PLAN_PAGES.includes(x))) expect([id, seen.entering[`page:${id}`] ?? 0], 'a page that was the Brief’s screen does not draw in again').toEqual([id, 0]);
-    for (const id of had.filter((x) => !PLAN_PAGES.includes(x))) expect(seen.gone, `the Brief’s ${id} screen has no page in the plan`).toContain(`page:${id}`);
-    for (const id of PLAN_PAGES.filter((x) => !had.includes(x))) expect([id, seen.entering[`page:${id}`] ?? 0], 'a page only the plan has comes in').not.toEqual([id, 0]);
+    // then the demo data, the look and the site map, in that order
+    const at = (re: RegExp) => Math.min(...Object.entries(seen.came).filter(([k]) => re.test(k)).map(([, t]) => t));
+    expect(at(/^table:/)).toBeLessThanOrEqual(at(/^counts$/));
+    expect(at(/^counts$/)).toBeLessThanOrEqual(at(/^look$/));
+    expect(at(/^look$/)).toBeLessThanOrEqual(at(/^page:/));
+    // the site map: the plan's pages, the Brief's renamed screen by the plan's name; a screen it has no page for never shows; none is drawn and then taken away
+    await expect.poll(async () => { const now = await trace(); return PLAN_PAGES.filter((id) => !(`page:${id}` in now.came)); }, { message: 'the plan’s pages come in', timeout: 30_000 }).toEqual([]);
+    const all = await trace();
+    expect(Object.keys(all.came).filter((k) => (k === 'page:reports' || k === 'page:invoice-list') && !all.gone.includes(k)), 'a screen the plan has no page for does not stay').toEqual([]);
     for (const id of PLAN_PAGES) expect(seen.gone, `the ${id} page is never drawn and then taken away`).not.toContain(`page:${id}`);
     expect(wentBack(seen.pages)).toEqual([]);
     await expect(page.locator('.s-build-map .theater')).toHaveAttribute('data-accent', 'app');   // the look the brief made is worn
+    // the head's rail, in the film's order
+    await expect(page.locator('ol.s-build-rail > li')).toHaveText([/^Database/, /^Schema/, /^Demo data/, /^Look/, /^Site map/, /^Pages/, /^Launch/]);
     // the thread: what the brief made is done from the start, never to do
     expect(tr.pending).toEqual([]);
     const plan = thread(page).locator('.k-steps').first().locator('.k-step');   // the plan's, above the build's
@@ -1351,14 +1369,16 @@ test.describe('the Build view starts as the Brief’s canvas', () => {
     await readyBrief(request, (b) => { b.skeleton = 0; });
     const trace = await traceMaps(page);
     await page.goto('/p/harbour?view=brief');
-    await expect(page.locator('.s-brief-canvas [data-key="table:Appointment"]:not(g)')).toContainText('Starts at');   // the Brief's own fields
+    await expect(page.locator('.s-brief-canvas [data-key="flow:appointmentFlow"]:not(g)')).toBeAttached();   // the film draws the Brief's own lifecycle
+    await expect(page.locator('.s-brief-canvas [data-key^="table:"]')).toHaveCount(0);   // and never its tables
     await approve(page);
     await expect.poll(async () => !!(await trace()).atWritten, { timeout: 60_000 }).toBe(true);
     const tr = await trace(), seen = tr.atWritten!;
-    // removed: the first frame of Build holding the Brief's own fields as records (the canvas draws what compiles from the Brief, and a Brief without a skeleton compiles to nothing)
     expect(wentBack(seen.pages)).toEqual([]);
-    // the workflows play first, then the tables, within ten seconds of the site map: each table draws in, by then or soon after the first page is written
-    await expect.poll(async () => { const now = await trace(); return TABLES.filter((m) => !now.entering[`table:${m}`]); }, { message: 'every table draws in', timeout: 30_000 }).toEqual([]);
+    // the tables draw in as the plan tells them (the database scene cuts in once it is made): each one once
+    await expect.poll(async () => { const now = await trace(); return TABLES.filter((m) => !now.entering[`table:${m}`]); }, { message: 'every table draws in', timeout: 45_000 }).toEqual([]);
+    const end = await trace();
+    for (const m of TABLES) expect([m, end.entering[`table:${m}`]]).toEqual([m, 1]);
     expect(tr.pending.filter((x) => /look/.test(x)), 'the look was made with the brief').toEqual([]);
     await expect(thread(page).locator('.k-steps').first().locator('.k-step').nth(0)).toHaveAttribute('data-s', 'done');   // set up by the plan, as it ran
   });

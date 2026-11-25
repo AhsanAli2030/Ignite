@@ -1,19 +1,19 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, type OnApplicationShutdown } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { Prisma, type BuildJob, type JobKind, type Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AssetsService, assetKeys } from '../assets.service';
 import { approveBrief } from '../brief-write';
-import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
+import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth, jobDir } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService, assertWritable } from '../projects.service';
 import { checkSiteUrl, hostOf } from '../site/source-url';
 import { SiteService, siteOneRun } from '../site/site.service';
 import {
-  APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, briefReady, cleanSpecTitle, coverage, defaultSendTo, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, siteLookKey,
+  APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, briefReady, briefSchema, cleanSpecTitle, coverage, defaultSendTo, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, siteLookKey,
   type Brief, type JobEvent, type LiveEvent, type LiveJobEvent, type Note, type SiteAsset, type StoredJobEvent, type Target,
 } from '../shared';
 import { foundOn, withSources } from '../target';
@@ -56,66 +56,108 @@ const previewPorts = () => {
   return { from: 5100 + shift, to: 5998 + shift };
 };
 
+/** Stored events written together: those emitted within this long go to the database in one insert. */
+const SAVE_EVERY_MS = 100;
+/** A job's `usage` is stored (and relayed) at most this often: the latest figures, emitted at their time. */
+const USAGE_EVERY_MS = 500;
+/** The job row's turns and cost follow its `usage` at most this often. */
+const JOB_USAGE_EVERY_MS = 1_000;
+/** A busy machine can starve the DB pool for a few seconds: these are tried again before giving up. */
+const transient = (e: unknown) => /pool timeout|P2024|P2039|P1001|P1017|ECONNRESET|Connection lost/i.test(String((e as Error)?.message ?? e));
+
+type EventRow = { jobId: string; seq: number; type: string; data: Prisma.InputJsonValue; at: Date };
+/** An event relayed and not yet in the database: `saved` resolves its emit once it is. */
+type Unsaved = { row: EventRow; stored: StoredJobEvent; saved: () => void };
+
 /**
- * Builds as data: the job rows, their append-only event log (seq per job, stored, then broadcast
- * to SSE subscribers), approval into a queued job with reserved ports, retry and queued cancels.
- * Running jobs are driven by WorkerService.
+ * Builds as data: the job rows, their append-only event log (seq per job, relayed to SSE subscribers the moment it is
+ * emitted, stored in small batches right after), approval into a queued job with reserved ports, retry and queued
+ * cancels. Running jobs are driven by WorkerService.
  */
 @Injectable()
-export class JobsService {
+export class JobsService implements OnApplicationShutdown {
   private readonly log = new Logger('Jobs');
   readonly bus = new EventEmitter();
   private seqs = new Map<string, number>();
-  private chains = new Map<string, Promise<unknown>>();
+  /** A job whose last seq is being read from the database: its events wait for it, in the order they came. */
+  private loading = new Map<string, Promise<unknown>>();
+  /** Events relayed but not stored yet, by job: a page that connects meanwhile reads them from here (eventsAfter). */
+  private unsaved = new Map<string, Unsaved[]>();
+  /** Each job's store in progress: one batch at a time, in order. */
+  private saving = new Map<string, Promise<void>>();
+  private saveTimer: NodeJS.Timeout | null = null;
+  /** The job row's columns that follow its events (phase, error, title, reply, turns and cost), not written yet. */
+  private jobPatch = new Map<string, Prisma.BuildJobUpdateInput>();
+  private patchAt = new Map<string, number>();
+  private patchTimer = new Map<string, NodeJS.Timeout>();
+  /** When each job's `usage` was last emitted, and the latest one held back since (with its emit time and who waits on it). */
+  private usageAt = new Map<string, number>();
+  private usageHeld = new Map<string, { event: JobEvent; at: Date; waiters: ((e: StoredJobEvent) => void)[]; timer: NodeJS.Timeout }>();
   /** The last `error` stored for each job that has had one, with the seq it got: the same failure told again straight after is stored once. */
   private lastError = new Map<string, { message: string; seq: number }>();
   private queueing: Promise<unknown> = Promise.resolve();
 
-  /** Stops a job, queued or running (set by the WorkerService, which owns the running ones). */
-  onCancel?: (jobId: string) => Promise<void>;
+  /**
+   * Stops a job, queued or running (set by the WorkerService, which owns the running ones). `reason`: what the job's log says stopped
+   * it when Studio did, not the person (who reads "Cancelled by you"): Approve stopping a look made for an earlier Brief. A look
+   * stopped so still ends as cancelled.
+   */
+  onCancel?: (jobId: string, reason?: string) => Promise<void>;
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService, private readonly assets: AssetsService) {
     this.bus.setMaxListeners(200);
   }
 
-  /* ---------- events ---------- */
-
-  /** Appends an event; serialised per job so seq stays ordered even when lines arrive in bursts. */
-  emit(jobId: string, event: JobEvent): Promise<StoredJobEvent> {
-    const prev = this.chains.get(jobId) ?? Promise.resolve();
-    const next = prev.then(() => this.write(jobId, event));
-    this.chains.set(jobId, next.catch(() => undefined));
-    return next;
+  async onApplicationShutdown() {
+    for (const jobId of [...this.usageHeld.keys()]) this.releaseUsage(jobId);
+    await Promise.all([...new Set([...this.unsaved.keys(), ...this.jobPatch.keys()])].map((jobId) => this.flush(jobId, true)));
   }
 
-  private async write(jobId: string, event: JobEvent): Promise<StoredJobEvent> {
+  /* ---------- events ---------- */
+
+  /**
+   * Appends an event: its seq and time (`at`, now) are given at once and it is relayed to whoever watches at once; it is stored
+   * with whatever else comes within SAVE_EVERY_MS (`done` and `error` at once). The promise resolves once it has its seq and
+   * was relayed (a page reading the log meanwhile gets it from memory: eventsAfter) — a `done` only once it is stored, and
+   * finish() stores whatever is left. Seq stays ordered per job however lines arrive. `usage` is held to one every
+   * USAGE_EVERY_MS (the latest), released before an end.
+   */
+  emit(jobId: string, event: JobEvent): Promise<StoredJobEvent> {
+    if (event.type === 'usage') return this.throttleUsage(jobId, event);
+    // the last figures before the end, so they are stored before it
+    if (event.type === 'done' || event.type === 'error') this.releaseUsage(jobId);
+    return this.put(jobId, event, new Date());
+  }
+
+  private put(jobId: string, event: JobEvent, at: Date): Promise<StoredJobEvent> {
+    const before = this.loading.get(jobId);
+    if (!before && this.seqs.has(jobId)) return this.place(jobId, event, at);
+    // the next event waits for this one to be placed (its seq), not stored: `saved` is wrapped so the chain doesn't wait on it
+    // (read again if an earlier read failed: loadSeq is nothing once the seq is known)
+    const placed = (before ? before.then(() => this.loadSeq(jobId)) : this.loadSeq(jobId)).then(() => ({ saved: this.place(jobId, event, at) }));
+    const tail = placed.catch(() => undefined);
+    this.loading.set(jobId, tail);
+    void tail.then(() => { if (this.loading.get(jobId) === tail) this.loading.delete(jobId); });
+    return placed.then((p) => p.saved);
+  }
+
+  private async loadSeq(jobId: string) {
+    if (this.seqs.has(jobId)) return;
+    const last = await this.prisma.jobEvent.findFirst({ where: { jobId }, orderBy: { seq: 'desc' }, select: { seq: true } });
+    if (!this.seqs.has(jobId)) this.seqs.set(jobId, last?.seq ?? 0);
+  }
+
+  /** The event's seq, relayed now, queued to be stored. */
+  private place(jobId: string, event: JobEvent, at: Date): Promise<StoredJobEvent> {
     // A runner says why it failed and the worker says it again, in the same words and at once (both are forwarded, the runner's phase and the worker's may differ): the log and
     // the Build page have it once. The same words after anything else was stored (another page failing, another round) are another failure.
     if (event.type === 'error') {
       const last = this.lastError.get(jobId);
-      if (last && last.message === event.message && last.seq === this.seqs.get(jobId)) return { ...event, seq: last.seq, at: new Date().toISOString() } as StoredJobEvent;
+      if (last && last.message === event.message && last.seq === this.seqs.get(jobId)) return Promise.resolve({ ...event, seq: last.seq, at: at.toISOString() } as StoredJobEvent);
     }
-    let seq = this.seqs.get(jobId);
-    if (seq === undefined) {
-      const last = await this.prisma.jobEvent.findFirst({ where: { jobId }, orderBy: { seq: 'desc' }, select: { seq: true } });
-      seq = last?.seq ?? 0;
-    }
-    seq += 1;
+    const seq = (this.seqs.get(jobId) ?? 0) + 1;
     this.seqs.set(jobId, seq);
     if (event.type === 'error') this.lastError.set(jobId, { message: event.message, seq });
-    const at = new Date();
-    // A busy machine can starve the DB pool for a few seconds; a lost event write must not take the API (and every
-    // running build) down with it: transient pool/connection errors are tried again before giving up.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await this.prisma.jobEvent.create({ data: { jobId, seq, type: event.type, data: event as unknown as Prisma.InputJsonValue, at } });
-        break;
-      } catch (e) {
-        const transient = /pool timeout|P2024|P2039|P1001|P1017|ECONNRESET|Connection lost/i.test(String((e as Error)?.message ?? e));
-        if (!transient || attempt >= 5) throw e;
-        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
-      }
-    }
     const job: Prisma.BuildJobUpdateInput = {};
     if (event.type === 'phase') job.phase = event.phase;
     if (event.type === 'usage') { job.turns = event.turns; job.costUsd = event.costUsd; }
@@ -127,10 +169,117 @@ export class JobsService {
       job.unchanged = event.unchanged ?? false;
       job.title = event.title?.trim().slice(0, 120) || null;
     }
-    if (Object.keys(job).length) await this.prisma.buildJob.update({ where: { id: jobId }, data: job });
+    if (Object.keys(job).length) this.jobPatch.set(jobId, { ...this.jobPatch.get(jobId), ...job });
     const stored = { ...event, seq, at: at.toISOString() } as StoredJobEvent;
+    const saved = new Promise<StoredJobEvent>((resolve) => {
+      const list = this.unsaved.get(jobId) ?? [];
+      list.push({ row: { jobId, seq, type: event.type, data: event as unknown as Prisma.InputJsonValue, at }, stored, saved: () => resolve(stored) });
+      this.unsaved.set(jobId, list);
+    });
+    // relayed first: the page sees it now, not after the database has it
     this.bus.emit(jobId, stored);
-    return stored;
+    if (event.type === 'done' || event.type === 'error') void this.flush(jobId);
+    else this.saveTimer ??= setTimeout(() => { this.saveTimer = null; for (const id of [...this.unsaved.keys()]) void this.flush(id); }, SAVE_EVERY_MS);
+    return event.type === 'done' ? saved : Promise.resolve(stored);
+  }
+
+  /** Everything the job has emitted so far, stored (with its row's columns). */
+  stored(jobId: string): Promise<void> {
+    this.releaseUsage(jobId);
+    return (this.loading.get(jobId) ?? Promise.resolve()).then(() => this.flush(jobId, true));
+  }
+
+  /** Stores what the job has waiting (one batch at a time) and its row's columns; `force`: turns and cost too, however soon. */
+  private flush(jobId: string, force = false): Promise<void> {
+    const next = (this.saving.get(jobId) ?? Promise.resolve()).then(() => this.save(jobId, force));
+    this.saving.set(jobId, next);
+    void next.then(() => { if (this.saving.get(jobId) === next) this.saving.delete(jobId); });
+    return next;
+  }
+
+  private async save(jobId: string, force: boolean) {
+    const batch = [...(this.unsaved.get(jobId) ?? [])];
+    if (batch.length) {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const rows = batch.map((u) => u.row);
+          if (this.prisma.jobEvent.createMany) await this.prisma.jobEvent.createMany({ data: rows, skipDuplicates: true });
+          else for (const data of rows) await this.prisma.jobEvent.create({ data });
+          break;
+        } catch (e) {
+          if (!transient(e) || attempt >= 5) {
+            // relayed already: a page open now has it; one that connects later won't
+            this.log.error(`job ${jobId}: events ${batch[0].row.seq}–${batch[batch.length - 1].row.seq} not stored: ${(e as Error).message}`);
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+        }
+      }
+      // off the waiting list only once stored: a reader between the relay and now finds them in memory
+      const rest = (this.unsaved.get(jobId) ?? []).filter((u) => !batch.includes(u));
+      if (rest.length) this.unsaved.set(jobId, rest);
+      else this.unsaved.delete(jobId);
+    }
+    await this.savePatch(jobId, force);
+    for (const u of batch) u.saved();
+  }
+
+  /** The job row's columns: at once, except a change of turns and cost alone (at most once every JOB_USAGE_EVERY_MS, unless `force`). */
+  private async savePatch(jobId: string, force: boolean) {
+    const patch = this.jobPatch.get(jobId);
+    if (!patch) return;
+    const usageOnly = Object.keys(patch).every((k) => k === 'turns' || k === 'costUsd');
+    const wait = JOB_USAGE_EVERY_MS - (Date.now() - (this.patchAt.get(jobId) ?? 0));
+    if (usageOnly && !force && wait > 0) {
+      if (!this.patchTimer.has(jobId)) {
+        const t = setTimeout(() => { this.patchTimer.delete(jobId); void this.flush(jobId); }, wait);
+        t.unref?.();
+        this.patchTimer.set(jobId, t);
+      }
+      return;
+    }
+    this.jobPatch.delete(jobId);
+    clearTimeout(this.patchTimer.get(jobId));
+    this.patchTimer.delete(jobId);
+    if (usageOnly) this.patchAt.set(jobId, Date.now());
+    try {
+      await this.prisma.buildJob.update({ where: { id: jobId }, data: patch });
+    } catch (e) {
+      this.log.warn(`job ${jobId}: its row not updated (${Object.keys(patch).join(', ')}): ${(e as Error).message}`);
+    }
+  }
+
+  /** `usage` at most once every USAGE_EVERY_MS: the first at once, then the latest when the time is up. */
+  private throttleUsage(jobId: string, event: JobEvent): Promise<StoredJobEvent> {
+    const at = new Date();
+    const held = this.usageHeld.get(jobId);
+    const since = at.getTime() - (this.usageAt.get(jobId) ?? 0);
+    if (!held && since >= USAGE_EVERY_MS) {
+      this.usageAt.set(jobId, at.getTime());
+      return this.put(jobId, event, at);
+    }
+    return new Promise((resolve) => {
+      if (held) {
+        held.event = event;
+        held.at = at;
+        held.waiters.push(resolve);
+        return;
+      }
+      const timer = setTimeout(() => this.releaseUsage(jobId), Math.max(0, USAGE_EVERY_MS - since));
+      timer.unref?.();
+      this.usageHeld.set(jobId, { event, at, waiters: [resolve], timer });
+    });
+  }
+
+  /** The `usage` held back, emitted now (with the time it came). */
+  private releaseUsage(jobId: string) {
+    const held = this.usageHeld.get(jobId);
+    if (!held) return;
+    clearTimeout(held.timer);
+    this.usageHeld.delete(jobId);
+    this.usageAt.set(jobId, Date.now());
+    const told = (e: StoredJobEvent) => { for (const w of held.waiters) w(e); };
+    this.put(jobId, held.event, held.at).then(told, () => told({ ...held.event, seq: this.seqs.get(jobId) ?? 0, at: held.at.toISOString() } as StoredJobEvent));
   }
 
   /**
@@ -141,9 +290,13 @@ export class JobsService {
     this.bus.emit(`${jobId}:live`, { ...event, at: new Date().toISOString() } satisfies LiveEvent);
   }
 
+  /** Stored events after `after`, with those relayed and not stored yet (read before the database, so none falls between). */
   async eventsAfter(jobId: string, after: number): Promise<StoredJobEvent[]> {
+    const waiting = (this.unsaved.get(jobId) ?? []).filter((u) => u.stored.seq > after).map((u) => u.stored);
     const rows = await this.prisma.jobEvent.findMany({ where: { jobId, seq: { gt: after } }, orderBy: { seq: 'asc' } });
-    return rows.map((r) => ({ ...(r.data as object), seq: r.seq, at: r.at.toISOString() }) as StoredJobEvent);
+    const all = new Map<number, StoredJobEvent>(rows.map((r) => [r.seq, { ...(r.data as object), seq: r.seq, at: r.at.toISOString() } as StoredJobEvent]));
+    for (const e of waiting) if (!all.has(e.seq)) all.set(e.seq, e);
+    return [...all.values()].sort((a, b) => a.seq - b.seq);
   }
 
   /* ---------- views ---------- */
@@ -343,9 +496,13 @@ export class JobsService {
     }
     const brief = await approveBrief(this.prisma, cur);
     // the look and the demo rows are the Brief's: when the Brief changed after they were made (or they never were), its
-    // own job makes them now, queued before the Spec, which follows it (worker.briefAndPrep) and never designs a look
-    // itself. Approve isn't held up by it: the data model, workflows and site map start at once; only the look waits
-    await this.prepareLook(p).catch(() => null);
+    // own job makes them now, queued before the Spec, which starts beside it and follows it (worker.briefAndPrep). A look
+    // still being made for another look (the answers changed the app's name, its industry, its public site or its design) is
+    // stopped instead, and none is queued in its place: the Spec designs the look itself. One still being made for this look
+    // is followed, whatever the answers changed in the data: the Spec makes the demo rows again itself, in seconds, when the
+    // data model moved under them. Approve isn't held up by either: the data model, workflows and site map start at once;
+    // only the look waits
+    await this.prepareLook(p, { approving: true }).catch(() => null);
     // An approved brief goes to the Spec stage. A Brief with its skeleton is one run to a working app: the spec is
     // approved with it, and the Build follows the Spec page by page (worker.service). One without is built when its spec passes (buildAfterPlan).
     const job = await this.queue(p.id, brief.version, 'SPEC', null, null, null, [], null, [], oneRun(data));
@@ -391,11 +548,13 @@ export class JobsService {
   }
 
   /**
-   * The look and the demo data for the Brief, side by side, as soon as the interview is done (the look: a saved design
+   * The look and the demo data for the Brief, side by side, as soon as the interview has written the Brief (the look: a saved design
    * reused when it rates 7/10 or more, else a new one; the demo rows: the Brief's own names, the seed generator's words
-   * for the rest, no model), kept in the Brief so Approve finds them ready — and made again at Approve when the Brief
-   * changed after them, so the Spec only follows them. Nothing when both still fit the Brief, when one is
-   * already being made, or when something else is running; never into another app's spec folder.
+   * for the rest, no model; and the generator's check of the data model they were made for), kept in the Brief so Approve finds
+   * them ready — and made again at Approve when the Brief changed after them, so the Spec only follows them. Nothing when both
+   * still fit the Brief, when one is already being made, or when something else is running; never into another app's spec folder.
+   * `approving` (Approve): a look still being made for another look key than the Brief's (`prepFits`) is stopped, and none is queued
+   * in its place: a fresh one would only start beside the Spec, which then designs the look and makes the demo rows itself.
    * `another`: the person wants a different look, made before Approve and only for a look that fits the Brief as it is (the demo rows are left as they are): refused in words
    * while the Brief is not open for review, is approved, or a job of the project is queued or running, and when there is no look yet to be different from.
    */
@@ -404,6 +563,7 @@ export class JobsService {
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) return null;
     const data = this.projects.briefData(cur);
+    if (opts.approving && (await this.stopStaleLook(p.id, data))) return null;
     const fits = !!data.look && data.look.key === lookKey(data);
     if (opts.another) {
       if (cur.approvedAt) throw new BadRequestException('This brief is approved: ask for a different look in the Preview instead');
@@ -417,6 +577,38 @@ export class JobsService {
     }
     if (opts.another && !fits) throw new BadRequestException('There is no look to change yet');
     return this.queue(p.id, cur.version, 'LOOK', opts.another ? LOOK_REQUEST : null);
+  }
+
+  /**
+   * At Approve: the look being made in the background for an app's Brief (a LOOK job; "another look" holds Approve up before it gets
+   * here), when it is being made for another look than the Brief's (the answers changed the app's name, its industry, its public site
+   * or its design: what the look is made from). It is stopped, and true says so: nothing is queued in its place (a Spec without a look
+   * to follow designs it itself, and makes the demo rows itself). False when there is none, or its look fits: the Spec follows it.
+   */
+  private async stopStaleLook(projectId: string, data: Brief): Promise<boolean> {
+    if (!this.onCancel) return false;
+    const look = await this.prisma.buildJob.findFirst({ where: { projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } }, orderBy: { createdAt: 'desc' } });
+    if (!look || look.prompt === LOOK_REQUEST || this.prepFits(look.id, data)) return false;
+    await this.onCancel(look.id, 'Stopped at Approve: it was made for an earlier version of the brief');
+    return true;
+  }
+
+  /**
+   * Whether the look a LOOK job is making fits this Brief: the copy of the Brief it was started with (`brief.json` in its folder) has
+   * the same lookKey. Only the look counts: its demo rows, when the data changed since (another demoKey), cost a Spec that follows the
+   * job a few seconds to make again (it refuses rows made for another data model), while stopping the job would cost the look, a
+   * minute of designing it again. Brief rows of one version are written over in place, so the job's row can't tell which Brief it was
+   * made for; its folder can (as the website's `lookKeyOf` reads it). A job whose copy can't be read fits: one that hasn't started
+   * writes it when it starts, from the Brief as it is then.
+   */
+  private prepFits(jobId: string, data: Brief): boolean {
+    let made: Brief;
+    try {
+      made = briefSchema.parse(JSON.parse(readFileSync(path.join(jobDir(jobId), 'brief.json'), 'utf8')));
+    } catch {
+      return true;
+    }
+    return lookKey(made) === lookKey(data);
   }
 
   /**
@@ -648,6 +840,12 @@ export class JobsService {
   /** Ends a job that never started. Running jobs are cancelled through the worker. */
   async finish(jobId: string, status: 'PASSED' | 'FAILED' | 'CANCELLED', error?: string) {
     this.lastError.delete(jobId);
+    // nothing it told is left unstored: the last usage held back, the events waiting, its row's turns and cost
+    this.releaseUsage(jobId);
+    await this.loading.get(jobId);
+    await this.flush(jobId, true);
+    this.usageAt.delete(jobId);
+    this.patchAt.delete(jobId);
     await this.prisma.buildJob.update({ where: { id: jobId }, data: { status, endedAt: new Date(), ...(error ? { error } : {}) } });
     // a run stopped before it reported its tokens still counts, with the cost it recorded
     await this.usage.settle(jobId, { leftover: true });

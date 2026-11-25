@@ -1,11 +1,47 @@
 /**
  * Lint: contradictions in a Brief. Blocking items stop Approve; advisory items are shown beside them.
  */
-import type { Brief } from './brief';
+import { MODULES, type Brief } from './brief';
 import { COMPONENTS, type ComponentSpec } from './components';
 import { checkSkeleton } from './skeleton/check';
 
 export type LintItem = { level: 'blocking' | 'advisory'; section: string; message: string };
+
+/**
+ * What is wrong with the parts the app is told in (the Brief's `modules`, the film's second scene), in sentences for the
+ * person and for the interviewer: a count outside 2 to 6, a key used twice, a role or a record that isn't in the Brief, and a
+ * record with a lifecycle that sits in no part or in more than one (its workflow is drawn in one part's lane). Nothing while the
+ * Brief names no parts: an older Brief has none, and the film works them out from its records. `lint` gives each as advice,
+ * never as a block, so no Brief is kept from Approve by them; the interviewer's own finish asks for them.
+ * The interviewer writes the parts before the people and the records they name (the film's order), so a part's roles are
+ * checked only once the Brief has roles, and its records once it has records: until then each would be a line of advice,
+ * sent back to the model with every update, about something it is about to write.
+ */
+export function moduleProblems(b: Brief): string[] {
+  const modules = b.modules ?? [];
+  if (!modules.length) return [];
+  const out: string[] = [];
+  const n = modules.length;
+  if (n < MODULES.min || n > MODULES.max) out.push(`Split the app into ${MODULES.min} to ${MODULES.max} areas: it has ${n}`);
+  const seen = new Set<string>();
+  for (const m of modules) {
+    if (seen.has(m.key)) out.push(`"${m.key}" is used twice`);
+    seen.add(m.key);
+  }
+  const roles = new Set(b.roles.map((r) => r.key));
+  const records = new Set(b.records.map((r) => r.key));
+  for (const m of modules) {
+    for (const r of m.roles) if (roles.size && !roles.has(r)) out.push(`${m.label} names an unknown role "${r}"`);
+    for (const r of m.records) if (records.size && !records.has(r)) out.push(`${m.label} keeps an unknown record "${r}"`);
+  }
+  for (const k of new Set(b.lifecycles.map((l) => l.record))) {
+    const label = b.records.find((r) => r.key === k)?.label ?? k;
+    const holders = modules.filter((m) => m.records.includes(k));
+    if (!holders.length) out.push(`${label} isn't in any area of the app`);
+    else if (holders.length > 1) out.push(`${label} is in ${holders.length} areas (${holders.map((m) => m.label).join(', ')}): its workflow belongs to one`);
+  }
+  return out;
+}
 
 export function lint(b: Brief): LintItem[] {
   const out: LintItem[] = [];
@@ -91,6 +127,9 @@ export function lint(b: Brief): LintItem[] {
     }
     if (access.twoFactor === 'required' && !access.requireFor.length) advise('Sign-in', 'Two-step sign-in is required, but for nobody: name the roles');
   }
+
+  // the parts the app is told in (the film's modules): advice only, so an older Brief and the Approve gate are untouched
+  for (const m of moduleProblems(b)) advise('Modules', m);
 
   // the skeleton the data model and workflows are compiled from: anything its generators can't take blocks Approve
   if (b.skeleton === 1 && !out.some((i) => i.level === 'blocking')) {

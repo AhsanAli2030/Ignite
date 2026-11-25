@@ -1,0 +1,952 @@
+'use client';
+
+/**
+ * The Pages Studio (plan "a full-screen Build stage" §4, §5): once an app's build has made its database, demo data and look on the canvas, the stage
+ * crossfades into a view of its own where the site map's pages are made (`AppStage` swaps it in for the canvas; the head's Database, Schema, Demo data and
+ * Look go back to the canvas, Site map, Pages and Launch come back here).
+ *
+ * Two parts. The board (left): the site map as areas (the public site, each role's area or console), each with its people's chips and a ring of how many of
+ * its pages are ready, its pages as glass tiles — what each is, its address, where it is (planned, mapping, writing, checking, fixing, ready, needs work), a
+ * thin line while it is written, and a light once it runs in the app. Tiles pop in as the planner drafts the site map and settle when mapped; each area has
+ * a tile for its header and footer, which a writer makes first. Over the board stands the crew (characters/crew-layer.tsx): a character for every agent at
+ * work, on the tile of the page it works on, its words over it. The board keeps the busiest tiles in view, unless the person scrolled it (it waits 8 s).
+ * On the film's one clock (2026-11-26 plan §2, §3; the schedule's `intro`): the board is revealed when the site map takes the stage (its areas' frames
+ * draw in, then its tiles one after another in reading order, each Drafted, then a sweep of Mapping, then where it is); then the person's character charges
+ * up and bursts into the crew, as many as are at work, flying out to their pages; then each page finished meanwhile turns ready (and Live) one after
+ * another, its tile lighting up as it does, its writer cheering as it goes.
+ * Beside it, the live window (live-window.tsx, lane C3): the real app, running, at the page that most recently became live; a press on a live tile shows
+ * that page there. Under the window, what is happening now in plain words. The person's own character watches from the window's top edge.
+ * When the build ends: the ready card with the demo sign-ins at the top of the board (build-end.tsx), the app live beside it.
+ */
+import { useRouter, useSearchParams } from 'next/navigation';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { ScreenPage, ScreensPlan } from 'studio-shared';
+import { Icon } from '@/components/kiln/icon';
+import { Seg, SegItem } from '@/components/kiln/seg';
+import { tip } from '@/components/kiln/tooltip-attrs';
+import type { BuildPage } from '@/components/studio/build/build-state';
+import { CrewLayer, crewAnchor } from '@/components/studio/characters/crew-layer';
+import { LaunchSteps } from '@/components/studio/theater/hud';
+import { KIND, STOPPED, cardState, human, plainTitle, routine } from '@/components/studio/theater/pages';
+import { followWork, workOver } from '@/components/studio/workspace/follow-work';
+import type { CinderApi } from '@/hooks/use-cinder';
+import type { Project } from '@/lib/mock/studio/schemas';
+import type { Detail } from '@/lib/studio/detail';
+import type { Track } from '@/lib/studio/theater/agents';
+import { roleBook, roleVars, rolesIn, toneOf, type RoleBook } from '@/lib/studio/theater/roles';
+import { BURST_CHARGE, crewAt, crewExit, type CrewMember } from '@/lib/studio/theater/crew';
+import { TILE_DRAFT, TILE_SWEEP, areaAt, tileAt } from '@/lib/studio/theater/schedule';
+import type { Intro, SceneKey } from '@/lib/studio/theater/types';
+import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
+import type { Theater } from '@/lib/studio/theater/use-theater';
+import { draftedPages } from '@/lib/studio/theater/world';
+import { cn } from '@/lib/utils';
+import { SHOW_PAGE, type BuildStage } from './build-canvas';
+import { BuildEnd } from './build-end';
+import { filmState, type HeadState } from './build-header';
+import { LiveWindow, useLiveWindow, type LiveWindowState } from './live-window';
+import './pages-studio.css';
+
+/* ---------- when the stage is the Pages Studio ---------- */
+
+/** The head's steps that are the Pages Studio's (the others are the canvas's). */
+export const STUDIO_SCENES: ReadonlySet<string> = new Set<SceneKey>(['sitemap', 'pages', 'launch']);
+
+/** The pages the board would draw at the theater's clock: the plan's site map, else the planner's draft, else the build's own. */
+const pagesIn = (th: Theater) => th.spec.screens?.pages.length || draftedPages(th.ev.drafts.screens).length || (th.build?.pages.length ?? 0);
+
+/**
+ * Whether the build's place now is the Pages Studio: the Approve run's once its database, demo data and look have played and the site map takes the
+ * stage (not the planner's early draft while the database still plays); any other run's once its pages are written (a change to the plan is shown on the
+ * canvas first); the launch, and a build that has ended, once there are pages to show. Before its events are read, a finished build opens here.
+ */
+export function studioOf(stage: BuildStage, state: HeadState): boolean {
+  const th = stage.th;
+  if (!th) return state === 'done' && !stage.watch;   // (a replay opens on its first scene, the canvas's)
+  const { scene } = th.frame;
+  if (scene === 'sitemap') return stage.oneRun && th.t >= th.schedule.performedEnd;
+  return (scene === 'pages' || scene === 'launch') && pagesIn(th) > 0;
+}
+
+/**
+ * How the turn stands as the stage shows it: the head's state live (a build that has passed is being made until the film reaches its end card: it may lag
+ * the build); a replay's own moment (its end only once the replay reaches it), so a build watched again is a build being made until then.
+ */
+export function stateAt(stage: BuildStage, state: HeadState): HeadState {
+  const th = stage.th;
+  if (!th || th.mode === 'live') return filmState(th, state);
+  return th.end.kind === 'running' ? 'running' : th.end.kind === 'ready' ? 'done' : th.end.kind === 'failed' ? 'failed' : 'stopped';
+}
+
+/* ---------- the board, from the theater ---------- */
+
+/** Where a page is, as its tile says it. `drafted`: in the planner's site map as it is written (not landed yet). */
+export type TilePhase = 'drafted' | 'planned' | 'mapping' | 'mapped' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed' | 'stopped';
+/** A tile's words for where it is (the pill), short. */
+const PILL: Record<TilePhase, string> = {
+  drafted: 'Drafted', planned: 'Planned', mapping: 'Mapping', mapped: 'Mapped', writing: 'Writing', checking: 'Checking', fixing: 'Fixing', ready: 'Ready', failed: 'Needs work', stopped: 'Stopped',
+};
+/** What a press on a tile that is not live says, by where it is. */
+const WHY: Record<TilePhase, string> = {
+  drafted: 'Still being planned', planned: 'Not written yet', mapping: 'Being mapped', mapped: 'Mapped · written next', writing: 'Being written', checking: 'Being checked',
+  fixing: 'Being fixed', ready: 'Ready · opens here once the app has it', failed: 'Needs work · see the conversation', stopped: 'Stopped before it was finished',
+};
+/** A page's kind as an icon (Kiln's sprite); the area's header and footer is `layout`. */
+const KIND_ICON: Record<string, string> = {
+  home: 'house', list: 'rows', record: 'identification-card', dashboard: 'squares-four', form: 'note-pencil', auth: 'key', content: 'file-text', inbox: 'bell',
+  messages: 'chat-circle', settings: 'gear-six', layout: 'app-window',
+};
+const BUSY: ReadonlySet<TilePhase> = new Set(['mapping', 'writing', 'checking', 'fixing']);
+
+export type BoardTile = {
+  /** The page's id; an area's header and footer is `area:<surface>`. */
+  id: string;
+  /** What the crew stands on (`page:<id>`, `area:<surface>`), and the canvas's key for it. */
+  key: string;
+  title: string; path: string; kind: string;
+  /** The roles it is for (their names in the Spec), and who that is in words. */
+  roles: string[]; who: string;
+  phase: TilePhase;
+  /** Its words (the pill), the canvas's words for where it is (its label for a reader: "Today, Writing · Writer 1"), and the canvas's `data-state`. */
+  pill: string; aria: string; state: string;
+  /** How far it is written (0 to 1), or null while that is not known (a line that runs). Only while it is at work. */
+  progress: number | null;
+  /** Who made it, or is making it (`w3`, `recipe`, `fixer:1`, the fix model's word), its sections once mapped, how many problems a fixer mends. */
+  by: string | null; sections: number; errors: number;
+  /** Written straight from the plan (no writer); the area's header and footer. */
+  recipe: boolean; chrome: boolean;
+  /** What changes its drawing (the tile is drawn again only then). */
+  sig: string;
+};
+export type BoardArea = { surface: string; title: string; basePath: string; layout: string | null; access: string; roles: string[]; tiles: BoardTile[]; ready: number; total: number };
+export type Board = { areas: BoardArea[]; total: number; ready: number; counts: Record<TilePhase, number>; mapped: number; drafting: boolean };
+
+type Surfaces = ScreensPlan['surfaces'];
+
+/** An area's name, as the canvas says it (world.ts): the public site, else its role's area or console. */
+function areaTitle(surface: string, area: Surfaces[string] | undefined, book: RoleBook): string {
+  if (area?.access === 'public') return 'Public site';
+  const role = area ? rolesIn(area.access)[0] : undefined;
+  const who = role ? toneOf(book, role)?.label ?? human(role.toLowerCase()) : human(surface);
+  return `${who}${area?.layout === 'console' ? ' console' : ' area'}`;
+}
+const roleNames = (roles: string[], book: RoleBook) => roles.map((r) => toneOf(book, r)?.label ?? human(r.replace(/^@/, '').toLowerCase())).join(', ');
+
+/**
+ * The board at the theater's clock: the site map's areas in the order its pages come, each page where it is. The plan's pages (else the planner's draft as
+ * it is written, else the build's own), the build's states over them (a page the stopped build was at work on: stopped), the writer's draft while it is
+ * written (how far it is), the mappers on the pages they map (the crew's), and each area's header and footer once the run writes them (newer runs say so).
+ */
+export function boardOf(th: Theater, crew: readonly CrewMember[], book: RoleBook): Board {
+  const plan = th.spec.screens;
+  const drafted = plan ? [] : draftedPages(th.ev.drafts.screens);
+  const built = (th.build?.pages ?? []).filter((b) => !b.removed);
+  const pages: ScreenPage[] = plan?.pages.length ? plan.pages : drafted.length ? drafted
+    : built.map((b) => ({ id: b.id, surface: b.surface ?? 'app', path: b.path ?? '', title: b.title, kind: 'content', about: '', ...(b.roles ? { roles: b.roles } : {}) } as ScreenPage));
+  const known = new Set(pages.map((p) => p.id));
+  // a page the build added that the plan didn't have
+  for (const b of built) if (!known.has(b.id)) pages.push({ id: b.id, surface: b.surface ?? pages[0]?.surface ?? 'app', path: b.path ?? '', title: b.title, kind: 'content', about: '', ...(b.roles ? { roles: b.roles } : {}) } as ScreenPage);
+  const surfaces: Surfaces = plan?.surfaces ?? {};
+  const byId = new Map(built.map((b) => [b.id, b]));
+  const stopped = th.frame.launch === 'stopped';
+  const drafts = th.ev.drafts.pages;
+  const mappingAll = th.frame.map.phase === 'mapping' || th.frame.map.phase === 'frame';
+  const on = new Map<string, CrewMember[]>();
+  for (const m of crew) on.set(m.on, [...(on.get(m.on) ?? []), m]);
+  const counts = Object.fromEntries(Object.keys(PILL).map((k) => [k, 0])) as Record<TilePhase, number>;
+
+  const tileOf = (p: ScreenPage): BoardTile => {
+    const raw = byId.get(p.id);
+    // (a page the stopped build was at work on is stopped: what was written of it stays, nothing is at work on it)
+    const b: BuildPage | undefined = raw && stopped && (raw.state === 'writing' || raw.state === 'checking' || raw.state === 'fixing') ? { ...raw, state: STOPPED } : raw;
+    const draft = drafts[p.id];
+    const writing = !!draft?.sketch.length && (!b?.state || b.state === 'planned' || b.state === 'writing');
+    const sections = p.map?.sections.length ?? 0;
+    const mapper = on.get(`page:${p.id}`)?.some((m) => m.kind === 'mapper');
+    const phase: TilePhase = b?.state === STOPPED ? 'stopped' : b?.state === 'ready' ? 'ready' : b?.state === 'failed' ? 'failed' : b?.state === 'fixing' ? 'fixing'
+      : b?.state === 'checking' ? 'checking' : b?.state === 'writing' || writing ? 'writing' : mapper ? 'mapping' : sections ? 'mapped' : plan ? 'planned' : 'drafted';
+    const recipe = b?.by === 'recipe' || (!b?.state && routine(p, plan));
+    const area = surfaces[p.surface];
+    const roles = rolesIn(p.roles ?? (area?.access === 'public' ? '' : area?.access));
+    // how far it is written: its writer's draft against its map (live only: a replay has no drafts); checked, nearly there
+    const progress = phase === 'writing' ? (draft?.sketch.length && sections ? Math.min(.92, draft.sketch.length / sections) : null) : phase === 'checking' ? .94 : null;
+    const pill = phase === 'ready' && b?.by === 'fallback' ? 'Simplified' : PILL[phase];
+    const said = cardState(p, b, writing, plan, mappingAll).label;
+    const title = plainTitle(p);
+    counts[phase]++;
+    return {
+      id: p.id, key: `page:${p.id}`, title, path: p.path, kind: p.kind, roles, who: roles.length ? roleNames(roles, book) : area?.access === 'public' ? 'Everyone' : '',
+      phase, pill, aria: `${title}, ${said}`, state: writing ? 'writing' : b?.state ?? 'planned', progress, by: b?.by ?? (writing ? draft!.writer : null), sections, errors: b?.errors ?? 0,
+      recipe, chrome: false, sig: `${phase}|${pill}|${title}|${p.path}|${progress ?? ''}|${b?.by ?? ''}|${sections}|${b?.errors ?? 0}|${roles.join('.')}|${said}`,
+    };
+  };
+
+  // each area's header and footer: a writer makes it first (its lane names `area:<surface>`); done once that writer moved on, or the build is
+  const tracks: readonly Track[] = th.tracks;
+  const chromeRun = tracks.some((t) => t.pages?.some((x) => x.startsWith('area:')));
+  const over = th.end.kind === 'ready';
+  const chromeOf = (surface: string, area: Surfaces[string] | undefined): BoardTile => {
+    const key = `area:${surface}`;
+    const writer = on.get(key)?.some((m) => m.kind === 'writer'), fixer = on.get(key)?.some((m) => m.kind === 'fixer');
+    const had = tracks.filter((t) => t.pages?.includes(key));
+    const done = over || had.some((t) => t.state === 'done' || (t.state === 'working' && !!t.page));
+    const phase: TilePhase = fixer ? 'fixing' : writer ? 'writing' : done ? 'ready' : stopped && had.length ? 'stopped' : 'planned';
+    return {
+      id: key, key, title: 'Header and footer', path: area?.basePath ?? '', kind: 'layout', roles: [], who: '', phase, pill: PILL[phase],
+      aria: `The header and footer, ${PILL[phase]}`, state: phase, progress: null, by: null, sections: 0, errors: 0, recipe: false, chrome: true, sig: `${phase}|${area?.basePath ?? ''}`,
+    };
+  };
+
+  const order: string[] = [];
+  const bySurface = new Map<string, BoardTile[]>();
+  for (const p of pages) {
+    if (!bySurface.has(p.surface)) { bySurface.set(p.surface, []); order.push(p.surface); }
+    bySurface.get(p.surface)!.push(tileOf(p));
+  }
+  const areas = order.map((surface): BoardArea => {
+    const area = surfaces[surface];
+    const tiles = bySurface.get(surface)!;
+    const ready = tiles.filter((x) => x.phase === 'ready').length;
+    return {
+      surface, title: areaTitle(surface, area, book), basePath: area?.basePath ?? '', layout: area?.layout ?? null, access: area ? (area.access === 'public' ? 'Everyone' : roleNames(rolesIn(area.access), book)) : '',
+      roles: area ? rolesIn(area.access) : [], tiles: chromeRun ? [...tiles, chromeOf(surface, area)] : tiles, ready, total: tiles.length,
+    };
+  });
+  const total = pages.length;
+  return { areas, total, ready: counts.ready, counts, mapped: pages.filter((p) => p.map).length, drafting: !plan && drafted.length > 0 };
+}
+
+/* ---------- the board revealed, on the film's clock ---------- */
+
+/** The board's counts again, from its areas as they are shown. */
+function counted(b: Board, areas: BoardArea[]): Board {
+  const counts = Object.fromEntries(Object.keys(PILL).map((k) => [k, 0])) as Record<TilePhase, number>;
+  let total = 0;
+  for (const a of areas) for (const x of a.tiles) if (!x.chrome) { counts[x.phase]++; total++; }
+  return { ...b, areas, total, ready: counts.ready, counts };
+}
+
+/**
+ * The board as the film shows it at `t` (the schedule's `intro`): before its moment nothing of it (but the planner's draft, live, as it is written: those
+ * tiles stay); then its areas' frames one after another, its tiles one after another in reading order, each Drafted, then a sweep of Mapping, then where it
+ * really is. `wait`: the keys of what is not shown yet (drawn, but unseen: the board's layout never jumps); `seen`: the board as far as it is shown, for its
+ * summary; `revealing`: the reveal is under way. A board revealed long ago (a reload, a later moment) is simply as it is.
+ */
+function revealed(b: Board, x: Intro | null, t: number, drafted: ReadonlySet<string>): { board: Board; wait: ReadonlySet<string>; seen: Board; revealing: boolean } {
+  const wait = new Set<string>();
+  if (!x || x.boardAt === null || b.drafting || x.revealEnd === null || t >= x.revealEnd) return { board: b, wait, seen: b, revealing: false };
+  let i = 0;
+  const areas = b.areas.map((a, k) => {
+    const first = tileAt(x, i)!;
+    const tiles = a.tiles.map((tile) => {
+      const at = tileAt(x, i++)!;
+      if (t < at) { if (!drafted.has(tile.id)) wait.add(tile.key); return tile.phase === 'planned' || tile.phase === 'mapped' ? { ...tile, phase: 'drafted' as const, pill: PILL.drafted, sig: `drafted|${tile.sig}` } : tile; }
+      const sweep = t < at + TILE_DRAFT ? 'drafted' : t < at + TILE_DRAFT + TILE_SWEEP && (tile.phase === 'planned' || tile.phase === 'mapped') ? 'mapping' : null;
+      // (its own sweep, once, as it comes in: `data-state="sweep"`)
+      return sweep ? { ...tile, phase: sweep as TilePhase, pill: PILL[sweep], state: sweep === 'mapping' ? 'sweep' : tile.state, sig: `${sweep}|${tile.sig}` } : tile;
+    });
+    if (t < areaAt(x, k, first - 150)!) wait.add(`area:${a.surface}`);
+    return { ...a, tiles };
+  });
+  const board = counted(b, areas);
+  const seen = counted(b, areas.filter((a) => !wait.has(`area:${a.surface}`)).map((a) => ({ ...a, tiles: a.tiles.filter((tile) => !wait.has(tile.key)) })));
+  return { board, wait, seen, revealing: true };
+}
+
+/**
+ * The pages that have just turned ready on the board (the moment each did, by id): its tile lights up for a moment. Not the ones already ready when the board
+ * was first seen (a reload, a build opened later), nor any in a replay's clock going back.
+ */
+function useJustReady(tiles: BoardTile[], epoch: string, t: number): ReadonlyMap<string, number> {
+  const ready = tiles.filter((x) => x.phase === 'ready').map((x) => x.id);
+  const sig = ready.join('|');
+  const [seen, setSeen] = useState<{ epoch: string; sig: string; ready: ReadonlySet<string>; at: ReadonlyMap<string, number> } | null>(null);
+  if (seen?.sig !== sig || seen.epoch !== epoch) {
+    const now = new Set(ready);
+    if (!seen || seen.epoch !== epoch) setSeen({ epoch, sig, ready: now, at: EMPTY_AT });
+    else {
+      const at = new Map([...seen.at].filter(([id]) => now.has(id)));
+      for (const id of now) if (!seen.ready.has(id)) at.set(id, t);
+      setSeen({ epoch, sig, ready: now, at });
+    }
+  }
+  return seen?.at ?? EMPTY_AT;
+}
+const EMPTY_AT: ReadonlyMap<string, number> = new Map();
+/** How long a tile that has just turned ready stays lit (ms). */
+const JUST_MS = 1400;
+/** Pages coming Live together on the board: one after another, this far apart (ms). */
+const LIVE_STEP = 140;
+
+/* ---------- what is happening now ---------- */
+
+type FeedItem = { id: string; key: string; text: string; tone: 'ok' | 'work' | 'warn' | 'bad' | 'quiet' | 'live' };
+const TONE_OF: Record<TilePhase, FeedItem['tone']> = { drafted: 'quiet', planned: 'quiet', mapping: 'work', mapped: 'quiet', writing: 'work', checking: 'work', fixing: 'warn', ready: 'ok', failed: 'bad', stopped: 'quiet' };
+const writerWords = (by: string | null) => { const n = by ? /^w(\d+)$/.exec(by)?.[1] : null; return n ? `Writer ${n}` : by && /^r\d+$/.test(by) ? 'A fresh writer' : 'A writer'; };
+/** A tile's change in words ("Invoices is ready", "Writer 3 started Bookings"); null for a change not worth saying. */
+function changeWords(x: BoardTile, live: boolean): string | null {
+  const t = x.chrome ? 'the header and footer' : x.title;
+  if (live) return `${x.title} is live`;
+  switch (x.phase) {
+    case 'writing': return x.chrome ? `${writerWords(x.by)} is on the header and footer` : `${writerWords(x.by)} started ${t}`;
+    case 'checking': return `Checking ${t}`;
+    case 'fixing': return `Fixing ${t}`;
+    case 'ready': return x.recipe ? `${x.title} made from the plan` : `${x.chrome ? 'The header and footer' : x.title} ${x.chrome ? 'are' : 'is'} ready`;
+    case 'failed': return `${x.title} needs work`;
+    case 'mapping': return `Mapping ${t}`;
+    case 'mapped': return `${x.title} mapped`;
+    case 'drafted': return `Planned ${x.title}`;
+    default: return null;
+  }
+}
+const FEED_MAX = 4;
+
+/**
+ * The newest changes on the board, newest first: each tile that changed where it is (or came live) since the last look, in words. Many of one kind at once
+ * are said as one ("14 pages made from the plan"). From the first look on (what was there already is not news); again from nothing when the run, or a
+ * replay's clock going back, starts it over.
+ */
+function useFeed(tiles: BoardTile[], live: ReadonlySet<string>, epoch: string, t: number): FeedItem[] {
+  const sig = tiles.map((x) => `${x.id}:${x.phase}:${live.has(x.id) ? 1 : 0}`).join('|');
+  // what the last look saw (React's way of keeping what a render before had: compared as this one renders)
+  const [seen, setSeen] = useState<{ sig: string; epoch: string; t: number; phases: Map<string, string> } | null>(null);
+  const [feed, setFeed] = useState<FeedItem[]>([]);
+  if (seen?.sig !== sig || seen.epoch !== epoch) {
+    const now = new Map(tiles.map((x) => [x.id, `${x.phase}:${live.has(x.id) ? 1 : 0}`]));
+    const fresh = !seen || seen.epoch !== epoch || t < seen.t - 1000;
+    setSeen({ sig, epoch, t, phases: now });
+    if (fresh) { if (feed.length) setFeed([]); }
+    else {
+      const items = changesOf(tiles, live, seen.phases, now, t);
+      if (items.length) setFeed([...items, ...feed].slice(0, FEED_MAX));
+    }
+  }
+  return feed;
+}
+
+/** The changes from one look to the next, newest first, in words (many of one kind at once: one line). */
+function changesOf(tiles: BoardTile[], live: ReadonlySet<string>, was: Map<string, string>, now: Map<string, string>, t: number): FeedItem[] {
+  const changed: { x: BoardTile; live: boolean }[] = [];
+  for (const x of tiles) {
+    const before = was.get(x.id), after = now.get(x.id)!;
+    if (before === after) continue;
+    changed.push({ x, live: live.has(x.id) && !before?.endsWith(':1') });
+  }
+  const groups = new Map<string, { x: BoardTile; live: boolean }[]>();
+  for (const c of changed) { const k = c.live ? 'live' : `${c.x.phase}:${c.x.recipe ? 'r' : ''}`; groups.set(k, [...(groups.get(k) ?? []), c]); }
+  const items: FeedItem[] = [];
+  for (const [k, g] of groups) {
+    const first = g[0];
+    if (g.length > 2) {
+      const n = g.length, verb = first.live ? 'live' : first.x.phase === 'ready' ? (first.x.recipe ? 'made from the plan' : 'ready') : first.x.phase === 'drafted' ? 'planned' : first.x.phase === 'mapped' ? 'mapped' : first.x.phase;
+      const text = first.live ? `${n} pages live` : ['writing', 'checking', 'fixing', 'mapping'].includes(first.x.phase) ? `${PILL[first.x.phase]} ${n} pages` : `${n} pages ${verb}`;
+      items.push({ id: `${k}:${t}`, key: k, text, tone: first.live ? 'live' : TONE_OF[first.x.phase] });
+    } else {
+      for (const c of g) { const text = changeWords(c.x, c.live); if (text) items.push({ id: `${c.x.id}:${k}:${t}`, key: c.x.key, text, tone: c.live ? 'live' : TONE_OF[c.x.phase] }); }
+    }
+  }
+  return items.reverse();
+}
+
+/** The crew in a few words: "3 writers · 1 fixer · 2 mappers". */
+function crewWords(crew: readonly CrewMember[]): string {
+  const n = (k: CrewMember['kind']) => crew.filter((m) => m.kind === k).length;
+  const parts: string[] = [];
+  const w = n('writer'), f = n('fixer'), m = n('mapper');
+  if (w) parts.push(`${w} writer${w === 1 ? '' : 's'}`);
+  if (f) parts.push(`${f} fixer${f === 1 ? '' : 's'}`);
+  if (m) parts.push(`${m} mapper${m === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
+
+/* ---------- the board keeps what is busy in view ---------- */
+
+/** How long after the person scrolled the board it is theirs (ms), and how often it looks again. */
+const HAND_MS = 8000, LOOK_MS = 1500;
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
+
+/**
+ * The board scrolls itself to keep the most of the crew in view (each with the room over its tile where it stands), never for less than it shows now; the
+ * newest page drafted while the site map is written. Not while the person's hand is on it (a wheel, a touch, a drag of its bar, a key): it waits 8 s.
+ */
+function useBusyInView(board: React.RefObject<HTMLDivElement | null>, keys: () => string[], room: number, reduced: boolean, over: boolean) {
+  const keysRef = useRef(keys);
+  useLayoutEffect(() => { keysRef.current = keys; });
+  useEffect(() => {
+    const el = board.current;
+    if (!el) return;
+    let hand = 0, first = true;
+    const touched = () => { hand = performance.now(); };
+    // the build is over (or opened finished): the board goes back to its top, where the end card is, and stays the person's from then on
+    if (over) {
+      const id = window.setTimeout(() => { if (performance.now() - hand >= 3000 && el.scrollTop > 0) el.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); }, 450);
+      el.addEventListener('wheel', touched, { passive: true });
+      el.addEventListener('touchstart', touched, { passive: true });
+      return () => { clearTimeout(id); el.removeEventListener('wheel', touched); el.removeEventListener('touchstart', touched); };
+    }
+    const down = (e: PointerEvent) => { if (e.target === el) touched(); };
+    const key = (e: KeyboardEvent) => { if (SCROLL_KEYS.has(e.key)) touched(); };
+    el.addEventListener('wheel', touched, { passive: true });
+    el.addEventListener('touchstart', touched, { passive: true });
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('keydown', key);
+    const look = () => {
+      if (document.hidden || performance.now() - hand < HAND_MS || !el.clientHeight) return;
+      const R = el.getBoundingClientRect(), H = el.clientHeight, top = el.scrollTop, max = el.scrollHeight - H;
+      const boxes = keysRef.current().flatMap((k) => {
+        const a = el.querySelector(`[data-crew-anchor="${CSS.escape(k)}"]`);
+        if (!a) return [];
+        const r = a.getBoundingClientRect();
+        return [{ top: r.top - R.top + top - room, bottom: r.bottom - R.top + top }];
+      });
+      if (!boxes.length) return;
+      const fits = (s: number) => boxes.filter((b) => b.top >= s - 2 && b.bottom <= s + H + 2).length;
+      const now = fits(top);
+      let best = top, most = now;
+      for (const b of boxes) for (const s of [b.top - 12, b.bottom - H + 12]) {
+        const c = Math.max(0, Math.min(max, s)), n = fits(c);
+        if (n > most || (n === most && n > now && Math.abs(c - top) < Math.abs(best - top))) { best = c; most = n; }
+      }
+      if (most > now && Math.abs(best - top) > 4) el.scrollTo({ top: best, behavior: reduced || first ? 'auto' : 'smooth' });
+      first = false;
+    };
+    const id = window.setInterval(look, LOOK_MS);
+    const soon = window.setTimeout(look, 120);
+    return () => {
+      clearInterval(id); clearTimeout(soon);
+      el.removeEventListener('wheel', touched); el.removeEventListener('touchstart', touched); el.removeEventListener('pointerdown', down); el.removeEventListener('keydown', key);
+    };
+  }, [board, room, reduced, over]);
+}
+
+/* ---------- the person's own character ---------- */
+
+type Outcome = 'running' | 'ok' | 'failed' | 'stopped';
+
+/**
+ * The person's character in the Pages Studio: it watches from the live window's top edge while the pages are made (the crew has the tiles), and nods as a
+ * page comes live in it; at the end it stays there, watching the app, and flares (a build that passed while it was watched), rests (stopped), or looks at the
+ * page that needs work. Where the window is folded away (a phone) it is left where it is: the board is what is read there.
+ */
+function useStudioCharacter({ cinder, th, perch, outcome, watched, failed, showing, say, away, settled }: {
+  cinder: CinderApi | null; th: Theater | null; perch: React.RefObject<HTMLElement | null>; outcome: Outcome; watched: boolean; failed: () => HTMLElement | null;
+  showing: string | null; say: string; away: boolean; settled: boolean;
+}) {
+  const runId = th?.run.spec.id ?? '';
+  // a replay is watched as it was built: it works until the replay reaches its end; live, until the film reaches its end card (it may lag the build)
+  const end: Outcome = th && th.mode !== 'live' ? (th.end.kind === 'running' ? 'running' : th.end.kind === 'ready' ? 'ok' : th.end.kind === 'failed' ? 'failed' : 'stopped')
+    : th && outcome === 'ok' && th.end.kind !== 'ready' ? 'running' : outcome;
+  // the burst: it charges up (its wind-up), then lets go as the crew flies out of it, delighted (once, as the film reaches it: not on a reload past it)
+  const burstAt = th?.schedule.intro.burstAt ?? null;
+  const charging = !!th && burstAt !== null && th.t >= burstAt && th.t < burstAt + 1200;
+  const burst = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${runId}:${burstAt}`;
+    if (!cinder || !charging || away || !settled || burst.current === key || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    burst.current = key;
+    cinder.cue?.('wind');
+    window.setTimeout(() => void cinder.react('delight'), BURST_CHARGE);
+  }, [cinder, charging, away, settled, runId, burstAt]);
+  // (the window may be drawn a frame after the studio: looked for again for a moment)
+  const onWindow = useCallback((go: (el: HTMLElement) => void) => {
+    let tries = 0, timer = 0;
+    const look = () => {
+      const el = perch.current;
+      if (!el || !el.getClientRects().length) { if (tries++ < 10) timer = window.setTimeout(look, 300); return; }
+      go(el);
+    };
+    look();
+    return () => clearTimeout(timer);
+  }, [perch]);
+  useEffect(() => {
+    if (!cinder || end !== 'running' || away || !settled) return;
+    return onWindow((el) => void followWork(el, { run: runId, key: 'live-window', say }));
+  }, [cinder, end, away, settled, runId, say, onWindow]);
+  // a page comes live in the window: a nod from where it watches (not more than every few seconds)
+  const nodded = useRef(0);
+  useEffect(() => {
+    if (!cinder || !showing || end !== 'running' || away || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const now = performance.now();
+    if (now - nodded.current < 5000) return;
+    nodded.current = now;
+    void cinder.react('nod');
+  }, [cinder, showing, end, away]);
+  const ended = useRef<string | null>(null);
+  useEffect(() => {
+    if (!cinder || end === 'running' || !settled || ended.current === `${runId}:${end}`) return;
+    ended.current = `${runId}:${end}`;
+    workOver(runId);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (end === 'ok' || end === 'stopped') {
+      cinder.mood('idle');
+      // it stays with the app it watched: the app is live (or what was made of it is kept); a build that passed while it was watched, it flares
+      if (end === 'ok' && watched && !still) void cinder.react('done');
+      return away ? undefined : onWindow((el) => void cinder.work(el, { mood: 'idle' }));
+    }
+    cinder.mood('help');
+    const id = window.setTimeout(() => {
+      const el = failed();
+      if (!el) return;
+      cinder.attend(el, 1800);
+      if (!still) void cinder.react('startle');
+    }, watched ? 200 : 700);
+    return () => clearTimeout(id);
+  }, [cinder, end, runId, watched, failed, settled, away, onWindow]);
+}
+
+/* ---------- drawing ---------- */
+
+/** A ring of how much is done (0 to 1), its arc drawn round as it fills. */
+function Ring({ value, size = 30, stroke = 3, tone }: { value: number; size?: number; stroke?: number; tone?: 'ok' | 'work' }) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return (
+    <svg className="s-ps-ring" data-tone={tone} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle className="s-ps-ring__track" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} />
+      <circle className="s-ps-ring__fill" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0, Math.min(1, value)))} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    </svg>
+  );
+}
+
+/** A role's chip in its colour on the canvas (grey for a role the project does not know). */
+function RoleChip({ role, book }: { role: string; book: RoleBook }) {
+  const tone = toneOf(book, role), v = tone ? roleVars(tone) : null;
+  return <span className="s-ps-chip" style={v ? ({ '--chip': v.chip, '--chip-ink': v.ink, '--chip-line': v.line } as CSSProperties) : undefined}>{tone?.label ?? human(role.replace(/^@/, '').toLowerCase())}</span>;
+}
+/** A role as a dot in its colour (a tile's people, in Simple). */
+function RoleDot({ role, book }: { role: string; book: RoleBook }) {
+  const tone = toneOf(book, role);
+  return <i className="s-ps-dot" style={tone ? ({ '--c': roleVars(tone).line } as CSSProperties) : undefined} />;
+}
+
+type TileProps = {
+  tile: BoardTile; i: number; live: boolean; showing: boolean; pinned: boolean; why: string | null; tech: boolean; book: RoleBook;
+  /** Named in the thread a moment ago: lit while it comes into view. */
+  flash: boolean;
+  /** Not shown yet (the board being revealed): drawn, unseen. */
+  wait: boolean;
+  /** It has just turned ready: lit for a moment. */
+  just: boolean;
+  onPress: (tile: BoardTile, live: boolean) => void;
+};
+
+/** A page on the board: a glass tile, what it is, its address, where it is, a light once it runs in the app. A press shows a live page in the window. */
+const Tile = memo(function Tile({ tile: x, i, live, showing, pinned, why, tech, book, flash, wait, just, onPress }: TileProps) {
+  const lane = x.by && !x.chrome ? (x.by === 'recipe' ? 'From the plan' : x.by === 'fallback' ? 'Simplified' : /^w\d+$/.test(x.by) ? `Writer ${x.by.slice(1)}` : /^r\d+$/.test(x.by) ? 'Fresh writer' : /^fixer/.test(x.by) || /^[A-Z]/.test(x.by) ? 'Fixer' : x.by) : null;
+  // what the tile says under its pill: why it can't be shown (a press), else in Technical its kind and who made it, else its sections or its source
+  const meta = why ?? (tech ? [x.chrome ? 'Layout' : KIND[x.kind] ?? x.kind, lane, x.phase === 'fixing' && x.errors ? `${x.errors} problem${x.errors === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
+    : x.chrome ? 'Shared by its pages' : x.recipe && x.phase !== 'ready' ? 'From the plan' : x.phase === 'fixing' && x.errors ? `${x.errors} problem${x.errors === 1 ? '' : 's'}` : x.sections && (x.phase === 'mapped' || x.phase === 'planned') ? `${x.sections} section${x.sections === 1 ? '' : 's'}` : x.recipe ? 'From the plan' : '');
+  return (
+    <li className="s-ps-cell" data-wait={wait || undefined} data-just={just || undefined} style={{ '--i': Math.min(i, 14) } as CSSProperties}>
+      <article
+        className="s-ps-tile" data-key={x.key} data-crew-anchor={x.key} data-phase={x.phase} data-state={x.state} data-live={live || undefined} data-showing={showing || undefined}
+        data-pinned={pinned || undefined} data-chrome={x.chrome || undefined} data-why={why ? '' : undefined} data-flash={flash || undefined}
+        role="button" tabIndex={0} aria-label={live ? `${x.aria}, live${showing ? ', on screen' : ''}` : x.aria} aria-pressed={live ? pinned : undefined}
+        onClick={() => onPress(x, live)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPress(x, live); } }}
+        {...tip(live ? (pinned ? 'Shown in the window · press to follow the build again' : 'Show this page in the window') : null)}
+      >
+        <span className="s-ps-tile__glow" aria-hidden="true" />
+        <span className="s-ps-tile__top">
+          <span className="s-ps-tile__icon" aria-hidden="true"><Icon name={KIND_ICON[x.kind] ?? 'file'} size="sm" /></span>
+          <span className="s-ps-tile__title">{x.title}</span>
+          {live && <span className="s-ps-tile__live" aria-hidden="true"><i />{showing ? 'On screen' : 'Live'}</span>}
+          {pinned && <span className="s-ps-tile__pin" aria-hidden="true"><Icon name="push-pin" size="sm" /></span>}
+        </span>
+        <span className="s-ps-tile__path">{x.path || '/'}</span>
+        <span className="s-ps-tile__foot">
+          <span key={x.phase} className="s-ps-pill" data-phase={x.phase}><i aria-hidden="true" />{x.pill}</span>
+          <span key={why ?? 'meta'} className="s-ps-tile__meta">{meta}</span>
+          {!x.chrome && x.roles.length > 0 && (tech
+            ? <span className="s-ps-tile__roles">{x.roles.slice(0, 2).map((r) => <RoleChip key={r} role={r} book={book} />)}</span>
+            : <span className="s-ps-tile__dots" {...tip(x.who)}>{x.roles.slice(0, 3).map((r) => <RoleDot key={r} role={r} book={book} />)}</span>)}
+        </span>
+        {(BUSY.has(x.phase) && x.phase !== 'mapping') && (
+          <span className="s-ps-tile__line" data-known={x.progress !== null || undefined} aria-hidden="true"><i style={x.progress !== null ? ({ '--p': x.progress } as CSSProperties) : undefined} /></span>
+        )}
+      </article>
+    </li>
+  );
+}, (a, b) => a.tile.sig === b.tile.sig && a.tile.key === b.tile.key && a.i === b.i && a.live === b.live && a.showing === b.showing && a.pinned === b.pinned && a.why === b.why
+  && a.tech === b.tech && a.book === b.book && a.flash === b.flash && a.wait === b.wait && a.just === b.just && a.onPress === b.onPress);
+
+/** An area of the site map: its name and its people, a ring of how many of its pages are ready, its pages. */
+function AreaSection({ area, tech, book, wait, children }: { area: BoardArea; tech: boolean; book: RoleBook; wait: boolean; children: ReactNode }) {
+  const share = area.total ? area.ready / area.total : 0;
+  return (
+    <section className="s-ps-area" data-key={`area:${area.surface}`} data-wait={wait || undefined} aria-label={`${area.title}: ${area.ready} of ${area.total} pages ready`}>
+      <header className="s-ps-area__head">
+        <span className="s-ps-area__name">
+          <h3 className="s-ps-area__title">{area.title}</h3>
+          <span className="s-ps-area__sub">
+            {area.roles.length ? area.roles.map((r) => <RoleChip key={r} role={r} book={book} />) : <span className="s-ps-chip" data-plain="">{area.access || 'Everyone'}</span>}
+            {tech && <span className="s-ps-area__path">{area.basePath || '/'}{area.layout ? ` · ${area.layout}` : ''}</span>}
+          </span>
+        </span>
+        <span className="s-ps-area__count">
+          <span className="s-ps-area__n"><b className="k-num">{area.ready}</b> of <span className="k-num">{area.total}</span> ready</span>
+          <Ring value={share} size={26} stroke={3} tone={area.total && area.ready === area.total ? 'ok' : 'work'} />
+        </span>
+      </header>
+      <ul className="s-ps-grid">{children}</ul>
+    </section>
+  );
+}
+
+/** The board's line at its top: how many pages are ready of how many, as a ring and a bar of where every page is, and how many agents are at work. */
+function Summary({ board, crew, scene, phase, mapping }: { board: Board | null; crew: readonly CrewMember[]; scene: SceneKey | null; phase: string; mapping: string | null }) {
+  const total = board?.total ?? 0, ready = board?.ready ?? 0, c = board?.counts;
+  const title = !board || !total ? (scene === 'sitemap' || !scene ? 'Planning every page' : 'Opening the site map')
+    : board.drafting ? `${total} page${total === 1 ? '' : 's'} planned so far`
+    : scene === 'sitemap' && ready === 0 ? `${total} pages in ${board.areas.length} area${board.areas.length === 1 ? '' : 's'}`
+    : ready === total ? `All ${total} pages ready` : `${ready} of ${total} pages ready`;
+  const line = !board || !total ? 'The site map comes first: every page, the areas and who each is for'
+    : board.drafting ? 'The planner is writing the site map'
+    : scene === 'sitemap' && ready === 0 ? (mapping ?? (phase === 'mapped' ? 'Every page mapped: the writers are next' : 'Each page is mapped: its sections, what it shows, where it leads'))
+    : ready === total ? 'Written, checked and running' : [c!.writing + c!.checking ? `${c!.writing + c!.checking} being written` : '', c!.fixing ? `${c!.fixing} being fixed` : '', `${c!.planned + c!.mapped + c!.mapping + c!.drafted} to go`].filter(Boolean).join(' · ');
+  const seg = (k: string, n: number) => (n ? <i key={k} className="s-ps-bar__seg" data-k={k} style={{ flexGrow: n } as CSSProperties} /> : null);
+  const agents = crew.length;
+  return (
+    <div className="s-ps-summary" data-key="site-map">
+      <Ring value={total ? ready / total : 0} size={40} stroke={4} tone={total && ready === total ? 'ok' : 'work'} />
+      <span className="s-ps-summary__words">
+        <span key={title.replace(/\d+/g, '#')} className="s-ps-summary__title">{title}</span>
+        <span className="s-ps-summary__line">{line}</span>
+        <span className="s-ps-bar" aria-hidden="true">
+          {total ? <>{seg('ready', c!.ready)}{seg('work', c!.writing + c!.checking)}{seg('fix', c!.fixing)}{seg('bad', c!.failed)}{seg('todo', total - c!.ready - c!.writing - c!.checking - c!.fixing - c!.failed)}</> : <i className="s-ps-bar__seg" data-k="wait" style={{ flexGrow: 1 }} />}
+        </span>
+      </span>
+      <span className="s-ps-summary__crew" data-none={agents ? undefined : ''}>
+        <span className="s-ps-summary__heads" aria-hidden="true">{crew.slice(0, 5).map((m) => <i key={m.id} data-kind={m.kind} />)}</span>
+        <span><b className="k-num">{agents}</b> {agents === 1 ? 'agent' : 'agents'} at work</span>
+      </span>
+    </div>
+  );
+}
+
+/** What is happening now, in plain words: who is at work (else the moment's own line), then the newest changes on the board. */
+function NowStrip({ crew, feed, line, label }: { crew: readonly CrewMember[]; feed: FeedItem[]; line: string; label: string }) {
+  const who = crewWords(crew);
+  return (
+    <section className="s-ps-now" aria-label="What is happening now">
+      <header className="s-ps-now__head">
+        <span className="s-ps-now__label">{label}</span>
+        <span key={who || line} className="s-ps-now__who">{who || line}</span>
+      </header>
+      {(feed.length > 0 || who) && (
+        <ol className="s-ps-now__feed" aria-live="polite">
+          {feed.length ? feed.map((f, k) => <li key={f.id} className="s-ps-now__item" data-tone={f.tone} style={{ '--k': k } as CSSProperties}><i aria-hidden="true" />{f.text}</li>)
+            : <li className="s-ps-now__item" data-tone="work"><i aria-hidden="true" />{line}</li>}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** A replay's controls: play, from the start, its speed, Done watching (a build that ended offers Watch the build on its end card). */
+function StudioFoot({ th, onDone }: { th: Theater | null; onDone: () => void }) {
+  if (!th || th.mode === 'live') return null;
+  const clock = th.clock;
+  return (
+    <div className="s-ps-foot">
+      <span className="s-ps-foot__label"><Icon name="play-circle" size="sm" />Watching the build</span>
+      <span className="s-ps-foot__ctl">
+        <button type="button" className="k-iconbtn k-iconbtn--xs" onClick={() => (clock.playing ? clock.pause() : clock.play())} aria-label={clock.playing ? 'Pause' : 'Play'}><Icon name={clock.playing ? 'pause' : 'play'} size="sm" /></button>
+        <button type="button" className="k-iconbtn k-iconbtn--xs" onClick={() => clock.seek(0)} aria-label="From the start"><Icon name="arrow-counter-clockwise" size="sm" /></button>
+        <Seg label="Speed" size="sm">
+          {([1, 2, 4] as const).map((s) => <SegItem key={s} pressed={clock.speed === s} onClick={() => clock.setSpeed(s)}><span className="k-num">{s}×</span></SegItem>)}
+        </Seg>
+      </span>
+      <button type="button" className="k-btn k-btn--secondary k-btn--sm" onClick={onDone}><span className="k-btn__label"><Icon name="x" size="sm" />Done watching</span></button>
+    </div>
+  );
+}
+
+/* ---------- the Pages Studio ---------- */
+
+type StudioProps = {
+  stage: BuildStage; project: Project; detail: Detail; live: LiveWindowState; state: HeadState;
+  outcome: Outcome; watched: boolean; cinder: CinderApi | null;
+  /** The crossfade into the studio is over (the character goes to its place then). */
+  settled: boolean;
+  /** Done watching: back from a replay. */
+  onDone: () => void;
+  className?: string;
+};
+
+const NO_KEYS: ReadonlySet<string> = new Set();
+const NO_TILES: BoardTile[] = [];
+
+/** How tall a character of the crew stands (px), and the room over each tile for it and its words (crew-layer.tsx: about 1.9 × its size). */
+const SIZE = 46, SIZE_PHONE = 40;
+
+export function PagesStudio({ stage, project, detail, live, state: told, outcome, watched, cinder, settled, onDone, className }: StudioProps) {
+  const th = stage.th;
+  const state = stateAt(stage, told);
+  const tech = detail === 'technical';
+  const reduced = useReducedMotion();
+  const board = useRef<HTMLDivElement>(null);
+  const perch = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const [phone, setPhone] = useState(false);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPhone(el.clientWidth <= 640));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const size = phone ? SIZE_PHONE : SIZE;
+
+  const brief = stage.brief ?? th?.brief ?? null, specRoles = th?.spec.roles;
+  const book = useMemo(() => roleBook(brief, specRoles ?? []), [brief, specRoles]);
+  const crew = useMemo(() => (th ? crewAt(th) : []), [th]);
+  // (the board changes with the plan, the drafts, the build, the crew's places, the lanes and the run's end: not with every tick of the clock)
+  const crewSig = crew.map((m) => `${m.id}>${m.on}`).join('|');
+  const laneSig = th?.tracks.map((t) => `${t.id}:${t.state}:${t.page ?? ''}`).join(',') ?? '';
+  const screens = th?.spec.screens, draftScreens = th?.ev.drafts.screens, draftPages = th?.ev.drafts.pages, built = th?.build;
+  const launchStep = th?.frame.launch, mapPhase = th?.frame.map.phase, endKind = th?.end.kind;
+  const real = useMemo(() => (th ? boardOf(th, crew, book) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the parts of the theater the board reads (`th` itself is new on every tick)
+    [screens, draftScreens, draftPages, built, launchStep, mapPhase, endKind, crewSig, laneSig, book]);
+  // the board as the film shows it now: revealed area after area, tile after tile, once the site map takes the stage (the planner's draft, live, stays)
+  const intro = th?.schedule.intro ?? null, t = th?.t ?? 0;
+  const revealing = !!intro && intro.boardAt !== null && intro.revealEnd !== null && t < intro.revealEnd && t >= intro.sitemap - 1000;
+  const drafted = useMemo(() => new Set(draftedPages(draftScreens).map((p) => p.id)), [draftScreens]);
+  const shown = useMemo(() => (real && revealing ? revealed(real, intro, t, drafted) : null), [real, revealing, intro, t, drafted]);
+  const b = shown?.board ?? real;
+  const tiles = useMemo(() => b?.areas.flatMap((a) => a.tiles) ?? [], [b]);
+  const wait = shown?.wait ?? NO_KEYS;
+  // the pages that run in the app, as the board shows them: each comes Live at its own moment, one after another (the ones pictured meanwhile, or all of them
+  // at the end, never at once), from when it was pictured, or shown ready
+  const shotAt = th?.m.shotAt, released = intro?.released, endAt = intro?.end ?? null;
+  const liveAt = useMemo(() => {
+    const base = (id: string) => Math.max(shotAt?.[id] ?? endAt ?? 0, released?.[id] ?? 0);
+    const at = new Map<string, number>();
+    let last = Number.NEGATIVE_INFINITY;
+    for (const id of [...live.live].sort((a, b) => base(a) - base(b))) { last = Math.max(base(id), last + LIVE_STEP); at.set(id, last); }
+    return at;
+  }, [live.live, shotAt, released, endAt]);
+  const isLive = (id: string) => live.live.has(id) && (liveAt.get(id) ?? 0) <= t;
+
+  // a press on a tile: a live one is shown in the window (pressed again, the window follows the build); any other says why it can't be, for a moment
+  const [why, setWhy] = useState<{ id: string; text: string } | null>(null);
+  useEffect(() => { if (!why) return; const t = window.setTimeout(() => setWhy(null), 2600); return () => clearTimeout(t); }, [why]);
+  const liveRef = useRef(live);
+  useLayoutEffect(() => { liveRef.current = live; });
+  const onPress = useCallback((x: BoardTile, isLive: boolean) => {
+    const l = liveRef.current;
+    if (isLive) { l.pin(l.pinned === x.id ? null : x.id); return; }
+    const text = x.chrome ? 'Shared by every page of this area' : x.phase === 'ready' && !l.webUrl ? 'Ready · the app starts once the pages are' : WHY[x.phase];
+    setWhy({ id: x.id, text });
+  }, []);
+
+  // a page named in the thread: its tile comes into view, lit for a moment
+  const [lit, setLit] = useState<string | null>(null);
+  useEffect(() => {
+    const show = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail, el = id ? board.current?.querySelector<HTMLElement>(`[data-key="page:${CSS.escape(id)}"]`) : null;
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+      setLit(id);
+    };
+    window.addEventListener(SHOW_PAGE, show);
+    return () => window.removeEventListener(SHOW_PAGE, show);
+  }, [reduced]);
+  useEffect(() => { if (!lit) return; const t = window.setTimeout(() => setLit(null), 1800); return () => clearTimeout(t); }, [lit]);
+
+  // the board keeps the busy tiles in view: the crew's, else the page drafted last
+  const lastDrafted = b?.drafting ? tiles[tiles.length - 1]?.key ?? null : null;
+  const busyKeys = useCallback(() => (crew.length ? crew.map((m) => m.on) : lastDrafted ? [lastDrafted] : []), [crew, lastDrafted]);
+  // (nothing at work at the end: the board is not moved for the crew any more, it goes back to its top)
+  const overNow = state === 'done' || state === 'stopped' || state === 'failed' || th?.frame.launch === 'ready' || th?.frame.launch === 'stopped';
+  useBusyInView(board, busyKeys, Math.round(size * 1.9), reduced, overNow);
+
+  // the crew over the board: each on its tile (`crewAnchor`), going as the theater says when it leaves
+  const thRef = useRef(th);
+  useLayoutEffect(() => { thRef.current = th; });
+  const anchorOf = useCallback((m: CrewMember) => crewAnchor(() => board.current)(m), []);
+  const exitOf = useCallback((m: CrewMember) => { const t = thRef.current; return t ? crewExit(m, t.build, t.tracks) : 'gone'; }, []);
+
+  // what is happening now
+  const epoch = `${th?.run.spec.id ?? ''}:${th?.mode ?? ''}`;
+  // (the feed tells what happens once the board is revealed: not every tile's coming in)
+  const feed = useFeed(revealing ? NO_TILES : tiles, live.live, epoch, t);
+  const just = useJustReady(tiles, epoch, t);
+  const scene = th?.frame.scene ?? null;
+  const launch = scene === 'launch' && th && th.frame.launch !== 'ready' && th.frame.launch !== 'stopped' ? th.frame.caption.line : null;
+  const mapLine = /(\d+) of (\d+)/.exec(th?.spec.lanes.screens.text ?? '');
+  const mapping = mapLine ? `${mapLine[1]} of ${mapLine[2]} pages mapped` : null;
+  // the moment's own line, when no agent is at work: the site map being planned, the launch's step, the end
+  const over = th?.frame.launch === 'ready' || th?.frame.launch === 'stopped' || state === 'done' || state === 'stopped' || state === 'failed';
+  const seenBoard = shown?.seen ?? b;
+  const nowLine = !th ? 'Opening the build' : launch ?? (over ? th.frame.caption.line || `${project.name} is live` : revealing ? `Laying out the site map: ${seenBoard?.total ?? 0} of ${real?.total ?? 0} pages`
+    : scene === 'sitemap' ? (b?.drafting ? 'The planner is writing the site map' : b?.total ? (mapping ?? 'Mapping the pages') : 'The planner is reading your brief') : th.frame.caption.line);
+  const nowLabel = th?.frame.launch === 'ready' || state === 'done' ? 'Live' : over ? 'Ended' : 'Now';
+
+  // the person's character: on the live window's top edge
+  const say = !th ? 'Opening the build' : scene === 'sitemap' ? (b?.drafting || !b?.total ? 'Planning the site map' : 'Mapping the pages') : live.webUrl ? 'Watching your app' : 'Watching the pages being built';
+  const failedEl = useCallback(() => {
+    const id = thRef.current?.build?.pages.find((p) => p.state === 'failed')?.id;
+    return id ? board.current?.querySelector<HTMLElement>(`[data-key="page:${CSS.escape(id)}"]`) ?? null : null;
+  }, []);
+  // a narrow stage (a phone) can fold the window away, to read the board
+  const [windowOpen, setWindowOpen] = useState(true);
+  useStudioCharacter({ cinder, th, perch, outcome, watched, failed: failedEl, showing: live.showing, say, away: phone && !windowOpen, settled });
+  // the burst: the crew comes in flying out of the person's character (where it watches from the window's top edge, else from that edge), and so does every
+  // agent that joins it later: one character becoming the crew
+  const bursting = !!intro && intro.burstAt !== null && t >= intro.burstAt && !reduced && !overNow;
+  const fromChar = useCallback(() => {
+    // (where it is drawn: its body's hit box, in the layer that shows it; else where it perches)
+    for (const sel of ['.k-creature-layer:not([hidden]) .k-creature__hit', '.k-cinder-layer:not([hidden]) .k-cinder-live__hit']) {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      if (r && r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) return { x: r.left + r.width / 2, y: r.top + r.height * .6 };
+    }
+    const r = perch.current?.getBoundingClientRect();
+    return r && r.width ? { x: r.right - 64, y: r.top } : null;
+  }, []);
+  // each one that flies out of it: it lets go (its throw), as one more of it sets off
+  const writerIds = crew.map((m) => m.id).join(' ');
+  const writersSeen = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const ids = writerIds ? writerIds.split(' ') : [];
+    const was = writersSeen.current;
+    writersSeen.current = new Set(ids);
+    if (was && bursting && cinder && ids.some((id) => !was.has(id))) cinder.cue?.('recoil');
+  }, [writerIds, bursting, cinder]);
+  const stageBox = useRef<HTMLDivElement>(null);
+  const clipTo = useCallback(() => stageBox.current?.getBoundingClientRect() ?? null, []);
+  const ended = state === 'done' || state === 'stopped' || state === 'failed';
+  // the room over the rows is the crew's: closed once no one is at work any more (the launch, every page ready, the end)
+  const compact = ended || scene === 'launch' || (!!b && b.total > 0 && !crew.length && b.ready === b.total);
+
+  return (
+    <section
+      ref={root} className={cn('s-ps', className)} data-scene={scene ?? ''} data-phone={phone || undefined} data-ended={ended || undefined} data-compact={compact || undefined} data-tech={tech || undefined}
+      data-motion={reduced ? 'reduce' : undefined} aria-label="The pages being made" style={{ '--ps-size': `${size}px` } as CSSProperties}
+    >
+      <div className="s-ps__board-col">
+        {/* (once the app is live the ready card says it all: the summary is the board's while it is made) */}
+        {state !== 'done' && <div className="s-ps__lead"><Summary board={seenBoard} crew={crew} scene={scene} phase={th?.frame.map.phase ?? 'waiting'} mapping={mapping} /></div>}
+        <div ref={stageBox} className="s-ps__stage">
+          <div ref={board} className="s-ps__board" tabIndex={-1}>
+            <BuildEnd stage={stage} project={project} live={live} className="s-ps__end" />
+            {b && b.total > 0 ? b.areas.map((a) => {
+              let n = 0;
+              return (
+                <AreaSection key={a.surface} area={a} tech={tech} book={book} wait={wait.has(`area:${a.surface}`)}>
+                  {a.tiles.map((x) => (
+                    <Tile
+                      key={x.key} tile={x} i={shown ? 0 : n++} live={isLive(x.id)} showing={live.showing === x.id} pinned={live.pinned === x.id}
+                      why={why?.id === x.id ? why.text : null} tech={tech} book={book} flash={lit === x.id} wait={wait.has(x.key)} just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} onPress={onPress}
+                    />
+                  ))}
+                </AreaSection>
+              );
+            }) : <Waiting />}
+          </div>
+        </div>
+      </div>
+      <div className="s-ps__live-col" data-open={windowOpen || undefined}>
+        <div className="s-ps__live-head">
+          <span className="s-ps__live-title">
+            <span className="s-ps__live-dot" data-on={live.webUrl ? '' : undefined} aria-hidden="true" />
+            {live.webUrl ? 'Your app, live' : 'Your app'}
+          </span>
+          {phone && (
+            <button type="button" className="k-btn k-btn--ghost k-btn--sm s-ps__fold" aria-expanded={windowOpen} onClick={() => setWindowOpen(!windowOpen)}>
+              <span className="k-btn__label"><Icon name={windowOpen ? 'caret-up' : 'caret-down'} size="sm" />{windowOpen ? 'Hide' : 'Show'}</span>
+            </button>
+          )}
+        </div>
+        <div ref={perch} className="s-ps__window" data-key="live-window" data-cinder-perch="-64" hidden={phone && !windowOpen}>
+          <LiveWindow live={live} stage={stage} project={project} className="s-ps__app" />
+        </div>
+        {/* the launch, step by step (every page checked, the app generated, then started); else what is happening now */}
+        {launch && th ? (
+          <div className="s-ps-now s-ps__launch">
+            <LaunchSteps step={th.frame.launch} name={stage.name} className="w-full rounded-none border-0 bg-transparent p-0 shadow-none" />
+          </div>
+        ) : <NowStrip crew={crew} feed={feed} line={nowLine} label={nowLabel} />}
+        <StudioFoot th={th} onDone={onDone} />
+      </div>
+      {/* (over the whole studio, so the crew can fly out of the person's character on the window; drawn only over the board otherwise) */}
+      <CrewLayer crew={crew} anchorOf={anchorOf} exitOf={exitOf} size={size} from={bursting ? fromChar : null} clip={clipTo} className="s-ps__crew" />
+    </section>
+  );
+}
+
+/** The board before there is a page to show: the areas to come, drawn faintly, while the site map is planned. */
+function Waiting() {
+  return (
+    <div className="s-ps-waiting" aria-hidden="true">
+      {[5, 4, 6].map((n, a) => (
+        <div key={a} className="s-ps-waiting__area" style={{ '--a': a } as CSSProperties}>
+          <span className="s-ps-waiting__head"><i /><i /></span>
+          <span className="s-ps-waiting__grid">{Array.from({ length: n }, (_, k) => <i key={k} style={{ '--k': k } as CSSProperties} />)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- the stage: the canvas, or the Pages Studio ---------- */
+
+type StageProps = {
+  stage: BuildStage; project: Project; detail: Detail;
+  /** The Pages Studio is shown (else the canvas): the build's place (`studioOf`), or the person's pick of a step. */
+  studio: boolean;
+  /** The canvas, as the view draws it. */
+  canvas: ReactNode;
+  state: HeadState; outcome: Outcome; watched: boolean; cinder: CinderApi | null;
+};
+
+/** How long the crossfade between the canvas and the studio takes (ms); under reduced motion a fade. */
+const CROSS_MS = 760, CROSS_STILL_MS = 260;
+
+/**
+ * An app's stage in the Build view: the canvas (its database, demo data and look), or the Pages Studio once the site map takes the stage, one crossfading into
+ * the other (the canvas widening away as the studio settles in; a fade under reduced motion). The live window's state is the stage's, so it survives a visit
+ * to the canvas. A build that stops or fails before its pages says so over the canvas (build-end.tsx).
+ */
+export function AppStage({ stage, project, detail, studio, canvas, state, outcome, watched, cinder }: StageProps) {
+  const live = useLiveWindow(stage, project);
+  const reduced = useReducedMotion();
+  const want: 'canvas' | 'studio' = studio ? 'studio' : 'canvas';
+  const [shown, setShown] = useState(want);
+  const [leaving, setLeaving] = useState<'canvas' | 'studio' | null>(null);
+  if (want !== shown) { setLeaving(shown); setShown(want); }
+  useEffect(() => {
+    if (!leaving) return;
+    const t = window.setTimeout(() => setLeaving(null), reduced ? CROSS_STILL_MS : CROSS_MS);
+    return () => clearTimeout(t);
+  }, [leaving, shown, reduced]);
+
+  const router = useRouter(), q = useSearchParams();
+  const setParams = useCallback((next: Record<string, string | null>) => {
+    const p = new URLSearchParams(q.toString());
+    for (const [k, v] of Object.entries(next)) { if (v === null) p.delete(k); else p.set(k, v); }
+    router.replace(`?${p.toString()}`, { scroll: false });
+  }, [q, router]);
+  const onDone = () => setParams({ watch: null, sim: null, from: null, speed: null });
+  const at = stateAt(stage, state);
+  const endOnCanvas = shown === 'canvas' && (at === 'stopped' || at === 'failed');
+
+  return (
+    <div className="s-stage" data-showing={shown} data-motion={reduced ? 'reduce' : undefined}>
+      {(shown === 'canvas' || leaving === 'canvas') && (
+        <div className="s-stage__layer" data-layer="canvas" data-move={shown === 'canvas' ? (leaving ? 'in' : undefined) : 'out'} inert={shown !== 'canvas' || undefined}>
+          {canvas}
+          {endOnCanvas && <div className="s-stage__end"><BuildEnd stage={stage} project={project} live={live} /></div>}
+        </div>
+      )}
+      {(shown === 'studio' || leaving === 'studio') && (
+        <div className="s-stage__layer" data-layer="studio" data-move={shown === 'studio' ? (leaving ? 'in' : undefined) : 'out'} inert={shown !== 'studio' || undefined}>
+          <PagesStudio
+            stage={stage} project={project} detail={detail} live={live} state={state} outcome={outcome} watched={watched} cinder={cinder}
+            settled={shown === 'studio' && !leaving} onDone={onDone}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

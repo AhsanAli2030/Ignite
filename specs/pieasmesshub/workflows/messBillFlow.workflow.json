@@ -1,0 +1,10 @@
+{"kind": "stateMachine", "name": "messBillFlow", "label": "Mess bill lifecycle", "subject": "MessBill", "initial": "ISSUED", "states": ["ISSUED", "OVERDUE", "PAID"], "final": ["PAID"], "transitions": [
+  {"action": "markOverdue", "label": "Mark overdue", "from": ["ISSUED"], "to": "OVERDUE", "roles": "MESS_MANAGER", "effects": [
+    {"set": {"overdueAt": "$now"}},
+    {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Your mess bill for {month} is overdue", "kind": "messBills"}}
+  ]},
+  {"action": "markPaid", "label": "Mark paid", "from": ["ISSUED", "OVERDUE"], "to": "PAID", "roles": "MESS_MANAGER", "effects": [
+    {"set": {"paidAt": "$now"}},
+    {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Your mess bill for {month} is paid", "kind": "messBills"}}
+  ]}
+]}

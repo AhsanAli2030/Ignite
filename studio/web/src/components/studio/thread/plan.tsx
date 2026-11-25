@@ -20,6 +20,7 @@ import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Notice } from '@/components/kiln/notice';
 import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
+import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSiteBrief, useSpecList, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { actionFailed } from '@/lib/studio/failure';
@@ -223,7 +224,8 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     edit: (text: string, target?: Target) => editSpecAsync(target ? { prompt: text, target } : text).then(() => true, (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); return false; }),
     /** Words sent while Studio plans: shown now, sent when the plan is ready (several go as one change). */
     queue: words.queue,
-    approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: (e) => toast.error(actionFailed(e, 'The plan wasn’t approved.')) }),
+    /** Approves the plan and queues its build; `onDone` is given what the approval made (the build's job). */
+    approve: (onDone: (r: { spec: Job; job: Job }) => void) => approveSpec(undefined, { onSuccess: (r) => onDone(r), onError: (e) => toast.error(actionFailed(e, 'The plan wasn’t approved.')) }),
     approving: approvePending || approved,
     anotherLook: () => tryLook(undefined, { onError: (e) => toast.error(actionFailed(e, 'Another look couldn’t start.')) }),
   }), [slug, list, newest, versions, reading, behind, jobs, app, planned, versionList.error, waiting, pending?.target, map, pageTones, read, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
@@ -274,6 +276,7 @@ const BUILT = new Set<Project['status']>(['BUILDING', 'FAILED', 'LIVE', 'STOPPED
 
 function Turn({ job, run, index, next, newest, folded, project: p, setView }: { job: Job; run: PlanRun; index: number; next?: PlanRun; newest: boolean; folded: boolean; project: Project; setView: (v: View) => void }) {
   const plan = usePlan();
+  const { enterBuild } = useWorkspace();
   const [detail] = useDetail();
   useSyncExternalStore(run.subscribe, run.snapshot, run.snapshot);   // its steps tick here, not in the frame
   const [arrived] = useState(() => !run.outcome);   // the card rises in only when the plan becomes ready while you are here
@@ -313,7 +316,8 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
         facts={sizes}
         detail={site ? `plan v${version} · ${pieces.pages} pages · ${pieces.sections} sections · ${pieces.forms} forms · $${cost.toFixed(2)}`
           : `${version === undefined ? 'spec' : `spec v${version}`} · ${size.pages} routes · ${tables} tables · ${size.details} columns · $${cost.toFixed(2)}`}
-        onApprove={() => plan.approve(() => setView('build'))}
+        // an app's build takes the stage (`enterBuild`: the Build view at once, the conversation sliding away); a website's opens its Build view
+        onApprove={() => plan.approve((r) => (site ? setView('build') : enterBuild({ job: r.job, project: { specApproved: true, status: 'BUILDING' } })))}
         onSecondary={plan.anotherLook}
       />
     );

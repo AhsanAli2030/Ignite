@@ -1,8 +1,9 @@
 /**
  * What a piece of the canvas is joined to, and what there is to know about it, read from the world (./world.ts) and the Spec: the pointer on a piece
  * lights it with what it is joined to (a state its moves, a move its two states, a table its links, the tables at their other ends and the workflow
- * about it, a page its area and the demo people who see it), and a press opens its facts in words (components/studio/theater/inspect.tsx). A piece
- * is named by its `data-key` (a table always `table:<id>`, the sign-in tables too).
+ * about it, a page its area and the demo people who see it; of the interview's film, a part its lane and the people who work in it, a person the parts
+ * they work in, a lane its part), and a press opens its facts in words (components/studio/theater/inspect.tsx). A piece is named by its `data-key` (a
+ * table always `table:<id>`, the sign-in tables too).
  */
 import { machineOf, manifestRole, workflowKey } from 'studio-shared';
 import { columnWords, shownColumns } from '@/components/studio/spec/erd-model';
@@ -47,6 +48,18 @@ export function linksOf(w: World, spec: SpecState, key: string): string[] {
       for (const n of w.nodes) if ((n.type === 'area' && n.data.role && sameRole(n.data.role, p.data.roleName)) || (n.type === 'page' && n.data.roles.some((r) => sameRole(r, p.data.roleName)))) out.add(n.data.key);
       break;
     }
+    // the interview's film: a part its lane and the cards of the people who work in it; a person the parts they work in; a lane its part
+    case 'module': {
+      const m = w.nodes.find((n) => n.type === 'module' && n.data.key === key);
+      if (m?.type !== 'module') break;
+      for (const n of w.nodes) {
+        if (n.type === 'lane' && n.data.key === `lane:${m.data.module.key}`) out.add(n.data.key);
+        else if (n.type === 'role' && m.data.module.roles.some((r) => sameRole(r, n.data.role.key))) out.add(n.data.key);
+      }
+      break;
+    }
+    case 'role': for (const n of w.nodes) if (n.type === 'module' && n.data.module.roles.some((r) => sameRole(r, rest))) out.add(n.data.key); break;
+    case 'lane': for (const n of w.nodes) if (n.type === 'module' && n.data.key === `module:${rest}`) out.add(n.data.key); break;
   }
   out.delete(key);
   return [...out];
@@ -123,6 +136,27 @@ export function factsOf(w: World, spec: SpecState, book: RoleBook, key: string):
     case 'machine': {
       const x = machines(spec).find((m) => `flow:${m.key}` === key);
       return { kind: 'Workflow', title: node.data.label, sub: node.data.summary, facts: [{ label: 'Who takes part', items: node.data.roles.map(role) }, ...(x ? [{ label: 'Its record', items: [{ text: x.m.subject, key: `table:${x.m.subject}` }] }] : [])].filter((f) => f.items.length) };
+    }
+    // the interview's film: a part of the app (what it keeps, who works in it, the workflows in its lane), a kind of person (how they get in, where they
+    // start, what they can do). The app and a lane have no facts of their own: their words are on them
+    case 'module': {
+      const m = node.data.module, lane = w.nodes.find((n) => n.type === 'lane' && n.data.key === `lane:${m.key}`);
+      const inLane = (n: WorldNode) => !!lane && n.position.x >= lane.position.x && n.position.x < lane.position.x + lane.width && n.position.y >= lane.position.y && n.position.y < lane.position.y + lane.height;
+      const flows = w.nodes.flatMap((n) => (n.type === 'machine' && inLane(n) ? [{ text: n.data.label, key: n.data.key }] : []));
+      return {
+        kind: 'Part of the app', title: m.label,
+        facts: [{ label: 'Keeps', items: m.things.map((text) => ({ text })) }, { label: 'Who', items: m.roles.map(role) }, { label: 'Workflows', items: flows }].filter((f) => f.items.length),
+      };
+    }
+    case 'role': {
+      const r = node.data.role;
+      return {
+        kind: 'Who uses it', title: r.label,
+        facts: [
+          { label: 'Gets in', items: r.getsWords ? [{ text: r.getsWords }] : [] }, { label: 'Starts on', items: r.landsOnTitle ? [{ text: r.landsOnTitle }] : [] },
+          { label: 'Can', items: r.does.map((text) => ({ text })) },
+        ].filter((f) => f.items.length),
+      };
     }
     default: return null;
   }

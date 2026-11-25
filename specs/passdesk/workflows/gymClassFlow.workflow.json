@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "gymClassFlow", "label": "Class lifecycle", "subject": "GymClass", "initial": "SCHEDULED", "states": ["SCHEDULED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "complete", "label": "Complete", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TRAINER|FRONT_DESK", "effects": [{"set": {"completedAt": "$now"}}]},
+  {"action": "cancelClass", "label": "Cancel class", "from": ["SCHEDULED"], "to": "CANCELLED", "roles": "TRAINER|FRONT_DESK", "effects": [{"set": {"cancelledAt": "$now"}}], "ui": {"confirm": "Cancel this class? Booked members will be told."}}
+]}

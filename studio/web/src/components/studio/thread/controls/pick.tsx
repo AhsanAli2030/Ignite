@@ -4,7 +4,8 @@
 import { useState } from 'react';
 import { answerText, DECIDE, isDecide } from 'studio-shared';
 import { AnswerSend, AskDecide, pressed, Starters, Tiles } from '@/components/kiln/answer';
-import { leaveAs, leftAs, useKeys, usePreview, type Ctl } from './shared';
+import type { Sent } from './index';
+import { leaveAs, leftAs, useKeys, usePreview, useTake, type Ctl } from './shared';
 
 /** The most letters the send button of a pick-several says whole (about two lines of the rail): a longer answer is said as how many are ticked. */
 const SEND_FITS = 56;
@@ -35,7 +36,7 @@ export function Pick({ line, control, locked, sent, enter, answer, preview, root
   );
 }
 
-export function Multi({ line, control, locked, sent, enter, answer, preview, root, answered }: Ctl) {
+export function Multi({ line, control, locked, sent, enter, answer, preview, root, answered, take }: Ctl) {
   const n = line.options.length;
   const proposed = control.kind === 'multi' ? control.on : [];
   const [on, setOn] = useState(() => leftAs<number[]>(line.id) ?? line.options.flatMap((_, i) => (proposed.includes(line.at[i]) ? [i] : [])));
@@ -45,7 +46,10 @@ export function Multi({ line, control, locked, sent, enter, answer, preview, roo
   usePreview(preview, locked, answered, [...on, ...(peek === null || on.includes(peek) ? [] : [peek])].sort((a, b) => a - b));
   const toggle = (i: number, byKey: boolean) => { setQuick(byKey); setPeek(null); setOn((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i])); };
   const picks = [...on].sort((a, b) => a - b), text = answerText(control, line.options, { options: picks }) ?? '';
-  const send = (from: HTMLElement | null) => { setQuick(!from); leaveAs(line.id, picks); answer({ text, pick: { options: picks }, from }); };
+  // what is ticked, as the answer: left to come back ticked when the question is drawn again, then sent (its button, ↵) or taken by the form it is in (`take`)
+  const asAnswer = (): Sent => { leaveAs(line.id, picks); return { text, pick: { options: picks }, from: null }; };
+  const send = (from: HTMLElement | null) => { setQuick(!from); answer({ ...asAnswer(), from }); };
+  useTake(take, locked ? null : asAnswer);
   useKeys(root, locked ? null : (e) => {
     const k = +e.key;
     if (k >= 1 && k <= n) { toggle(k - 1, true); return true; }
@@ -57,8 +61,9 @@ export function Multi({ line, control, locked, sent, enter, answer, preview, roo
         multi items={line.options.map((label, i) => ({ label, detail: line.details[i] }))} label={line.text} on={on} picked={sent && 'options' in sent ? sent.options : []}
         locked={locked} quick={quick} enter={enter} onPeek={setPeek} onPress={(i, e) => toggle(i, !pressed(e))}
       />
-      {/* the ticked tiles are the answer, in sight: the button says it again when that is a few words, and how many when it would be a paragraph */}
-      <AnswerSend text={picks.length > 0 && text.length > SEND_FITS ? `Send these ${picks.length}` : text} name={text} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />
+      {/* the ticked tiles are the answer, in sight: the button says it again when that is a few words, and how many when it would be a paragraph. A form that sends
+          the control has its own buttons, and none is drawn here */}
+      {!take && <AnswerSend text={picks.length > 0 && text.length > SEND_FITS ? `Send these ${picks.length}` : text} name={text} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />}
     </>
   );
 }

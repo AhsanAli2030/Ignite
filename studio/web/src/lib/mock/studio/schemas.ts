@@ -30,8 +30,8 @@ export const projectSchema = z.object({
   preview: z.object({
     webUrl: z.string(),
     awake: z.boolean(),
-    /** The generated app's demo accounts (its manifest's frontend.auth.demoAccounts). */
-    logins: z.array(z.object({ label: z.string(), email: z.string(), password: z.string() })).default([]),
+    /** The generated app's demo people, one per role (its seed's users; an older app's frontend.auth.demoAccounts). `role`: the role's own key (`FRONT_DESK`), absent for those older accounts. */
+    logins: z.array(z.object({ label: z.string(), email: z.string(), password: z.string(), role: z.string().optional() })).default([]),
   }).nullable(),
   /** API path of the app's screenshot, or null before there is one (the list then draws a sketch). */
   thumb: z.string().nullable().optional(),
@@ -154,6 +154,8 @@ export const settingsSchema = z.object({
   concurrency: z.number(),
   /** A visual-review round after the crawls (slower). */
   review: z.boolean().default(false),
+  /** The look must be a saved one: the best-rated saved look is used whatever its score (off: one that rates 7/10 or more, else Studio designs its own). */
+  savedLooksOnly: z.boolean().default(false),
   /** What the interview will use (the setting, else the server's own, `env`), the model ids Studio can price, and which of the two Settings holds. */
   interview: z.object({ model: z.string(), effort: z.string(), env: z.object({ model: z.string(), effort: z.string() }), models: z.string().array(), set: z.object({ model: z.boolean(), effort: z.boolean() }) }),
   image: z.object({ tag: z.string(), builtAt: z.string() }),

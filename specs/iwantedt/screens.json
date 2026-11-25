@@ -1,0 +1,887 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password or an emailed link; no sign-up, accounts are created by the owner or by invitation",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Enter email and password to sign in, or ask for an emailed sign-in link instead; there is no sign-up.",
+            "actions": [],
+            "links": []
+          },
+          {
+            "id": "need-an-account",
+            "title": "Need an account?",
+            "intent": "Explain that accounts are created by the owner or by invitation, so a new person asks the owner for an invite and a person who forgot their password can ask for an emailed link.",
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "purchase-requests",
+      "surface": "desk",
+      "path": "/desk/purchase-requests",
+      "title": "Purchase requests",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "Kanban board of purchase requests in columns Requested, Approved, Ordered, Received and Rejected; the owner moves cards by approving, rejecting (with a note) and marking ordered; owner or warehouse marks received; a New request button",
+      "lead": "Every request on its way from asked-for to received",
+      "empty": "No purchase requests yet. Raise one when a product runs low.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "request-board",
+            "title": "Purchase requests",
+            "intent": "See every request by stage in columns Requested, Approved, Ordered, Received and Rejected; the owner approves, rejects (with a note) and marks ordered, and owner or warehouse marks received.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "reference",
+                "product.name",
+                "quantity",
+                "supplier",
+                "estimatedCost",
+                "approvedAt",
+                "orderedAt",
+                "receivedAt",
+                "rejectedAt",
+                "stateNote"
+              ],
+              "filter": "all purchase requests, grouped into columns by state (Requested, Approved, Ordered, Received, Rejected), newest first"
+            },
+            "actions": [
+              "purchaseRequestFlow.approve",
+              "purchaseRequestFlow.reject",
+              "purchaseRequestFlow.markOrdered",
+              "purchaseRequestFlow.markReceived"
+            ],
+            "links": [
+              "purchase-request",
+              "purchase-request-new"
+            ]
+          },
+          {
+            "id": "empty-board",
+            "title": "No requests yet",
+            "intent": "When there are no requests, tell people nothing has been raised and offer to raise the first one.",
+            "actions": [],
+            "links": [
+              "purchase-request-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "purchase-request",
+      "surface": "desk",
+      "path": "/desk/purchase-requests/[id]",
+      "title": "Purchase request",
+      "kind": "record",
+      "entity": "PurchaseRequest",
+      "about": "One purchase request with product, quantity, supplier, estimated cost, note, state timeline and the moves allowed to this person",
+      "lead": "One request, its product, cost and every step it has been through"
+    },
+    {
+      "id": "purchase-request-new",
+      "surface": "desk",
+      "path": "/desk/purchase-requests/new",
+      "title": "New purchase request",
+      "kind": "form",
+      "entity": "PurchaseRequest",
+      "about": "Raise a request: choose product, quantity, supplier, estimated cost and a note",
+      "lead": "Ask the owner to buy more of a product"
+    },
+    {
+      "id": "stock-movements",
+      "surface": "desk",
+      "path": "/desk/stock-movements",
+      "title": "Stock movements",
+      "kind": "list",
+      "entity": "StockMovement",
+      "about": "Movements newest first with filters by kind, product and location, search by number; a scan button opens the camera to scan a product code and start a movement for that product",
+      "lead": "Every receipt, issue and adjustment, newest first",
+      "empty": "No stock has moved yet. Record the first receipt.",
+      "custom": true,
+      "components": [
+        "qrScan"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-movements",
+            "title": "Find a movement",
+            "intent": "Search by reference number and narrow the list by kind, product and location, or scan a product code to start a movement for it.",
+            "actions": [],
+            "links": [
+              "stock-movement-new"
+            ]
+          },
+          {
+            "id": "movement-list",
+            "title": "Stock movements",
+            "intent": "Read the movements newest first and open one to see its detail; when none match, offer to clear filters or record a movement.",
+            "shows": {
+              "entity": "StockMovement",
+              "fields": [
+                "reference",
+                "movedAt",
+                "product.name",
+                "product.sku",
+                "kind",
+                "quantity",
+                "location.name",
+                "reason"
+              ],
+              "filter": "all movements, newest first by movedAt, narrowed by the chosen kind, product, location and reference search"
+            },
+            "links": [
+              "stock-movement",
+              "stock-movement-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stock-movement",
+      "surface": "desk",
+      "path": "/desk/stock-movements/[id]",
+      "title": "Movement",
+      "kind": "record",
+      "entity": "StockMovement",
+      "about": "One movement with product, location, kind, quantity, time and reason",
+      "lead": "What moved, where, how much and why"
+    },
+    {
+      "id": "stock-movement-new",
+      "surface": "desk",
+      "path": "/desk/stock-movements/new",
+      "title": "Record a movement",
+      "kind": "form",
+      "entity": "StockMovement",
+      "about": "Form to record a receipt, issue, adjustment or count correction; the product can be filled by scanning its code with the camera",
+      "lead": "Log stock coming in, going out or corrected",
+      "custom": true,
+      "components": [
+        "qrScan"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "scan-product",
+            "title": "Scan a product code",
+            "intent": "Point the camera at a product's barcode to fill in the product instead of searching for it.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "barcode",
+                "sku",
+                "name",
+                "unit"
+              ],
+              "filter": "the product matched by the scanned code"
+            },
+            "links": [
+              "product"
+            ]
+          },
+          {
+            "id": "movement-details",
+            "title": "Movement details",
+            "intent": "Choose the product and location, pick the kind (receipt, issue, adjustment or count correction), enter the quantity and the time, and give a reason, then record the movement.",
+            "shows": {
+              "entity": "StockMovement",
+              "fields": [
+                "product",
+                "location",
+                "kind",
+                "quantity",
+                "movedAt",
+                "reason"
+              ]
+            },
+            "links": [
+              "stock-movements",
+              "stock-movement"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "products",
+      "surface": "desk",
+      "path": "/desk/products",
+      "title": "Stock levels",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Products with on-hand and reorder level, search by SKU, name or barcode, filter by category; reorder levels are ordered and adjusted by dragging in a sortable list; New product button",
+      "lead": "Every product with what is on hand against its reorder level",
+      "empty": "No products yet. Add your first product.",
+      "custom": true,
+      "components": [
+        "dragSort"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-products",
+            "title": "Find a product",
+            "intent": "Search by SKU, name or barcode and filter by category to narrow the product list.",
+            "actions": [],
+            "links": [
+              "product-new"
+            ]
+          },
+          {
+            "id": "product-list",
+            "title": "Products",
+            "intent": "See each product's on-hand against its reorder level, drag rows in the sortable list to order and adjust reorder levels, and open a product.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "sku",
+                "name",
+                "category",
+                "unit",
+                "onHand",
+                "reorderLevel",
+                "supplier"
+              ],
+              "filter": "all products matching the search and category filter, in the dragged reorder order"
+            },
+            "links": [
+              "product",
+              "product-new",
+              "product-labels",
+              "low-stock"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "product",
+      "surface": "desk",
+      "path": "/desk/products/[id]",
+      "title": "Product",
+      "kind": "record",
+      "entity": "Product",
+      "about": "Product details, on-hand, its stock movements and purchase requests, with buttons to record a movement or raise a request",
+      "lead": "One product, its stock, history and open requests"
+    },
+    {
+      "id": "product-new",
+      "surface": "desk",
+      "path": "/desk/products/new",
+      "title": "New product",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create a product: SKU, name, category, unit, reorder level, unit cost, usual supplier, barcode",
+      "lead": "Add something you keep in stock"
+    },
+    {
+      "id": "product-edit",
+      "surface": "desk",
+      "path": "/desk/products/[id]/edit",
+      "title": "Edit product",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Edit a product's details and reorder level",
+      "lead": "Change a product's details"
+    },
+    {
+      "id": "product-labels",
+      "surface": "desk",
+      "path": "/desk/products/labels",
+      "title": "Barcode labels",
+      "kind": "content",
+      "entity": "Product",
+      "about": "Pick products and print sheets of barcode labels showing each product's barcode, SKU and name",
+      "custom": true,
+      "components": [
+        "barcodeLabels"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-products",
+            "title": "Find products",
+            "intent": "Search and filter the product list so the person can quickly find the products they want labels for.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "sku",
+                "name",
+                "category",
+                "barcode"
+              ],
+              "filter": "all products, searchable by SKU, name or barcode, filterable by category, by name"
+            },
+            "links": [
+              "products"
+            ]
+          },
+          {
+            "id": "pick-products",
+            "title": "Pick products for labels",
+            "intent": "Tick the products to print labels for; products without a barcode are flagged so the person knows they can't be labelled.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "name",
+                "sku",
+                "barcode",
+                "category",
+                "unit"
+              ],
+              "filter": "products matching the search and category, each with a tick box; products with no barcode shown as unavailable"
+            },
+            "links": [
+              "product-edit"
+            ]
+          },
+          {
+            "id": "label-sheet",
+            "title": "Label sheet preview",
+            "intent": "Preview the sheet of barcode labels for the ticked products, each showing barcode, SKU and name, then print it.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "barcode",
+                "sku",
+                "name"
+              ],
+              "filter": "only the products ticked in the picker, one label each"
+            },
+            "links": [
+              "products",
+              "product"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "low-stock",
+      "surface": "desk",
+      "path": "/desk/low-stock",
+      "title": "Low stock",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Products whose on-hand is at or below reorder level, with a button to raise a purchase request for each",
+      "lead": "Products at or below their reorder level",
+      "empty": "Nothing is running low. Every product is above its reorder level."
+    },
+    {
+      "id": "locations",
+      "surface": "desk",
+      "path": "/desk/locations",
+      "title": "Locations",
+      "kind": "list",
+      "entity": "Location",
+      "about": "All locations by code and name, search, New location button",
+      "lead": "Shelves, bays and rooms where stock is kept",
+      "empty": "No locations yet. Add a shelf, bay or room."
+    },
+    {
+      "id": "location",
+      "surface": "desk",
+      "path": "/desk/locations/[id]",
+      "title": "Location",
+      "kind": "record",
+      "entity": "Location",
+      "about": "Location code, name, notes and its recent stock movements",
+      "lead": "One place and the stock that has moved through it"
+    },
+    {
+      "id": "location-new",
+      "surface": "desk",
+      "path": "/desk/locations/new",
+      "title": "New location",
+      "kind": "form",
+      "entity": "Location",
+      "about": "Create a location with code, name and notes",
+      "lead": "Add a shelf, bay or room"
+    },
+    {
+      "id": "inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for the signed-in person: new purchase requests, approvals and rejections, low stock",
+      "lead": "Requests raised, decided and products running low"
+    },
+    {
+      "id": "profile",
+      "surface": "desk",
+      "path": "/desk/me",
+      "title": "Your account",
+      "kind": "settings",
+      "about": "Own name and details, accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your details, password and sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "Your details",
+            "intent": "See and edit your own name and contact details.",
+            "links": []
+          },
+          {
+            "id": "account-settings",
+            "title": "Password, email and sign-in",
+            "intent": "Change your password or email, turn two-step sign-in on or off, or close your account.",
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review the devices and browsers signed in to your account and sign out the ones you don't recognise.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "list",
+      "about": "userAdmin: accounts, roles and invitations for warehouse staff",
+      "lead": "Who can sign in, and who you have invited",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The owner sees everyone with an account (owners and warehouse staff), their role and whether they are active, and changes a person's role or closes their access."
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "The owner invites a new member of warehouse staff by email, and sees pending invitations to resend or cancel."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER|WAREHOUSE",
+      "basePath": "/desk",
+      "home": "purchase-requests",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER|WAREHOUSE",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to your stock",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [],
+        "WAREHOUSE": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© I Wantedt"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Buying",
+        "items": [
+          {
+            "label": "Requests",
+            "page": "purchase-requests",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "PurchaseRequest",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Movements",
+            "page": "stock-movements",
+            "icon": "ArrowLeftRight"
+          },
+          {
+            "label": "Stock levels",
+            "page": "products",
+            "icon": "Boxes"
+          },
+          {
+            "label": "Low stock",
+            "page": "low-stock",
+            "icon": "TriangleAlert"
+          },
+          {
+            "label": "Labels",
+            "page": "product-labels",
+            "icon": "Barcode"
+          },
+          {
+            "label": "Locations",
+            "page": "locations",
+            "icon": "Warehouse"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Your account",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "Package"
+      },
+      "Location": {
+        "name": "Location",
+        "plural": "Locations",
+        "icon": "MapPin"
+      },
+      "StockMovement": {
+        "name": "Stock movement",
+        "plural": "Stock movements",
+        "icon": "ArrowLeftRight"
+      },
+      "PurchaseRequest": {
+        "name": "Purchase request",
+        "plural": "Purchase requests",
+        "icon": "ClipboardList"
+      }
+    },
+    "states": {
+      "purchaseRequestFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "primary",
+          "icon": "BadgeCheck"
+        },
+        "ORDERED": {
+          "text": "Ordered",
+          "tone": "warning",
+          "icon": "Truck"
+        },
+        "RECEIVED": {
+          "text": "Received",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "StockMovement.kind": {
+        "RECEIPT": {
+          "text": "Receipt",
+          "icon": "PackagePlus"
+        },
+        "ISSUE": {
+          "text": "Issue",
+          "icon": "PackageMinus"
+        },
+        "ADJUSTMENT": {
+          "text": "Adjustment",
+          "icon": "SlidersHorizontal"
+        },
+        "COUNT_CORRECTION": {
+          "text": "Count correction",
+          "icon": "ListChecks"
+        }
+      },
+      "Product.unit": {
+        "EACH": {
+          "text": "Each"
+        },
+        "BOX": {
+          "text": "Box"
+        },
+        "KG": {
+          "text": "Kg"
+        },
+        "LITRE": {
+          "text": "Litre"
+        },
+        "METRE": {
+          "text": "Metre"
+        }
+      }
+    },
+    "bands": {
+      "Product.onHand": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Product.onHand": "On hand",
+      "Product.unitCost": "Unit cost",
+      "StockMovement.quantity": "Quantity (+ in, - out)",
+      "StockMovement.movedAt": "When"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "purchase-requests",
+      "WAREHOUSE": "stock-movements"
+    }
+  },
+  "entities": {
+    "Product": {
+      "api": {
+        "list": "OWNER|WAREHOUSE",
+        "detail": "OWNER|WAREHOUSE",
+        "create": "OWNER|WAREHOUSE",
+        "update": "OWNER|WAREHOUSE",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "sku",
+          "name",
+          "category",
+          "onHand",
+          "reorderLevel",
+          "unit",
+          "supplier"
+        ],
+        "form": [
+          "sku",
+          "name",
+          "category",
+          "unit",
+          "reorderLevel",
+          "unitCost",
+          "supplier",
+          "barcode"
+        ],
+        "search": [
+          "sku",
+          "name",
+          "barcode"
+        ],
+        "filters": {
+          "category": {
+            "field": "category",
+            "op": "eq"
+          },
+          "unitFilter": {
+            "field": "unit",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "movements": [
+            "kind",
+            "quantity",
+            "movedAt",
+            "location"
+          ],
+          "purchaseRequests": [
+            "reference",
+            "quantity",
+            "state",
+            "supplier"
+          ]
+        }
+      }
+    },
+    "Location": {
+      "api": {
+        "list": "OWNER|WAREHOUSE",
+        "detail": "OWNER|WAREHOUSE",
+        "create": "OWNER|WAREHOUSE",
+        "update": "OWNER|WAREHOUSE",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "name",
+          "notes"
+        ],
+        "form": [
+          "code",
+          "name",
+          "notes"
+        ],
+        "search": [
+          "code",
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "movements": [
+            "reference",
+            "product",
+            "kind",
+            "quantity",
+            "movedAt"
+          ]
+        }
+      }
+    },
+    "StockMovement": {
+      "api": {
+        "list": "OWNER|WAREHOUSE",
+        "detail": "OWNER|WAREHOUSE",
+        "create": "OWNER|WAREHOUSE",
+        "update": "OWNER|WAREHOUSE",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "product",
+          "location",
+          "kind",
+          "quantity",
+          "movedAt"
+        ],
+        "form": [
+          "product",
+          "location",
+          "kind",
+          "quantity",
+          "movedAt",
+          "reason"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "movedAt",
+        "filters": {
+          "kindFilter": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "PurchaseRequest": {
+      "api": {
+        "list": "OWNER|WAREHOUSE",
+        "detail": "OWNER|WAREHOUSE",
+        "create": "OWNER|WAREHOUSE",
+        "update": "OWNER|WAREHOUSE",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "product",
+          "quantity",
+          "supplier",
+          "estimatedCost",
+          "state"
+        ],
+        "form": [
+          "product",
+          "quantity",
+          "supplier",
+          "estimatedCost",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "supplier",
+          "note"
+        ],
+        "filters": {}
+      }
+    }
+  },
+  "lead": {
+    "page": "purchase-requests",
+    "because": "because the owner approves buying from the board each day"
+  }
+}

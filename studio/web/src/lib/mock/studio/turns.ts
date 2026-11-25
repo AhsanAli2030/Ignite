@@ -1,14 +1,14 @@
 /**
- * The interview's runs, played by the mock: a turn (the person's answer, read) and a new project's opening (the idea, read), each as a run (runs.ts) whose events go to the
- * request that started it and to whoever follows. What a run does to the stores is what the API does: the patches of an answer are saved when its question is asked (a picked
- * answer's own when the turn starts, sent as `saved`), so a page that joins the run in the middle, and reads the brief then, takes the run's patches from the stream once and not twice.
+ * The interview's runs, played by the mock, one question a turn (a website's interview): a turn (the person's answer, read) and a new website's opening (the idea, read),
+ * each as a run (runs.ts) whose events go to the request that started it and to whoever follows. What a run does to the stores is what the API does: the patches of an
+ * answer are saved when its question is asked (a picked answer's own when the turn starts, sent as `saved`), so a page that joins the run in the middle, and reads the brief
+ * then, takes the run's patches from the stream once and not twice. An app's interview is read in plan mode instead (batch-runs.ts), with this file's `writing`.
  */
-import { answerText, applyPatch, applySitePatch, controlOf, coverage, readAskControl, readEffects, siteCoverage, type AnswerEffects, type AnswerPick, type AskControl, type Brief, type BriefPatch, type DimensionKey, type InterviewEvent, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
-import { addMessage, db, latestBrief, patchBrief } from './store';
+import { answerText, applySitePatch, controlOf, readAskControl, readEffects, siteCoverage, type AnswerEffects, type AnswerPick, type AskControl, type BriefPatch, type InterviewEvent, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { keepEffects } from './previews';
-import { REVIEW, effectsFor, interviewTurn } from './interviewer';
-import { held, readWhole, scriptEffects, scriptTurn, stepIndex } from './interview-script';
-import { addSiteMessage, isSite, latest as latestSite, patchSiteBrief, siteMessages } from './site/store';
+import { REVIEW } from './interviewer';
+import { held, stepIndex } from './interview-script';
+import { addSiteMessage, latest as latestSite, patchSiteBrief, siteMessages } from './site/store';
 import { siteEffectsFor, siteInterviewTurn } from './site/interviewer';
 import type { Message } from './schemas';
 import { READING, noteFor, shaped, type Pace } from './real-shape';
@@ -17,7 +17,7 @@ import { begin } from './runs';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** What the real interviewer says it is writing just before a patch lands (`interview.writing`): the patch's path, the name it gives it (a scripted turn's own, else the title or label of what it adds), or that it takes something out. */
-function writing(p: BriefPatch, named?: string): InterviewEvent {
+export function writing(p: BriefPatch, named?: string): InterviewEvent {
   if (p.op === 'remove') return { type: 'interview.writing', path: p.path, remove: true };
   const v = (p.value && typeof p.value === 'object' ? p.value : {}) as { title?: unknown; label?: unknown };
   const name = named?.trim() || [v.title, v.label].find((x): x is string => typeof x === 'string' && x.trim() !== '')?.trim();
@@ -37,7 +37,7 @@ export type Turn = {
   step?: string; lead?: string[]; details?: (string | null)[]; think?: string[]; note?: string; names?: Map<BriefPatch, string>;
 };
 
-/** What a turn needs of an app or of a website: where its brief and messages are, and its scripted interviewer. */
+/** What a turn needs of the project it reads (a website's; the shape is the app Brief's too, for the tests of a scripted turn): where its brief and messages are, and its scripted interviewer. */
 export type Kind<B> = {
   site: boolean;
   messages: () => Message[];
@@ -55,20 +55,6 @@ export type Kind<B> = {
   /** What each of the question's suggestions would do (`preview_answers`). */
   effects: (b: B, turn: Turn, suggestions: string[]) => AnswerEffects;
 };
-
-export const app = (slug: string): Kind<Brief> => ({
-  site: false,
-  messages: () => db().messages[slug] ?? [],
-  brief: () => latestBrief(slug)!.data,
-  save: (patches) => void patchBrief(slug, patches),
-  add: (m) => addMessage(slug, m),
-  keep: (id, fx) => keepEffects(db().messages[slug], id, fx),
-  apply: applyPatch,
-  coverage,
-  closing: (asked) => asked?.suggestions.length === 1 && asked.suggestions[0] === REVIEW,
-  turn: (b, asked, text, closing, forced, pick) => scriptTurn(b, asked, text, pick ?? null, forced !== undefined) ?? interviewTurn(b, (asked?.dimension as DimensionKey) ?? null, text, applyPatch, closing, forced),
-  effects: (b, turn, suggestions) => (turn.step ? scriptEffects(b, turn.step) : effectsFor(b, turn.dimension as DimensionKey, suggestions)),
-});
 
 export const site = (slug: string): Kind<SiteBrief> => ({
   site: true,
@@ -182,18 +168,15 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
 const sentence = (idea: string) => `${idea.trim().replace(/[.!?]+$/, '')}.`;
 
 /**
- * A new project's opening, as a run: the store made the project with its first question already asked; here it is taken back, and Studio reads the idea, writes what
- * it can into the brief and asks it again, as the real interviewer does. The messages and the project say Studio is thinking meanwhile (runs.ts).
+ * A new website's opening, as a run: the store made the website with its first question already asked; here it is taken back, and Studio reads the idea, writes what
+ * it can into the brief and asks it again, as the real interviewer does. The messages and the project say Studio is thinking meanwhile (runs.ts). (A new app's opening
+ * is a plan-mode read: batch-runs.ts `openRun`.)
  */
 export function opening(slug: string, pace: Pace) {
-  const go = <B>(k: Kind<B>, patches: BriefPatch[]) => {
-    const first = k.messages().pop()!;
-    const run = begin(slug, 'opening');
-    const turn = { patches, question: first.text, dimension: first.dimension ?? 'roles', suggestions: first.suggestions, label: '', about: first.about ?? '', control: readAskControl(first.control, first.suggestions) ?? undefined, focus: first.focus ?? undefined };
-    void play(k, run.emit, { turn, chosen: null, pace, think: ['Reading what you want to build', 'Deciding what to ask first'], lag: 3000, over: run.over })
-      .catch((e: unknown) => { if (!(e instanceof Abandoned)) console.warn('the mock’s opening stopped:', e); })
-      .then(run.end);
-  };
-  if (isSite(slug)) go(site(slug), [{ path: 'site.oneLiner', value: sentence(latestSite(slug)!.data.site.oneLiner) }]);
-  else { const idea = latestBrief(slug)!.data.app.oneLiner; go(app(slug), [{ path: 'app.oneLiner', value: sentence(idea) }, ...readWhole(idea)]); }
+  const k = site(slug), first = k.messages().pop()!;
+  const run = begin(slug, 'opening');
+  const turn = { patches: [{ path: 'site.oneLiner', value: sentence(latestSite(slug)!.data.site.oneLiner) }], question: first.text, dimension: first.dimension ?? 'roles', suggestions: first.suggestions, label: '', about: first.about ?? '', control: readAskControl(first.control, first.suggestions) ?? undefined, focus: first.focus ?? undefined };
+  void play(k, run.emit, { turn, chosen: null, pace, think: ['Reading what you want to build', 'Deciding what to ask first'], lag: 3000, over: run.over })
+    .catch((e: unknown) => { if (!(e instanceof Abandoned)) console.warn('the mock’s opening stopped:', e); })
+    .then(run.end);
 }

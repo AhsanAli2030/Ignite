@@ -1,0 +1,36 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookClass",
+    "label": "Book a class",
+    "roles": "MEMBER",
+    "input": {"gymClass": {"type": "ref", "entity": "GymClass", "required": true, "label": "Class"}, "pass": {"type": "ref", "entity": "MemberPass", "required": true, "label": "Pass"}},
+    "steps": [
+      {"find": "MemberPass", "id": "$input.pass", "as": "p"},
+      {"assert": {"$p.state": "ACTIVE"}, "message": "That pass is not active."},
+      {
+        "create": "Booking",
+        "data": {"pass": "$input.pass", "member": "$actor.memberProfile.id", "gymClass": "$input.gymClass"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"}
+  },
+  {
+    "name": "sellPass",
+    "label": "Sell a pass",
+    "roles": "FRONT_DESK",
+    "input": {"member": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Member"}, "passType": {"type": "ref", "entity": "PassType", "required": true, "label": "Pass type"}},
+    "steps": [
+      {"find": "PassType", "id": "$input.passType", "as": "t"},
+      {
+        "create": "MemberPass",
+        "data": {"price": "$t.price", "member": "$input.member", "passType": "$input.passType", "classesTotal": "$t.classCount"},
+        "as": "sold"
+      }
+    ],
+    "returns": {"id": "$sold.id"}
+  },
+  {"name": "checkInMember", "label": "Check a member in", "roles": "FRONT_DESK", "input": {"member": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Member"}}, "steps": [{"create": "CheckIn", "data": {"member": "$input.member"}, "as": "made"}], "returns": {
+    "id": "$made.id"
+  }}
+]}

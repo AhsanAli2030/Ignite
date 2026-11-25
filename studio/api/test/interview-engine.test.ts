@@ -4,8 +4,28 @@ import { z } from 'zod';
 import { engineFor, engineTool, runClaudeApi, runClaudeCode, type EngineRun, type ToolReply } from '../../builder/src/engine';
 import { interviewTools as appTools } from '../../builder/src/interviewer';
 import { interviewTools as siteTools } from '../../builder/src/site/interviewer';
-import { emptyBrief, emptySiteBrief } from '../src/studio/shared';
+import { harbourSkeleton } from '../../builder/test/skeleton-fixture';
+import { emptyBrief, emptySiteBrief, type Brief } from '../src/studio/shared';
 import { writingOf, writingWatch } from '../../builder/src/writing';
+
+/** The person's request, and a Brief the app interviewer may ask over or finish: Harbour's skeleton with its three modules (`finishGaps` finds nothing). */
+const REQUEST = 'Booking system for our physiotherapy clinic';
+const ready = (): Brief => ({
+  ...harbourSkeleton(),
+  modules: [
+    { key: 'bookings', label: 'Bookings', summary: 'Patients book; the front desk checks them in.', roles: ['patient', 'frontDesk', 'physio'], records: ['appointment', 'patient'] },
+    { key: 'clinics', label: 'Clinics', summary: '', roles: ['manager'], records: ['clinic'] },
+    { key: 'billing', label: 'Billing', summary: '', roles: ['frontDesk', 'manager'], records: ['invoice'] },
+  ],
+});
+/** A round of two questions as ask_batch takes them, each with Studio's pick. */
+const ROUND = {
+  recap: 'Six clinics, one diary.',
+  questions: [
+    { id: 'missedVisits', header: 'Missed visits', question: 'What happens after a missed visit?', dimension: 'rules', control: { kind: 'choice' }, suggestions: [{ label: 'They rebook themselves' }, { label: 'A fee is charged', detail: 'The invoice gets a missed-visit fee' }], pick: 0 },
+    { id: 'firstVisit', header: 'First visit', question: 'How long is a first visit?', dimension: 'rules', control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } },
+  ],
+};
 
 /**
  * The interview on the Claude API, with no network: a real client whose `fetch` is a stub that answers with streamed replies as the API sends
@@ -164,29 +184,65 @@ describe('the Claude API engine', () => {
       expect(lines).toEqual([]);
     });
 
-    test('a turn through the real tools says the patches, then runs them, then says the question, then runs it', async () => {
+    test('an open run through the real tools: the read-back as it is written, each patch noted and said as it is whole, then run; then the round said as it starts, each question as it is whole, then run, and the run ends there', async () => {
       const lines: string[] = [];
-      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
-      const asking = { lead: ['Noted.'], question: 'Who may cancel a booking?', dimension: 'rules', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }] };
-      const { client } = stub([
-        say(reply([{ tool: 'update_brief', pieces: [`{"patches":[${r},${u}]}`] }], 'tool_use')),
-        say(reply([{ tool: 'ask', pieces: [J(asking).slice(0, 12), J(asking).slice(12)] }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
+      const said = (e: Record<string, unknown>) => (e.type === 'say' || e.type === 'noted' ? `${e.type} ${e.text}` : e.type === 'question' ? `question ${e.index} ${e.header}` : String(e.type));
+      const tools = appTools({ brief: ready(), description: REQUEST, out: (e) => { lines.push(said(e)); }, log: () => undefined });
+      const late = J({ path: 'rules.-', value_json: J({ text: 'No bookings after 8pm', kind: 'validation' }) });
+      const { sent, client } = stub([
+        say(reply([{ text: 'Six clinics share one diary.' }, { tool: 'update_brief', pieces: [`{"patches":[${u},`, `${late}]}`] }], 'tool_use')),
+        say(reply([{ text: 'Not the read-back.' }, { tool: 'ask_batch', pieces: [J(ROUND).slice(0, 60), J(ROUND).slice(60)] }], 'tool_use')),
       ]);
-      const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed, onWriting: (w) => lines.push(line(w)) }), client);
+      const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish], done: () => tools.ended !== null, onWriting: (w) => lines.push(line(w)), onSay: tools.say, onTool: tools.tool, onPatch: tools.patch, onQuestion: tools.question }), client);
       expect(res).toMatchObject({ ok: true, turns: 2 });
-      expect(lines).toEqual(['writing roles.- Front desk', 'writing rules.-', 'brief.patch', 'brief.patch', 'coverage', 'writing ask', 'ask', 'effects']);
+      expect(sent).toHaveLength(2);   // no model turn after the round: the run has what it came for
+      expect(lines).toEqual([
+        'say Six clinics share one diary.',
+        'noted Rule: No double bookings', 'writing rules.-', 'noted Rule: No bookings after 8pm', 'writing rules.-',
+        'brief.patch', 'brief.patch', 'coverage',
+        'writing ask_batch', 'question 0 Missed visits', 'question 1 First visit', 'questions',
+      ]);
+      expect(tools.ended).toBe('asked');
     });
 
-    test('the question is said once, when ask starts, before any of its input has come', async () => {
+    test('the read-back is only what is written before the first tool call starts: two blocks of it are a line apart, and words after any call, in that reply or a later one, are not it', () => {
       const lines: string[] = [];
-      const { client } = stub([say(reply([{ tool: 'ask', pieces: [() => lines.push('-- start'), '{"question":"Who?"', () => lines.push('-- more'), '}'] }], 'end_turn'))]);
-      await runClaudeApi(run({ onWriting: (w) => lines.push(line(w)) }), client);
-      expect(lines).toEqual(['writing ask', '-- start', '-- more']);
+      const tools = appTools({ brief: emptyBrief(), description: REQUEST, out: (e) => { lines.push(String(e.text)); }, log: () => undefined });
+      tools.say('Six clinics', '0:1:0');
+      tools.say(' share one diary.', '0:1:0');
+      tools.say('Bookings come first.', '0:1:1');
+      tools.tool('update_brief');
+      tools.say('Now the records.', '1:1:0');
+      expect(lines).toEqual(['Six clinics', ' share one diary.', '\n\n', 'Bookings come first.']);
+      expect(tools.said).toBe('Six clinics share one diary.\n\nBookings come first.');
+    });
+
+    test('the rest of the stream, for a run that asks for it: every tool call as it starts, each text piece with a block of its own reply, each whole patch and each whole question', async () => {
+      const seen: string[] = [];
+      const round = J({ questions: [ROUND.questions[0], { header: 'Half' }] });
+      const { client } = stub([
+        say(reply([{ text: 'One.' }, { tool: 'update_brief', pieces: [`{"patches":[${r},${t}]}`] }], 'tool_use')),
+        say(reply([{ text: 'Two.' }, { tool: 'ask_batch', pieces: [round.slice(0, round.indexOf('{"header"'))] }, { tool: 'finish', input: { summary: 'x' } }], 'end_turn')),
+      ]);
+      await runClaudeApi(run({ tools: [], onTool: (n) => seen.push(`tool ${n}`), onSay: (d, b) => seen.push(`text ${d} ${b}`), onPatch: (p) => seen.push(`patch ${(p as { path: string }).path}`), onQuestion: (i, q) => seen.push(`question ${i} ${(q as { id: string }).id}`) }), client);
+      expect(seen).toEqual([
+        'text One. 0:1:0', 'tool update_brief', 'patch roles.-', 'patch rules.0',   // a removal is a patch too: what to say of it is the reader's
+        'text Two. 1:1:0', 'tool ask_batch', 'question 0 missedVisits', 'tool finish',   // the second question never became whole
+      ]);
+    });
+
+    test('a call that ends a run is said once, when it starts, before any of its input has come: the website’s question, the app’s round and its end', async () => {
+      for (const tool of ['ask', 'ask_batch', 'finish']) {
+        const lines: string[] = [];
+        const { client } = stub([say(reply([{ tool, pieces: [() => lines.push('-- start'), '{"question":"Who?"', () => lines.push('-- more'), '}'] }], 'end_turn'))]);
+        await runClaudeApi(run({ onWriting: (w) => lines.push(line(w)) }), client);
+        expect(lines).toEqual([`writing ${tool}`, '-- start', '-- more']);
+      }
     });
 
     test('a patch that is not whole when the reply is cut off is not said, and no tool of that reply runs', async () => {
       const lines: string[] = [];
-      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
+      const tools = appTools({ brief: emptyBrief(), out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
       const { client } = stub([say(reply([{ tool: 'update_brief', pieces: [`{"patches":[${r},${u.slice(0, 30)}`] }], 'max_tokens'))]);
       const res = await runClaudeApi(run({ tools: [tools.updateBrief], onWriting: (w) => lines.push(line(w)) }), client);
       expect(res).toMatchObject({ ok: false, stopped: 'error' });
@@ -225,23 +281,23 @@ describe('the Claude API engine', () => {
       expect(good.content).toContain('the note call (1 of 2) of this reply failed its input check (text: ');
     });
 
-    test('an update_brief that fails its schema beside a good ask: neither runs, both are told so, and the corrected calls of the next reply run in order', async () => {
+    test('an update_brief that fails its schema beside a good finish: neither runs, both are told so, and the corrected calls of the next reply run in order', async () => {
       const lines: string[] = [];
-      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
-      const asking = { question: 'Who may cancel a booking?', dimension: 'rules', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }] };
+      const tools = appTools({ brief: ready(), description: REQUEST, signInSaid: true, out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
+      const ending = { summary: 'Bookings, check-in and billing for six clinics.', decided: ['Patients sign up themselves'] };
       const { sent, client } = stub([
-        say(reply([{ tool: 'update_brief', input: { patches: [{ ...ruleP, op: 'upsert' }] } }, { tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
-        say(reply([{ tool: 'update_brief', input: { patches: [ruleP] } }, { tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
+        say(reply([{ tool: 'update_brief', input: { patches: [{ ...ruleP, op: 'upsert' }] } }, { tool: 'finish', input: ending }], 'tool_use')),
+        say(reply([{ tool: 'update_brief', input: { patches: [ruleP] } }, { tool: 'finish', input: ending }], 'tool_use')),
       ]);
-      const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+      const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish], done: () => tools.ended !== null }), client);
       expect(res).toMatchObject({ ok: true, turns: 2 });
       expect(sent).toHaveLength(2);
       const answers = sent[1].messages.at(-1).content;
-      expect(answers.map((a: { tool_use_id: string; is_error?: boolean }) => [a.tool_use_id, a.is_error])).toEqual([['toolu_1', true], ['toolu_2', true], ['toolu_3', true]]);
-      expect(answers[0].content).toContain('the update_brief call (1 of 3) failed its input check: patches.0.op: ');
-      expect(answers[1].content).toContain('the update_brief call (1 of 3) of this reply failed its input check (patches.0.op: ');
-      expect(answers[2].content).toContain('Send all of this reply’s calls again, corrected, in the same order.');
-      expect(lines).toEqual(['brief.patch', 'coverage', 'ask', 'effects']);   // nothing ran for the first reply; the second ran in order, the patch before the question
+      expect(answers.map((a: { tool_use_id: string; is_error?: boolean }) => [a.tool_use_id, a.is_error])).toEqual([['toolu_1', true], ['toolu_2', true]]);
+      expect(answers[0].content).toContain('the update_brief call (1 of 2) failed its input check: patches.0.op: ');
+      expect(answers[1].content).toContain('the update_brief call (1 of 2) of this reply failed its input check (patches.0.op: ');
+      expect(answers[1].content).toContain('Send all of this reply’s calls again, corrected, in the same order.');
+      expect(lines).toEqual(['brief.patch', 'coverage', 'finish']);   // nothing ran for the first reply; the second ran in order, the patch before the end
     });
 
     test('a reply that keeps failing ends at maxTurns, with no tool run', async () => {
@@ -256,7 +312,7 @@ describe('the Claude API engine', () => {
     test('value_json may be text, or the value itself (an object, an array): the same patch is applied; a bare word is that word, and text that starts as JSON and is not is still refused', async () => {
       const applied = async (path: string, valueJson: unknown) => {
         const events: Record<string, unknown>[] = [];
-        const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+        const tools = appTools({ brief: emptyBrief(), out: (e) => { events.push(e); }, log: () => undefined });
         const { client } = stub([say(reply([{ tool: 'update_brief', input: { patches: [{ path, value_json: valueJson }] } }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
         await runClaudeApi(run({ tools: [tools.updateBrief] }), client);
         return { patches: events.filter((e) => e.type === 'brief.patch'), brief: tools.brief };
@@ -274,7 +330,7 @@ describe('the Claude API engine', () => {
 
     test('a patch that names the field `value` and holds the value itself is applied as written: an object, and a plain string', async () => {
       const events: Record<string, unknown>[] = [];
-      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+      const tools = appTools({ brief: emptyBrief(), out: (e) => { events.push(e); }, log: () => undefined });
       const rule = { text: 'No double bookings', kind: 'validation' };
       const patches = [{ op: 'set', path: 'rules.-', value: rule }, { path: 'app.name', value: 'Physio Slot' }];
       const { client, sent } = stub([say(reply([{ tool: 'update_brief', input: { patches } }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
@@ -284,10 +340,11 @@ describe('the Claude API engine', () => {
       expect(writingOf({ path: 'screens.-', value: { title: 'Today' } })).toEqual({ path: 'screens.-', name: 'Today' });
     });
 
-    test('the schema the model is sent still says value_json is a string', async () => {
-      const tools = appTools({ brief: emptyBrief(), transcript: [], out: () => undefined, log: () => undefined });
+    test('the schema the model is sent still says value_json is a string: the app’s update_brief, and the website’s previews', async () => {
+      const tools = appTools({ brief: emptyBrief(), out: () => undefined, log: () => undefined });
+      const site = siteTools({ brief: emptySiteBrief(), transcript: [], out: () => undefined, log: () => undefined });
       const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);
-      await runClaudeApi(run({ tools: [tools.updateBrief, tools.previewAnswers] }), client);
+      await runClaudeApi(run({ tools: [tools.updateBrief, site.previewAnswers] }), client);
       expect(sent[0].tools[0].input_schema.properties.patches.items.properties.value_json.type).toBe('string');
       expect(sent[0].tools[1].input_schema.properties.effects.items.properties.patches.items.properties.value_json.type).toBe('string');
     });
@@ -296,9 +353,19 @@ describe('the Claude API engine', () => {
       const lines: string[] = [];
       const watch = writingWatch((w) => lines.push(line(w)));
       const block = (index: number, name: string, ...pieces: string[]) => [{ type: 'content_block_start', index, content_block: { type: 'tool_use', name } }, ...pieces.map((p) => ({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: p } })), { type: 'content_block_stop', index }];
-      for (const e of [...block(0, 'mcp__studio__update_brief', `{"patches":[${r},{"value_json":"1"},${t}]}`), ...block(1, 'mcp__studio__ask', '{}'), ...block(2, 'mcp__other__ask', '{}')]) watch.feed(e);
-      expect(lines).toEqual(['writing roles.- Front desk', 'writing rules.0 remove', 'writing ask']);
+      for (const e of [...block(0, 'mcp__studio__update_brief', `{"patches":[${r},{"value_json":"1"},${t}]}`), ...block(1, 'mcp__studio__ask', '{}'), ...block(2, 'mcp__other__ask', '{}'), ...block(3, 'mcp__studio__ask_batch', '{}'), ...block(4, 'mcp__studio__finish', '{}')]) watch.feed(e);
+      expect(lines).toEqual(['writing roles.- Front desk', 'writing rules.0 remove', 'writing ask', 'writing ask_batch', 'writing finish']);
       expect(watch.torn.size).toBe(0);
+    });
+
+    test('one reader for a whole run (Claude Code’s) keeps the text blocks of two replies apart by their message_start, and a reader per reply by its turn', () => {
+      const blocks: string[] = [];
+      const text = (index: number, words: string) => [{ type: 'content_block_start', index, content_block: { type: 'text' } }, { type: 'content_block_delta', index, delta: { type: 'text_delta', text: words } }, { type: 'content_block_stop', index }];
+      const whole = writingWatch(() => undefined, { text: (_, b) => blocks.push(b) });
+      for (const e of [{ type: 'message_start' }, ...text(0, 'a'), { type: 'message_start' }, ...text(0, 'b')]) whole.feed(e);
+      const third = writingWatch(() => undefined, { text: (_, b) => blocks.push(b) }, 2);
+      for (const e of [{ type: 'message_start' }, ...text(0, 'c')]) third.feed(e);
+      expect(blocks).toEqual(['0:1:0', '0:2:0', '2:1:0']);
     });
 
     test('what a patch is called: its title or label when it is words, else nothing; a removal says so', () => {
@@ -376,11 +443,10 @@ describe('the Claude API engine', () => {
 });
 
 describe('the interviewers’ tools on the Claude API', () => {
-  const make = { app: (o: Parameters<typeof appTools>[0]) => appTools(o), site: (o: Parameters<typeof siteTools>[0]) => siteTools(o) };
-  const briefs = { app: () => emptyBrief(), site: () => emptySiteBrief() } as const;
+  const site = () => siteTools({ brief: emptySiteBrief(), transcript: [], out: () => undefined, log: () => undefined });
 
-  test.each(['app', 'site'] as const)('the %s interviewer’s three tools go out as tool definitions, each with an object schema', async (kind) => {
-    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: () => undefined, log: () => undefined });
+  test('the website interviewer’s three tools go out as tool definitions, each with an object schema', async () => {
+    const tools = site();
     const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);
     await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers] }), client);
     expect(sent[0].tools.map((t: { name: string }) => t.name)).toEqual(['update_brief', 'ask', 'preview_answers']);
@@ -393,29 +459,72 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect(Object.keys(ask.properties)).toEqual(expect.arrayContaining(['control', 'focus']));   // the control is in the schema, loose, and never required
   });
 
-  test('a turn through the real tools: patches, then the question and its previews, and it ends when they are out', async () => {
-    const events: Record<string, unknown>[] = [];
-    const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
-    const patch = { path: 'rules.-', value_json: JSON.stringify({ text: 'No double bookings', kind: 'validation' }) };
-    const { sent, client } = stub([
-      say(reply([{ tool: 'update_brief', input: { patches: [patch], note: 'Noted as a rule' } }], 'tool_use')),
-      say(reply([{ tool: 'ask', input: { lead: ['Noted.'], question: 'Who may cancel a booking?', dimension: 'rules', suggestions: [{ label: 'Only staff' }, { label: 'The guest too', detail: 'Up to a day before' }] } }, { tool: 'preview_answers', input: { effects: [{ suggestion: 0, patches: [patch] }] } }], 'tool_use')),
-      say(reply([{ text: 'Done.' }], 'end_turn')),
-    ]);
-    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
-    expect(res).toMatchObject({ ok: true, turns: 2 });
-    expect(sent).toHaveLength(2);
-    expect(events.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'ask', 'effects']);
-    expect(events[0]).toMatchObject({ note: 'Noted as a rule' });
-    expect(events[2]).toMatchObject({ question: 'Who may cancel a booking?', lead: ['Noted.'], suggestions: ['Only staff', 'The guest too'], details: [null, 'Up to a day before'] });
-    expect('control' in events[2]).toBe(false);   // the model named none: the page guesses
+  test('the app interviewer’s three tools go out as tool definitions, each with an object schema; a question of the round needs only its words and its dimension, and its control is loose', async () => {
+    const tools = appTools({ brief: emptyBrief(), out: () => undefined, log: () => undefined });
+    const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);
+    await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish] }), client);
+    expect(sent[0].tools.map((t: { name: string }) => t.name)).toEqual(['update_brief', 'ask_batch', 'finish']);
+    for (const t of sent[0].tools) expect(t.input_schema.type).toBe('object');
+    const batch = sent[0].tools[1].input_schema;
+    expect(batch.required).toEqual(['questions']);
+    const question = batch.properties.questions.items;
+    expect(question.required).toEqual(['question', 'dimension']);   // the rest is the handler's to check, in its own words: a reply is not refused whole for a tab or a pick
+    expect(question.properties.dimension.enum.length).toBeGreaterThan(3);
+    expect(Object.keys(question.properties)).toEqual(expect.arrayContaining(['id', 'header', 'lead', 'about', 'control', 'suggestions', 'pick']));
+    for (const k of ['id', 'header', 'lead', 'about', 'pick']) expect(JSON.stringify(question.properties[k]), k).toContain('"null"');
+    expect(sent[0].tools[2].input_schema.required).toEqual(['summary']);
   });
 
-  test.each(['app', 'site'] as const)('the %s interviewer: a question with a multi and its focus, then a preview of every answer, ends the turn with both printed', async (kind) => {
+  test('an answers run through the real tools: the patches, then the end, and the run ends there: no model turn is paid to hear it worked', async () => {
     const events: Record<string, unknown>[] = [];
-    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
-    const append = (n: number) => (kind === 'app' ? { path: 'rules.-', value_json: JSON.stringify({ text: `Rule ${n}`, kind: 'validation' }) } : { path: 'content.faqs.-', value_json: JSON.stringify({ q: `Question ${n}?`, a: 'An answer.' }) });
-    const asking = { question: 'Which of these do you want?', dimension: kind === 'app' ? 'rules' : 'pages', suggestions: [{ label: 'Late jobs' }, { label: 'New bookings' }, { label: 'No shows' }], control: { kind: 'multi', on: [2, 0] }, focus: 'these' };
+    const tools = appTools({ brief: ready(), mode: 'answers', description: REQUEST, signInSaid: true, out: (e) => { events.push(e); }, log: () => undefined });
+    const patch = { path: 'rules.-', value_json: JSON.stringify({ text: 'A missed visit costs a fee', kind: 'validation' }) };
+    const { sent, client } = stub([
+      say(reply([{ tool: 'update_brief', input: { patches: [patch], note: 'Noted as a rule' } }], 'tool_use')),
+      say(reply([{ tool: 'finish', input: { summary: 'Bookings, check-in and billing for six clinics.', decided: 'Patients sign up themselves' } }], 'tool_use')),
+      say(reply([{ text: 'Done.' }], 'end_turn')),
+    ]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.finish], done: () => tools.ended !== null }), client);
+    expect(res).toMatchObject({ ok: true, turns: 2 });
+    expect(sent).toHaveLength(2);
+    expect(events.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'finish']);
+    expect(events[0]).toMatchObject({ note: 'Noted as a rule' });
+    expect(events[2]).toEqual({ type: 'finish', summary: 'Bookings, check-in and billing for six clinics.', decided: ['Patients sign up themselves'], ready: true });   // one line as text is the list of that line
+  });
+
+  test('the app interviewer: a round whose control is of the wrong shape passes the tool’s schema, and the handler sends it back with its rule and a retract; corrected, it goes out', async () => {
+    const events: Record<string, unknown>[] = [];
+    const tools = appTools({ brief: ready(), description: REQUEST, out: (e) => { events.push(e); }, log: () => undefined });
+    const bad = { questions: [{ ...ROUND.questions[0], control: { kind: 'dial', at: 'high' } }] };
+    const { sent, client } = stub([say(reply([{ tool: 'ask_batch', input: bad }], 'tool_use')), say(reply([{ tool: 'ask_batch', input: { questions: [ROUND.questions[0]] } }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish], done: () => tools.ended !== null }), client);
+    expect(res).toMatchObject({ ok: true, turns: 2 });   // the schema did not refuse the reply: the handler answered the call
+    const answer = sent[1].messages.at(-1).content[0];
+    expect(answer).toMatchObject({ tool_use_id: 'toolu_1', is_error: true });
+    expect(answer.content).toContain('Question 1: its `control` is an object whose `kind` is one of choice, confirm, multi, scale, number.');
+    expect(answer.content).not.toContain('failed its input check');
+    expect(events.map((e) => e.type)).toEqual(['retract', 'questions']);
+    expect((events[1].questions as { control: unknown; pick: number }[])[0]).toMatchObject({ control: { kind: 'choice' }, pick: 0 });
+  });
+
+  test('the app interviewer: a question of the round may send null for what it leaves out and its pick as text: the reply is not refused whole, and goes out in one turn', async () => {
+    const events: Record<string, unknown>[] = [];
+    const tools = appTools({ brief: ready(), description: REQUEST, out: (e) => { events.push(e); }, log: () => undefined });
+    const loose = { recap: null, questions: [{ ...ROUND.questions[0], lead: null, about: null, pick: '1', suggestions: [{ label: 'They rebook themselves', detail: null }, { label: 'A fee is charged' }] }, { ...ROUND.questions[1], suggestions: null, pick: null }] };
+    const { client } = stub([say(reply([{ tool: 'ask_batch', input: loose }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish], done: () => tools.ended !== null }), client);
+    expect(res).toMatchObject({ ok: true, turns: 1 });   // refused whole, it would have been a second turn
+    expect(events).toEqual([{ type: 'questions', batch: 1, recap: '', questions: [
+      expect.objectContaining({ id: 'missedVisits', lead: '', about: '', pick: 1, suggestions: [{ label: 'They rebook themselves', detail: '' }, { label: 'A fee is charged', detail: '' }] }),
+      expect.objectContaining({ id: 'firstVisit', suggestions: [], pick: null, control: expect.objectContaining({ kind: 'number', value: 45 }) }),
+    ] }]);
+  });
+
+  test('the website interviewer: a question with a multi and its focus, then a preview of every answer, ends the turn with both printed', async () => {
+    const events: Record<string, unknown>[] = [];
+    const tools = siteTools({ brief: emptySiteBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+    const append = (n: number) => ({ path: 'content.faqs.-', value_json: JSON.stringify({ q: `Question ${n}?`, a: 'An answer.' }) });
+    const asking = { question: 'Which of these do you want?', dimension: 'pages', suggestions: [{ label: 'Late jobs' }, { label: 'New bookings' }, { label: 'No shows' }], control: { kind: 'multi', on: [2, 0] }, focus: 'these' };
     const { client } = stub([say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [0, 1, 2].map((suggestion) => ({ suggestion, patches: [append(suggestion)] })) } }], 'tool_use'))]);
     const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
     expect(res).toMatchObject({ ok: true, turns: 1 });
@@ -424,10 +533,10 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect((events[1].effects as unknown[][]).map((set) => set?.length)).toEqual([1, 1, 1]);
   });
 
-  test.each(['app', 'site'] as const)('the %s interviewer: a control of the wrong shape passes the tool’s schema, is sent back once with its rule, and the same question again goes out with the control repaired', async (kind) => {
+  test('the website interviewer: a control of the wrong shape passes the tool’s schema, is sent back once with its rule, and the same question again goes out with the control repaired', async () => {
     const events: Record<string, unknown>[] = [];
-    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
-    const asking = { question: 'Who may cancel a booking?', dimension: kind === 'app' ? 'rules' : 'pages', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }], control: { kind: 'dial', at: 'high' } };
+    const tools = siteTools({ brief: emptySiteBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+    const asking = { question: 'Who may cancel a booking?', dimension: 'pages', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }], control: { kind: 'dial', at: 'high' } };
     const { sent, client } = stub([
       say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
       say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
@@ -442,10 +551,10 @@ describe('the interviewers’ tools on the Claude API', () => {
     expect(events.find((e) => e.type === 'ask')).toMatchObject({ control: { kind: 'choice' } });   // its kind was no kind: with two answers it is a choice
   });
 
-  test.each(['app', 'site'] as const)('the %s interviewer: a number question with no `suggestions` and a null `focus`, `lead`, `label` and `about` is not refused whole: it goes out in one turn', async (kind) => {
+  test('the website interviewer: a number question with no `suggestions` and a null `focus`, `lead`, `label` and `about` is not refused whole: it goes out in one turn', async () => {
     const events: Record<string, unknown>[] = [];
-    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
-    const asking = { lead: null, question: 'How long is a visit?', dimension: kind === 'app' ? 'rules' : 'pages', label: null, about: null, focus: null, control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } };
+    const tools = siteTools({ brief: emptySiteBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+    const asking = { lead: null, question: 'How long is a visit?', dimension: 'pages', label: null, about: null, focus: null, control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } };
     const { client } = stub([say(reply([{ tool: 'ask', input: asking }], 'tool_use'))]);
     const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
     expect(res).toMatchObject({ ok: true, turns: 1 });   // refused whole, it would have been a second turn

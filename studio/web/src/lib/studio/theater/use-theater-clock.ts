@@ -53,7 +53,8 @@ export function useTheaterClock({ mode, t0, skew, hzOf, map, startAt = 0, speed 
       // over: nothing moves (a replay played again, or a run continued, sets it going again)
       if (!document.hidden && (hz > 0 || s.mode !== 'live')) {
         if (s.mode === 'live') setNow(n);
-        else setReplay((r) => (r.playing && r.v < s.map.end ? { ...r, v: Math.min(s.map.end, r.v + dt * r.speed) } : r));
+        // (a replay starts once its run is on the page, `t0` known: never part-way through for the seconds its events took to load)
+        else if (s.t0 > 0) setReplay((r) => (r.playing && r.v < s.map.end ? { ...r, v: Math.min(s.map.end, r.v + dt * r.speed) } : r));
       }
       timer = setTimeout(tick, hz > 0 ? Math.round(1000 / hz) : 1000);
     };

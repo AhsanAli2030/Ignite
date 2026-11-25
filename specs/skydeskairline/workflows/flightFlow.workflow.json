@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "flightFlow", "label": "Flight lifecycle", "subject": "Flight", "initial": "SCHEDULED", "states": ["SCHEDULED", "BOARDING", "DEPARTED", "ARRIVED", "CANCELLED"], "final": ["ARRIVED", "CANCELLED"], "transitions": [
+  {"action": "startBoarding", "label": "Start boarding", "from": ["SCHEDULED"], "to": "BOARDING", "roles": "STAFF|ADMIN", "effects": [{"set": {"boardingAt": "$now"}}]},
+  {"action": "depart", "label": "Mark departed", "from": ["BOARDING"], "to": "DEPARTED", "roles": "STAFF|ADMIN", "effects": [{"set": {"departedAt": "$now"}}]},
+  {"action": "arrive", "label": "Mark arrived", "from": ["DEPARTED"], "to": "ARRIVED", "roles": "STAFF|ADMIN", "effects": [{"set": {"arrivedAt": "$now"}}]},
+  {"action": "cancelFlight", "label": "Cancel flight", "from": ["SCHEDULED", "BOARDING"], "to": "CANCELLED", "roles": "ADMIN", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}], "ui": {"confirm": "Cancel this flight?", "danger": true}}
+]}

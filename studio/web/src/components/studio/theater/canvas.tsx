@@ -3,22 +3,26 @@
 /**
  * The canvas: the one world the Brief view and the Build view draw an app on (one-canvas design §3), with its camera.
  * React Flow draws the world and moves the camera; everything in it is laid out by `layoutWorld` (lib/studio/theater/world.ts)
- * and drawn by ./nodes.tsx in Kiln.
+ * and drawn by ./nodes.tsx in Kiln, the interview's film by ./film-nodes.tsx (the app, its parts, its people, the parts' lanes of the
+ * workflows: docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md §5).
  *
  * The contract (what the Brief view and the Build view give it):
  * - `input`: the world's inputs: the `spec` (a `SpecState`: the Brief compiled by `compileSkeleton`, or a Spec run folded by
  *   `foldSpec`), the `brief`, the plan's pages being drafted (`drafted`, none once `spec.screens` has them), the Build's
- *   pages (`built`), the app's `name`, and the Spec's first demo rows (`sample`) when the Brief carries none. The world is
- *   laid out again only when what it holds changes (`worldShape`), debounced 250 ms and never during a camera flight; a
- *   region's box and a workflow's slot only grow, so it does not jump as the interview adds to it.
+ *   pages (`built`), the app's `name`, and the Spec's first demo rows (`sample`) when the Brief carries none; the regions drawn
+ *   (`regions`, all by default: the Brief view's are the film's), the film when the caller stages it (`film`, else the Brief's), and a
+ *   phone's layout (`narrow`). The world is laid out again only when what it holds changes (`worldShape`), debounced 250 ms and never
+ *   during a camera flight; a region's box, a workflow's slot and a lane only grow, so it does not jump as the interview adds to it.
  * - `detail`: Simple or Technical. Only a table's face (and so its size) differs: its fields in words, or its columns and types.
  * - `reveal`: when each piece appears, by key, on the clock `t`: a piece whose time has not come is hidden; a piece whose
  *   time came less than `ENTER_MS` ago draws in. A key not in the map is shown. `'shown'` (the default) shows everything.
- *   The keys: `region:<workflows|data|look|demo|pages>`, `flow:<workflow>`, `state:<workflow>:<STATE>`,
- *   `move:<workflow>:<FROM>><TO>:<action>`, `token:<workflow>` (a token walks its happy path from then), `flows:other`,
+ *   The keys: `region:<intro|roles|workflows|data|look|demo|pages>`, the film's `intro` (the app, with its parts `intro:name`,
+ *   `intro:line`, `intro:chip:<i>`, `intro:story`, which have no piece of their own), `role:<Brief role key>`, `module:<part>` (a module's card's head),
+ *   `lane:<part>` (the card's body, its workflows inside), `flows:<part>` (its one-step actions), `flow:<workflow>`, `state:<workflow>:<STATE>`,
+ *   `move:<workflow>:<FROM>><TO>:<action>`, `token:<workflow>` (a token walks its happy path from then), `flows:other` (a world with no film),
  *   `table:<Model>`, `base` (the sign-in tables), `rel:<Model.field>`, `look:direction`, `look:swatch:<colour>`,
  *   `look:type`, `look:name`, `look:wash`, `counts`, `demo:<Model>:<row>`, `person:<email>`, `area:<surface>`,
- *   `page:<id>`. (lib/studio/theater/reveal.ts `revealOf` makes the map from the director's schedule.)
+ *   `page:<id>`. (lib/studio/theater/reveal.ts `revealOf` makes the map from the director's schedule; lib/studio/brief/stage.ts `actsOf` the film's.)
  * - Arrival, change and leaving are the canvas's own: when the world changes, a piece that is new draws in at that moment
  *   (unless `reveal` times it), a piece whose content changed plays its change (a move re-colours and redraws, a renamed
  *   state retypes its name, a table or a card passes a ring), and a piece that is gone stays where it was while it leaves
@@ -26,17 +30,21 @@
  * - `t`: the clock `reveal` is read on (ms). Without it the canvas keeps its own (the page's clock), ticking only while
  *   something moves.
  * - `camera`: `'fit'` (the default: the whole world scaled to fit the pane and centred, fitted again when the world or the
- *   pane changes), a region or the director's aim (`{ region, focus?, zoom? }`, `focus` a table, workflow or page id: that piece, or with `zoom: 'region'` the
- *   region where it can be read whole and else the piece), or
- *   a piece (`{ key }`). The world is the same in every pane (world.ts: row one, then the site map): the pane only changes what the camera frames.
+ *   pane changes), a region or the director's aim (`{ region, focus?, zoom? }`, `focus` a table, workflow, page, part (`modules`) or role (`roles`) id: that
+ *   piece, or with `zoom: 'region'` the region where it can be read whole and else the piece), or
+ *   a piece (`{ key }`). The world is the same in every pane but a phone's (world.ts: row one, then the site map; a phone's one under another, the film's
+ *   scenes 600 wide, `input.narrow`): the pane only changes what the camera frames.
  *   At rest the camera frames one thing, fitted and centred inside `insets`, never further than `FLOOR` (a 15 px word is 12 px on screen) but on the
- *   whole world (`{ region: 'storyboard' }`, Overview, small on purpose). What does not fit at the floor is framed on the part that matters: where the
- *   world last changed in it (centred on that change where it fits, else from its top left), else its lead (the data model's busiest table), else its
- *   own top left (its heading); the rest is reached by panning. `'fit'` frames `rest` (else the first region) when the whole world does not fit at the floor, as it does not in any pane but a wide one.
+ *   whole world (`{ region: 'storyboard' }`, Overview, small on purpose) and on a scene of the film (`{ region: 'intro' | 'roles' }`), framed
+ *   whole down to `SCENE_FLOOR` (its words are 20 px or more), and the film's modules (a module's card, the modules' region) down to `CARDS_FLOOR`. What does not fit at its floor is framed on the part that
+ *   matters: where the world last changed in it (centred on that change where it fits, else from its top left), else its lead (the data model's busiest
+ *   table), else its own top left (its heading); the rest is reached by panning. `'fit'` frames `rest` where one is given and drawn (whether the whole world
+ *   fits or not), else the first region (the film's first scene, at its own floor) when the whole world does not fit at the floor, as it does not in any pane but a
+ *   wide one.
  *   Flights are smooth (a zoom out and in, longer for farther), one at a time (a new aim takes over from where the camera is); the world is never
  *   laid out again during one. A pane that changes size frames the same thing again at once, where it was, as it moves (no flight). With reduced
  *   motion flights cut, with a short crossfade.
- * - `rest`: what `'fit'` frames when the whole world is too small to read (the Brief view: where its last turn's change began).
+ * - `rest`: what `'fit'` frames in place of the whole world (the Brief view: where its film left the camera, the last scene it played; at rest it stays there).
  * - `clear`: what the camera keeps clear of besides `insets` for a while (the Build view's close-up): it moves the frame, never the layout.
  * - `follow` and `onTakeOver`: the camera follows its aim until the person moves it themselves (a drag or a scroll); then
  *   `onTakeOver` is called. Without `follow` the canvas decides: it follows again when its aim or the world changes.
@@ -65,19 +73,28 @@ import { useTheme } from 'next-themes';
 import { machineOf, workflowKey, type DesignTokens } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
 import { happyPath } from '@/components/studio/spec/workflow-model';
+import { introSig, moduleSig, roleSig } from '@/lib/studio/brief/film';
+import { PACE, paceVars } from '@/lib/studio/brief/stage';
 import type { Detail } from '@/lib/studio/detail';
+import { LANE_PAD, bandOf, isScene } from '@/lib/studio/theater/film-world';
 import { roleIndex } from '@/lib/studio/theater/links';
 import { roleBook } from '@/lib/studio/theater/roles';
 import type { PageDraft, RegionKey } from '@/lib/studio/theater/types';
 import { REGION_TITLE, ROWS, layoutWorld, worldShape, type Rect, type World, type WorldEdge, type WorldInput, type WorldNode } from '@/lib/studio/theater/world';
 import { cn } from '@/lib/utils';
+import { buildEdgeTypes, buildNodeTypes } from './build-nodes';
+import { filmNodeTypes } from './film-nodes';
 import { Lights, PiecePopover, pieceOf } from './inspect';
 import { edgeTypes, nodeTypes, tokenSpan } from './nodes';
 import { ENTER_MS, LEAVE_MS, useStage, type StageState } from './store';
 
-export type CameraAim = 'fit' | { region: RegionKey | 'storyboard'; focus?: string; zoom?: 'storyboard' | 'region' | 'item' } | { key: string };
+/** Every piece the world has, the interview's film's and the Build's technical film's (./build-nodes.tsx: the database, the demo data, the look) with the rest. */
+const NODE_TYPES = { ...nodeTypes, ...filmNodeTypes, ...buildNodeTypes };
+const EDGE_TYPES = { ...edgeTypes, ...buildEdgeTypes };
+
+export type CameraAim = 'fit' | { region: RegionKey | 'storyboard'; focus?: string; zoom?: 'storyboard' | 'region' | 'item' | 'whole' } | { key: string };
 export type Insets = { top: number; right: number; bottom: number; left: number };
-export type Live = Pick<StageState, 'accent' | 'grown' | 'mapPhase' | 'drafts' | 'mapped' | 'focus' | 'thinking' | 'mappers'> & { design: DesignTokens | null; pages: Record<string, BuildPage> };
+export type Live = Pick<StageState, 'accent' | 'grown' | 'mapPhase' | 'drafts' | 'mapped' | 'focus' | 'thinking' | 'mappers' | 'db'> & { design: DesignTokens | null; pages: Record<string, BuildPage> };
 
 export type CanvasProps = {
   input: Omit<WorldInput, 'detail'>;
@@ -86,6 +103,11 @@ export type CanvasProps = {
   t?: number;
   camera?: CameraAim;
   rest?: CameraAim;
+  /**
+   * `keep`: an aim at something not laid out yet (a workflow just written, a scene arriving) keeps the camera where it is until it is there, rather
+   * than framing the whole world (the Brief view's film: a flight back to Step 1 and on again read as the camera wandering).
+   */
+  keep?: boolean;
   follow?: boolean;
   onTakeOver?: () => void;
   insets?: Insets;
@@ -104,11 +126,24 @@ export type CanvasProps = {
  * `alt`: what is framed instead when this is too big to read whole (the whole world: the part that matters now; a region: the piece in it that does).
  * `zones`: the whole world's regions, for a world changed without playing (a preview) to frame the one its change is in.
  * `lead`: what a region too big to read whole is framed on when nothing changed in it lately.
+ * `zoom`: how close it may be framed, and how far (`floorOf`): `scene` is a scene of the interview's film, read whole from further than a region is.
+ * `stay`: `alt` is where a play left the camera (`rest`): framed at rest even when the whole world fits (a new project's app alone is not framed closer once
+ * its scene has played).
  */
-type Target = { key: string; rect: Rect; zoom: 'fit' | 'storyboard' | 'region' | 'item'; alt?: Target; zones?: Target[]; lead?: Rect };
-const MAX_ZOOM: Record<Target['zoom'], number> = { fit: 1, storyboard: 0.55, region: 0.9, item: 1.25 };
+type Target = { key: string; rect: Rect; zoom: 'fit' | 'storyboard' | 'region' | 'scene' | 'cards' | 'item' | 'whole'; alt?: Target; zones?: Target[]; lead?: Rect; stay?: boolean };
+const MAX_ZOOM: Record<Target['zoom'], number> = { fit: 1, storyboard: 0.55, region: 0.9, scene: 0.9, cards: 0.9, item: 1.25, whole: 0.9 };
 /** The zoom the camera is never further than at rest (Overview apart): a 15 px word (a state's name, a table's field) is 12 px on screen. */
 export const FLOOR = 0.8;
+/** The same for a scene of the interview's film (lib/studio/theater/film-world.ts): its words are 22 px or more, so 12 px on screen here too, the scene whole. */
+export const SCENE_FLOOR = 0.55;
+/** The same for the film's modules (a module's card, the modules' region): a card as wide as its workflows side by side is framed across, its names read. */
+export const CARDS_FLOOR = 0.7;
+/** The same for a region taken in whole (the Build's overview of its schema, its demo data, its look): seen at once, not read word by word. */
+export const WHOLE_FLOOR = 0.3;
+/** The zoom a target is never framed further than: Overview's (small on purpose), a film scene's, the modules' cards', a region taken in whole, else `FLOOR`. */
+const floorOf = (t: Target) => (t.zoom === 'storyboard' ? 0.02 : t.zoom === 'scene' ? SCENE_FLOOR : t.zoom === 'cards' ? CARDS_FLOOR : t.zoom === 'whole' ? WHOLE_FLOOR : FLOOR);
+/** How a region is framed: a scene of the film whole down to its own floor, the film's modules (`cards`: a world with modules' cards in it), any other as a region. */
+const zoomOf = (k: RegionKey | 'storyboard', world?: World): 'scene' | 'cards' | 'region' => (isScene(k) ? 'scene' : k === 'workflows' && world?.nodes.some((n) => n.type === 'lane') ? 'cards' : 'region');
 const INSETS: Insets = { top: 32, right: 32, bottom: 32, left: 32 };
 const NO_DRAFTS: Record<string, PageDraft> = {};
 /** (React Flow lets a node or a move take the pointer only when something listens for its press) */
@@ -120,13 +155,20 @@ const keyOf = (n: WorldNode) => ('key' in n.data ? n.data.key : n.type === 'regi
 function sigOf(x: WorldNode | WorldEdge): string {
   switch (x.type) {
     case 'table': return x.data.table.columns.map((c) => c.name).join(',');
-    case 'machine': return [x.data.label, x.data.summary, x.data.roles.join('.')].join('|');
+    case 'machine': return [x.data.label, x.data.summary, x.data.roles.join('.'), x.data.caption ?? ''].join('|');
+    // the film's pieces play a change only for what plays (lib/studio/brief/film.ts): words that only gained a full stop, or a page's title, update silently
+    case 'intro': return introSig(x.data.intro);
+    case 'module': return moduleSig(x.data.module);
+    case 'role': return roleSig(x.data.role);
+    // (a module's card's body plays no change of its own: its head, `module:<part>`, does)
+    case 'lane': return '';
     case 'state': return [x.data.label, x.data.initial, x.data.final, x.data.loops.join('.')].join('|');
     case 'move': return [x.data.t.label, x.data.t.roles.join('.'), x.data.style, x.data.route.points.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ')].join('|');
     case 'page': return [x.data.page.title, x.data.roles.join('.'), x.data.page.map?.sections.length ?? 0].join('|');
     case 'area': return [x.data.title, x.data.role ?? ''].join('|');
     case 'flowsList': return JSON.stringify(x.data.items);
     case 'person': return x.data.name + x.data.roleName;
+    case 'people': return x.data.people.map((p) => p.email).join(',');
     default: return '';
   }
 }
@@ -199,7 +241,7 @@ const fitOf = (t: Target, iw: number, ih: number) => Math.min(MAX_ZOOM[t.zoom], 
  */
 function viewOf(t: Target, w: number, h: number, ins: Insets, on: Rect | null) {
   const iw = Math.max(1, w - ins.left - ins.right), ih = Math.max(1, h - ins.top - ins.bottom), r = t.rect;
-  const z = Math.max(t.zoom === 'storyboard' ? 0.02 : FLOOR, fitOf(t, iw, ih));
+  const z = Math.max(floorOf(t), fitOf(t, iw, ih));
   /** The world's edge of the frame (`room / z` long) along one axis, `c` the change's span on it. */
   const start = (at: number, size: number, room: number, c: [number, number] | null) => {
     const span = room / z;
@@ -231,12 +273,13 @@ function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, on
     if (!ready || !target || !follow || !el) return;
     const { w, h } = size;
     if (!w || !h) return;
-    // too big to read whole (the whole world, a region with a piece in focus): what matters now instead (a preview: the region it changes)
-    const fits = fitOf(target, w - insets.left - insets.right, h - insets.top - insets.bottom) >= FLOOR, newest = hots[0];
+    // too big to read whole (the whole world, a region with a piece in focus): what matters now instead (a preview: the region it changes); at rest where a
+    // play left the camera, whatever fits (`stay`)
+    const fits = fitOf(target, w - insets.left - insets.right, h - insets.top - insets.bottom) >= floorOf(target), newest = hots[0];
     const zone = still && newest ? target.zones?.find((z) => meets(z.rect, newest)) : undefined;
-    const t = fits ? target : zone ?? target.alt ?? target;
+    const t = fits && !target.stay ? target : zone ?? target.alt ?? target;
     // (where the world last changed, else the lead, counts only for what is too big to read whole)
-    const on = fitOf(t, w - insets.left - insets.right, h - insets.top - insets.bottom) < FLOOR ? hotIn(t, hots) ?? t.lead ?? null : null;
+    const on = fitOf(t, w - insets.left - insets.right, h - insets.top - insets.bottom) < floorOf(t) ? hotIn(t, hots) ?? t.lead ?? null : null;
     const spot = on ? `${Math.round(on.x)},${Math.round(on.y)}` : '';
     const ins = [insets.left, insets.right, insets.top, insets.bottom].join(',');
     const sig = [t.key, ...[t.rect.x, t.rect.y, t.rect.width, t.rect.height].map(Math.round), w, h, ins, spot].join('|');
@@ -261,7 +304,7 @@ function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, on
     const cur = rf.getViewport();
     // longer for farther: across the canvas, or a big change of zoom
     const far = Math.hypot(vp.x - cur.x, vp.y - cur.y) / Math.max(w, h) + Math.abs(Math.log((vp.zoom || 1) / (cur.zoom || 1)));
-    const duration = first || reduced || still || resized ? 0 : Math.round(Math.min(1800, 700 + far * 420));
+    const duration = first || reduced || still || resized ? 0 : Math.round(Math.min(PACE.fly[1], PACE.fly[0] + far * 420));
     const id = ++flight.current;
     // reduced motion: a cut, under a short crossfade
     if (reduced && !first && !resized) { el.classList.remove('world-cut'); void el.offsetWidth; el.classList.add('world-cut'); }
@@ -275,36 +318,59 @@ function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, on
   return null;
 }
 
-function targetOf(world: World, aim: CameraAim, rest?: CameraAim): Target | null {
+function targetOf(world: World, aim: CameraAim, rest?: CameraAim, keep = false): Target | null {
   if (aim === 'fit') {
-    // (the first region, when nothing matters more)
+    // (the first region, when nothing matters more: the film's first scene, framed as a scene)
     const first = ROWS.find((k) => world.regions[k]);
-    const alt = rest && rest !== 'fit' ? targetOf(world, rest) : first ? { key: first, rect: world.regions[first]!, zoom: 'region' as const } : null;
-    const zones = ROWS.flatMap((k) => (world.regions[k] ? [{ key: k, rect: world.regions[k]!, zoom: 'region' as const }] : []));
-    return { key: 'fit', rect: world.storyboard, zoom: 'fit', zones, ...(alt ? { alt } : {}) };
+    const alt = rest && rest !== 'fit' ? targetOf(world, rest) : first ? { key: first, rect: world.regions[first]!, zoom: zoomOf(first, world) } : null;
+    const zones = ROWS.flatMap((k) => (world.regions[k] ? [{ key: k, rect: world.regions[k]!, zoom: zoomOf(k, world) }] : []));
+    // (where a play left the camera, while it is in the world: the camera stays there at rest)
+    const stay = !!rest && rest !== 'fit' && !!alt && alt.key !== 'fit';
+    return { key: 'fit', rect: world.storyboard, zoom: 'fit', zones, ...(alt ? { alt } : {}), ...(stay ? { stay } : {}) };
   }
   if ('key' in aim) {
     const n = world.nodes.find((x) => keyOf(x) === aim.key);
-    return n ? { key: aim.key, rect: itemOf(world, n), zoom: 'item' } : targetOf(world, 'fit');
+    // (a module's card is framed across: it is too wide to frame at a workflow's floor)
+    return n ? { key: aim.key, rect: itemOf(world, n), zoom: n.type === 'lane' || n.type === 'module' ? 'cards' : 'item' } : keep ? null : targetOf(world, 'fit');
   }
   if (aim.region === 'storyboard' || aim.zoom === 'storyboard') return { key: 'storyboard', rect: world.storyboard, zoom: 'storyboard' };
+  // (a region taken in whole: the Build's overviews)
+  if (aim.zoom === 'whole' && world.regions[aim.region]) return { key: `${aim.region}:whole`, rect: world.regions[aim.region]!, zoom: 'whole' };
+  // (the database's card and the tables drawn so far, `+A,B`: framed together, the newest the lead where they no longer fit at a scene's floor)
+  if (aim.region === 'data' && aim.focus?.startsWith('+')) {
+    const ns = ['dbcard', ...aim.focus.slice(1).split(',').map((k) => `t:${k}`)].map((id) => world.nodes.find((n) => n.id === id)).filter((n): n is WorldNode => !!n);
+    if (ns.length) {
+      const x = Math.min(...ns.map((n) => n.position.x)) - 60, y = Math.min(...ns.map((n) => n.position.y)) - 60;
+      const rect = { x, y, width: Math.max(...ns.map((n) => n.position.x + n.width)) + 60 - x, height: Math.max(...ns.map((n) => n.position.y + n.height)) + 60 - y };
+      const last = ns[ns.length - 1];
+      return { key: `data:+${ns.length}`, rect, zoom: 'scene', lead: { x: last.position.x - 60, y: last.position.y - 60, width: last.width + 120, height: last.height + 120 } };
+    }
+  }
   if (aim.focus) {
-    const id = aim.region === 'data' ? `t:${aim.focus}` : aim.region === 'workflows' ? `wf:${aim.focus}` : `pg:${aim.focus}`;
+    // (the database's card is `db` in the data model; the demo data's and the look's pieces by their own ids)
+    const id = aim.region === 'data' ? (aim.focus === 'db' ? 'dbcard' : `t:${aim.focus}`) : aim.region === 'demo' || aim.region === 'look' ? aim.focus : aim.region === 'workflows' ? `wf:${aim.focus}` : aim.region === 'modules' ? `m:${aim.focus}` : aim.region === 'roles' ? `r:${aim.focus}` : `pg:${aim.focus}`;
     const n = world.nodes.find((x) => x.id === id), r = world.regions[aim.region];
     // the region where it can be read whole, else the piece (`zoom: 'region'`); the piece (`zoom` none or `item`)
     const item: Target | null = n ? { key: id, rect: itemOf(world, n), zoom: 'item' } : null;
     // (followed down a region, the piece is framed no closer than the region is: its neighbours stay in view)
-    if (item) return aim.zoom === 'region' && r ? { key: aim.region, rect: r, zoom: 'region', alt: { ...item, zoom: 'region' } } : item;
+    if (item) return aim.zoom === 'region' && r ? { key: aim.region, rect: r, zoom: zoomOf(aim.region, world), alt: { ...item, zoom: zoomOf(aim.region, world) } } : item;
   }
   const r = world.regions[aim.region], lead = aim.region === 'data' ? hubOf(world) : undefined;
   // (a region not drawn yet: the frame at rest until it is)
-  return r ? { key: aim.region, rect: r, zoom: 'region', ...(lead ? { lead } : {}) } : targetOf(world, 'fit');
+  return r ? { key: aim.region, rect: r, zoom: zoomOf(aim.region, world), ...(lead ? { lead } : {}) } : keep ? null : targetOf(world, 'fit');
 }
 
-/** A piece's frame: the piece and a margin round it; up to its region's top for a piece that stands right under the region's heading (a workflow's card), so the heading is not cut. */
+/**
+ * A piece's frame: the piece and a margin round it; up to its region's top for a piece that stands right under the region's heading (a workflow's card, a
+ * module's first card), and up to its module's card's top for one right inside its body (a workflow in a module's card: the module's name stays in view),
+ * so the heading is not cut.
+ */
 function itemOf(world: World, n: WorldNode): Rect {
   const r = { x: n.position.x - 60, y: n.position.y - 60, width: n.width + 120, height: n.height + 120 };
-  const g = Object.values(world.regions).find((x) => !!x && n.position.x >= x.x && n.position.x < x.x + x.width && n.position.y >= x.y && n.position.y - x.y <= REGION_TITLE + 1);
+  const under = (x: Rect, band: number) => n.position.x >= x.x && n.position.x < x.x + x.width && n.position.y >= x.y && n.position.y - x.y <= band + 1;
+  // (a region's heading band: a film region's as tall as its eyebrow, its title and its line, world.ts `bandOf`; any other's `REGION_TITLE`)
+  const g = world.nodes.flatMap((x) => (x.type === 'region' ? [{ x: x.position.x, y: x.position.y, width: x.width, height: x.height, band: x.data.eyebrow ? bandOf(x.data.line ?? '', x.width - 96) + 8 : REGION_TITLE }] : [])).find((x) => under(x, x.band))
+    ?? world.nodes.flatMap((x) => (x.type === 'lane' && x.id !== n.id && `module:${x.data.key.slice(5)}` !== keyOf(n) ? [{ x: x.position.x, y: x.position.y, width: x.width, height: x.height, band: x.data.head + LANE_PAD }] : [])).find((x) => under(x, x.band));
   return g ? { ...r, y: g.y, height: r.y + r.height - g.y } : r;
 }
 
@@ -318,7 +384,7 @@ function hubOf(world: World): Rect | undefined {
 
 /* ---------- the canvas ---------- */
 
-function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, follow, onTakeOver, insets = INSETS, clear, live, onPress, onOpen, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
+function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, keep = false, follow, onTakeOver, insets = INSETS, clear, live, onPress, onOpen, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
   // the frame: the pane less `insets` and `clear` (the layout reads `insets` alone)
   const frame = clear ? { top: Math.max(insets.top, clear.top), right: Math.max(insets.right, clear.right), bottom: Math.max(insets.bottom, clear.bottom), left: Math.max(insets.left, clear.left) } : insets;
   const { resolvedTheme } = useTheme();
@@ -447,6 +513,7 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
       focus: live?.focus ?? null,
       thinking: live?.thinking ?? null,
       mappers: live?.mappers ?? {},
+      db: live?.db ?? null,
       roleMoves: roleOf?.moves ?? {},
       stateRoles: roleOf?.states ?? {},
     });
@@ -495,7 +562,7 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
   const aimKey = JSON.stringify(camera), restKey = JSON.stringify(rest ?? null);
   const [takenAt, setTakenAt] = useState<string | null>(null);
   const following = follow ?? takenAt !== `${aimKey}|${shape}`;
-  const target = useMemo(() => (world ? targetOf(world, camera, rest) : null), [world, aimKey, restKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `aimKey` and `restKey` stand for `camera` and `rest`
+  const target = useMemo(() => (world ? targetOf(world, camera, rest, keep) : null), [world, aimKey, restKey, keep]); // eslint-disable-line react-hooks/exhaustive-deps -- `aimKey` and `restKey` stand for `camera` and `rest`
 
   const leftKey = leaving.map((g) => g.piece.id).join(',');
   const nodes = useMemo(() => (world ? [...world.nodes, ...leaving.flatMap((g) => (g.piece.type === 'relation' || g.piece.type === 'move' ? [] : [g.piece]))] : []) as Node[], [world, leftKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `leftKey` stands for `leaving`
@@ -510,14 +577,15 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
       data-accent={live?.accent ? 'app' : 'studio'}
       data-fitted={fitted || undefined}
       data-motion={reduced ? 'reduce' : undefined}
-      style={{ ['--app-primary' as string]: (resolvedTheme === 'dark' ? design?.dark?.primary : undefined) ?? design?.colors.primary ?? undefined }}
+      // (the film's staggers, lib/studio/brief/stage.ts `PACE`)
+      style={{ ...paceVars, ['--app-primary' as string]: (resolvedTheme === 'dark' ? design?.dark?.primary : undefined) ?? design?.colors.primary ?? undefined }}
     >
       {world ? (
         <ReactFlow
           nodes={nodes}
           edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
+          nodeTypes={NODE_TYPES}
+          edgeTypes={EDGE_TYPES}
           minZoom={0.02}
           maxZoom={1.8}
           nodesDraggable={false}
@@ -552,14 +620,14 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, fo
 
 /**
  * The box round what changed from `prev` to `w` (`d`): the pieces that arrived or changed, a move by its two ends (a move only drawn along another way, as a
- * workflow laid out again moves it, is not a change), but the backdrops; null for none.
+ * workflow laid out again moves it, is not a change), but the backdrops (a region, a workflow's card, an area, a part's lane); null for none.
  */
 function hotOf(prev: World, w: World, d: ReturnType<typeof diffWorlds>): Rect | null {
   const keys = { ...d.arrived, ...d.changed };
   const was = new Map(prev.edges.flatMap((e) => (e.type === 'move' ? [[e.data.key, [e.data.t.label, e.data.t.roles.join('.'), e.data.style].join('|')] as const] : [])));
   const moved = (e: WorldEdge) => e.type === 'move' && keys[e.data.key] !== undefined && was.get(e.data.key) !== [e.data.t.label, e.data.t.roles.join('.'), e.data.style].join('|');
   const ends = new Set(w.edges.filter(moved).flatMap((e) => [e.source, e.target]));
-  const ns = w.nodes.filter((n) => n.type !== 'region' && n.type !== 'machine' && n.type !== 'area' && (keys[keyOf(n)] !== undefined || ends.has(n.id)));
+  const ns = w.nodes.filter((n) => n.type !== 'region' && n.type !== 'machine' && n.type !== 'area' && n.type !== 'lane' && (keys[keyOf(n)] !== undefined || ends.has(n.id)));
   if (!ns.length) return null;
   const x = Math.min(...ns.map((n) => n.position.x)), y = Math.min(...ns.map((n) => n.position.y));
   return { x, y, width: Math.max(...ns.map((n) => n.position.x + n.width)) - x, height: Math.max(...ns.map((n) => n.position.y + n.height)) - y };

@@ -1,0 +1,1342 @@
+{
+  "pages": [
+    {
+      "id": "shop-home",
+      "surface": "entry",
+      "path": "/",
+      "title": "Our products",
+      "kind": "home",
+      "entity": "Product",
+      "about": "Public shelf of products shown in the shop, as shade-card swatches grouped by category with photo, price and a low-stock flag; search and category filter; sign in to order",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "shop-shelf-intro",
+            "title": "Shop the shelf",
+            "intent": "Visitors search the shelf and narrow it by category, with a clear prompt to sign in or join to order.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          },
+          {
+            "id": "shop-shelf",
+            "title": "Products by category",
+            "intent": "Visitors browse shade-card swatches of products grouped by category and open one to see more.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "category.name",
+                "price",
+                "stockQty"
+              ],
+              "filter": "active products only, grouped by category in category display order, matching the search and chosen category; low stock flagged"
+            },
+            "links": [
+              "product-public"
+            ]
+          },
+          {
+            "id": "shop-join",
+            "title": "Ready to order?",
+            "intent": "Visitors who want to buy sign in or create a customer account; customers pay in the salon.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "product-public",
+      "surface": "entry",
+      "path": "/products/[sku]",
+      "title": "{$page.product.name}",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One shop product for visitors: photo, description, category, price and stock; a link to sign in or join to order",
+      "lead": "What it is, what it costs and whether we have it on the shelf",
+      "map": {
+        "sections": [
+          {
+            "id": "product-details",
+            "title": "Product",
+            "intent": "Let a visitor see the product: photo, name, category, description, price and how many are in stock.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "category.name",
+                "description",
+                "price",
+                "stockQty"
+              ],
+              "filter": "the one active product with this code"
+            },
+            "links": [
+              "shop-home"
+            ]
+          },
+          {
+            "id": "order-prompt",
+            "title": "Want to order this?",
+            "intent": "Invite the visitor to sign in or join so they can order, since ordering needs an account.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for staff and customers, with a link to create a customer account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Staff and customers enter their email and password to get to their own home.",
+            "links": [
+              "sign-up",
+              "shop-home"
+            ]
+          },
+          {
+            "id": "new-customer",
+            "title": "New here?",
+            "intent": "A customer without an account is pointed to create one and start ordering.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register with name, email and phone to start ordering",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Create your account",
+            "intent": "A new customer fills in their name, email and phone to register and start ordering.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "shop"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "A returning customer goes to sign in instead.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop",
+      "surface": "account",
+      "path": "/account",
+      "title": "Our products",
+      "roles": "CUSTOMER",
+      "kind": "home",
+      "entity": "Product",
+      "about": "The customer's home: browse products by category with search, see price and stock, add items to a new order and see their open orders",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "open-orders",
+            "title": "Your open orders",
+            "intent": "The customer sees their orders that are not yet collected or cancelled and opens one or starts a new order.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "total",
+                "readyAt",
+                "note"
+              ],
+              "filter": "this customer's own orders that are placed or ready, newest first"
+            },
+            "links": [
+              "my-order",
+              "my-orders",
+              "order-new"
+            ]
+          },
+          {
+            "id": "browse-products",
+            "title": "Browse products",
+            "intent": "The customer searches and filters the shop by category, sees price and stock, and opens a product or starts an order with it.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "category.name",
+                "price",
+                "stockQty"
+              ],
+              "filter": "active products matching the search and chosen category, grouped by category in display order; low stock flagged"
+            },
+            "links": [
+              "shop-product",
+              "order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-product",
+      "surface": "account",
+      "path": "/account/products/[id]",
+      "title": "{$page.product.name}",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One product for a signed-in customer with photo, description, price, stock and a way to start an order with it",
+      "lead": "Product details, price and what is in stock",
+      "map": {
+        "sections": [
+          {
+            "id": "product-summary",
+            "title": "Product",
+            "intent": "See the product's photo, description, category, price and how much is in stock before deciding to order it.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "category.name",
+                "description",
+                "price",
+                "stockQty"
+              ],
+              "filter": "the one product being viewed"
+            },
+            "links": [
+              "shop"
+            ]
+          },
+          {
+            "id": "start-order",
+            "title": "Order this product",
+            "intent": "Start a new order with this product; payment happens at the salon.",
+            "links": [
+              "order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-new",
+      "surface": "account",
+      "path": "/account/orders/new",
+      "title": "Place an order",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Customer picks products and quantities, sees each line total and the order total, adds a note and places the order; payment happens at the salon",
+      "lead": "Choose products and quantities, then collect and pay in the salon",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pick-products",
+            "title": "Choose your products",
+            "intent": "Customer browses active products and picks the ones to buy with quantities; each picked item becomes a line on the order.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "category.name",
+                "price",
+                "stockQty"
+              ],
+              "filter": "active products only, by category then name"
+            },
+            "links": [
+              "shop-product",
+              "shop"
+            ]
+          },
+          {
+            "id": "order-lines",
+            "title": "Your order",
+            "intent": "Customer reviews the chosen lines, adjusts quantity or removes items, and sees each line total and the order total.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "unitPrice",
+                "quantity",
+                "lineTotal"
+              ],
+              "filter": "the lines being added to this new order"
+            }
+          },
+          {
+            "id": "order-note",
+            "title": "Note and payment",
+            "intent": "Customer adds an optional note and places the order, knowing payment is made in the salon.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "note",
+                "total"
+              ]
+            },
+            "links": [
+              "my-orders",
+              "shop"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders newest first with number, state and total; open one",
+      "lead": "Every order you have placed and how far along it is",
+      "empty": "You have not placed an order yet. Browse our products and add something to your first one.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-orders",
+            "title": "Your orders",
+            "intent": "See your own orders, newest first, and open one to view its lines or cancel it.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "cancelledAt",
+                "readyAt",
+                "paidAt",
+                "total"
+              ],
+              "filter": "only the signed-in customer's own orders, newest first"
+            },
+            "links": [
+              "my-order"
+            ]
+          },
+          {
+            "id": "no-orders",
+            "title": "No orders yet",
+            "intent": "When the customer has no orders, invite them to browse the products and place their first order.",
+            "links": [
+              "shop",
+              "order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders: lines, total, state and the Cancel my order action while it is still placed",
+      "lead": "Your items, total and progress",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the order number, its state and the total, and cancel it while it is still placed.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "note",
+                "total",
+                "paidAt",
+                "readyAt",
+                "cancelledAt"
+              ],
+              "filter": "this customer's own order"
+            },
+            "actions": [
+              "cancelByCustomer"
+            ],
+            "links": [
+              "my-orders"
+            ]
+          },
+          {
+            "id": "order-lines",
+            "title": "What you ordered",
+            "intent": "Check each product, quantity, price and line total on the order.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "lines of this order"
+            },
+            "links": [
+              "shop-product"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-details",
+      "surface": "account",
+      "path": "/account/details",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Customer edits their own name and phone",
+      "lead": "The name, email and phone we have for you",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Edit your own name and phone number and save.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "displayName",
+                "phone",
+                "email"
+              ],
+              "filter": "the signed-in customer's own profile"
+            },
+            "links": [
+              "shop",
+              "account-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Notices when an order is ready to collect or was cancelled"
+    },
+    {
+      "id": "account-settings",
+      "surface": "account",
+      "path": "/account/settings",
+      "title": "Sign-in and security",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-details",
+            "title": "Your sign-in details",
+            "intent": "Change your password and email address and turn two-step sign-in on or off."
+          },
+          {
+            "id": "your-sessions",
+            "title": "Where you're signed in",
+            "intent": "See the devices signed in to your account and sign out any you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your customer account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-queue",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Order queue",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Board of orders in columns Placed, Ready to collect and Paid and collected; each ticket shows number, customer and total, with Mark ready, Paid and collected and Cancel moves",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "placed",
+            "title": "Placed",
+            "intent": "Staff see new orders waiting to be prepared and mark them ready or cancel them.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "total"
+              ],
+              "filter": "orders in state Placed, oldest first"
+            },
+            "actions": [
+              "orderFlow.markReady",
+              "orderFlow.cancelByStaff"
+            ],
+            "links": [
+              "order"
+            ]
+          },
+          {
+            "id": "ready",
+            "title": "Ready to collect",
+            "intent": "Staff see orders ready at the till and mark them paid and collected when the customer pays in the salon, or cancel with a note.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "total",
+                "readyAt"
+              ],
+              "filter": "orders in state Ready, oldest ready first"
+            },
+            "actions": [
+              "orderFlow.collect",
+              "orderFlow.cancelByStaff"
+            ],
+            "links": [
+              "order"
+            ]
+          },
+          {
+            "id": "collected",
+            "title": "Paid and collected",
+            "intent": "Staff see recently finished orders for reference.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "total",
+                "paidAt"
+              ],
+              "filter": "orders in state Collected, most recent first, recent ones only"
+            },
+            "links": [
+              "order",
+              "orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "Today",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "about": "Orders waiting at the till as a large count beside products running low, plus takings per week from collected orders and best-selling products",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "waiting-at-till",
+            "title": "Waiting at the till",
+            "intent": "Show how many orders are placed or ready and still waiting to be handled, so staff see the size of the queue at a glance.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "total",
+                "readyAt"
+              ],
+              "filter": "orders not yet collected or cancelled, oldest first"
+            },
+            "links": [
+              "order-queue",
+              "order"
+            ]
+          },
+          {
+            "id": "running-low",
+            "title": "Products running low",
+            "intent": "List active products with low stock so staff know what to restock.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "name",
+                "sku",
+                "category.name",
+                "stockQty"
+              ],
+              "filter": "active products with low stock, lowest stock first"
+            },
+            "links": [
+              "product"
+            ]
+          },
+          {
+            "id": "weekly-takings",
+            "title": "Takings per week",
+            "intent": "Show the total of collected orders for each week so staff see how sales are going.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "paidAt",
+                "total"
+              ],
+              "filter": "collected orders, grouped by week, newest week first"
+            },
+            "links": [
+              "orders"
+            ]
+          },
+          {
+            "id": "best-sellers",
+            "title": "Best-selling products",
+            "intent": "Rank products by quantity sold on collected orders so staff know what customers buy most.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "quantity",
+                "lineTotal"
+              ],
+              "filter": "lines on collected orders, grouped by product, most sold first"
+            },
+            "links": [
+              "products",
+              "order-lines"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "Orders",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with state filter and search by number or customer; open one; link to order lines",
+      "lead": "Every order in the salon, newest first",
+      "empty": "No orders yet. They appear here when customers place them."
+    },
+    {
+      "id": "order",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "roles": "STAFF",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order sheet with customer, lines, total, history and the moves Mark ready, Paid and collected and Cancel (note needed)",
+      "lead": "Items, total and the next step for this order"
+    },
+    {
+      "id": "order-lines",
+      "surface": "desk",
+      "path": "/desk/order-lines",
+      "title": "Order lines",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Items on orders with order, product, quantity and line total; search and filter by product",
+      "lead": "Every product and quantity across all orders",
+      "empty": "No order lines yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "desk",
+      "path": "/desk/order-lines/[id]",
+      "title": "Order line",
+      "roles": "STAFF",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "A single line: its order, product, quantity, unit price and line total",
+      "lead": "One product on one order"
+    },
+    {
+      "id": "products",
+      "surface": "desk",
+      "path": "/desk/products",
+      "title": "Products",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Product cards with photo, price, category and a low-stock flag; search, category filter, shown-in-shop filter; add a product",
+      "lead": "Everything the salon sells, with price and stock",
+      "empty": "No products yet. Add the first product to put it on the shelf."
+    },
+    {
+      "id": "product",
+      "surface": "desk",
+      "path": "/desk/products/[id]",
+      "title": "{$page.product.name}",
+      "roles": "STAFF",
+      "kind": "record",
+      "entity": "Product",
+      "about": "Product sheet with photo, code, category, price, stock, shown-in-shop and recent order lines; edit and delete",
+      "lead": "Details, price and stock for this product"
+    },
+    {
+      "id": "product-new",
+      "surface": "desk",
+      "path": "/desk/products/new",
+      "title": "Add a product",
+      "roles": "STAFF",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Form to create a product with name, code, category, description, photo, price, stock and shown-in-shop",
+      "lead": "List something new for customers to buy"
+    },
+    {
+      "id": "product-edit",
+      "surface": "desk",
+      "path": "/desk/products/[id]/edit",
+      "title": "Edit product",
+      "roles": "STAFF",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Edit a product's details, price, stock and visibility",
+      "lead": "Update price, stock or what customers see"
+    },
+    {
+      "id": "categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Categories in display order with description and number of products; add and edit",
+      "lead": "The groups products are shelved under",
+      "empty": "No categories yet. Add skincare, hair or nails to start grouping products."
+    },
+    {
+      "id": "category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "Add a category",
+      "roles": "STAFF",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Form to create a category with name, description and display order",
+      "lead": "A new group for the shelf"
+    },
+    {
+      "id": "category-edit",
+      "surface": "desk",
+      "path": "/desk/categories/[id]/edit",
+      "title": "Edit category",
+      "roles": "STAFF",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Edit a category's name, description and display order, with its products listed",
+      "lead": "Rename or reorder this group"
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with name, email, phone and order count; search by name or email",
+      "lead": "Everyone who signed up to buy from the salon",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "{$page.customerProfile.displayName}",
+      "roles": "STAFF",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "Customer sheet with contact details and their orders",
+      "lead": "Contact details and every order this customer made"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "STAFF",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations for staff and customers",
+      "lead": "Staff and customer accounts, and invitations",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Review staff and customer accounts and manage them."
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "Invite new staff or customers and track or withdraw pending invitations."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "STAFF",
+      "kind": "inbox",
+      "about": "Notices for staff about orders"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Sign-in and security",
+      "roles": "STAFF",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your password, email, two-step sign-in and sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Staff change their password, email and two-step sign-in, or close their account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Staff review their active sessions and sign out of any they don't recognise."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "shop-home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "shop",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "STAFF",
+      "basePath": "/desk",
+      "home": "order-queue",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to order",
+          "page": "sign-in",
+          "icon": "ShoppingBag"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-details",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Sign-in and security",
+            "page": "account-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "STAFF": [
+          {
+            "label": "Sign-in and security",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© GlowDesk Salon",
+    "about": "Shade by shade, from our shelf to your hands. Pay and collect in the salon.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "Our products",
+            "page": "shop-home"
+          }
+        ]
+      },
+      {
+        "title": "Your account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Create an account",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Products",
+            "page": "shop",
+            "icon": "Palette"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Order queue",
+            "page": "order-queue",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Receipt"
+          }
+        ]
+      },
+      {
+        "label": "Shelf",
+        "items": [
+          {
+            "label": "Products",
+            "page": "products",
+            "icon": "Palette"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "Tags"
+      },
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "Palette"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "We have your order",
+          "icon": "ClipboardList"
+        },
+        "READY": {
+          "text": "Ready to collect",
+          "tone": "warning",
+          "customerText": "Ready for you to collect",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Paid and collected",
+          "tone": "success",
+          "customerText": "Collected",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "bands": {
+      "Product.stockQty": [
+        {
+          "lt": 1,
+          "text": "Sold out",
+          "tone": "danger"
+        },
+        {
+          "lt": 6,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Product.stockQty": "In stock",
+      "Product.active": "Shown in shop",
+      "Product.sku": "Product code",
+      "Category.sortOrder": "Display order"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "STAFF": "order-queue",
+      "CUSTOMER": "shop"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Category": {
+      "api": {
+        "list": "STAFF|CUSTOMER",
+        "detail": "STAFF|CUSTOMER",
+        "create": "STAFF",
+        "update": "STAFF",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "form": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "sortOrder"
+        ]
+      },
+      "detail": {
+        "include": {
+          "products": [
+            "name",
+            "sku",
+            "price",
+            "stockQty"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "STAFF|CUSTOMER",
+        "detail": "STAFF|CUSTOMER",
+        "create": "STAFF",
+        "update": "STAFF",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "sku",
+          "category",
+          "price",
+          "stockQty",
+          "active"
+        ],
+        "form": [
+          "name",
+          "sku",
+          "category",
+          "description",
+          "photo",
+          "price",
+          "stockQty",
+          "active"
+        ],
+        "search": [
+          "name",
+          "sku"
+        ],
+        "public": [
+          "name",
+          "sku",
+          "category",
+          "description",
+          "photo",
+          "price",
+          "stockQty"
+        ],
+        "publicKey": "sku",
+        "filters": {}
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "orderLines": [
+            "order",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "STAFF|CUSTOMER",
+        "detail": "STAFF|CUSTOMER",
+        "create": "STAFF",
+        "update": "STAFF|CUSTOMER",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "state",
+            "total",
+            "createdAt"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "STAFF|CUSTOMER",
+        "detail": "STAFF|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "state",
+          "total",
+          "createdAt"
+        ],
+        "form": [
+          "note"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "STAFF|CUSTOMER",
+        "detail": "STAFF|CUSTOMER",
+        "create": "STAFF|CUSTOMER",
+        "update": "STAFF",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "order",
+          "product",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "order-queue",
+    "because": "because staff start every day moving orders through the till."
+  }
+}

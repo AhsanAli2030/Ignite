@@ -7,9 +7,10 @@ import { OUT, shot, signIn } from './common';
 import { REAL_API, REAL_URL } from './playwright.config';
 
 /**
- * The whole journey, once, as a person walks it (Brief to Build: no Plan step): a sentence on Home, the interview (the first proposed answer each time),
- * the brief's card with its look, "Try another look", "Approve and build", the one map that shows the plan and the build, the live app, the App view.
- * Real money: a real interview, a look, another look, a plan and a build (about $3 to $4). Run it once on purpose, from studio/web/e2e:
+ * The whole journey, once, as a person walks it (Brief to Build: no Plan step): a sentence on Home, the interview in plan mode (Studio reads it, asks at
+ * most two rounds of questions on one tabbed card each: the first answer of the first question picked, Studio's picks kept), the brief's card (what Studio
+ * decided, what is ready for the build), a change asked for in words, "Approve and build", the one map that shows the plan and the build, the live app, the App view.
+ * Real money: a real interview, a change, a look, a plan and a build (about $3 to $4). Run it once on purpose, from studio/web/e2e:
  *
  *   REAL_URL=http://localhost:<web> REAL_API=http://localhost:<api> ./node_modules/.bin/playwright test -c real/playwright.config.ts real/journey.real.ts
  *
@@ -27,7 +28,8 @@ const expect = base.configure({ timeout: 30_000 });
 test.use({ actionTimeout: 60_000 });
 const LINE = process.env.JOURNEY_LINE ?? 'A booking app for a small dog grooming salon: owners book a slot for their dog, groomers see their day, the manager sets prices and opening hours.';
 const API = MOCK ? `${REAL_URL}/api/mock/studio` : `${REAL_API}/apis/v1/studio`;
-const MAX_TURNS = 20;
+/** Rounds of questions an app's interview asks at most (shared/interview.ts MAX_ROUNDS). */
+const MAX_ROUNDS = 2;
 /** The longest each wait may take (the real ones: a question 10 to 40 s, a look about a minute, a build 3 to 4 minutes). The mock is quicker, and a wait that is long there is a bug. */
 const WAIT = MOCK ? { question: 60_000, look: 60_000, build: 5 * 60_000 } : { question: 3 * 60_000, look: 3 * 60_000, build: 15 * 60_000 };
 const secs = (ms: number) => Math.round(ms / 100) / 10;
@@ -139,21 +141,26 @@ test('the journey: a sentence to a live app, brief to build', async ({ page, con
     });
     const tStart = Date.now();
 
-    // ---------------------------------------------------------------- 2. the interview
-    // The open question is the thread's `.k-ask` that has a title or lead lines and is not the wait (`.k-ask__think`): a question too long to be a title is read as lead lines, with no `.k-ask__q`.
+    // ---------------------------------------------------------------- 2. the interview, in plan mode
+    // Studio reads the sentence (the plan's line: Reading your idea), then asks at most MAX_ROUNDS rounds, each in the question box docked over the composer (one
+    // question at a time, a summary after the last), and writes the plan; the film plays the app on the canvas meanwhile (intro, modules, roles, then the
+    // workflows). A person picks the first answer of the first question, keeps Studio's picks on the rest, and sends from the summary. No question at all is fine
+    // when the sentence said everything.
+    const thread = page.locator('.s-thread');
+    const roundCard = page.locator('.s-dock .k-batch:not([data-arriving])');
     const peek = () => page.evaluate(() => {
       const th = document.querySelector('.s-thread');
-      const ask = [...(th?.querySelectorAll('.k-ask') ?? [])].find((a) => !a.querySelector('.k-ask__think') && a.querySelector('.k-ask__q, .k-ask__lead'));
-      const words = ask ? [...ask.querySelectorAll('.k-ask__lead, .k-ask__q')].map((e) => e.textContent?.trim() ?? '').filter(Boolean).join(' ') : null;
+      const box = document.querySelector('.s-dock .k-batch');
+      const name = box?.getAttribute('aria-label') ?? '';
       return {
-        q: words,
-        // an answer is being read, or the page is finding out whether a run has asked this question already: the control is held
-        locked: !!ask?.querySelector('[data-locked], .k-tile:disabled, .k-starter:disabled, .k-ask__decide:disabled, .k-answer-send:disabled, .k-dial__n:disabled'),
-        think: th?.querySelector('.k-ask__think')?.textContent ?? null,
-        card: !!document.querySelector('.k-approval[data-kind="brief"][data-state="waiting"]'),
-        chips: th?.querySelectorAll('.k-trail__chip').length ?? 0,   // one for each answer folded into the trail
+        round: box && !box.hasAttribute('data-arriving') ? name : null,
+        tabs: [...(box?.querySelectorAll('.k-batch__step') ?? [])].map((t) => t.getAttribute('title') ?? ''),
+        locked: !!box?.hasAttribute('data-locked'),
+        think: th?.querySelector('.k-msg__think[data-state="live"]')?.textContent ?? null,
+        card: !!document.querySelector('.s-brief-approve:not([data-held])'),
+        steps: document.querySelector('[data-plan-steps] .k-planline__words')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
         toast: [...document.querySelectorAll('.k-toast[role="alert"]')].map((e) => e.textContent ?? '').join(' | '),
-        closing: [...(th?.querySelectorAll('.k-msg') ?? [])].at(-1)?.textContent?.trim() ?? '',
+        closing: [...(th?.querySelectorAll('.k-msg__text') ?? [])].at(-1)?.textContent?.trim() ?? '',
       };
     });
     const fatal = (what: string): never => {
@@ -161,189 +168,131 @@ test('the journey: a sentence to a live app, brief to build', async ({ page, con
       throw new Error(`${what}\ntranscript:\n${transcript.map((t) => `  ${t.n}. (${t.secs} s, ${t.control}) ${t.question}\n     -> ${t.answer}`).join('\n')}`);
     };
 
-    /** Answers the open question with its first proposed answer; "Decide for me" where it offers none; the smallest valid answer for a control of another kind. */
-    async function answerFirst(): Promise<{ control: string; answer: string }> {
-      const ask = page.locator('.s-thread .k-ask').filter({ hasNot: page.locator('.k-ask__think') }).filter({ has: page.locator('.k-ask__q, .k-ask__lead') });
-      const tiles = ask.locator('.k-tile');
-      if (await tiles.count()) {
-        if (await ask.locator('.k-tiles[data-multi]').count()) {
-          // pick several: Studio's own ticks are the proposal; with none, the first
-          if (!(await ask.locator('.k-tile[aria-checked="true"]').count())) await tiles.first().click();
-          const send = ask.locator('.k-answer-send');
-          const answer = (await send.innerText()).replace(/\s*↵\s*$/, '').trim();
-          await send.click();
-          return { control: 'multi', answer };
+    /** The round on screen answered as a person would: the first answer of the first question picked (Studio's pick on a question with no rows), the rest kept, then Send answers on the summary. */
+    async function answerRound(n: number, took: number): Promise<void> {
+      const count = await roundCard.locator('.k-batch__step').count();
+      for (let i = 0; i < count; i++) {
+        const q = (await roundCard.locator('.k-batch__q').first().innerText().catch(() => '')).trim();
+        const radios = roundCard.locator('.k-batch__opt[role="radio"]');
+        const rec = roundCard.locator('.k-batch__opt:has(.k-batch__rec) .k-batch__optlabel');
+        let answer = `Studio’s pick: ${(await rec.count() ? (await rec.allInnerTexts()).map((t) => t.replace(/\s*Recommended$/, '')).join(', ') : (await roundCard.locator('.k-batch__pick').innerText().catch(() => '')).replace(/^Recommended:\s*/, ''))}`;
+        let control = 'kept';
+        if (i === 0 && n === 1 && (await radios.count())) {
+          answer = (await radios.first().locator('.k-batch__optlabel').innerText()).replace(/\s*Recommended$/, '').trim();
+          control = 'picked';
+          await radios.first().click();   // a pick-one's press is its answer: the box moves on by itself
+          await expect(roundCard.locator('.k-batch__step').nth(Math.min(i + 1, count - 1))).toHaveAttribute('data-s', i + 1 < count ? 'now' : 'done');
+        } else {
+          await roundCard.getByRole('button', { name: /^Next/ }).click();
         }
-        const first = tiles.first();
-        const answer = (await first.locator('.k-tile__t').innerText()).trim();
-        const control = (await ask.locator('.k-tiles[data-cols="2"]').count()) ? 'confirm' : 'choice';
-        await first.click();
-        return { control, answer };
+        transcript.push({ n: transcript.length + 1, question: `[round ${n}] ${q}`, secs: i === 0 ? took : 0, control, answer });
+        console.log(`   ${q} -> ${control}: ${answer}`);
       }
-      const starter = ask.locator('.k-starter').first();
-      if (await starter.count()) {
-        const answer = (await starter.innerText()).trim();
-        await starter.click();
-        return { control: 'words (a starter)', answer };
-      }
-      if (await ask.locator('.k-dial').count()) {
-        // a scale or a number: Studio's own stop or value, sent as it stands
-        const send = ask.locator('.k-answer-send');
-        const answer = (await send.innerText()).replace(/\s*↵\s*$/, '').trim();
-        const control = (await ask.locator('.k-dial__n').count()) ? 'number' : 'scale';
-        await send.click();
-        return { control, answer };
-      }
-      const decide = ask.locator('.k-ask__decide');
-      if (await decide.count()) {
-        await decide.click();
-        return { control: 'words (decide)', answer: 'Decide for me' };
-      }
-      // a control this script does not know: the composer, the words that ask Studio to choose
-      const composer = page.getByRole('textbox', { name: 'Message', exact: true });
-      await composer.fill('Decide for me');
-      await composer.press('Enter');
-      return { control: 'unknown (typed)', answer: 'Decide for me' };
+      await expect(roundCard.locator('.k-batch__now')).toHaveText('Review your answers');   // the summary: every answer, Studio's picks marked
+      await expect(roundCard.locator('.k-batch__review').last()).toBeVisible();
+      await shot(page, `journey-02-round-${n}-review`);
+      await roundCard.getByRole('button', { name: /Send answers/ }).click();
     }
 
-    /** The map on the Brief view, as it should be at this turn (cheap truths: stage, the keeps lane, the records, nothing left firing, nothing clipped). */
-    async function checkMap(n: number): Promise<void> {
-      const step = `interview turn ${n}`;
-      const brief = (await call<{ data: Brief }>(page, `/projects/${slug}/brief`)).body?.data;
-      if (!brief || brief.screens.length + brief.records.length === 0) return;   // nothing to draw yet: the map says so in words
-      const board = page.locator('.s-fm-board');
-      try {
-        await expect(board).toHaveAttribute('data-stage', 'plan', { timeout: 10_000 });
-      } catch {
-        return problem(step, `the map is not at the plan stage (data-stage ${await board.getAttribute('data-stage').catch(() => 'missing')}) with ${brief.screens.length} screens and ${brief.records.length} records in the Brief`);
-      }
-      const read = () => page.evaluate(() => {
-        const pane = document.querySelector('.s-fm')!.getBoundingClientRect();
-        const pieces = [...document.querySelectorAll<HTMLElement>('.s-fm-node, .s-fm-rec')];
-        const clipped = pieces.filter((e) => { const r = e.getBoundingClientRect(); return r.x < pane.x - 1 || r.y < pane.y - 1 || r.right > pane.right + 1 || r.bottom > pane.bottom + 1; }).map((e) => e.dataset.key);
-        return {
-          keeps: !!document.querySelector('.s-fm-lane--keeps'),
-          recs: document.querySelectorAll('.s-fm [data-rec]').length,
-          firing: [...document.querySelectorAll<HTMLElement>('.s-fm [data-state="firing"]')].map((e) => e.dataset.key ?? e.className),
-          clipped,
-          pans: document.querySelector('.s-fm')!.hasAttribute('data-pan'),
-        };
-      });
-      // the map follows the Brief a beat behind it: it may take a moment for a piece to settle, never ten seconds
-      let m = await read();
-      const t = Date.now();
-      while (Date.now() - t < 10_000 && (m.firing.length || m.recs !== brief.records.length || (brief.records.length > 0 && !m.keeps))) { await sleep(500); m = await read(); }
-      if (m.firing.length) problem(step, `10 s after the question was in, still firing: ${m.firing.join(', ')}`);
-      if (brief.records.length > 0 && !m.keeps) problem(step, 'the Brief has records and the map has no "What it keeps" lane');
-      if (m.recs !== brief.records.length) problem(step, `the map has ${m.recs} records, the Brief ${brief.records.length}`);
-      if (m.clipped.length && !m.pans) problem(step, `pieces clipped by the pane's edge with no scroll: ${m.clipped.join(', ')}`);
+    /** The film on the canvas, as it should be once the plan is written: the app's scene, its modules and its roles, and the workflows' lanes. */
+    async function checkFilm(step: string): Promise<void> {
+      const brief = (await call<{ data: Brief & { modules?: unknown[] } }>(page, `/projects/${slug}/brief`)).body?.data;
+      if (!brief) return;
+      const canvas = page.locator('.s-brief-canvas');
+      await soft(step, () => expect(canvas.locator('[data-key="intro"]').first()).toBeAttached({ timeout: 15_000 }));
+      if (brief.roles.length) await soft(step, () => expect(canvas.locator('[data-key^="role:"]').first()).toBeAttached({ timeout: 15_000 }));
+      await soft(step, () => expect(canvas.locator('[data-key^="module:"]').first()).toBeAttached({ timeout: 15_000 }));
     }
 
-    await test.step('2 the interview, one question a turn', async () => {
-      let prev = '';
+    await test.step('2 the interview in plan mode: the read, at most two rounds, the plan written', async () => {
       let since = tStart;
-      for (let n = 1; ; n++) {
+      let rounds = 0;
+      let firstSteps = '';
+      for (;;) {
         let closed = 0;
-        const s = await until(`question ${n} (or the end of the interview)`, WAIT.question, async () => {
+        const s = await until(`round ${rounds + 1} (or the end of the interview)`, WAIT.question, async () => {
           const s = await peek();
           if (s.toast) fatal(`A toast says: ${s.toast}`);
-          // a new question: other words than the one answered, or the same words asked again (the trail has the answers' chips by then: n - 1 of them)
-          // once the card says the brief is ready, a person approves: the question that is still open ("Is anything missing?") offers things to add, and taking
-          // the first of them every time never ends (a real run went twenty turns that way)
-          if (s.q && !s.locked && (s.q !== prev || s.chips >= n - 1)) return { ...s, end: s.card, closing: s.card ? s.q : s.closing };
-          // no question, Studio is not reading, and the card waits: the interview is over (twice running, so a gap between two questions is not taken for it)
-          if (!s.q && !s.think && s.card) { if (++closed >= 2) return { ...s, end: true }; } else closed = 0;
+          if (!firstSteps && s.steps) firstSteps = s.steps;
+          if (s.round && !s.locked) return { ...s, end: false };
+          // no round, Studio is not reading, and the card waits: the interview is over (twice running, so the gap between a send and the read is not taken for it)
+          if (!s.round && !s.think && s.card) { if (++closed >= 2) return { ...s, end: true }; } else closed = 0;
           return false;
         }).catch((e) => { if (/\ntranscript:/.test(String(e.message))) throw e; return fatal(String(e.message ?? e)); });
         const took = secs(Date.now() - since);
         if (s.end) {
-          console.log(`the interview is over after ${transcript.length} questions: "${s.closing.slice(0, 120)}"`);
+          console.log(`the interview is over after ${rounds} round(s), ${transcript.length} question(s) (${took} s): "${s.closing.slice(0, 120)}"`);
+          console.log(`the plan's steps: ${s.steps}`);
           out.closing = s.closing;
-          await shot(page, `journey-02-turn-${String(n).padStart(2, '0')}-end`);
+          out.steps = s.steps;
+          await shot(page, 'journey-02-end');
           break;
         }
-        if (n > MAX_TURNS) fatal(`The interview has not finished after ${MAX_TURNS} questions (question ${n}: ${s.q})`);
-        console.log(`turn ${n} (${took} s): ${s.q}`);
-        await checkMap(n);
-        await shot(page, `journey-02-turn-${String(n).padStart(2, '0')}`);
-        const a = await answerFirst();
+        rounds++;
+        if (rounds > MAX_ROUNDS) fatal(`A round of questions came after ${MAX_ROUNDS} rounds (${s.tabs.join(', ')})`);
+        if (rounds > 1 && s.round !== 'A few follow-up questions') problem('interview', `round ${rounds} is not titled as a follow-up (“${s.round}”)`);
+        console.log(`round ${rounds} (${took} s): ${s.tabs.join(', ')} · steps ${s.steps}`);
+        if (rounds === 1) await checkFilm('the film while Studio asks');
+        await shot(page, `journey-02-round-${rounds}`);
+        await answerRound(rounds, took);
         since = Date.now();
-        prev = s.q!;
-        transcript.push({ n, question: s.q!, secs: took, control: a.control, answer: a.answer });
-        console.log(`   ${a.control}: ${a.answer}`);
       }
+      if (!/^Reading your idea/.test(firstSteps)) problem('interview', `the plan's steps did not start at Reading your idea: "${firstSteps}"`);
+      await checkFilm('the film once the plan is written');
       out.transcript = transcript;
+      out.rounds = rounds;
       out.questions = transcript.length;
       out.interviewSecs = secs(Date.now() - tStart);
     });
     phase = 'brief';
 
     // ---------------------------------------------------------------- 3. the brief is whole
-    const card = page.getByRole('group', { name: 'The brief is ready to build' });
-    const chips = card.locator('.k-approval__look .k-briefsection__chip');
-    const approve = card.getByRole('button', { name: /Approve and build/ });
-    const colours = () => chips.evaluateAll((els) => els.map((e) => (e as HTMLElement).style.getPropertyValue('--k-swatch').trim()));
-    /** The map's own look: how many planned pages there are, how many wear it, and its colours. */
-    const mapLook = () => page.evaluate(() => {
-      const planned = [...document.querySelectorAll<HTMLElement>('.s-fm .s-fm-node[data-state="planned"]')];
-      const b = document.querySelector<HTMLElement>('.s-fm-board');
-      return { planned: planned.length, worn: planned.filter((e) => e.hasAttribute('data-look')).length, vars: ['canvas', 'ink', 'accent'].map((k) => b?.style.getPropertyValue(`--a-${k}`).trim().toLowerCase() ?? '').join('|') };
-    });
+    // An app's brief is not in the chat (one line says the plan is ready) and shows no look (no swatches, no "Try another look": the look is made in the
+    // background and shown by the Build's Look scene); Approve and build is in the canvas head, and what Studio decided is at the top of the brief's drawer.
+    const card = page.locator('.s-thread .k-msg__text').filter({ hasText: 'Your plan is ready' });
+    const approve = page.locator('.s-brief-approve');
     const looks = async (): Promise<Job[]> => ((await call<Job[]>(page, `/projects/${slug}/jobs`)).body ?? []).filter((j) => j.kind === 'LOOK').sort((a, b) => a.number - b.number);
     let tReady = Date.now();
-    let lookColours: string[] = [];
 
-    await test.step('3 the brief is whole: its head and card, the look on the card and on the map', async () => {
-      await expect(page.locator('.s-brief-ready')).toContainText('Ready to build', { timeout: 30_000 });
+    await test.step('3 the brief is whole: one line in the chat, Approve in the canvas head, what Studio decided in the brief', async () => {
       await expect(card).toBeVisible({ timeout: 30_000 });
+      await expect(approve).toBeVisible();
       tReady = Date.now();
-      const facts = (await card.locator('.k-approval__fact').first().innerText()).replace(/\s+/g, ' ');
-      const kinds = /(\d+) kinds? of (?:people|person) · (\d+) kinds? of things? · (\d+) pages?/.exec(facts);
-      console.log(`the card: ${facts}`);
-      if (!kinds) problem('brief card', `its facts do not say kinds of people, kinds of things and pages: "${facts}"`);
-      else {
-        const brief = (await call<{ data: Brief }>(page, `/projects/${slug}/brief`)).body.data;
-        const said = [brief.roles.length, brief.records.length, brief.screens.length].join('/'), saw = kinds.slice(1).join('/');
-        if (said !== saw) problem('brief card', `facts say ${saw} (people/things/pages), the Brief holds ${said}`);
-        out.facts = { people: +kinds[1], things: +kinds[2], pages: +kinds[3] };
-      }
+      if (await page.locator('.s-thread .k-approval:not([data-state="done"])').count()) problem('brief card', 'the brief is still a card in the chat');
+      const brief = (await call<{ data: Brief }>(page, `/projects/${slug}/brief`)).body.data;
+      out.facts = { people: brief.roles.length, things: brief.records.length, pages: brief.screens.length };
+      const decided = await page.locator('.s-brief-decided li').allInnerTexts();
+      console.log(`Studio decided: ${decided.join(' | ') || '(nothing)'}`);
+      out.decided = decided;
+      if (await page.locator('.k-briefsection__chip, .k-briefsection__swatch').count()) problem('brief', 'an app’s brief shows the look’s swatches');
+      if (await page.getByRole('button', { name: 'Try another look' }).count()) problem('brief', 'an app’s brief offers Try another look');
       await shot(page, 'journey-03-ready');
-      await expect(chips).toHaveCount(3, { timeout: WAIT.look });
+      // the look and the demo data are made in the background, by the look job
+      await until('the look and the demo data to be made', WAIT.look, async () => (await looks()).some((j) => j.status === 'PASSED') || null)
+        .catch(async () => problem('ready for the build', `the look job has not passed: ${(await looks()).map((j) => j.status).join(', ')}`));
       out.lookSecs = secs(Date.now() - tReady);
       out.lookJobSecs = secsOf((await looks())[0]);
-      lookColours = await colours();
-      console.log(`the look: ${lookColours.join(' ')} (${out.lookSecs} s on the card, the job ${out.lookJobSecs} s)`);
-      await expect(card.locator('.k-briefsection__swatch')).toHaveText(['Canvas', 'Ink', 'Accent'], { useInnerText: true });
-      // the map's pages wear it (the ripple takes a moment)
-      let m = await mapLook();
-      await until('the map to wear the look', 15_000, async () => { m = await mapLook(); return m.planned > 0 && m.worn === m.planned && m.vars.replace(/\|/g, '') !== ''; }).catch(() => problem('look on the map', `${m.worn} of ${m.planned} planned pages wear the look (vars "${m.vars}")`));
-      await shot(page, 'journey-03-look');
+      console.log(`the look: ${out.lookSecs} s after the plan was ready, the look job ${out.lookJobSecs} s`);
+      await shot(page, 'journey-03-prepared');
     });
 
-    // ---------------------------------------------------------------- 4. another look
-    await test.step('4 Try another look: held, then new colours on the card and the map', async () => {
-      const before = await mapLook();
-      const again = card.getByRole('button', { name: 'Try another look' });
-      const tAgain = Date.now();
-      await again.click();
-      const making = card.locator('.k-approval__making');
-      await expect(making).toHaveText(/Choosing another look/, { timeout: 15_000 });
-      await expect(approve).toHaveAttribute('aria-disabled', 'true');
-      await expect(chips).toHaveCount(0);   // the old colours are not the new look's
-      await shot(page, 'journey-04-making');
-      await expect(making).toHaveCount(0, { timeout: WAIT.look });
-      await expect(chips).toHaveCount(3, { timeout: 15_000 });
-      out.anotherLookSecs = secs(Date.now() - tAgain);
-      const now = await colours();
-      console.log(`another look: ${now.join(' ')} (${out.anotherLookSecs} s)`);
-      out.lookColours = { first: lookColours, another: now };
-      if (!now.some((c, i) => c.toLowerCase() !== (lookColours[i] ?? '').toLowerCase())) problem('another look', `none of the three colours changed: ${now.join(' ')}`);
-      await expect(approve).not.toHaveAttribute('aria-disabled', 'true');
-      let m = await mapLook();
-      await until('the map to take the new look', 15_000, async () => { m = await mapLook(); return m.planned > 0 && m.worn === m.planned && m.vars !== before.vars; }).catch(() => problem('another look', `the map did not take it: ${m.worn} of ${m.planned} pages wear a look, vars "${m.vars}" (was "${before.vars}")`));
-      const all = await looks();
-      out.anotherLookJobSecs = secsOf(all.at(-1));
-      await shot(page, 'journey-04-another');
+    // ---------------------------------------------------------------- 4. a change asked for in words
+    await test.step('4 a change in words: the person’s words, Studio’s reply, Approve back', async () => {
+      const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+      const before = await thread.locator('.k-msg').count();
+      const tAsk = Date.now();
+      await composer.fill('Give the manager a report of the week’s bookings.');
+      await composer.press('Enter');
+      await expect(thread.locator('.k-msg').filter({ hasText: 'report of the week’s bookings' }).first()).toBeVisible({ timeout: 15_000 });
+      await shot(page, 'journey-04-change');
+      // Studio's reply (Done, and what changed) comes under the words, and Approve can be pressed again
+      await until('Studio’s reply to the change', WAIT.question, async () => ((await thread.locator('.k-msg').count()) >= before + 2 && !(await page.locator('.s-thread .k-msg__think[data-state="live"]').count())) || null)
+        .catch((e) => fatal(String(e.message ?? e)));
+      out.changeSecs = secs(Date.now() - tAsk);
+      console.log(`the change: ${out.changeSecs} s`);
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      await expect(approve).not.toHaveAttribute('aria-disabled', 'true', { timeout: WAIT.look });
+      await shot(page, 'journey-04-changed');
     });
 
     // ---------------------------------------------------------------- 5. approve and build
@@ -544,14 +493,15 @@ test('the journey: a sentence to a live app, brief to build', async ({ page, con
     out.totalSecs = secs(Date.now() - t0);
     out.problems = problems;
     out.abortedStreams = aborted.length;
-    const turns = transcript.map((t) => t.secs);
+    const turns = transcript.map((t) => t.secs).filter((t) => t > 0);   // a round's wait, on its first question
     const row = (k: string, v: unknown) => console.log(`  ${k.padEnd(26)}${v ?? 'n/a'}`);
     console.log('\n  THE JOURNEY');
     row('project', slug);
+    row('rounds', out.rounds);
     row('questions', out.questions);
-    row('seconds a turn', turns.length ? `avg ${secs((turns.reduce((a, b) => a + b, 0) / turns.length) * 1000)} (min ${Math.min(...turns)}, max ${Math.max(...turns)})` : null);
-    row('the look (s)', `${out.lookSecs ?? 'n/a'} on the card, job ${out.lookJobSecs ?? 'n/a'}`);
-    row('another look (s)', `${out.anotherLookSecs ?? 'n/a'} on the card, job ${out.anotherLookJobSecs ?? 'n/a'}`);
+    row('seconds a round', turns.length ? `avg ${secs((turns.reduce((a, b) => a + b, 0) / turns.length) * 1000)} (min ${Math.min(...turns)}, max ${Math.max(...turns)})` : null);
+    row('ready for the build (s)', `${out.lookSecs ?? 'n/a'} on the card, look job ${out.lookJobSecs ?? 'n/a'}`);
+    row('a change in words (s)', out.changeSecs);
     row('press to first page (s)', out.pressToFirstPageSecs);
     row('press to live (s)', out.pressToLiveSecs);
     row('pages', out.pages);

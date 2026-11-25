@@ -1,21 +1,20 @@
 import type { Page } from '@playwright/test';
 import { test, expect, shot } from '../../fixtures';
-import { asking, scenario } from '../../brief-view-kit';
+import { scenario } from '../../brief-view-kit';
 import { settled } from '../../settle-kit';
 
-/** The Brief view beside interview-v2.html (`bun run shots`). They check nothing; the checks are in ../brief-view.spec.ts. */
+/** The Brief view beside interview-v2.html (`bun run shots`): an app's round waiting, or its interview done. They check nothing; the checks are in ../brief-view.spec.ts. */
 const doc = (page: Page) => page.locator('.s-brief-doc');
 
 async function open(page: Page, path = '/p/harbour') {
   await page.goto(path);
-  await expect(doc(page).locator('[data-line="roles"]')).toBeVisible();
+  await expect(doc(page).locator('[data-line="roles"]')).toBeAttached();   // an app's brief is in its drawer, closed
   await page.evaluate(() => document.fonts.ready);
 }
 
 test.describe('the Brief view beside its artifact', () => {
   test('brief-view-1440-dark', async ({ page, request, artifact }) => {
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 6 });
+    await scenario(request, 'DRAFTING', false);   // the round waiting
     await open(page);
     await settled(page);
     await shot(page, 'brief-view-1440-dark');
@@ -31,8 +30,7 @@ test.describe('the Brief view beside its artifact', () => {
   });
 
   test('brief-view-1280-light', async ({ page, request, artifact }) => {
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 6 });
+    await scenario(request, 'DRAFTING', false);   // the round waiting
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.addInitScript(() => localStorage.setItem('theme', 'light'));
     await open(page);
@@ -42,8 +40,7 @@ test.describe('the Brief view beside its artifact', () => {
   });
 
   test('brief-view-1100', async ({ page, request, artifact }) => {
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 6 });
+    await scenario(request, 'DRAFTING', false);   // the round waiting
     await page.setViewportSize({ width: 1100, height: 760 });
     await open(page);
     await settled(page);
@@ -52,8 +49,7 @@ test.describe('the Brief view beside its artifact', () => {
   });
 
   test('brief-view-1440-light', async ({ page, request, artifact }) => {
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 6 });
+    await scenario(request, 'DRAFTING', false);   // the round waiting
     await page.addInitScript(() => localStorage.setItem('theme', 'light'));
     await open(page);
     await settled(page);
@@ -62,8 +58,7 @@ test.describe('the Brief view beside its artifact', () => {
   });
 
   test('brief-view-technical', async ({ page, request, artifact }) => {
-    await scenario(request, 'DRAFTING');
-    await asking(page, request, { answered: 6 });
+    await scenario(request, 'DRAFTING', false);   // the round waiting
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
     await settled(page);

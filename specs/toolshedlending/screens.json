@@ -1,0 +1,1000 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for members, volunteers and the coordinator, with a link to join as a member",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "A member, volunteer or coordinator enters their email and password to reach their own home."
+          },
+          {
+            "id": "join-link",
+            "title": "New to the tool library?",
+            "intent": "A first-time visitor chooses to join as a member.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the library",
+      "kind": "auth",
+      "about": "Members register themselves with name, email, phone and password",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join the tool library",
+            "intent": "A new member fills in their name, email, phone and password to register, then lands on their loans.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          {
+            "id": "have-account",
+            "title": "Already a member?",
+            "intent": "Someone who already has an account goes back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-loans",
+      "surface": "member",
+      "path": "/my",
+      "title": "My loans",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "The signed-in member's own loans, due soonest first, with state badges for out, overdue and returned",
+      "lead": "Every tool you have out and when it is due back",
+      "empty": "You have nothing borrowed. Browse the tools and ask a volunteer at the desk.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-loans-list",
+            "title": "My loans",
+            "intent": "See the tools I have borrowed, due soonest first, and open one to check its dates and state.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "tool.name",
+                "checkedOutAt",
+                "dueAt",
+                "state",
+                "returnedAt"
+              ],
+              "filter": "the signed-in member's own loans, due soonest first, with out, overdue and returned badges"
+            },
+            "links": [
+              "my-loan"
+            ]
+          },
+          {
+            "id": "find-a-tool",
+            "title": "Need another tool?",
+            "intent": "When there are no loans yet, or the member wants to borrow more, send them to browse the tools.",
+            "links": [
+              "my-tools"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-loan",
+      "surface": "member",
+      "path": "/my/loans/[id]",
+      "title": "Loan",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "One of the member's loans: tool, checked-out and due dates, state and condition on return",
+      "lead": "One tool you borrowed, its due date and return details",
+      "map": {
+        "sections": [
+          {
+            "id": "loan-summary",
+            "title": "Your loan",
+            "intent": "See which tool you borrowed, when it went out, when it is due and whether it is out, overdue or returned.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "tool.name",
+                "tool.reference",
+                "member.displayName",
+                "checkedOutAt",
+                "loanDays",
+                "dueAt",
+                "state",
+                "overdueAt"
+              ],
+              "filter": "this loan, only if it belongs to the signed-in member"
+            },
+            "links": [
+              "my-tool",
+              "my-loans"
+            ]
+          },
+          {
+            "id": "return-details",
+            "title": "Return",
+            "intent": "See when the tool was handed back and the condition note left at check-in.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "returnedAt",
+                "returnNote"
+              ],
+              "filter": "this loan; shown once it is returned"
+            },
+            "links": [
+              "my-loans"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-tools",
+      "surface": "member",
+      "path": "/my/tools",
+      "title": "Tools",
+      "kind": "list",
+      "entity": "Tool",
+      "about": "Browse all tools with photo, category and condition; search by name and filter by category",
+      "lead": "Everything the library owns that you can borrow",
+      "empty": "No tools have been added to the library yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-tools",
+            "title": "Find a tool",
+            "intent": "Search tools by name and filter by category to find what to borrow.",
+            "shows": {
+              "entity": "ToolCategory",
+              "fields": [
+                "name"
+              ],
+              "filter": "all categories, as filter choices"
+            }
+          },
+          {
+            "id": "tool-list",
+            "title": "All tools",
+            "intent": "Browse every tool with its photo, category and condition, and open one to see more.",
+            "shows": {
+              "entity": "Tool",
+              "fields": [
+                "photo",
+                "name",
+                "category.name",
+                "condition"
+              ],
+              "filter": "all tools matching the search and category, by name"
+            },
+            "links": [
+              "my-tool"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-tool",
+      "surface": "member",
+      "path": "/my/tools/[id]",
+      "title": "Tool",
+      "kind": "record",
+      "entity": "Tool",
+      "about": "One tool with photo, condition, notes and times borrowed",
+      "lead": "Photo, condition and notes for one tool",
+      "map": {
+        "sections": [
+          {
+            "id": "tool-summary",
+            "title": "Tool",
+            "intent": "See what the tool looks like and its condition, and any notes before borrowing it at the desk.",
+            "shows": {
+              "entity": "Tool",
+              "fields": [
+                "photo",
+                "name",
+                "reference",
+                "category.name",
+                "condition",
+                "notes",
+                "timesBorrowed",
+                "lastLoanAt"
+              ],
+              "filter": "the tool being viewed"
+            }
+          },
+          {
+            "id": "back-to-tools",
+            "title": "Keep browsing",
+            "intent": "Go back to the list of tools to look at others.",
+            "links": [
+              "my-tools"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-notifications",
+      "surface": "member",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notices for the member, such as a loan becoming overdue"
+    },
+    {
+      "id": "my-profile",
+      "surface": "member",
+      "path": "/my/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit own name and phone; accountSettings and sessions for password, email, two-step sign-in and closing the account",
+      "lead": "Your name, contact details and sign-in security",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ]
+    },
+    {
+      "id": "desk-today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Desk today",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "dashboard",
+      "about": "The desk's working screen: loans due today and overdue first with a check-in button on each, plus a quick start to check a tool out to a member",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "due-and-overdue",
+            "title": "Due today and overdue",
+            "intent": "Work through loans that are overdue or due today, checking each tool back in as it is returned.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "member.displayName",
+                "tool.name",
+                "dueAt",
+                "state"
+              ],
+              "filter": "loans not yet returned that are overdue or due today, overdue first, then by due time"
+            },
+            "actions": [
+              "return"
+            ],
+            "links": [
+              "loan",
+              "loans"
+            ]
+          },
+          {
+            "id": "quick-check-out",
+            "title": "Check out a tool",
+            "intent": "Start lending a tool to a member straight away.",
+            "actions": [
+              "checkOut"
+            ],
+            "links": [
+              "check-out",
+              "members",
+              "tools"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "check-out",
+      "surface": "desk",
+      "path": "/desk/check-out",
+      "title": "Check out a tool",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "form",
+      "entity": "Loan",
+      "about": "Pick a member, pick a tool, set days (7 by default, 1 to 28) and run the checkOut action; shows the due date on success",
+      "lead": "Lend a tool to a member for a number of days",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "loan-details",
+            "title": "Check out a tool",
+            "intent": "Pick the member, pick the tool and set the number of days (7 by default, 1 to 28), then check the tool out.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "member",
+                "tool",
+                "loanDays"
+              ],
+              "filter": "a new loan being filled in; tools already out cannot be picked"
+            },
+            "actions": [
+              "checkOut"
+            ],
+            "links": [
+              "members",
+              "tools"
+            ]
+          },
+          {
+            "id": "checked-out",
+            "title": "Checked out",
+            "intent": "After a successful check-out, confirm the loan and show its due date so the volunteer can tell the member.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "member.displayName",
+                "tool.name",
+                "checkedOutAt",
+                "dueAt"
+              ],
+              "filter": "the loan just created"
+            },
+            "links": [
+              "loan",
+              "desk-today"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "loans",
+      "surface": "desk",
+      "path": "/desk/loans",
+      "title": "Loans",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "All loans newest first: filter by state, search by member, tool or reference, open one",
+      "lead": "Every loan with its due date and state",
+      "empty": "No loans yet. Check a tool out to a member to start one."
+    },
+    {
+      "id": "loan",
+      "surface": "desk",
+      "path": "/desk/loans/[id]",
+      "title": "Loan",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "One loan with member, tool, dates, state, return note and the Check in move",
+      "lead": "One loan, with the button to check it in"
+    },
+    {
+      "id": "tools",
+      "surface": "desk",
+      "path": "/desk/tools",
+      "title": "Tools",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "list",
+      "entity": "Tool",
+      "about": "All tools with photo, category, condition and times borrowed; search and filter by category and condition",
+      "lead": "The library's tools and how often each is borrowed",
+      "empty": "No tools yet. Add the first tool the library owns."
+    },
+    {
+      "id": "tool",
+      "surface": "desk",
+      "path": "/desk/tools/[id]",
+      "title": "Tool",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "record",
+      "entity": "Tool",
+      "about": "One tool with photo, condition, notes and its loan history",
+      "lead": "One tool with its loan history"
+    },
+    {
+      "id": "tool-new",
+      "surface": "desk",
+      "path": "/desk/tools/new",
+      "title": "Add a tool",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "form",
+      "entity": "Tool",
+      "about": "Create a tool: name, category, photo, condition and notes",
+      "lead": "Add a tool to the library"
+    },
+    {
+      "id": "tool-edit",
+      "surface": "desk",
+      "path": "/desk/tools/[id]/edit",
+      "title": "Edit tool",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "form",
+      "entity": "Tool",
+      "about": "Edit a tool's name, category, photo, condition and notes",
+      "lead": "Update a tool's details and condition"
+    },
+    {
+      "id": "categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Tool categories",
+      "roles": "COORDINATOR",
+      "kind": "list",
+      "entity": "ToolCategory",
+      "about": "All tool categories with colour and description",
+      "lead": "The groups tools are sorted into",
+      "empty": "No categories yet. Add groups like Power tools or Garden."
+    },
+    {
+      "id": "category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "Add a category",
+      "roles": "COORDINATOR",
+      "kind": "form",
+      "entity": "ToolCategory",
+      "about": "Create or edit a category: name, description, colour",
+      "lead": "Create a group for tools"
+    },
+    {
+      "id": "members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members with contact details and loans out; search by name or email",
+      "lead": "Find a member and see what they have out",
+      "empty": "No members have joined yet."
+    },
+    {
+      "id": "member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member with contact details and their loans, with a way to check a tool out to them",
+      "lead": "One member and their loans"
+    },
+    {
+      "id": "oversight",
+      "surface": "desk",
+      "path": "/desk/oversight",
+      "title": "Overdue and popular",
+      "roles": "COORDINATOR",
+      "kind": "dashboard",
+      "about": "Overdue loans listed with member and days late, and the most borrowed tools top first, from the two reports",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "overdue-loans",
+            "title": "Overdue loans",
+            "intent": "See which loans are past due, who has them and how many days late, then open one to follow up.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "member.displayName",
+                "tool.name",
+                "dueAt",
+                "overdueAt"
+              ],
+              "filter": "loans in the overdue state, longest overdue first"
+            },
+            "links": [
+              "loan",
+              "member"
+            ]
+          },
+          {
+            "id": "most-borrowed-tools",
+            "title": "Most borrowed tools",
+            "intent": "See which tools are borrowed most, top first, to judge what is popular.",
+            "shows": {
+              "entity": "Tool",
+              "fields": [
+                "name",
+                "category.name",
+                "condition",
+                "timesBorrowed",
+                "lastLoanAt"
+              ],
+              "filter": "all tools, most borrowed first"
+            },
+            "links": [
+              "tool"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "COORDINATOR",
+      "kind": "settings",
+      "about": "Manage accounts and invite volunteers",
+      "lead": "Accounts and invitations for volunteers and members",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Manage the accounts of members, volunteers and the coordinator, and invite new volunteers.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone",
+                "openLoans"
+              ],
+              "filter": "all member accounts, by name"
+            },
+            "links": [
+              "member"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "inbox",
+      "about": "Notices such as a loan becoming overdue"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "VOLUNTEER|COORDINATOR",
+      "kind": "settings",
+      "about": "accountSettings and sessions for password, email, two-step sign-in and closing the account",
+      "lead": "Your sign-in and security",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password or email, turn two-step sign-in on or off, or close your account."
+          },
+          {
+            "id": "active-sessions",
+            "title": "Where you're signed in",
+            "intent": "Review the devices and browsers signed in to your account and sign out any you don't recognise."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/my",
+      "home": "my-loans",
+      "menu": "member"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "VOLUNTEER|COORDINATOR",
+      "basePath": "/desk",
+      "home": "desk-today",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "MEMBER",
+      "page": "my-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Wrench"
+        },
+        {
+          "label": "Join the library",
+          "page": "join",
+          "icon": "Hammer"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [],
+        "VOLUNTEER": [
+          {
+            "label": "Desk settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "COORDINATOR": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Toolshed Lending"
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Library",
+        "items": [
+          {
+            "label": "My loans",
+            "page": "my-loans",
+            "icon": "Hammer"
+          },
+          {
+            "label": "Tools",
+            "page": "my-tools",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Desk",
+        "items": [
+          {
+            "label": "Overdue and popular",
+            "page": "oversight",
+            "icon": "AlarmClock",
+            "roles": "COORDINATOR",
+            "badge": {
+              "entity": "Loan",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Desk today",
+            "page": "desk-today",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Check out",
+            "page": "check-out",
+            "icon": "ArrowRightFromLine",
+            "roles": "VOLUNTEER|COORDINATOR"
+          },
+          {
+            "label": "Loans",
+            "page": "loans",
+            "icon": "Repeat"
+          },
+          {
+            "label": "Tools",
+            "page": "tools",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Tags",
+            "roles": "COORDINATOR"
+          },
+          {
+            "label": "Members",
+            "page": "members",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "ShieldCheck",
+            "roles": "COORDINATOR"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "ToolCategory": {
+        "name": "Tool category",
+        "plural": "Tool categories",
+        "icon": "Tags"
+      },
+      "Tool": {
+        "name": "Tool",
+        "plural": "Tools",
+        "icon": "Wrench"
+      },
+      "Loan": {
+        "name": "Loan",
+        "plural": "Loans",
+        "icon": "Repeat"
+      }
+    },
+    "states": {
+      "loanFlow": {
+        "ACTIVE": {
+          "text": "Out",
+          "tone": "info",
+          "customerText": "With you",
+          "icon": "ArrowRightFromLine"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "customerText": "Please bring it back",
+          "icon": "AlarmClock"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "success",
+          "customerText": "Returned",
+          "icon": "CheckCheck"
+        }
+      }
+    },
+    "enums": {
+      "Tool.condition": {
+        "NEW": {
+          "text": "New",
+          "icon": "Sparkles"
+        },
+        "GOOD": {
+          "text": "Good",
+          "icon": "ThumbsUp"
+        },
+        "WORN": {
+          "text": "Worn",
+          "icon": "Hammer"
+        }
+      }
+    },
+    "fields": {
+      "Loan.dueAt": "Due back",
+      "Loan.checkedOutAt": "Checked out",
+      "Loan.loanDays": "Days",
+      "Loan.returnNote": "Condition on return",
+      "MemberProfile.openLoans": "Loans out",
+      "Tool.timesBorrowed": "Times borrowed"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MEMBER": "my-loans",
+      "VOLUNTEER": "desk-today",
+      "COORDINATOR": "oversight"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "VOLUNTEER|COORDINATOR|MEMBER",
+        "detail": "VOLUNTEER|COORDINATOR|MEMBER",
+        "create": "VOLUNTEER|COORDINATOR",
+        "update": "VOLUNTEER|COORDINATOR|MEMBER",
+        "delete": "VOLUNTEER|COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone",
+          "openLoans"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "loans": [
+            "reference",
+            "tool",
+            "checkedOutAt",
+            "dueAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "ToolCategory": {
+      "api": {
+        "list": "VOLUNTEER|COORDINATOR",
+        "detail": "VOLUNTEER|COORDINATOR",
+        "create": "VOLUNTEER|COORDINATOR",
+        "update": "VOLUNTEER|COORDINATOR",
+        "delete": "VOLUNTEER|COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "icon"
+        ],
+        "form": [
+          "name",
+          "description",
+          "icon"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "tools": [
+            "reference",
+            "name",
+            "condition"
+          ]
+        }
+      }
+    },
+    "Tool": {
+      "api": {
+        "list": "VOLUNTEER|COORDINATOR|MEMBER",
+        "detail": "VOLUNTEER|COORDINATOR|MEMBER",
+        "create": "VOLUNTEER|COORDINATOR",
+        "update": "VOLUNTEER|COORDINATOR",
+        "delete": "VOLUNTEER|COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "reference",
+          "name",
+          "category",
+          "condition",
+          "timesBorrowed"
+        ],
+        "form": [
+          "name",
+          "category",
+          "photo",
+          "condition",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "reference"
+        ],
+        "filters": {
+          "conditionFilter": {
+            "field": "condition",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "loans": [
+            "reference",
+            "member",
+            "checkedOutAt",
+            "dueAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Loan": {
+      "api": {
+        "list": "VOLUNTEER|COORDINATOR|MEMBER",
+        "detail": "VOLUNTEER|COORDINATOR|MEMBER",
+        "create": "VOLUNTEER|COORDINATOR",
+        "update": "VOLUNTEER|COORDINATOR",
+        "delete": "COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "tool",
+          "member",
+          "checkedOutAt",
+          "dueAt",
+          "state"
+        ],
+        "form": [
+          "member",
+          "tool",
+          "loanDays",
+          "returnNote"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "dueAt",
+        "filters": {}
+      }
+    }
+  },
+  "lead": {
+    "page": "desk-today",
+    "because": "because volunteers run the desk and start every shift there"
+  }
+}

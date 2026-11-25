@@ -269,6 +269,10 @@ function BuilderGroup({ s }: { s?: Settings }) {
     done: (on) => `Look check turned ${on ? 'on' : 'off'}`,
     failed: (e, still) => saveFailed(e, 'The look check', `it’s still ${still ? 'on' : 'off'}`),
   });
+  const [savedOnly, setSavedOnly] = useAtOnce(s?.savedLooksOnly, (on) => write.mutateAsync({ savedLooksOnly: on }), {
+    done: (on) => `Saved looks only turned ${on ? 'on' : 'off'}`,
+    failed: (e, still) => saveFailed(e, 'Saved looks only', `it’s still ${still ? 'on' : 'off'}`),
+  });
   const ago = s ? builtAgo(s.image.builtAt) : null;
   return (
     <Group id="set-builder" title="Builder">
@@ -277,6 +281,15 @@ function BuilderGroup({ s }: { s?: Settings }) {
           <button
             type="button" className="k-switch" role="switch" aria-checked={!!review} aria-label="Check the look after each build" disabled={!s}
             onClick={() => set(!review)}
+          />
+        </Row>
+        <Row
+          label="Use saved looks only" name="savedLooksOnly"
+          hint="On: every app wears the saved look that matches it best. Off: a saved look is used when it matches 7/10 or more, else Studio designs a new one."
+        >
+          <button
+            type="button" className="k-switch" role="switch" aria-checked={!!savedOnly} aria-label="Use saved looks only" disabled={!s}
+            onClick={() => setSavedOnly(!savedOnly)}
           />
         </Row>
         <Row label="Image" name="image.tag" hint={s ? <>{ago && `Built ${ago}`}<span className="k-srow__tech">{ago && ' · '}bun run studio:image</span></> : <Skel w={140} />}>

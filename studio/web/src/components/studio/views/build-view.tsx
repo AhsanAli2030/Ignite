@@ -9,139 +9,44 @@
  * the counts. A website's keeps the map: what the plan changes fires and cools, the pages take their places as the site map lands,
  * and each page then fills with its sections as it is written; a page it couldn't finish keeps the danger edge (which run draws a
  * piece is build-run.ts `buildHas`; the character is the plan's until the first page is written, then the build's). The head says
- * what Studio is doing (Building and one clock from Approve, Ready to build for a plan that waits, Stopped, Didn't finish, Live)
- * and offers Open the app once it runs. In Simple a page's Open (in what the canvas says of it when it is pressed) zooms into it (plan-page-zoom.tsx), starting
+ * what Studio is doing (build-header.tsx: an app's is the stage's progress across the top, its steps, the line of what is happening, the clock, Stop and Show chat;
+ * Building, Ready to build for a plan that waits, Stopped, Didn't finish, Live) and offers Open the app once it runs. In Simple a page's Open (in what the canvas says of it when it is pressed) zooms into it (plan-page-zoom.tsx), starting
  * from its card: the page's diagram, and what is said next is about that page; minimized, it is a chip at the canvas's foot. Technical puts a pane beside the canvas in one split (key
  * `tbuild`) whose panes widen or fold: the checks and the log, or the spec (an app's), switched in its head; a piece pressed opens
  * its file in the spec.
  */
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { kebab, type MapData } from 'studio-shared';
-import { Icon } from '@/components/kiln/icon';
+import { kebab } from 'studio-shared';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
-import { Mark } from '@/components/kiln/steps';
 import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
-import { FollowSwitch } from '@/components/studio/workspace/follow-switch';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import { useBuild, type Turn } from '@/components/studio/thread/build';
-import { buildHas, type BuildRun } from '@/components/studio/thread/build-run';
+import { useBuild } from '@/components/studio/thread/build';
+import { buildHas } from '@/components/studio/thread/build-run';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { usePlan } from '@/components/studio/thread/plan';
-import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
-import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { builtAfter } from '@/lib/studio/one-run';
 import { PLAN_GAP } from '@/lib/studio/views';
 import { useSpecModel } from '@/lib/studio/api';
-import type { Detail } from '@/lib/studio/detail';
-import { siteSize } from '@/lib/studio/site-plan';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { useSplits } from '@/hooks/use-split';
-import { SceneRail } from '@/components/studio/theater/hud';
-import type { Frame } from '@/lib/studio/theater/types';
-import { BuildCanvas, useBuildStage, type BuildStage, type Picked as Aim } from './build-canvas';
+import { BuildCanvas, useBuildStage, type Picked as Aim } from './build-canvas';
+import { BuildHeader, stateOf } from './build-header';
 import { BuildTechPanel } from './build-tech-panel';
+import { AppStage, STUDIO_SCENES, studioOf } from './pages-studio';
 import { PlanPageZoom, type Picked } from './plan-page-zoom';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
 import { Unreadable } from './unreadable';
 import './build-view.css';
 import './plan-view.css';
 
-const MAP_LABEL = 'The build, on the canvas of the app: its workflows, data, look and pages';
+const MAP_LABEL = 'The build, on the canvas of the app: its database, demo data, look and pages';
 const SITE_MAP_LABEL = 'The build, on the map of the site: its pages under the home page';
-const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
-const secsOf = (from?: string | null, to?: string | number | null) => (from ? Math.max(0, ((typeof to === 'number' ? to : to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : 0);
 const noSub = () => () => {};
-
-/** How long Studio has been at it: from Approve, the plan and the build being one turn of work. */
-function Clock({ from }: { from: string | null | undefined }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
-  return <span className="s-build-clock k-num">{fmt(secsOf(from, now))}</span>;
-}
-
-/**
- * The panel's head: what Studio is doing, how much the build has made, and Open the app once it runs. It follows both runs' every tick.
- * `plan`: the plan of this turn, while it is on the map (with its job, whose start is the turn's).
- */
-/** What the turn is doing, as the head says it: building, a plan that waits, stopped, didn't finish, live. `pr`: the plan of this turn, while it is on the map. */
-function stateOf(run: BuildRun | null, pr: PlanRun | undefined, p: Project | undefined): HeadState {
-  const planOver = !!pr && !pr.outcome?.ok && (pr.halted || pr.cancelled || !!pr.outcome);   // a plan that stopped or failed ends the turn, whatever its build has heard yet
-  return planOver && (!run || run.live) ? (pr.halted || pr.cancelled ? 'stopped' : 'failed')
-    : run ? (run.outcome?.ok ? 'done' : run.cancelled ? 'stopped' : run.outcome ? 'failed' : 'running')
-    : pr ? (pr.outcome?.ok && p?.status === 'SPEC_READY' ? 'ready' : 'running')   // a plan that passed waits for its build only once it is truly waiting (views.ts `shown`)
-    : null;
-}
-type HeadState = 'running' | 'ready' | 'stopped' | 'failed' | 'done' | null;
-
-/**
- * The scenes as the head shows them (a replay shows its own moment: no state): a live app has every scene done (a part made before this run, its demo rows from an earlier plan, is
- * not waited for); a plan that waits has its site map planned, and nothing after it under way.
- */
-function railOf(rail: Frame['rail'], state: HeadState): Frame['rail'] {
-  if (state === 'done') return rail.map((r) => (r.status === 'done' ? r : { ...r, status: 'done' }));
-  if (state === 'stopped') return rail.map((r) => (r.status === 'failed' ? { ...r, status: 'upcoming' } : r));   // stopped by the person: what was not reached is not a failure
-  if (state !== 'ready') return rail;
-  return rail.map((r) => (r.scene === 'sitemap' ? { ...r, status: 'done' } : r.scene === 'pages' || r.scene === 'launch' ? { ...r, status: 'upcoming', text: '—' } : r));
-}
-
-function Head({ run, job, plan, turn, data, detail, project: p, onOpen, stage, onPick, picked }: {
-  run: BuildRun | null; job: Job | null; plan: { run: PlanRun; job: Job } | null; turn: Turn | null; data: MapData | null; detail: Detail; project: Project | undefined; onOpen: () => void;
-  /** An app's: the build on the canvas, whose scenes are the head (a website's head counts its pages). */
-  stage?: BuildStage; onPick?: (s: Frame['rail'][number]['scene']) => void; picked?: Aim;
-}) {
-  useTicks(run);
-  useTicks(plan?.run);
-  useGoogleFonts([run?.design?.fonts.headingFamily, run?.design?.fonts.bodyFamily]);   // the pages are drawn in the app's own faces
-  const site = p?.kind === 'SITE', pr = plan?.run;
-  const state = stateOf(run, pr, p);
-  const tech = detail === 'technical', start = job?.startedAt;   // this run's own time: a wait before Fix it for me doesn't count
-  const from = plan ? plan.job.startedAt ?? plan.job.createdAt : start;   // the turn began at Approve, with its plan
-  const pages = run?.pages.length || data?.nodes.length || 0, made = run?.pages.filter((x) => x.show === 'built').length ?? 0;
-  const things = data?.records.length ?? 0, took = fmt(secsOf(start, job?.endedAt));
-  // what the turn cost: every run of its build and the plan it was started from. Not the look, which is made while the brief is written, before Approve, and kept for every build of that brief
-  const cost = (turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0) + (plan?.job.costUsd ?? 0);
-  const n = (x: number | string) => <span className="k-num">{x}</span>;
-  const size = tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} {site ? 'forms' : 'tables'}</span></>
-    : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} {site ? (things === 1 ? 'form' : 'forms') : 'kinds of things'}</span></>;
-  // a website's plan that waits is counted as its plan was: pages, their sections, its forms
-  const secs = siteSize(data).sections;
-  const ready = site ? <>{n(pages)} {tech ? 'routes' : 'pages'} · {n(secs)} {secs === 1 ? 'section' : 'sections'} · {n(things)} {things === 1 ? 'form' : 'forms'}</> : size;
-  return (
-    <header className="k-briefpanel__head s-build-head">
-      <h2 className="k-sr">Build</h2>
-      <div className="s-build-state" data-state={state ?? ''}>
-        <span className="s-build-state__run"><span className="k-live s-build-state__live" aria-hidden="true" /><span>Building</span>{state === 'running' && <Clock from={from} />}</span>
-        <span className="s-build-state__ready"><Icon name="list-checks" size="sm" className="s-build-state__ready-i" /><span>Ready to build</span></span>
-        <span className="s-build-state__stop"><Icon name="stop" size="sm" className="s-build-state__stop-i" /><span>Stopped</span></span>
-        <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" className="s-build-state__fail-i" /><span>Didn’t finish</span></span>
-        <span className="s-build-state__done"><span className="s-build-state__done-i"><Mark s="done" className="s-build-state__light" /></span><span>Live</span></span>
-      </div>
-      {stage ? (
-        <>
-          {stage.th ? <SceneRail rail={railOf(stage.th.frame.rail, stage.th.mode === 'live' ? state : null)} onPick={(k) => onPick?.(k)} picked={typeof picked === 'string' && picked !== 'overview' ? picked : null} className="s-build-rail" /> : <span className="s-build-rail" />}
-          {/* what the turn cost: Technical's, as it was */}
-          {tech && <span className="k-briefpanel__meta s-build-cost" aria-live="off" data-k-fade>{n(`$${cost.toFixed(2)}`)}</span>}
-        </>
-      ) : (
-        <>
-          <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc data-k-fade>
-            {state === 'ready' ? ready
-              : state !== 'done' ? <>{n(made)} of {n(pages)} {tech ? 'routes' : 'pages'}</>
-              : tech ? <>{size}<span className="s-build-c-time"> · {n(took)}</span><span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
-              : <>{size}<span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
-          </span>
-          <FollowSwitch />
-        </>
-      )}
-      {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">{site ? 'Open the site' : 'Open the app'}</span></button>}
-    </header>
-  );
-}
 
 export default function BuildView() {
   const { slug, project, cinder, detail, setView, setAbout, focusComposer, say } = useWorkspace();
@@ -181,7 +86,15 @@ export default function BuildView() {
   const stage = useBuildStage({ slug, project, plan: beside?.job ?? null, builds, on: app });
   const [aim, setAim] = useState<Aim>(null);
   const [follow, setFollow] = useState(true);
-  const pickScene = useCallback((s: Aim) => { setAim(s); setFollow(true); }, []);
+  // the stage is the canvas (the database, the demo data, the look) or the Pages Studio (the site map, the pages, the launch): the build's own place
+  // (`studioOf`), unless the person picked a step of the other one in the head; a step of the studio picked while the build is there follows the build
+  const state = stateOf(run, planned?.run, project);
+  const auto = app && studioOf(stage, state);
+  const autoNow = useRef(auto);
+  useLayoutEffect(() => { autoNow.current = auto; });
+  if (auto && typeof aim === 'string' && STUDIO_SCENES.has(aim)) setAim(null);   // (the build has come to the step picked ahead of it: it is followed)
+  const studio = app && (aim === null ? auto : typeof aim === 'string' && STUDIO_SCENES.has(aim));
+  const pickScene = useCallback((s: Aim) => { setAim(typeof s === 'string' && STUDIO_SCENES.has(s) && autoNow.current ? null : s); setFollow(true); }, []);
   const canvasRoot = useRef<HTMLDivElement>(null);
   useTicks(app ? run : null);   // the page being written, for the character
   // the head's scenes keep the one playing in view where they do not all fit (a narrow pane, a phone)
@@ -195,7 +108,7 @@ export default function BuildView() {
 
   // in Simple a page's Open zooms the map into it (plan-page-zoom.tsx), and the composer's chip says the words are about it (`min`: minimized to a chip)
   const [drill, setDrill] = useState<{ id: string; key: boolean; pick?: Picked | null; min?: boolean } | null>(null);
-  if (drill && detail !== 'simple') setDrill(null);
+  if (drill && (detail !== 'simple' || studio)) setDrill(null);   // (the zoom is the canvas's: the Pages Studio has no page zoomed into)
   const opened = drill ? data?.nodes.find((n) => n.id === drill.id) : undefined;
   const openedId = opened?.id, openedName = opened?.name, sec = (opened && drill?.pick?.id) || null, part = (opened && drill?.pick?.label) || '';
   useEffect(() => { setAbout(openedId && openedName ? { id: openedId, title: openedName, ...(sec ? { sec, part } : {}) } : null); }, [setAbout, openedId, openedName, sec, part]);
@@ -227,7 +140,7 @@ export default function BuildView() {
   // the spec says when a press found a file: the pane goes to it then (and unfolds), and not before
   const showSpec = useCallback(() => { setSide('spec'); splits.find((s) => s.key === 'tbuild')?.open('b', true); }, [splits]);
 
-  const head = <Head run={run} job={shownBuild?.job ?? null} plan={planned} turn={ahead ? null : turn} data={data} detail={detail} project={project} onOpen={() => setView('app')} stage={app ? stage : undefined} onPick={pickScene} picked={aim} />;
+  const head = <BuildHeader run={run} job={shownBuild?.job ?? null} plan={planned} turn={ahead ? null : turn} data={data} detail={detail} project={project} onOpen={() => setView('app')} stage={app ? stage : undefined} onPick={pickScene} picked={aim} />;
   if (!project || !data) return <div className="k-briefpanel s-build-panel">{head}<PanelState thing="The build" read={plan.read} /></div>;
 
   const tech = detail === 'technical', specs = tech && !site;   // a website's plan has no spec files: its Technical pane is the checks and the log
@@ -242,14 +155,19 @@ export default function BuildView() {
   // a press on the canvas opens the piece's facts beside it (the canvas's own); in Technical any piece also opens its file. A page's facts offer Open: its zoom from its card (Simple)
   const onPress = (key: string) => { if (tech) { setSpecShown(true); setPick(key); } };
   const onOpenPage = (id: string) => { const n = !tech ? nodeOf(id) : undefined; if (n) setDrill({ id: n.id, key: window.Kiln.byKey() }); };
-  const state = stateOf(run, planned?.run, project);
   const failed = run?.pages.find((x) => x.show === 'failed')?.id ?? null;
+  const outcome = state === 'done' || state === 'ready' ? 'ok' : state === 'failed' ? 'failed' : state === 'stopped' ? 'stopped' : 'running';
+  // an app's stage: the canvas, crossfading into the Pages Studio once the site map takes the stage (pages-studio.tsx `AppStage`); a website keeps its map
   const flow = site
     ? <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} onPick={onPick} />
-    : <BuildCanvas
-        stage={stage} detail={detail} picked={aim} setPicked={setAim} follow={follow} setFollow={setFollow} rootRef={canvasRoot}
-        outcome={state === 'done' || state === 'ready' ? 'ok' : state === 'failed' ? 'failed' : state === 'stopped' ? 'stopped' : 'running'}
-        current={run?.current ?? null} watched={!!run?.watched} failedPage={failed} cinder={cinder} onPress={onPress} onOpen={tech ? undefined : onOpenPage}
+    : <AppStage
+        stage={stage} project={project} detail={detail} studio={studio} state={state} outcome={outcome} watched={!!run?.watched} cinder={cinder}
+        canvas={(
+          <BuildCanvas
+            stage={stage} detail={detail} picked={aim} setPicked={setAim} follow={follow} setFollow={setFollow} rootRef={canvasRoot}
+            outcome={outcome} current={run?.current ?? null} watched={!!run?.watched} failedPage={failed} cinder={cinder} onPress={onPress} onOpen={tech ? undefined : onOpenPage}
+          />
+        )}
       />;
   const onSpec = specs && side === 'spec';
   return (

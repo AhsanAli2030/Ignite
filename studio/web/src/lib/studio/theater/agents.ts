@@ -23,6 +23,9 @@ export type Track = {
   /** ms since the Approve that it started its current work. */
   since: number | null;
   intervals: { from: number; to: number | null }[];
+  /** Where it works, as its `build.agent` lane says (newer runs only): the page a writer is on now, and the pages it has (crew.ts reads them). */
+  page?: string;
+  pages?: string[];
 };
 
 type Ev<T extends StoredJobEvent['type']> = Extract<StoredJobEvent, { type: T }>;
@@ -79,6 +82,8 @@ export function agentTracks(run: RunEvents, cut: number, lookMode: Milestones['l
   };
   const rel = (e: StoredJobEvent) => atOf(e) - run.t0;
 
+  // a change to the plan loads a database that exists: its steps are not shown as the database being made (milestones.ts reads it the same way)
+  const edit = run.spec.events.some((e) => e.type === 'spec.snapshot');
   for (const e of run.spec.events) {
     if (atOf(e) > cut) break;
     if (e.type === 'lane') {
@@ -86,10 +91,20 @@ export function agentTracks(run: RunEvents, cut: number, lookMode: Milestones['l
       const base = LANE[l.lane];
       if (!base) continue;
       update(`lane:${l.lane}`, rel(e), l.state, () => ({ id: `lane:${l.lane}`, ...base, ...whoOfLane(l.lane, l.text, lookMode) }), l.text);
+    } else if (e.type === 'spec.db' && !edit) {
+      // the app's database as the Spec makes it (`spec.db`): at work from its creating until its rows are in (Prisma, not AI)
+      const d = e as Ev<'spec.db'>;
+      const state: LaneState = d.step === 'creating' || d.step === 'pushed' ? 'working' : d.step === 'failed' ? 'failed' : 'done';
+      const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+      const task = d.step === 'creating' ? (d.tables ? `Creating ${plural(d.tables, 'table')}` : 'Creating the database')
+        : d.step === 'pushed' ? 'Loading the demo rows'
+        : d.step === 'failed' ? (d.reason ?? 'The database refused the demo data')
+        : d.rows !== undefined ? `${plural(d.rows, 'row')} in the database` : undefined;
+      update('db', rel(e), state, () => ({ id: 'db', group: 'data', label: 'Database', who: 'Prisma · no AI', kind: 'generator' }), task);
     } else if (e.type === 'build.agent') {
       const a = e as Ev<'build.agent'>;
       const n = /(\d+)$/.exec(a.label)?.[1];
-      update(a.id, rel(e), a.state, () => ({ id: a.id, group: 'map', label: n ? `Mapper ${n}` : a.label, who: 'Maps pages', kind: 'ai' }), a.text);
+      update(a.id, rel(e), a.state, () => ({ id: a.id, group: 'map', label: n ? `Mapper ${n}` : a.label, who: 'Maps pages', kind: 'ai', page: a.page, pages: a.pages }), a.text);
     }
   }
   for (const b of run.builds) {
@@ -99,7 +114,7 @@ export function agentTracks(run: RunEvents, cut: number, lookMode: Milestones['l
       const a = e as Ev<'build.agent'>;
       if (a.id === 'layout') continue;
       const w = buildAgent(a);
-      update(`b:${a.id}`, rel(e), a.state, () => ({ id: `b:${a.id}`, group: 'pages', label: w.label, who: w.who, kind: w.kind }), w.task);
+      update(`b:${a.id}`, rel(e), a.state, () => ({ id: `b:${a.id}`, group: 'pages', label: w.label, who: w.who, kind: w.kind, page: a.page, pages: a.pages }), w.task);
     }
   }
   // a run that ended leaves nothing at work

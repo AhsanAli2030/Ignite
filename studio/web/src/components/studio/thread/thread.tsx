@@ -3,8 +3,13 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { followWork, workOver } from '@/components/studio/workspace/follow-work';
 
-/** What is being done in the conversation now: a step that runs (not one folded away: a build's pages are their one step then), a thought that is written, a change that is applied. */
-const LIVE = '.k-step[data-s="live"]:not([inert] *), .k-msg__think[data-state="live"], .k-change[data-state="applying"]';
+/**
+ * What is being done in the conversation now: a step that runs (not one folded away: a build's pages are their one step then; nor the app interview's plan
+ * steps, pinned in view at the top: plan-steps.tsx), a thought that is written, a change that is applied.
+ */
+const LIVE = '.k-step[data-s="live"]:not([inert] *):not([data-plan-steps] *), .k-msg__think[data-state="live"], .k-change[data-state="applying"]';
+/** What is pinned at the top of the conversation as it scrolls (an app interview's plan steps): a question the rail rests on is kept clear of it. */
+const PINNED = '[data-plan-steps]';
 
 /**
  * The conversation's scroll (`.s-thread`), newest at the bottom. It follows what is added (a message, a streamed word) and
@@ -25,10 +30,11 @@ export function Thread({ children, turn }: { children?: ReactNode; /** The inter
     let said: string | null = null;
     const rest = () => {
       const q = t.querySelector<HTMLElement>('.k-ask__q'), ask = q?.closest<HTMLElement>('.k-ask') ?? null, end = t.scrollHeight - t.clientHeight;
+      const pin = t.querySelector<HTMLElement>(PINNED)?.offsetHeight ?? 0;
       let y = 0, n: HTMLElement | null = ask;
       while (n && n !== t && t.contains(n)) { y += n.offsetTop; n = n.offsetParent as HTMLElement | null; }   // its place in the rail's content, whatever is moving it on screen
       if (ask && n !== t) y -= t.offsetTop;
-      return { key: q?.textContent ?? null, top: ask ? Math.min(end, Math.max(0, y - 16)) : end };
+      return { key: q?.textContent ?? null, top: ask ? Math.min(end, Math.max(0, y - 16 - pin)) : end };
     };
     const onScroll = () => { stuck.current = t.scrollTop >= rest().top - 80; };
     const follow = () => {

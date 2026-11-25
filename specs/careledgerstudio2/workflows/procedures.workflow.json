@@ -1,0 +1,23 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "requestVisit",
+    "label": "Request a visit",
+    "roles": "PATIENT",
+    "input": {
+      "startsAt": {"type": "datetime", "required": true, "label": "Preferred time"},
+      "visitType": {"type": "enum", "values": ["CONSULTATION", "FOLLOW_UP", "CHECK_UP", "PROCEDURE"], "required": true, "label": "Visit type"},
+      "reason": {"type": "text", "required": true, "label": "Reason for visit"}
+    },
+    "steps": [
+      {"find": "PatientProfile", "id": "$actor.patientProfile.id", "as": "p"},
+      {"assert": {"$p.state": "APPROVED"}, "message": "Your account must be approved before you can book."},
+      {
+        "create": "Appointment",
+        "data": {"reason": "$input.reason", "patient": "$actor.patientProfile.id", "startsAt": "$input.startsAt", "visitType": "$input.visitType"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "A new visit was requested."}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

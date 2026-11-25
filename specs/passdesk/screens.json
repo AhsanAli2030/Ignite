@@ -1,0 +1,1670 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Pass Desk with email and password; members can reach the join page from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Pass Desk",
+            "intent": "Enter email and password to sign in and land on your role's home page.",
+            "actions": [],
+            "links": []
+          },
+          {
+            "id": "new-member",
+            "title": "New to the gym?",
+            "intent": "Members without an account go to the join page to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the gym",
+      "kind": "auth",
+      "about": "Members create their own account with name, email and phone and get a member number.",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join Pass Desk",
+            "intent": "A new member fills in their name, email and phone to create an account and receive a member number.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          {
+            "id": "have-account",
+            "title": "Already a member?",
+            "intent": "Members with an account go back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today at the desk",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "The desk's working day: find a member and check them in, today's classes with places left, members arriving, and a quick button to sell a pass.",
+      "lead": "Check members in, see today's classes and sell passes.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "check-in-member",
+            "title": "Check a member in",
+            "intent": "Find a member by name, email or number and check them in as they arrive.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "reference",
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "members matching the search text, by name"
+            },
+            "actions": [
+              "checkInMember"
+            ],
+            "links": [
+              "desk-checkin-new",
+              "desk-member",
+              "desk-members"
+            ]
+          },
+          {
+            "id": "todays-classes",
+            "title": "Today's classes",
+            "intent": "See today's classes with booked against places so the desk knows what has room.",
+            "shows": {
+              "entity": "GymClass",
+              "fields": [
+                "title",
+                "trainerName",
+                "startsAt",
+                "capacity",
+                "booked"
+              ],
+              "filter": "today's scheduled classes, by start time"
+            },
+            "links": [
+              "desk-class",
+              "desk-classes"
+            ]
+          },
+          {
+            "id": "arriving-today",
+            "title": "Members arriving",
+            "intent": "See who has checked in today and who is booked into today's classes.",
+            "shows": {
+              "entity": "CheckIn",
+              "fields": [
+                "member.fullName",
+                "checkedInAt",
+                "note"
+              ],
+              "filter": "today's check-ins, newest first"
+            },
+            "links": [
+              "desk-checkin",
+              "desk-checkins",
+              "desk-member"
+            ]
+          },
+          {
+            "id": "quick-sell",
+            "title": "Sell a pass",
+            "intent": "Jump straight to selling a class pass to a member.",
+            "actions": [
+              "sellPass"
+            ],
+            "links": [
+              "desk-pass-sell"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Every member with number, contact details and classes left on their passes; search by name, email or number, open one.",
+      "lead": "Everyone who has joined the gym and how many classes they have left.",
+      "empty": "No members yet. Members appear when they join, or add one at the desk."
+    },
+    {
+      "id": "desk-member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member: details, passes with balances, recent check-ins and bookings; buttons to check in or sell a pass.",
+      "lead": "Contact details, passes, visits and bookings for this member."
+    },
+    {
+      "id": "desk-member-new",
+      "surface": "desk",
+      "path": "/desk/members/new",
+      "title": "Add a member",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "MemberProfile",
+      "about": "Add a member at the desk with name, email and phone.",
+      "lead": "Add someone who joins at the front desk."
+    },
+    {
+      "id": "desk-passes",
+      "surface": "desk",
+      "path": "/desk/passes",
+      "title": "Member passes",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "MemberPass",
+      "about": "Passes sold: member, type, classes left, price and expiry; filter by active, used up or expired.",
+      "lead": "Every pass sold, classes left and when it runs out.",
+      "empty": "No passes sold yet. Sell the first one to a member."
+    },
+    {
+      "id": "desk-pass",
+      "surface": "desk",
+      "path": "/desk/passes/[id]",
+      "title": "Pass",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "MemberPass",
+      "about": "One pass: owner, classes used and left, price, expiry and the bookings that used it; mark used up or expired.",
+      "lead": "Balance, expiry and the classes booked with this pass."
+    },
+    {
+      "id": "desk-pass-sell",
+      "surface": "desk",
+      "path": "/desk/passes/sell",
+      "title": "Sell a pass",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "MemberPass",
+      "about": "Pick a member and a pass type and sell it; the price and class count come from the pass type.",
+      "lead": "Choose the member and the bundle they are buying.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "who-and-what",
+            "title": "Member and pass type",
+            "intent": "Pick the member and the bundle to sell; price and class count come from the pass type.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "member",
+                "passType"
+              ]
+            },
+            "actions": [
+              "sellPass"
+            ],
+            "links": [
+              "desk-member-new",
+              "desk-pass-types"
+            ]
+          },
+          {
+            "id": "bundle-details",
+            "title": "What they get",
+            "intent": "Show the chosen bundle's classes, price and validity before confirming the sale.",
+            "shows": {
+              "entity": "PassType",
+              "fields": [
+                "name",
+                "classCount",
+                "price",
+                "validDays"
+              ],
+              "filter": "the pass type chosen above"
+            },
+            "links": [
+              "desk-passes",
+              "desk-pass"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-pass-types",
+      "surface": "desk",
+      "path": "/desk/pass-types",
+      "title": "Pass types",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "PassType",
+      "about": "Bundles on sale with classes included, price and validity in days.",
+      "lead": "The bundles the desk sells and their prices.",
+      "empty": "No pass types yet. Add the bundles you sell."
+    },
+    {
+      "id": "desk-pass-type-new",
+      "surface": "desk",
+      "path": "/desk/pass-types/new",
+      "title": "New pass type",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "PassType",
+      "about": "Create a bundle: name, classes included, price, days valid.",
+      "lead": "Set up a bundle to sell at the desk."
+    },
+    {
+      "id": "desk-pass-type",
+      "surface": "desk",
+      "path": "/desk/pass-types/[id]",
+      "title": "Pass type",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "PassType",
+      "about": "One bundle with its price, classes and validity, edit it, and the passes sold from it.",
+      "lead": "Details of this bundle and how many have been sold."
+    },
+    {
+      "id": "desk-checkins",
+      "surface": "desk",
+      "path": "/desk/check-ins",
+      "title": "Check-ins",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "CheckIn",
+      "about": "Who arrived and when, newest first; search by member, filter by day.",
+      "lead": "Who has walked in and when.",
+      "empty": "No check-ins yet. Check a member in when they arrive."
+    },
+    {
+      "id": "desk-checkin-new",
+      "surface": "desk",
+      "path": "/desk/check-ins/new",
+      "title": "Check a member in",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "CheckIn",
+      "about": "Search for a member, add an optional note and check them in; shows their classes left.",
+      "lead": "Find the member at the door and sign them in.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-member",
+            "title": "Find the member",
+            "intent": "Search for the member arriving by name, email or member number and pick them.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "reference",
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "members matching the search text, by name"
+            },
+            "links": [
+              "desk-member-new"
+            ]
+          },
+          {
+            "id": "check-in-details",
+            "title": "Check them in",
+            "intent": "Review the chosen member's classes left, add an optional note and check them in.",
+            "shows": {
+              "entity": "CheckIn",
+              "fields": [
+                "member.fullName",
+                "checkedInAt",
+                "note"
+              ]
+            },
+            "actions": [
+              "checkInMember"
+            ],
+            "links": [
+              "desk-checkins",
+              "desk-member"
+            ]
+          },
+          {
+            "id": "member-passes",
+            "title": "Classes left",
+            "intent": "Show the chosen member's passes with classes left so the desk can see their balance before signing in.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesTotal",
+                "classesUsed",
+                "classesLeft",
+                "expiresOn"
+              ],
+              "filter": "active passes of the chosen member, soonest expiry first"
+            },
+            "links": [
+              "desk-pass-sell"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-checkin",
+      "surface": "desk",
+      "path": "/desk/check-ins/[id]",
+      "title": "Check-in",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "CheckIn",
+      "about": "One visit: member, time and note.",
+      "lead": "Who came in, when, and any note left."
+    },
+    {
+      "id": "desk-classes",
+      "surface": "desk",
+      "path": "/desk/classes",
+      "title": "Classes",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "list",
+      "entity": "GymClass",
+      "about": "All classes with start time, trainer, booked against places; filter by scheduled, completed or cancelled.",
+      "lead": "Run classes and see who has booked.",
+      "empty": "No classes yet. Add the first class to the timetable."
+    },
+    {
+      "id": "desk-class",
+      "surface": "desk",
+      "path": "/desk/classes/[id]",
+      "title": "Class",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "record",
+      "entity": "GymClass",
+      "about": "One class: time, trainer, places, the list of booked members with attended and no-show buttons; complete or cancel the class.",
+      "lead": "Who is coming and how to close the class off."
+    },
+    {
+      "id": "desk-class-new",
+      "surface": "desk",
+      "path": "/desk/classes/new",
+      "title": "New class",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "form",
+      "entity": "GymClass",
+      "about": "Schedule a class: title, trainer, start, length and places.",
+      "lead": "Add a class to the timetable."
+    },
+    {
+      "id": "desk-bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "Bookings",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Bookings with member, class and state; mark attended, no-show or cancel from the row.",
+      "lead": "Every booking and whether the member turned up.",
+      "empty": "No bookings yet. They appear when members book classes."
+    },
+    {
+      "id": "desk-booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: member, class, pass used, and attendance moves.",
+      "lead": "Who booked what, with which pass."
+    },
+    {
+      "id": "desk-attendance",
+      "surface": "desk",
+      "path": "/desk/reports/attendance",
+      "title": "Class attendance",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "dashboard",
+      "about": "Per class: bookings, attended and no-shows, as a table and bar chart.",
+      "lead": "How well each class is attended.",
+      "map": {
+        "sections": [
+          {
+            "id": "attendance-chart",
+            "title": "Attendance by class",
+            "intent": "See at a glance, in a bar chart, how many bookings, attended and no-shows each class had.",
+            "shows": {
+              "entity": "GymClass",
+              "fields": [
+                "title",
+                "startsAt",
+                "booked"
+              ],
+              "filter": "recent classes, newest first"
+            }
+          },
+          {
+            "id": "attendance-table",
+            "title": "Class by class",
+            "intent": "Read each class's bookings, attended and no-shows in a table and open a class.",
+            "shows": {
+              "entity": "GymClass",
+              "fields": [
+                "title",
+                "startsAt",
+                "trainerName",
+                "capacity",
+                "booked"
+              ],
+              "filter": "recent classes, newest first"
+            },
+            "links": [
+              "desk-class"
+            ]
+          },
+          {
+            "id": "class-bookings",
+            "title": "Bookings",
+            "intent": "Look at the individual bookings behind the totals.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "gymClass.title",
+                "member.fullName",
+                "attendedAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings for recent classes, newest class first"
+            },
+            "links": [
+              "desk-bookings",
+              "desk-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-sales",
+      "surface": "desk",
+      "path": "/desk/reports/sales",
+      "title": "Pass sales",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Passes sold and money taken per week, as a chart and table.",
+      "lead": "What the desk has sold week by week.",
+      "map": {
+        "sections": [
+          {
+            "id": "sales-by-week",
+            "title": "Passes sold per week",
+            "intent": "See at a glance how many passes were sold and how much money was taken each week, as a chart.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "createdAt",
+                "price",
+                "passType.name"
+              ],
+              "filter": "all passes sold, grouped by week sold, most recent weeks first"
+            }
+          },
+          {
+            "id": "sales-table",
+            "title": "Weekly sales",
+            "intent": "Read the exact weekly figures and open a pass behind them.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "member.fullName",
+                "passType.name",
+                "price",
+                "createdAt"
+              ],
+              "filter": "passes sold in the selected week, newest first"
+            },
+            "links": [
+              "desk-pass",
+              "desk-passes"
+            ]
+          },
+          {
+            "id": "sales-actions",
+            "title": "Sell a pass",
+            "intent": "Go straight to selling a new pass when the figures prompt it.",
+            "actions": [
+              "sellPass"
+            ],
+            "links": [
+              "desk-pass-sell",
+              "desk-pass-types"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "Staff and member accounts and invitations for trainers, using userAdmin.",
+      "lead": "Who can sign in, and invite new trainers.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "member-accounts",
+            "title": "Member accounts",
+            "intent": "See every member account with contact details and open one to review or fix their details.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "reference",
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all members, by name"
+            },
+            "links": [
+              "desk-member",
+              "desk-members",
+              "desk-member-new"
+            ]
+          },
+          {
+            "id": "staff-accounts",
+            "title": "Staff accounts and invitations",
+            "intent": "Manage staff and trainer accounts and invite new trainers to sign in, using user administration."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Notifications",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "inbox",
+      "about": "Notifications for staff, such as cancelled classes."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Account & security",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Keep your sign-in safe.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "password-email",
+            "title": "Password and email",
+            "intent": "Change your sign-in password and the email address you use to sign in."
+          },
+          {
+            "id": "two-step",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for your account."
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Review where you are signed in and sign out devices you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "Close your account permanently after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-schedule",
+      "surface": "me",
+      "path": "/me",
+      "title": "Class schedule",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "GymClass",
+      "about": "Calendar of upcoming classes (the event calendar) with places left and a Book button that opens booking.",
+      "lead": "Upcoming classes with places left.",
+      "empty": "No classes are scheduled yet. Check back soon.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-calendar",
+            "title": "Upcoming classes",
+            "intent": "Browse the calendar of upcoming classes with places left and pick one to book.",
+            "shows": {
+              "entity": "GymClass",
+              "fields": [
+                "title",
+                "trainerName",
+                "startsAt",
+                "durationMinutes",
+                "capacity",
+                "booked"
+              ],
+              "filter": "scheduled classes starting from now, by start time, not cancelled"
+            },
+            "actions": [
+              "bookClass"
+            ],
+            "links": [
+              "me-book"
+            ]
+          },
+          {
+            "id": "my-next-bookings",
+            "title": "Your next classes",
+            "intent": "Remind the member of the classes they have already booked.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "gymClass.title",
+                "gymClass.startsAt",
+                "gymClass.trainerName"
+              ],
+              "filter": "this member's own bookings in state booked, for upcoming classes, by class start"
+            },
+            "links": [
+              "me-bookings",
+              "me-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-book",
+      "surface": "me",
+      "path": "/me/book/[id]",
+      "title": "Book a class",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Confirm a class and choose which active pass to use; shows classes left and the 12-hour cancellation rule.",
+      "lead": "Pick the pass that pays for this class.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "class-to-book",
+            "title": "The class you're booking",
+            "intent": "Confirm the class, its time, trainer and places left before booking.",
+            "shows": {
+              "entity": "GymClass",
+              "fields": [
+                "title",
+                "trainerName",
+                "startsAt",
+                "durationMinutes",
+                "capacity",
+                "booked"
+              ],
+              "filter": "the class chosen from the schedule"
+            },
+            "links": [
+              "me-schedule"
+            ]
+          },
+          {
+            "id": "choose-pass",
+            "title": "Choose a pass",
+            "intent": "Pick which of your active passes pays for this class, seeing the classes left on each.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "passType.name",
+                "classesLeft",
+                "expiresOn"
+              ],
+              "filter": "this member's active passes with classes left, soonest expiry first"
+            },
+            "links": [
+              "me-passes"
+            ]
+          },
+          {
+            "id": "cancellation-rule",
+            "title": "Cancelling later",
+            "intent": "Tell the member that cancelling at least 12 hours before class gives the class back, and later does not, then confirm the booking.",
+            "actions": [
+              "bookClass"
+            ],
+            "links": [
+              "me-bookings",
+              "me-schedule"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-bookings",
+      "surface": "me",
+      "path": "/me/bookings",
+      "title": "My bookings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own bookings with class, time and state; cancel a booking.",
+      "lead": "Your places in upcoming and past classes.",
+      "empty": "You have no bookings yet. Pick a class from the schedule.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-bookings",
+            "title": "My bookings",
+            "intent": "See every class I have booked with its time and state, and cancel a booking I can no longer attend.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "gymClass.title",
+                "gymClass.startsAt",
+                "gymClass.trainerName",
+                "pass.reference",
+                "reference"
+              ],
+              "filter": "the signed-in member's own bookings, upcoming first then past"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "me-booking"
+            ]
+          },
+          {
+            "id": "no-bookings",
+            "title": "Nothing booked yet",
+            "intent": "When the member has no bookings, point them to the class calendar to book one.",
+            "links": [
+              "me-schedule"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-booking",
+      "surface": "me",
+      "path": "/me/bookings/[id]",
+      "title": "Booking",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: class, time, pass used and state, with cancel.",
+      "lead": "Details of your place in this class.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "See which class I am booked on, when it starts, which pass paid for it and where the booking stands.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "gymClass.title",
+                "gymClass.startsAt",
+                "gymClass.trainerName",
+                "pass.reference",
+                "attendedAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "this booking"
+            },
+            "links": [
+              "me-schedule",
+              "me-pass"
+            ]
+          },
+          {
+            "id": "booking-cancel",
+            "title": "Cancel this booking",
+            "intent": "Cancel the booking while it is still booked; cancelling at least 12 hours before class gives the class back to the pass, later does not.",
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "me-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-passes",
+      "surface": "me",
+      "path": "/me/passes",
+      "title": "My passes",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "MemberPass",
+      "about": "The member's passes with classes left and expiry date.",
+      "lead": "How many classes you have left and when they expire.",
+      "empty": "You have no pass yet. Buy one at the front desk.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-passes",
+            "title": "My passes",
+            "intent": "See every pass I own with classes left and when it expires, and open one.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesLeft",
+                "classesTotal",
+                "expiresOn",
+                "price"
+              ],
+              "filter": "the signed-in member's own passes, active ones first, then used up and expired"
+            },
+            "links": [
+              "me-pass"
+            ]
+          },
+          {
+            "id": "book-next",
+            "title": "Ready to book?",
+            "intent": "When a pass has classes left, go to the schedule to book a class; if the member has no passes, point them to the front desk to buy one.",
+            "links": [
+              "me-schedule"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-pass",
+      "surface": "me",
+      "path": "/me/passes/[id]",
+      "title": "Pass",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "MemberPass",
+      "about": "One pass: classes used and left, expiry and the bookings made with it.",
+      "lead": "Balance and bookings for this pass.",
+      "map": {
+        "sections": [
+          {
+            "id": "pass-summary",
+            "title": "Pass summary",
+            "intent": "See this pass at a glance: type, classes used and left, price and expiry.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesTotal",
+                "classesUsed",
+                "classesLeft",
+                "price",
+                "expiresOn",
+                "usedUpAt",
+                "expiredAt"
+              ],
+              "filter": "this pass only"
+            },
+            "links": [
+              "me-passes"
+            ]
+          },
+          {
+            "id": "pass-bookings",
+            "title": "Bookings made with this pass",
+            "intent": "See which classes used this pass and whether each was attended, missed or cancelled, and open one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "gymClass.title",
+                "gymClass.startsAt",
+                "attendedAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings that used this pass, newest class first"
+            },
+            "links": [
+              "me-booking",
+              "me-schedule"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-profile",
+      "surface": "me",
+      "path": "/me/profile",
+      "title": "Your details",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "The member's own name, email, phone and total classes left; edit contact details.",
+      "lead": "The details the gym holds for you.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "My details",
+            "intent": "See your member number, name, email and phone, and edit your contact details.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "reference",
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in member's own profile"
+            }
+          },
+          {
+            "id": "classes-left",
+            "title": "Classes left",
+            "intent": "See the total classes left across your active passes.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesLeft",
+                "expiresOn"
+              ],
+              "filter": "the member's own active passes"
+            },
+            "links": [
+              "me-passes",
+              "me-pass"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-inbox",
+      "surface": "me",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Messages such as class cancellations and new passes."
+    },
+    {
+      "id": "me-settings",
+      "surface": "me",
+      "path": "/me/settings",
+      "title": "Account & security",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, devices and closing the account.",
+      "lead": "Keep your sign-in safe.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "password-and-email",
+            "title": "Password and email",
+            "intent": "Change your sign-in password and email address."
+          },
+          {
+            "id": "two-step",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for your account."
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out other devices."
+          },
+          {
+            "id": "close-account",
+            "title": "Close my account",
+            "intent": "Close your account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-timetable",
+      "surface": "desk",
+      "path": "/desk/timetable",
+      "title": "Timetable",
+      "roles": "FRONT_DESK|TRAINER",
+      "kind": "list",
+      "entity": "GymClass",
+      "about": "Calendar of upcoming classes (the event calendar) with trainer and places left; open a class.",
+      "lead": "Upcoming classes and how full each one is.",
+      "empty": "No classes scheduled. Add a class to fill the calendar.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "class-calendar",
+            "title": "Upcoming classes",
+            "intent": "Browse the calendar of upcoming classes and open one to see who has booked.",
+            "shows": {
+              "entity": "GymClass",
+              "fields": [
+                "title",
+                "trainerName",
+                "startsAt",
+                "endsAt",
+                "capacity",
+                "booked"
+              ],
+              "filter": "upcoming scheduled classes, by start time"
+            },
+            "links": [
+              "desk-class"
+            ]
+          },
+          {
+            "id": "add-class",
+            "title": "Add a class",
+            "intent": "Schedule a new class when the timetable has a gap.",
+            "links": [
+              "desk-class-new",
+              "desk-classes"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK|TRAINER",
+      "basePath": "/desk",
+      "home": "desk-today",
+      "menu": "desk"
+    },
+    "me": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/me",
+      "home": "me-schedule",
+      "menu": "member"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "FRONT_DESK|TRAINER|MEMBER",
+      "page": "me-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "FRONT_DESK": [
+          {
+            "label": "Account & security",
+            "page": "desk-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "TRAINER": [
+          {
+            "label": "Account & security",
+            "page": "desk-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "me-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account & security",
+            "page": "me-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Pass Desk"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today at the desk",
+            "page": "desk-today",
+            "icon": "ClipboardCheck",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Classes",
+            "page": "desk-classes",
+            "icon": "Dumbbell",
+            "badge": {
+              "entity": "GymClass",
+              "states": [
+                "SCHEDULED"
+              ]
+            }
+          },
+          {
+            "label": "Timetable",
+            "page": "desk-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings",
+            "page": "desk-bookings",
+            "icon": "Ticket",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Members & passes",
+        "items": [
+          {
+            "label": "Members",
+            "page": "desk-members",
+            "icon": "Users",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Member passes",
+            "page": "desk-passes",
+            "icon": "CreditCard",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Pass types",
+            "page": "desk-pass-types",
+            "icon": "Layers",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Check-ins",
+            "page": "desk-checkins",
+            "icon": "LogIn",
+            "roles": "FRONT_DESK"
+          }
+        ]
+      },
+      {
+        "label": "Reports",
+        "items": [
+          {
+            "label": "Class attendance",
+            "page": "desk-attendance",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Pass sales",
+            "page": "desk-sales",
+            "icon": "ChartLine",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog",
+            "roles": "FRONT_DESK"
+          }
+        ]
+      }
+    ],
+    "member": [
+      {
+        "label": "My gym",
+        "items": [
+          {
+            "label": "Class schedule",
+            "page": "me-schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My bookings",
+            "page": "me-bookings",
+            "icon": "Ticket",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "My passes",
+            "page": "me-passes",
+            "icon": "CreditCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "me-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PassType": {
+        "name": "Pass type",
+        "plural": "Pass types",
+        "icon": "Layers"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "MemberPass": {
+        "name": "Pass",
+        "plural": "Member passes",
+        "icon": "CreditCard"
+      },
+      "CheckIn": {
+        "name": "Check-in",
+        "plural": "Check-ins",
+        "icon": "LogIn"
+      },
+      "GymClass": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "Dumbbell"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "memberPassFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "USED_UP": {
+          "text": "Used up",
+          "tone": "muted",
+          "icon": "CircleSlash"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "warning",
+          "icon": "Hourglass"
+        }
+      },
+      "gymClassFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      },
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "Ticket"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "success",
+          "icon": "UserCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "warning",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "fields": {
+      "MemberProfile.passBalance": "Classes left",
+      "MemberPass.classesLeft": "Classes left",
+      "GymClass.booked": "Booked"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "FRONT_DESK": "desk-today",
+      "TRAINER": "desk-classes",
+      "MEMBER": "me-schedule"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PassType": {
+      "api": {
+        "list": "FRONT_DESK|TRAINER",
+        "detail": "FRONT_DESK|TRAINER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "classCount",
+          "price",
+          "validDays"
+        ],
+        "form": [
+          "name",
+          "classCount",
+          "price",
+          "validDays"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "sold": [
+            "reference",
+            "member",
+            "classesLeft",
+            "state"
+          ]
+        }
+      }
+    },
+    "MemberProfile": {
+      "api": {
+        "list": "FRONT_DESK|TRAINER|MEMBER",
+        "detail": "FRONT_DESK|TRAINER|MEMBER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK|MEMBER",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone",
+          "passBalance"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "passes": [
+            "reference",
+            "passType",
+            "classesLeft",
+            "expiresOn",
+            "state"
+          ],
+          "checkIns": [
+            "reference",
+            "checkedInAt",
+            "note"
+          ],
+          "bookings": [
+            "reference",
+            "gymClass",
+            "state"
+          ]
+        }
+      }
+    },
+    "MemberPass": {
+      "api": {
+        "list": "FRONT_DESK|TRAINER|MEMBER",
+        "detail": "FRONT_DESK|TRAINER|MEMBER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "passType",
+          "classesLeft",
+          "expiresOn",
+          "state"
+        ],
+        "form": [
+          "member",
+          "passType",
+          "classesTotal",
+          "price",
+          "expiresOn"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "gymClass",
+            "state"
+          ]
+        }
+      }
+    },
+    "CheckIn": {
+      "api": {
+        "list": "FRONT_DESK|TRAINER",
+        "detail": "FRONT_DESK|TRAINER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "checkedInAt",
+          "note"
+        ],
+        "form": [
+          "member",
+          "checkedInAt",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "note"
+        ],
+        "dateField": "checkedInAt"
+      }
+    },
+    "GymClass": {
+      "api": {
+        "list": "FRONT_DESK|TRAINER|MEMBER",
+        "detail": "FRONT_DESK|TRAINER|MEMBER",
+        "create": "FRONT_DESK|TRAINER",
+        "update": "FRONT_DESK|TRAINER",
+        "delete": "FRONT_DESK|TRAINER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "trainerName",
+          "startsAt",
+          "capacity",
+          "booked",
+          "state"
+        ],
+        "form": [
+          "title",
+          "trainerName",
+          "startsAt",
+          "durationMinutes",
+          "capacity"
+        ],
+        "search": [
+          "title",
+          "trainerName"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "member",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "FRONT_DESK|TRAINER|MEMBER",
+        "detail": "FRONT_DESK|TRAINER|MEMBER",
+        "update": "MEMBER",
+        "delete": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "gymClass",
+          "pass",
+          "state"
+        ],
+        "form": [
+          "member",
+          "gymClass",
+          "pass"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "desk-today",
+    "because": "because the desk checks members in and sells passes all day"
+  }
+}

@@ -63,10 +63,13 @@ export function AskThink({ task }: { task: string }) {
 }
 
 export type MadeRow = { key: string; name: string; kind: string; cool: boolean };
-/** What the answer became: a row per piece as it is written, hot then cool. Empty, it is the dashed slot the first piece will land in (what the character stands on). */
-export function Made({ rows, more, onOpen }: { rows: MadeRow[]; more?: number; onOpen?: (key: string) => void }) {
+/**
+ * What the answer became: a row per piece as it is written, hot then cool. Empty, it is the dashed slot the first piece will land in (what the character stands on).
+ * `label` names the group when its rows are not an answer's (an app's read: what Studio noted as it read the description).
+ */
+export function Made({ rows, more, onOpen, label = 'What your answer became' }: { rows: MadeRow[]; more?: number; onOpen?: (key: string) => void; label?: string }) {
   return (
-    <div className="k-made" role="group" data-cinder-perch="right" aria-label="What your answer became">
+    <div className="k-made" role="group" data-cinder-perch="right" aria-label={label}>
       {rows.map((r) => {
         const row = <><span>{r.name}</span><span className="k-made__kind">{r.kind}</span></>;
         // a press opens the piece; with nothing to open it is not a button (a specimen, a page with no Brief to show)
@@ -85,7 +88,8 @@ const said = (x: TrailItem) => `${x.a}${x.n !== undefined ? `, ${x.n} ${x.n === 
 /**
  * What the person said: their idea (two lines, a press opens the rest), then a chip per answer (the question is its tooltip). `hot`: Studio is reading it. `n`: how many
  * pieces it became. With `onOpen` a chip is a button; with none it does nothing, so it is not one: it is a list item the keyboard still reaches (Tab), with its tooltip and
- * a name that says the answer and the question.
+ * a name that says the answer and the question. With no answers yet (a first question, or an app's description, which has none) the row keeps its place in the
+ * thread, so the spacing is what it has always been, but it is no list and has no name: there is nothing to announce.
  */
 export function Trail({ first, items, onOpen }: { first: string | null; items: TrailItem[]; onOpen?: (i: number) => void }) {
   const [open, setOpen] = useState(false);
@@ -93,12 +97,13 @@ export function Trail({ first, items, onOpen }: { first: string | null; items: T
   const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => { const el = text.current; if (el && !open) setLong(el.scrollHeight > el.clientHeight + 1); }, [first, open]);
   const idea = first && <span ref={text}>{first}</span>;
+  const any = items.length > 0;
   return (
     <>
       {first && (long || open
         ? <button type="button" className="k-trail__first" aria-expanded={open} onClick={() => setOpen(!open)}>{idea}</button>
         : <p className="k-trail__first">{idea}</p>)}
-      <div className="k-trail" role={onOpen ? 'group' : 'list'} aria-label="Your answers">
+      <div className="k-trail" role={!any ? undefined : onOpen ? 'group' : 'list'} aria-label={any ? 'Your answers' : undefined}>
         {items.map((x, i) => {
           const body = <><i className="k-trail__dot" aria-hidden="true" /><span>{x.a}</span>{x.n !== undefined && <span className="k-trail__n">{x.n}</span>}</>;
           return onOpen

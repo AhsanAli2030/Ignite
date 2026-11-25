@@ -1,10 +1,23 @@
 /**
- * The App interview: Studio reads the person's description once, writes the Brief, and asks only what it can't
- * decide — all at once, as one form (a header, a question, 2–4 options, single or multiple choice, and "Other").
- * The person answers once; Studio records the answers and the interview is done. A second, short form only when an
- * answer leaves something critical unbuildable. The forms live on interview messages (`Message.form`).
+ * The App interview, in plan mode (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md): ask first, then plan,
+ * the way Claude Code does before it writes a plan. Studio reads the person's description once, says back what it understood and
+ * writes only that understanding (the app's name, what it is, who it is for, the modules and the people the description makes
+ * clear). Then it asks a round of at most four questions about what changes the build and the description leaves open (sign-in and
+ * accounts, the look, roles and what each may do, how the work moves, the rules), each with Studio's own pick already chosen; none
+ * when the description truly settles everything, and then it writes the whole Brief and finishes. With the answers it writes the
+ * whole Brief, and finishes, or asks one short follow-up round, only about something new the answers opened. After the second
+ * round's answers it always finishes. A blank answer is the question's Studio pick. The forms live on interview messages
+ * (`Message.form`): each round's questions, the person's answers to it, and the end ("done", with what Studio decided for them).
+ *
+ * Reading is lenient and writing is capped. A stored form is read with no limit on how many rounds, questions, answers or
+ * decided lines it holds, so a cap changed later never turns a finished interview into one that looks unfinished; those caps
+ * are kept where a form is written (the builder's tools, the API's delivery, `answersBodySchema`). Each question's own rules
+ * (`batchQuestionSchema`: its tab, its words, its answers, its control and Studio's pick) apply when a form is read too, so
+ * they may be loosened later but never tightened: a stored round that stopped reading would make its interview look
+ * unfinished.
  */
 import { z } from 'zod';
+import { controlFault, isDecide, looseControl, parseControl, readAskControl, type AskControl } from './ask-control';
 import { DIMENSIONS, type DimensionKey } from './coverage';
 import { SITE_DIMENSIONS, type SiteDimensionKey } from './site/coverage';
 
@@ -12,13 +25,16 @@ import { SITE_DIMENSIONS, type SiteDimensionKey } from './site/coverage';
 const DIMENSION_KEYS = [...new Set([...DIMENSIONS.map((d) => d.key), ...SITE_DIMENSIONS.map((d) => d.key)])] as [DimensionKey | SiteDimensionKey, ...(DimensionKey | SiteDimensionKey)[]];
 
 /**
- * A safety net, never a target: the interviewer decides how many rounds an interview needs (a detailed description
- * may need none, a one-line idea two or three). Each round is one form with all of that round's questions.
+ * An app interview asks at most two rounds (`MAX_ROUNDS`) of at most `MAX_QUESTIONS` questions each: the first after the
+ * description, a short follow-up only when the first round's answers opened something new. A description that says everything
+ * gets none. Kept where the questions are written (a round's `batch` is 1 or 2 there); a stored form is read whatever it holds.
  */
-export const MAX_ROUNDS = 5;
-export const MAX_QUESTIONS = 10;
+export const MAX_ROUNDS = 2;
+export const MAX_QUESTIONS = 4;
 /** A website's interview: one form of what its description leaves open, and one more only if the answers open something. */
 export const SITE_MAX_ROUNDS = 2;
+
+/* A website's typed facts and options (site/needs.ts): its own questions, not the app's round (`batchQuestionSchema`, below). */
 
 export const interviewOptionSchema = z.object({
   label: z.string().min(1).max(60),
@@ -54,30 +70,143 @@ export const interviewAnswerSchema = z.object({
   other: z.string().max(4000).default(''),
 });
 
+/* The app's round: one card, a tab per question and a Review tab, Studio's pick already chosen on each. */
+
+/**
+ * How a question of the app's round is answered: the interview's own controls (ask-control.ts) without `words`, since every
+ * tab of the card has an "Other" box for the person's own words.
+ */
+export const BATCH_KINDS = ['choice', 'confirm', 'multi', 'scale', 'number'] as const;
+export type BatchKind = (typeof BATCH_KINDS)[number];
+/**
+ * A question as the card draws it: its tab (`header`) at most 16 characters; 2 to 4 answers to pick from, a scale 3 to 4
+ * stops, a confirm exactly 2 (the yes first) and a number none (its range is the control).
+ */
+export const BATCH_LIMITS = { headerChars: 16, optionsMin: 2, optionsMax: 4, scaleMin: 3, scaleMax: 4 } as const;
+/**
+ * The caps kept where a form is written, never when one is read: Studio's read-back (`recap`) and summary, the lines of what
+ * it decided, and the person's own words (each answer's Other box, and the note on the Review tab).
+ */
+export const FORM_LIMITS = { recapChars: 1200, summaryChars: 600, decided: 6, otherChars: 2000, noteChars: 4000 } as const;
+
+/** How many answers a question of each kind has: least and most. */
+const ANSWERS: Record<BatchKind, readonly [number, number]> = {
+  choice: [BATCH_LIMITS.optionsMin, BATCH_LIMITS.optionsMax],
+  confirm: [2, 2],
+  multi: [BATCH_LIMITS.optionsMin, BATCH_LIMITS.optionsMax],
+  scale: [BATCH_LIMITS.scaleMin, BATCH_LIMITS.scaleMax],
+  number: [0, 0],
+};
+const isBatchKind = (k: string): k is BatchKind => (BATCH_KINDS as readonly string[]).includes(k);
+const labelsOf = (q: { suggestions: { label: string }[] }) => q.suggestions.map((s) => s.label);
+
+/** One answer of a question: its label, and a second line saying what Studio builds when it is picked. */
+export const batchSuggestionSchema = z.object({
+  label: z.string().min(1).max(60),
+  detail: z.string().max(160).default(''),
+});
+
+/**
+ * One question of the app's round, as the card draws it: a tab of its own (`header`), the question in one sentence, why it
+ * matters (`lead`, '' for none), what it is about (a mention ref: `page:<screen>`, `role:<role>`, `rec:<record>`, or ''), how
+ * it is answered (`control`, read against the answers' labels with `readAskControl`; a kind of `BATCH_KINDS`), and Studio's
+ * own pick, which the card shows chosen: `pick` for a choice or a confirm (an index into `suggestions`), `control.on` for a
+ * multi, `control.at` for a scale, `control.value` for a number. Parsed, `control` is the AskControl it reads as, and `pick`
+ * is null on the kinds that keep their pick in the control.
+ * The control is first read the way a per-turn question's is (ask-control.ts), because the model sends it that way: as JSON
+ * text it is the object the text holds (`parseControl`), and its `on`, `at` and number fields may be text too (`looseControl`;
+ * a multi with no `on` proposes nothing). No answer is "Decide for me": the card has its own Let Studio decide.
+ */
+export const batchQuestionSchema = z.object({
+  /** camelCase, one per question of the round: the answers name their question by it. */
+  id: z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'camelCase id').max(40),
+  /** The tab: "Sign-in", "Payments". */
+  header: z.string().min(1).max(BATCH_LIMITS.headerChars),
+  question: z.string().min(1).max(240),
+  lead: z.string().max(240).default(''),
+  dimension: z.enum(DIMENSION_KEYS),
+  about: z.string().default(''),
+  control: z.preprocess((x) => looseControl(parseControl(x).value), z.unknown()),
+  suggestions: z.array(batchSuggestionSchema).max(BATCH_LIMITS.optionsMax).default([]),
+  pick: z.number().int().min(0).nullable().default(null),
+}).superRefine((q, ctx) => {
+  // the round's own rules first (no "Decide for me", its kinds, its counts of answers), then the control's (ask-control.ts),
+  // then Studio's pick
+  const labels = labelsOf(q);
+  if (labels.some(isDecide)) {
+    ctx.addIssue({ code: 'custom', path: ['suggestions'], message: 'The card has its own Let Studio decide: leave "Decide for me" out of the answers' });
+    return;
+  }
+  const kind = (q.control as { kind?: unknown } | null)?.kind;
+  if (typeof kind !== 'string' || !isBatchKind(kind)) {
+    ctx.addIssue({ code: 'custom', path: ['control'], message: kind === 'words' ? "A question of the round has answers to pick from: its tab's Other box takes the person's own words" : `The control's kind is one of ${BATCH_KINDS.join(', ')}` });
+    return;
+  }
+  const [least, most] = ANSWERS[kind];
+  if (labels.length < least || labels.length > most) {
+    ctx.addIssue({ code: 'custom', path: ['suggestions'], message: least === most ? `A ${kind} has ${least} answers; this has ${labels.length}` : `A ${kind} has ${least} to ${most} answers; this has ${labels.length}` });
+    return;
+  }
+  const fault = controlFault(q.control, labels);
+  if (fault) {
+    ctx.addIssue({ code: 'custom', path: ['control'], message: fault });
+    return;
+  }
+  if ((kind === 'choice' || kind === 'confirm') && (q.pick === null || q.pick >= labels.length)) {
+    ctx.addIssue({ code: 'custom', path: ['pick'], message: `Studio's pick is one of the ${labels.length} answers, counted from 0` });
+  }
+}).transform((q) => {
+  // a question that broke a rule above never gets here (the parse stops at its issues), so its control reads
+  const control = readAskControl(q.control, labelsOf(q)) as AskControl;
+  return { ...q, control, pick: control.kind === 'choice' || control.kind === 'confirm' ? q.pick : null };
+});
+
+/**
+ * The person's answer to one question: the labels they picked (`selected`), the number they set (`value`, on a number), and
+ * their own words (`other`). A question with no answer in the list is blank: Studio keeps its pick.
+ */
+export const batchAnswerSchema = z.object({
+  id: z.string().min(1),
+  selected: z.array(z.string()).default([]),
+  value: z.number().optional(),
+  other: z.string().default(''),
+});
+
 export const messageFormSchema = z.discriminatedUnion('kind', [
-  // `batch` is the round; `recap` is Studio's read-back of what it understood before it asks (older forms: intro only)
-  z.object({ kind: z.literal('questions'), batch: z.number().int().min(1).max(MAX_ROUNDS), intro: z.string().default(''), recap: z.string().default(''), questions: z.array(interviewQuestionSchema).min(1).max(MAX_QUESTIONS) }),
-  z.object({ kind: z.literal('answers'), batch: z.number().int().min(1).max(MAX_ROUNDS), questionsId: z.string(), answers: z.array(interviewAnswerSchema), note: z.string().default('') }),
-  z.object({ kind: z.literal('done'), summary: z.string().default(''), decided: z.array(z.string()).default([]) }),
+  // `batch` is the round, counted from 1 (an app asks at most `MAX_ROUNDS`, which is kept where the form is written: read, any
+  // whole number from 1 reads); `recap` is Studio's read-back of what it understood before it asks. An answers form carries the
+  // batch of the round it answers
+  z.object({ kind: z.literal('questions'), batch: z.number().int().min(1).default(1), recap: z.string().default(''), questions: z.array(batchQuestionSchema).min(1) }),
+  z.object({ kind: z.literal('answers'), batch: z.number().int().min(1).default(1), questionsId: z.string(), answers: z.array(batchAnswerSchema), note: z.string().default('') }),
+  // the end: Studio's summary, what it decided that the person may want to check (how people get in among them, when that was
+  // Studio's call), and whether the Brief could be approved as it stood
+  z.object({ kind: z.literal('done'), summary: z.string().default(''), decided: z.array(z.string()).default([]), ready: z.boolean().default(false) }),
 ]);
 
+/** The answers as the page sends them (`POST :slug/answers`): this is where they are written, so the caps are kept here. */
 export const answersBodySchema = z.object({
   questionsId: z.string().min(1),
-  answers: z.array(interviewAnswerSchema).max(MAX_QUESTIONS),
-  note: z.string().max(4000).default(''),
+  answers: z.array(batchAnswerSchema.extend({ other: z.string().max(FORM_LIMITS.otherChars).default('') })).max(MAX_QUESTIONS),
+  note: z.string().max(FORM_LIMITS.noteChars).default(''),
 });
 
 export type InterviewOption = z.infer<typeof interviewOptionSchema>;
 export type InterviewQuestion = z.infer<typeof interviewQuestionSchema>;
 export type InterviewAnswer = z.infer<typeof interviewAnswerSchema>;
+export type BatchSuggestion = z.infer<typeof batchSuggestionSchema>;
+export type BatchQuestion = z.infer<typeof batchQuestionSchema>;
+export type BatchAnswer = z.infer<typeof batchAnswerSchema>;
 export type MessageForm = z.infer<typeof messageFormSchema>;
 export type AnswersBody = z.infer<typeof answersBodySchema>;
 
 /**
- * Where an App interview stands.
- * reading: Studio is reading the description (or the answers) and writing the brief · asking: a form waits for answers ·
- * working: the answers are in and being recorded · done: the brief is written · stalled: a run failed, nothing pending
- * is being worked on (try again) · legacy: an older one-question-at-a-time interview that never finished.
+ * Where an App interview stands, by its latest round: a second round asks and is worked on exactly as the first is.
+ * reading: Studio is reading the description and writing what it understood · asking: the latest round waits for its answers ·
+ * working: its answers are in and Studio is writing the plan (or a follow-up round) · done: the brief is written · stalled: a run
+ * failed, nothing pending is being worked on (try again) · legacy: an older one-question-at-a-time interview that never finished.
+ * An interview from before plan mode (the forms of 5daa526c) that never finished is legacy too: its questions form does not
+ * read (it has no control), and its answers form, which still reads, counts only beside a round that reads. One that finished
+ * still reads as done: its done form reads, with `ready` false.
  */
 export type InterviewState = 'reading' | 'asking' | 'working' | 'done' | 'stalled' | 'legacy';
 
@@ -95,20 +224,78 @@ export function interviewStateOf(messages: FormMessage[], thinking: boolean): In
   const last = messages.length - 1;
   const lastForm = forms[last];
   if (lastForm?.kind === 'questions') return 'asking';
-  if (lastForm?.kind === 'answers') return thinking ? 'working' : 'stalled';
-  // an older interview: questions without a form
+  // answers are worked on only beside the round they answer. An older interview's answers still read but its questions do
+  // not: it goes on below, where its Studio message, whose form does not read, makes it legacy
+  if (lastForm?.kind === 'answers' && forms.some((f) => f?.kind === 'questions')) return thinking ? 'working' : 'stalled';
+  // an older interview: questions without a form, or with one from before plan mode, which does not read
   const legacy = messages.some((m, i) => m.role === 'STUDIO' && !forms[i]);
   if (thinking) return 'reading';
   return legacy ? 'legacy' : 'stalled';
 }
 
-/** The answers as plain lines, for the transcript and for any reader without the form. */
-export function answersText(questions: InterviewQuestion[], answers: InterviewAnswer[], note = ''): string {
-  const lines = questions.map((q) => {
-    const a = answers.find((x) => x.id === q.id);
-    const picked = [...(a?.selected ?? []), ...(a?.other.trim() ? [a.other.trim()] : [])];
-    return `${q.header}: ${picked.length ? picked.join('; ') : 'Studio decides'}`;
+/** One round of an app's interview as its messages hold it: where its questions are (`at`, an index into the messages), its place (`batch`, from 1), the round, and its answers once they are in (`answersAt`: where). */
+export type InterviewRound = { at: number; batch: number; recap: string; questions: BatchQuestion[]; answers: { at: number; answers: BatchAnswer[]; note: string } | null };
+
+/**
+ * The rounds of an app's interview, oldest first: each questions form that reads, with the first answers form after it and before
+ * the next round (one that answers its questions by their message's id, when the messages have ids; by place when they do not).
+ * A round's `batch` is its place, counted from 1, which is what the form was written with: an older form that said 1 for every
+ * round still counts right. An older interview's questions, which do not read, are no round.
+ */
+export function roundsOf(messages: (FormMessage & { id?: string })[]): InterviewRound[] {
+  const forms = messages.map(formOf);
+  const rounds: InterviewRound[] = [];
+  forms.forEach((f, i) => {
+    if (f?.kind === 'questions') rounds.push({ at: i, batch: rounds.length + 1, recap: f.recap, questions: f.questions, answers: null });
+    else if (f?.kind === 'answers') {
+      const r = rounds.at(-1);
+      const id = messages[r?.at ?? -1]?.id;
+      if (r && !r.answers && (id === undefined || f.questionsId === id)) r.answers = { at: i, answers: f.answers, note: f.note };
+    }
   });
+  return rounds;
+}
+
+/** Studio's own pick for a question, in words: what a blank answer keeps ("Ask them to rebook", "The patient, The physio", "45 minutes"). */
+export function studioPick(q: BatchQuestion): string {
+  const labels = labelsOf(q);
+  const c = q.control;
+  switch (c.kind) {
+    case 'multi': return c.on.length ? c.on.map((i) => labels[i]).filter(Boolean).join(', ') : 'None';
+    case 'scale': return labels[c.at] ?? '';
+    case 'number': return `${c.value} ${c.unit}`;
+    default: return q.pick !== null ? labels[q.pick] ?? '' : '';
+  }
+}
+
+/**
+ * An answer in words, and whether the words are Studio's: what the person picked, the number they set (with its unit) and
+ * their own words, joined by "; ". A question with no answer, or with nothing in its answer, keeps Studio's pick (`studio`);
+ * a multi answered with nothing ticked is the person's own "None".
+ */
+export function answerWords(q: BatchQuestion, a?: BatchAnswer | null): { words: string; studio: boolean } {
+  if (a) {
+    const own = [
+      ...a.selected.map((s) => s.trim()).filter(Boolean),
+      ...(q.control.kind === 'number' && typeof a.value === 'number' && Number.isFinite(a.value) ? [`${a.value} ${q.control.unit}`] : []),
+      ...(a.other.trim() ? [a.other.trim()] : []),
+    ];
+    if (own.length) return { words: own.join('; '), studio: false };
+    if (q.control.kind === 'multi') return { words: 'None', studio: false };
+  }
+  return { words: studioPick(q), studio: true };
+}
+
+/**
+ * The answers as plain lines, for the transcript and for any reader without the form: "Header: words", "Header: Studio’s pick (words)",
+ * "Also: note". A follow-up round's (`batch` 2 or more) are headed "Follow-up:", so a reader of the words alone tells the two rounds apart.
+ */
+export function answersText(questions: BatchQuestion[], answers: BatchAnswer[], note = '', batch = 1): string {
+  const lines = batch > 1 ? ['Follow-up:'] : [];
+  lines.push(...questions.map((q) => {
+    const { words, studio } = answerWords(q, answers.find((x) => x.id === q.id));
+    return `${q.header}: ${studio ? (words ? `Studio’s pick (${words})` : 'Studio’s pick') : words}`;
+  }));
   if (note.trim()) lines.push(`Also: ${note.trim()}`);
   return lines.join('\n');
 }
@@ -122,7 +309,8 @@ const HOW: Record<string, string> = { self: 'signs up themselves', invite: 'is i
 
 /**
  * A brief change in plain words, for the live feed of what Studio is noting as it reads ("People: Office, Plumber",
- * "Kept: Job — customer, address, problem, urgency…"). Null when the change is not worth a line.
+ * "Kept: Job — customer, address, problem, urgency…", "Areas: Bookings, Patients, Billing"). Null when the change is not
+ * worth a line.
  */
 export function describePatch(path: string, value: unknown): string | null {
   const head = path.split('.');
@@ -141,6 +329,12 @@ export function describePatch(path: string, value: unknown): string | null {
       if (head[1] === 'industry' && typeof value === 'string' && value) return `Industry: ${value}`;
       if (!head[1] && value && typeof value === 'object' && (value as { industry?: string }).industry) return `Industry: ${(value as { industry: string }).industry}`;
       return null;
+    case 'modules': {
+      // the parts of the app: the whole list, or one part added (a part's own summary or records say nothing worth a line)
+      if (head.length > 2) return null;
+      const names = (one ? [label(value)] : list(value)).filter(Boolean);
+      return names.length ? `Areas: ${many(names)}` : null;
+    }
     case 'roles': {
       const names = one ? [label(value)] : list(value);
       return names.filter(Boolean).length ? `People: ${many(names.filter(Boolean))}` : null;

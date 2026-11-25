@@ -1,0 +1,1321 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in to PawChart Clinic for receptionists, vets and pet owners, with a link to create an owner account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawChart Clinic",
+            "intent": "Receptionists, vets and pet owners enter their email and password to reach their own home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New to PawChart?",
+            "intent": "Pet owners without an account go on to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Pet owners register themselves with name, email and password; this creates their owner profile",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your owner account",
+            "intent": "A new pet owner enters their name, email and password to register; this creates their owner profile and signs them in.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "my-pets"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "today-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's visits",
+      "roles": "RECEPTIONIST",
+      "kind": "dashboard",
+      "about": "Today's appointments in columns by step (Booked, Arrived, In consult, Completed), with Check in, Cancel and No-show buttons on each card and a strip of owner cancellation requests to confirm",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "cancellation-requests",
+            "title": "Cancellation requests to confirm",
+            "intent": "Owners have asked to cancel booked visits; the receptionist reviews each and confirms by cancelling it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "pet.name",
+                "owner.fullName",
+                "startsAt",
+                "reason",
+                "cancelRequested"
+              ],
+              "filter": "booked appointments where the owner has requested cancellation, by start time"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "appointment"
+            ]
+          },
+          {
+            "id": "todays-board",
+            "title": "Today's appointments",
+            "intent": "See today's visits in columns by step (Booked, Arrived, In consult, Completed) and move each along from its card: check in, cancel or mark no-show.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "owner.fullName",
+                "reason",
+                "vetName",
+                "durationMinutes",
+                "endsAt"
+              ],
+              "filter": "today's appointments grouped by state into Booked, Arrived, In consult and Completed columns, by start time"
+            },
+            "actions": [
+              "checkIn",
+              "cancel",
+              "noShow"
+            ],
+            "links": [
+              "appointment",
+              "appointment-new"
+            ]
+          },
+          {
+            "id": "quick-links",
+            "title": "Front desk shortcuts",
+            "intent": "Jump to book a new appointment or find an existing appointment, pet or owner.",
+            "links": [
+              "appointment-new",
+              "appointments",
+              "pets",
+              "owners"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-queue",
+      "surface": "desk",
+      "path": "/desk/consults",
+      "title": "My consults",
+      "roles": "VET",
+      "kind": "dashboard",
+      "about": "Pets who have arrived or are in consult as a queue: start the consult, write the visit note, prescribe, and complete the visit",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "in-consult",
+            "title": "In consult now",
+            "intent": "The visits the vet is in the middle of: write the visit note, prescribe, and complete the visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "pet.species",
+                "pet.allergies",
+                "owner.fullName",
+                "reason",
+                "vetName",
+                "inConsultAt"
+              ],
+              "filter": "appointments in consult, by time the consult began"
+            },
+            "actions": [
+              "complete"
+            ],
+            "links": [
+              "appointment",
+              "note-new",
+              "prescription-new",
+              "pet"
+            ]
+          },
+          {
+            "id": "waiting-room",
+            "title": "Arrived and waiting",
+            "intent": "Pets checked in and waiting to be seen, in arrival order; the vet starts the consult for the next one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "arrivedAt",
+                "startsAt",
+                "pet.name",
+                "pet.species",
+                "pet.allergies",
+                "owner.fullName",
+                "reason",
+                "vetName"
+              ],
+              "filter": "appointments that have arrived and not yet started, by arrival time"
+            },
+            "actions": [
+              "startConsult"
+            ],
+            "links": [
+              "appointment",
+              "pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment, soonest first: filter by state, search by pet, owner or reason, open one",
+      "lead": "Every booked visit at the clinic, past and to come",
+      "empty": "No appointments yet. Book the first visit for a pet."
+    },
+    {
+      "id": "appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One visit with pet, owner, time, vet, its step buttons, visit notes and prescriptions, with links to write a note or prescribe (vets)",
+      "lead": "Everything about this visit, from booking to done"
+    },
+    {
+      "id": "appointment-new",
+      "surface": "desk",
+      "path": "/desk/appointments/new",
+      "title": "Book an appointment",
+      "roles": "RECEPTIONIST",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Pick the owner, the pet, the time, the length and the reason, and optionally the vet",
+      "lead": "Book a pet in for a visit"
+    },
+    {
+      "id": "pets",
+      "surface": "desk",
+      "path": "/desk/pets",
+      "title": "Pets",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "Every pet with its owner, species and breed; search by name, filter by species",
+      "lead": "Every animal registered at the clinic",
+      "empty": "No pets registered yet. Add one for a client."
+    },
+    {
+      "id": "pet",
+      "surface": "desk",
+      "path": "/desk/pets/[id]",
+      "title": "Pet",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "A pet's details, allergies, owner, and its visits, visit notes and prescriptions",
+      "lead": "A pet's details and full history"
+    },
+    {
+      "id": "pet-new",
+      "surface": "desk",
+      "path": "/desk/pets/new",
+      "title": "Add a pet",
+      "roles": "RECEPTIONIST",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Register a pet under an existing owner with species, breed, birth date, weight and allergies",
+      "lead": "Register a new pet for a client"
+    },
+    {
+      "id": "owners",
+      "surface": "desk",
+      "path": "/desk/owners",
+      "title": "Pet owners",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "list",
+      "entity": "OwnerProfile",
+      "about": "Clients with contact details; search by name or email",
+      "lead": "The clinic's clients and how to reach them",
+      "empty": "No clients yet. Add the first pet owner."
+    },
+    {
+      "id": "owner",
+      "surface": "desk",
+      "path": "/desk/owners/[id]",
+      "title": "Owner",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "An owner's contact details with their pets and appointments",
+      "lead": "A client, their pets and their visits"
+    },
+    {
+      "id": "owner-new",
+      "surface": "desk",
+      "path": "/desk/owners/new",
+      "title": "Add an owner",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Create a client with name, email, phone and address",
+      "lead": "Register a new client"
+    },
+    {
+      "id": "notes",
+      "surface": "desk",
+      "path": "/desk/notes",
+      "title": "Visit notes",
+      "roles": "VET|RECEPTIONIST",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "Clinical notes written for each visit, newest first; search by pet or diagnosis",
+      "lead": "What the vets recorded at each visit",
+      "empty": "No visit notes yet. Vets write them during a consult."
+    },
+    {
+      "id": "note",
+      "surface": "desk",
+      "path": "/desk/notes/[id]",
+      "title": "Visit note",
+      "roles": "VET|RECEPTIONIST",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "One visit's summary, diagnosis, treatment given, weight and follow-up date",
+      "lead": "The clinical note for one visit"
+    },
+    {
+      "id": "note-new",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]/note",
+      "title": "Write a visit note",
+      "roles": "VET",
+      "kind": "form",
+      "entity": "VisitNote",
+      "about": "Write the summary, diagnosis, treatment, weight and follow-up date for this visit",
+      "lead": "Record what happened in this consult",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-context",
+            "title": "This visit",
+            "intent": "The vet confirms which pet, owner and appointment the note is for before writing.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "pet.name",
+                "pet.species",
+                "pet.allergies",
+                "owner.fullName",
+                "startsAt",
+                "reason",
+                "vetName"
+              ],
+              "filter": "the appointment in the page address"
+            },
+            "links": [
+              "appointment"
+            ]
+          },
+          {
+            "id": "note-details",
+            "title": "Visit note",
+            "intent": "The vet writes the summary, diagnosis and treatment given for this visit.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "summary",
+                "diagnosis",
+                "treatment"
+              ]
+            }
+          },
+          {
+            "id": "weight-follow-up",
+            "title": "Weight and follow-up",
+            "intent": "The vet records the pet's weight and, if needed, a follow-up date, then saves the note.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "weightKg",
+                "followUpDate"
+              ]
+            },
+            "links": [
+              "appointment",
+              "vet-queue"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "prescriptions",
+      "surface": "desk",
+      "path": "/desk/prescriptions",
+      "title": "Prescriptions",
+      "roles": "VET|RECEPTIONIST",
+      "kind": "list",
+      "entity": "Prescription",
+      "about": "Medicines prescribed, newest first; search by medicine or pet",
+      "lead": "Every medicine prescribed to a pet",
+      "empty": "No prescriptions yet. Vets prescribe from a visit."
+    },
+    {
+      "id": "prescription",
+      "surface": "desk",
+      "path": "/desk/prescriptions/[id]",
+      "title": "Prescription",
+      "roles": "VET|RECEPTIONIST",
+      "kind": "record",
+      "entity": "Prescription",
+      "about": "One prescription with medicine, dosage, instructions and dates",
+      "lead": "One medicine for one pet"
+    },
+    {
+      "id": "prescription-new",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]/prescribe",
+      "title": "Prescribe a medicine",
+      "roles": "VET",
+      "kind": "form",
+      "entity": "Prescription",
+      "about": "Medicine, dosage, instructions, start and end date for this visit's pet",
+      "lead": "Prescribe a medicine to this pet",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-summary",
+            "title": "This visit",
+            "intent": "Confirm which pet and visit the prescription is for before filling it in.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "pet.name",
+                "pet.species",
+                "pet.allergies",
+                "owner.fullName",
+                "startsAt",
+                "reason"
+              ],
+              "filter": "the appointment this page was opened from"
+            },
+            "links": [
+              "appointment",
+              "pet"
+            ]
+          },
+          {
+            "id": "prescription-details",
+            "title": "Prescription",
+            "intent": "Fill in the medicine, dosage, instructions and the start and end dates, then save the prescription.",
+            "shows": {
+              "entity": "Prescription",
+              "fields": [
+                "medicine",
+                "dosage",
+                "instructions",
+                "startDate",
+                "endDate"
+              ]
+            },
+            "links": [
+              "appointment",
+              "vet-queue"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Owner cancellation requests and other alerts for the clinic team"
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "RECEPTIONIST",
+      "kind": "settings",
+      "about": "Staff and owner accounts and invitations for vets, using userAdmin",
+      "lead": "Who can sign in to the clinic",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Staff and owner accounts",
+            "intent": "See everyone who can sign in to the clinic, staff and pet owners, and manage their accounts."
+          },
+          {
+            "id": "invitations",
+            "title": "Invite a vet",
+            "intent": "Invite a new vet by email and keep track of invitations that are still waiting."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "RECEPTIONIST|VET",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account, and signed-in devices",
+      "lead": "Your account and how you sign in",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, update your email and turn two-step sign-in on or off."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out devices you do not recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pets",
+      "surface": "mine",
+      "path": "/my",
+      "title": "My pets and visits",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "The owner's pets as cards with photo and species, their upcoming visits with state, and current prescriptions, with a request-cancellation button on booked visits",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-pets-cards",
+            "title": "My pets",
+            "intent": "See each of my pets at a glance and open one for details.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "breed"
+              ],
+              "filter": "the signed-in owner's pets, by name"
+            },
+            "links": [
+              "my-pet",
+              "my-pet-new",
+              "my-pet-list"
+            ]
+          },
+          {
+            "id": "upcoming-visits",
+            "title": "Upcoming visits",
+            "intent": "Check my upcoming visits and their state, and ask the clinic to cancel a booked one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "reason",
+                "vetName",
+                "state"
+              ],
+              "filter": "the owner's own appointments that are booked or arrived and not yet past, soonest first"
+            },
+            "actions": [
+              "requestCancel"
+            ],
+            "links": [
+              "my-visit",
+              "my-visits"
+            ]
+          },
+          {
+            "id": "current-prescriptions",
+            "title": "Current prescriptions",
+            "intent": "See which medicines my pets are on now, with dosage and dates.",
+            "shows": {
+              "entity": "Prescription",
+              "fields": [
+                "pet.name",
+                "medicine",
+                "dosage",
+                "startDate",
+                "endDate"
+              ],
+              "filter": "the owner's own prescriptions whose end date is empty or not yet passed, newest first"
+            },
+            "links": [
+              "my-prescription",
+              "my-prescriptions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-visits",
+      "surface": "mine",
+      "path": "/my/visits",
+      "title": "My visits",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The owner's own appointments, upcoming first, with state",
+      "lead": "Your pets' past and upcoming visits",
+      "empty": "No visits yet. Call the clinic to book one."
+    },
+    {
+      "id": "my-visit",
+      "surface": "mine",
+      "path": "/my/visits/[id]",
+      "title": "Visit",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the owner's visits with time, vet and state, its prescriptions, and a Request cancellation button while booked",
+      "lead": "Details of your pet's visit"
+    },
+    {
+      "id": "my-pet-list",
+      "surface": "mine",
+      "path": "/my/pets",
+      "title": "My pets",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "The owner's pets with photo, species and breed",
+      "lead": "The animals you've registered with us",
+      "empty": "You haven't added a pet yet. Add one so we can book visits."
+    },
+    {
+      "id": "my-pet",
+      "surface": "mine",
+      "path": "/my/pets/[id]",
+      "title": "Pet",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "A pet's details and allergies with its visits and prescriptions",
+      "lead": "Your pet's details and history"
+    },
+    {
+      "id": "my-pet-new",
+      "surface": "mine",
+      "path": "/my/pets/new",
+      "title": "Add a pet",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Add a pet with name, species, breed, birth date, weight, allergies and photo",
+      "lead": "Tell us about your pet"
+    },
+    {
+      "id": "my-prescriptions",
+      "surface": "mine",
+      "path": "/my/prescriptions",
+      "title": "Prescriptions",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Prescription",
+      "about": "Medicines prescribed to the owner's pets with dosage and dates",
+      "lead": "Medicines your pets have been prescribed",
+      "empty": "No prescriptions for your pets."
+    },
+    {
+      "id": "my-prescription",
+      "surface": "mine",
+      "path": "/my/prescriptions/[id]",
+      "title": "Prescription",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Prescription",
+      "about": "One prescription with medicine, dosage, instructions and dates",
+      "lead": "How to give this medicine"
+    },
+    {
+      "id": "my-profile",
+      "surface": "mine",
+      "path": "/my/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "The owner's contact details, which they can edit, with their pets",
+      "lead": "How the clinic reaches you",
+      "map": {
+        "sections": [
+          {
+            "id": "contact-details",
+            "title": "Your contact details",
+            "intent": "Read and edit your name, email, phone and address.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "address"
+              ],
+              "filter": "the signed-in owner's own profile"
+            }
+          },
+          {
+            "id": "your-pets",
+            "title": "Your pets",
+            "intent": "See your pets and open one, or add a new pet.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "breed"
+              ],
+              "filter": "pets belonging to the signed-in owner, by name"
+            },
+            "links": [
+              "my-pet",
+              "my-pet-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inbox",
+      "surface": "mine",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts when a visit is completed or cancelled"
+    },
+    {
+      "id": "my-settings",
+      "surface": "mine",
+      "path": "/my/settings",
+      "title": "Account settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account, and signed-in devices",
+      "lead": "Your account and how you sign in",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "password",
+            "title": "Password",
+            "intent": "Change your password by entering the current one and a new one."
+          },
+          {
+            "id": "email",
+            "title": "Email address",
+            "intent": "Change the email you sign in with and where clinic messages go."
+          },
+          {
+            "id": "two-step",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off to protect your account."
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out devices you do not recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close my account",
+            "intent": "Permanently close your account after confirming."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "RECEPTIONIST|VET",
+      "basePath": "/desk",
+      "home": "today-board",
+      "menu": "desk"
+    },
+    "mine": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/my",
+      "home": "my-pets",
+      "menu": "mine"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "RECEPTIONIST|VET",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in"
+        },
+        {
+          "label": "Register your pet",
+          "page": "sign-up"
+        }
+      ],
+      "byRole": {
+        "RECEPTIONIST": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "VET": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "Stethoscope"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "my-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawChart Clinic"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Front desk",
+        "items": [
+          {
+            "label": "Today's visits",
+            "page": "today-board",
+            "icon": "CalendarCheck",
+            "roles": "RECEPTIONIST",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "My consults",
+            "page": "vet-queue",
+            "icon": "Stethoscope",
+            "roles": "VET",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "ARRIVED",
+                "IN_CONSULT"
+              ]
+            }
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book a visit",
+            "page": "appointment-new",
+            "icon": "CalendarPlus",
+            "roles": "RECEPTIONIST"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Pets",
+            "page": "pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Pet owners",
+            "page": "owners",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Clinical",
+        "items": [
+          {
+            "label": "Visit notes",
+            "page": "notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Prescriptions",
+            "page": "prescriptions",
+            "icon": "Pill"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog",
+            "roles": "RECEPTIONIST"
+          }
+        ]
+      }
+    ],
+    "mine": [
+      {
+        "label": "My pets",
+        "items": [
+          {
+            "label": "Pets and visits",
+            "page": "my-pets",
+            "icon": "House"
+          },
+          {
+            "label": "My pets",
+            "page": "my-pet-list",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Visits",
+            "page": "my-visits",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Prescriptions",
+            "page": "my-prescriptions",
+            "icon": "Pill"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "OwnerProfile": {
+        "name": "Pet owner",
+        "plural": "Pet owners",
+        "icon": "Users"
+      },
+      "Pet": {
+        "name": "Pet",
+        "plural": "Pets",
+        "icon": "PawPrint"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarDays"
+      },
+      "VisitNote": {
+        "name": "Visit note",
+        "plural": "Visit notes",
+        "icon": "NotebookPen"
+      },
+      "Prescription": {
+        "name": "Prescription",
+        "plural": "Prescriptions",
+        "icon": "Pill"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "ARRIVED": {
+          "text": "Arrived",
+          "tone": "warning",
+          "icon": "DoorOpen"
+        },
+        "IN_CONSULT": {
+          "text": "In consult",
+          "tone": "primary",
+          "icon": "Stethoscope"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Pet.species": {
+        "DOG": {
+          "text": "Dog",
+          "icon": "Dog"
+        },
+        "CAT": {
+          "text": "Cat",
+          "icon": "Cat"
+        },
+        "RABBIT": {
+          "text": "Rabbit",
+          "icon": "Rabbit"
+        },
+        "BIRD": {
+          "text": "Bird",
+          "icon": "Bird"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "PawPrint"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.cancelRequested": "Owner asked to cancel",
+      "Appointment.durationMinutes": "Length (minutes)",
+      "Pet.weightKg": "Weight (kg)"
+    },
+    "formats": {
+      "Pet.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "RECEPTIONIST": "today-board",
+      "VET": "vet-queue",
+      "OWNER": "my-pets"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "OwnerProfile": {
+      "api": {
+        "list": "RECEPTIONIST|VET|OWNER",
+        "detail": "RECEPTIONIST|VET|OWNER",
+        "create": "RECEPTIONIST|VET",
+        "update": "RECEPTIONIST|VET|OWNER",
+        "delete": "RECEPTIONIST"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "address",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "pets": [
+            "name",
+            "species",
+            "breed"
+          ],
+          "appointments": [
+            "reason",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Pet": {
+      "api": {
+        "list": "RECEPTIONIST|VET|OWNER",
+        "detail": "RECEPTIONIST|VET|OWNER",
+        "create": "RECEPTIONIST|OWNER",
+        "update": "RECEPTIONIST|OWNER",
+        "delete": "RECEPTIONIST|OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "species",
+          "breed",
+          "owner"
+        ],
+        "form": [
+          "owner",
+          "name",
+          "species",
+          "breed",
+          "birthDate",
+          "weightKg",
+          "allergies",
+          "photo"
+        ],
+        "search": [
+          "name",
+          "breed",
+          "reference"
+        ],
+        "filters": {
+          "speciesFilter": {
+            "field": "species",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reason",
+            "startsAt",
+            "state"
+          ],
+          "visitNotes": [
+            "summary",
+            "diagnosis"
+          ],
+          "prescriptions": [
+            "medicine",
+            "dosage",
+            "startDate",
+            "endDate"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "RECEPTIONIST|VET|OWNER",
+        "detail": "RECEPTIONIST|VET|OWNER",
+        "create": "RECEPTIONIST",
+        "update": "RECEPTIONIST",
+        "delete": "RECEPTIONIST"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "startsAt",
+          "pet",
+          "owner",
+          "reason",
+          "vetName",
+          "state"
+        ],
+        "form": [
+          "owner",
+          "pet",
+          "reason",
+          "startsAt",
+          "durationMinutes",
+          "vetName"
+        ],
+        "search": [
+          "reason",
+          "reference",
+          "vetName"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "summary",
+            "diagnosis"
+          ],
+          "prescriptions": [
+            "medicine",
+            "dosage",
+            "startDate",
+            "endDate"
+          ]
+        }
+      }
+    },
+    "VisitNote": {
+      "api": {
+        "list": "VET|RECEPTIONIST",
+        "detail": "VET|RECEPTIONIST",
+        "create": "VET",
+        "update": "VET"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "pet",
+          "owner",
+          "diagnosis",
+          "followUpDate"
+        ],
+        "form": [
+          "appointment",
+          "pet",
+          "owner",
+          "summary",
+          "diagnosis",
+          "treatment",
+          "weightKg",
+          "followUpDate"
+        ],
+        "search": [
+          "summary",
+          "diagnosis",
+          "reference"
+        ]
+      }
+    },
+    "Prescription": {
+      "api": {
+        "list": "VET|RECEPTIONIST|OWNER",
+        "detail": "VET|RECEPTIONIST|OWNER",
+        "create": "VET",
+        "update": "VET"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "pet",
+          "medicine",
+          "dosage",
+          "startDate",
+          "endDate"
+        ],
+        "form": [
+          "appointment",
+          "pet",
+          "owner",
+          "medicine",
+          "dosage",
+          "instructions",
+          "startDate",
+          "endDate"
+        ],
+        "search": [
+          "medicine",
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "today-board",
+    "because": "because the front desk runs the whole day from it"
+  }
+}

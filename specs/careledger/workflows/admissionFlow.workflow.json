@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "admissionFlow", "label": "Admission lifecycle", "subject": "Admission", "initial": "ADMITTED", "states": ["ADMITTED", "DISCHARGE_PLANNED", "DISCHARGED"], "final": ["DISCHARGED"], "transitions": [
+  {"action": "planDischarge", "label": "Plan discharge", "from": ["ADMITTED"], "to": "DISCHARGE_PLANNED", "roles": "DOCTOR|NURSE", "pre": {"requireFields": ["expectedDischarge"]}, "effects": [{"set": {"dischargePlannedAt": "$now"}}]},
+  {"action": "discharge", "label": "Authorise discharge", "from": ["DISCHARGE_PLANNED"], "to": "DISCHARGED", "roles": "DOCTOR", "pre": {"requireFields": ["dischargeSummary"]}, "effects": [{"set": {"dischargedAt": "$now"}}]}
+]}

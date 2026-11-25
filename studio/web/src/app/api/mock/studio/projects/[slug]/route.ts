@@ -1,7 +1,7 @@
 import { conflict, mockRoute, notFound, ok } from '../../_lib';
 import { getProject, listProjects, projectRow, seenProject } from '@/lib/mock/studio/store';
 import { getSite, listSites, rememberOrigin, seenSite, siteRow } from '@/lib/mock/studio/site/store';
-import { live } from '@/lib/mock/studio/runs';
+import { live, reading } from '@/lib/mock/studio/runs';
 import { archiveCrowd, archiveFails, crowdOf, isCrowd } from '@/lib/mock/studio/home-tiles';
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -12,9 +12,9 @@ export const GET = mockRoute(async (req: Request, { params }: Ctx) => {
   seenSite(slug);
   seenProject(slug);
   const p = getSite(slug) ?? getProject(slug);
-  // Studio is reading while its opening or a turn goes on (an edit is not a wait: it has no thought line)
-  const run = live(slug);
-  return p ? ok(run === 'opening' || run === 'turn' ? { ...p, thinking: true } : p) : notFound('No such project');
+  // Studio is reading while its opening, a turn or an app's answers goes on (an edit is not a wait: it has no thought line). An app says so itself, with where its
+  // interview stands and why a read stopped (store.ts `projectView`)
+  return p ? ok(reading(live(slug)) ? { ...p, thinking: true } : p) : notFound('No such project');
 });
 
 export const PATCH = mockRoute(async (req: Request, { params }: Ctx) => {

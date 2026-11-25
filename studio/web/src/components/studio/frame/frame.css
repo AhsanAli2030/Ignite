@@ -5,9 +5,14 @@
 .s-app { position: fixed; inset: 0; display: grid; grid-template-rows: auto auto 1fr; min-height: 0; background: var(--canvas); }   /* the top bar, the notices (empty most of the time), the body */
 .s-app > .s-body { grid-row: 3; }   /* by name, not by count: a frame without the notices row (the gallery's) still gives the body the 1fr */
 .s-body { display: grid; grid-template-columns: var(--chat-width) minmax(0, 1fr); gap: 8px; padding: 0 8px 8px; min-height: 0; }
-.s-convo { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }   /* the notices of the conversation (empty most of the time), the thread, the composer */
+.s-convo { display: grid; grid-template-rows: auto 1fr auto auto; min-height: 0; min-width: 0; }   /* the notices of the conversation (empty most of the time), the thread, the dock, the composer */
 .s-convo > .s-thread { grid-row: 2; }   /* the thread and the composer by name, not by count: with or without a notice above (the gallery's has none) each has its row */
-.s-convo > .s-composer { grid-row: 3; }
+.s-convo > .s-dock { grid-row: 3; }
+.s-convo > .s-composer { grid-row: 4; }
+/* the dock: an app's round of questions, just above the composer, in view however the thread is scrolled (thread/batch-interview.tsx); empty, it takes no room.
+   A tall round on a short window scrolls inside the box (Kiln's --k-batch-max), never pushing the composer away */
+.s-dock { --k-batch-max: min(600px, calc(100dvh - 240px)); min-width: 0; padding: 4px 0 10px; }   /* not a scroller: Cinder sits on the box's top edge, above it (its home while the box is docked) */
+.s-dock:empty { display: none; }
 .s-thread { overflow: auto; padding: 20px 8px 48px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }   /* 48px of air above the composer for Cinder */
 html[data-palette] .s-thread[data-turn] { padding-bottom: 112px; }   /* while the interview's turn is in the rail (a question, or the wait) a 3D character (any room but Cinder's) stands whole on the composer, about 100px tall, with its sparks: it needs more air than Cinder's 48px. Only then: with any other thread it peeks from behind the composer's edge when there is little room, as it was made to */
 @media (prefers-reduced-motion: reduce) { .s-thread { scroll-behavior: auto; } }
@@ -41,3 +46,30 @@ html[data-palette] .s-thread[data-turn] { padding-bottom: 112px; }   /* while th
   font: 600 14px/20px var(--font-sans); letter-spacing: -.01em; color: var(--ink); text-decoration: none; transition: transform var(--dur-press) var(--ease-out); }
 .s-wordmark:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .s-wordmark:active { transform: none; } }
+
+/* ---------- the way in from Home (enter.ts): a view transition. The composer glides to the conversation's composer, the words in it to the thread's first message,
+   Home goes quickly and the workspace comes in behind them, the canvas last, out of a soft blur. Reduced motion: a plain crossfade. No view transitions: the workspace
+   fades and grows in over 300 ms ---------- */
+html[data-enter]::view-transition-old(root) { animation: s-enter-out 200ms var(--ease-out) both; }
+html[data-enter]::view-transition-new(root) { animation: s-enter-in 380ms var(--ease-out) 60ms both; }
+html[data-enter]::view-transition-group(s-vt-composer) { z-index: 3; animation-duration: 600ms; animation-timing-function: cubic-bezier(.22, .9, .24, 1); }
+html[data-enter]::view-transition-group(s-vt-words) { z-index: 4; animation-duration: 640ms; animation-timing-function: cubic-bezier(.22, .9, .24, 1); }
+/* the card: its two pictures are scaled by its width as it moves and shrinks, clipped to its rounded box (the taller one is cut, never left hanging below it) */
+html[data-enter]::view-transition-image-pair(s-vt-composer) { overflow: hidden; border-radius: var(--radius-xl); }
+/* the words keep their size as they fly: the box narrows round them (a line of words fills only the left of Home's wide composer), one picture fading into the other */
+html[data-enter]::view-transition-old(s-vt-words), html[data-enter]::view-transition-new(s-vt-words) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
+html[data-enter]::view-transition-old(s-vt-composer) { animation: s-enter-out 300ms var(--ease-out) 120ms both; }
+html[data-enter]::view-transition-new(s-vt-composer) { animation: s-enter-in 300ms var(--ease-out) 160ms both; }
+html[data-enter]::view-transition-old(s-vt-words) { animation: s-enter-out 260ms var(--ease-out) 260ms both; }
+html[data-enter]::view-transition-new(s-vt-words) { animation: s-enter-in 320ms var(--ease-out) 240ms both; }
+/* the canvas: it comes in last, out of a soft blur */
+html[data-enter]::view-transition-new(s-vt-panel) { animation: s-enter-canvas 720ms cubic-bezier(.2, .8, .2, 1) 180ms both; }
+html[data-enter]::view-transition-old(s-vt-panel) { animation: none; opacity: 0; }
+@keyframes s-enter-out { to { opacity: 0; } }
+@keyframes s-enter-in { from { opacity: 0; } }
+@keyframes s-enter-canvas { from { opacity: 0; filter: blur(14px); transform: scale(.975); } }
+html[data-enter="fade"]::view-transition-old(root) { animation: s-enter-out 240ms ease both; }
+html[data-enter="fade"]::view-transition-new(root) { animation: s-enter-in 240ms ease both; }
+html[data-enter="fallback"] .s-app { animation: s-enter-app 300ms var(--ease-out) both; }
+@keyframes s-enter-app { from { opacity: 0; transform: scale(.985); } }
+@media (prefers-reduced-motion: reduce) { html[data-enter="fallback"] .s-app { animation-name: s-enter-in; } }

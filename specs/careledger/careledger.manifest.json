@@ -1,0 +1,768 @@
+{
+  "version": 2,
+  "app": {"name": "careledger", "title": "CareLedger", "description": "A ward system for admitting patients, recording observations and managing discharge, used by nurses, doctors and the ward manager.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5812, "apiPort": 5813}},
+  "backend": {
+    "roles": [
+      {"name": "NURSE", "label": "Nurse", "staff": true, "description": "Records observations, gives medication and prepares patients for discharge"},
+      {"name": "DOCTOR", "label": "Doctor", "staff": true, "description": "Admits and reviews patients, orders treatment and authorises discharge"},
+      {"name": "WARD_MANAGER", "label": "Ward manager", "staff": true, "description": "Oversees beds, staff accounts and ward reports"}
+    ],
+    "entities": [
+      {
+        "model": "Patient",
+        "label": ["fullName"],
+        "fields": {"fullName": "string", "nhsNumber": "string!unique", "dateOfBirth": "date", "sex": {"values": ["FEMALE", "MALE", "OTHER"], "optional": true}, "allergies": "text?", "nextOfKin": "string?", "nextOfKinPhone": "phone?"},
+        "api": {"list": "NURSE|DOCTOR|WARD_MANAGER", "detail": "NURSE|DOCTOR|WARD_MANAGER", "create": "NURSE|DOCTOR|WARD_MANAGER", "update": "NURSE|DOCTOR|WARD_MANAGER", "delete": "NURSE|DOCTOR|WARD_MANAGER"},
+        "ui": {"list": ["nhsNumber", "fullName", "dateOfBirth", "sex", "allergies"], "form": ["fullName", "nhsNumber", "dateOfBirth", "sex", "allergies", "nextOfKin", "nextOfKinPhone"], "search": [
+          "fullName",
+          "nhsNumber"
+        ]},
+        "detail": {"include": {"admissions": ["reference", "bed", "state", "admittedAt", "expectedDischarge"]}}
+      },
+      {
+        "model": "Bed",
+        "label": ["bedNumber"],
+        "fields": {"bedNumber": "string!unique", "bay": "string", "notes": "text?"},
+        "api": {"list": "NURSE|DOCTOR|WARD_MANAGER", "detail": "NURSE|DOCTOR|WARD_MANAGER", "create": "NURSE|DOCTOR|WARD_MANAGER", "update": "NURSE|DOCTOR|WARD_MANAGER", "delete": "NURSE|DOCTOR|WARD_MANAGER"},
+        "ui": {"list": ["bedNumber", "bay", "notes"], "form": ["bedNumber", "bay", "notes"], "search": ["bedNumber", "bay"]},
+        "detail": {"include": {"admissions": ["reference", "patient", "state", "admittedAt"]}}
+      },
+      {
+        "model": "Admission",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "admissions"}, "bed": {"relation": "Bed", "onDelete": "Restrict", "inverse": "admissions"}, "reason": "text", "admittedAt": "datetime=now", "expectedDischarge": "date?", "dischargeSummary": "text?", "dischargePlannedAt": "datetime?", "dischargedAt": "datetime?"},
+        "system": ["reference", "dischargePlannedAt", "dischargedAt"],
+        "numbering": {"field": "reference", "prefix": "ADM-", "pad": 5, "start": 1},
+        "api": {"list": "NURSE|DOCTOR|WARD_MANAGER", "detail": "NURSE|DOCTOR|WARD_MANAGER", "create": "NURSE|DOCTOR|WARD_MANAGER", "update": "NURSE|DOCTOR|WARD_MANAGER", "delete": "NURSE|DOCTOR|WARD_MANAGER"},
+        "ui": {
+          "list": ["reference", "patient", "bed", "state", "admittedAt", "expectedDischarge"],
+          "form": ["patient", "bed", "reason", "admittedAt", "expectedDischarge", "dischargeSummary"],
+          "search": ["reference", "reason"],
+          "dateField": "admittedAt"
+        },
+        "detail": {"include": {
+          "observations": ["reference", "recordedAt", "temperature", "pulse", "respiratoryRate", "systolicBp", "oxygenSaturation", "news2Score"]
+        }}
+      },
+      {
+        "model": "Observation",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "admission": {"relation": "Admission", "onDelete": "Cascade", "inverse": "observations"}, "recordedAt": "datetime=now", "temperature": "decimal", "pulse": "int", "respiratoryRate": "int", "systolicBp": "int", "oxygenSaturation": "percent", "notes": "text?", "news2Score": "int?"},
+        "system": ["reference", "news2Score"],
+        "numbering": {"field": "reference", "prefix": "OBS-", "pad": 5, "start": 1},
+        "api": {"list": "NURSE|DOCTOR|WARD_MANAGER", "detail": "NURSE|DOCTOR|WARD_MANAGER", "create": "NURSE|DOCTOR|WARD_MANAGER", "update": "NURSE|DOCTOR|WARD_MANAGER", "delete": "NURSE|DOCTOR|WARD_MANAGER"},
+        "ui": {
+          "list": ["reference", "admission", "recordedAt", "temperature", "pulse", "respiratoryRate", "systolicBp", "oxygenSaturation", "news2Score"],
+          "form": ["admission", "recordedAt", "temperature", "pulse", "respiratoryRate", "systolicBp", "oxygenSaturation", "notes"],
+          "search": ["reference", "notes"],
+          "dateField": "recordedAt"
+        }
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "WARD_MANAGER", "roles": "NURSE|DOCTOR|WARD_MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "WARD_MANAGER"}
+  },
+  "frontend": {
+    "theme": {"font": "dm-sans", "mode": "dark", "preset": "graphite", "radius": "md"},
+    "brand": {"name": "CareLedger", "tagline": "Every bed, every set of obs, one clear ward", "logoIcon": "HeartPulse"},
+    "design": {
+      "page": {"wide": "max-w-7xl mx-auto px-6 lg:px-10 py-10", "narrow": "max-w-3xl mx-auto px-6 py-10"},
+      "shape": {"buttons": "rounded", "corners": "rounded", "shadows": "crisp", "radius": "none"},
+      "colors": {
+        "card": "#F3FAFB",
+        "dark": {"card": "#0F1F1C", "muted": "#16292A", "accent": "#4FE0C0", "border": "#24403A", "primary": "#3DDBB0", "background": "#081513", "foreground": "#E6F4F0", "mutedForeground": "#93B3AB", "primaryForeground": "#04140F"},
+        "muted": "#C8DEE3",
+        "accent": "#007A82",
+        "border": "#A9C8CF",
+        "primary": "#0A3B4A",
+        "background": "#DAEAEE",
+        "foreground": "#071C24",
+        "mutedForeground": "#385660",
+        "primaryForeground": "#F0FAFB"
+      },
+      "footer": {"tone": "light"},
+      "header": {"logo": "wordmark", "layout": "classic"},
+      "styles": {"factRow": "grid grid-cols-[10rem_1fr] gap-6 py-3", "entryRow": "grid grid-cols-[5rem_1fr_auto] items-center gap-4 border-b border-border py-4", "emptySlot": "border border-dashed border-border text-muted-foreground font-mono text-xs uppercase tracking-[0.12em] px-3 py-2", "formPanel": "border border-border bg-card p-6 lg:p-8", "laterNote": "text-sm text-muted-foreground border-t border-border pt-6", "photoVeil": "absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent", "driftPhoto": "ds-drift h-full w-full object-cover", "groupCount": "font-mono text-xs text-accent tabular-nums", "ledgerCell": "flex items-center px-5 border-r border-border", "marginGrid": "grid grid-cols-[5rem_1fr] border-t border-border", "marginNote": "font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground", "photoBleed": "relative overflow-hidden min-h-[60vh] bg-muted", "sheetFacts": "divide-y divide-border border-y border-border", "signedNote": "max-w-xl text-lede tracking-tight", "marginStamp": "font-mono text-xs tabular-nums tracking-tight text-muted-foreground", "statusStrip": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground border-t border-border px-6 py-2", "nextStepNote": "border-l-2 border-accent pl-5 text-sm text-muted-foreground", "portraitFrame": "aspect-[3/4] overflow-hidden bg-muted"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "spacing": "comfortable",
+      "elements": {
+        "map": {"parts": {"pin": "bg-accent"}, "variant": "dot"},
+        "card": {
+          "parts": {"meta": "font-mono text-xs text-muted-foreground", "root": "border border-border bg-card", "media": "aspect-[4/3] overflow-hidden", "title": "font-semibold tracking-tight"},
+          "variant": "horizontal"
+        },
+        "chat": {
+          "parts": {"rail": "border-r border-border", "bubble": "bg-muted text-foreground", "sender": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground"},
+          "variant": "rail"
+        },
+        "tabs": {
+          "parts": {"tab": "font-mono text-xs uppercase tracking-[0.14em] data-[state=active]:text-foreground", "count": "font-mono text-accent"},
+          "variant": "underline"
+        },
+        "board": {
+          "parts": {"card": "border border-border bg-card", "count": "font-mono text-accent", "columnTitle": "font-mono text-xs uppercase tracking-[0.14em]"},
+          "variant": "columns"
+        },
+        "brand": {
+          "parts": {"mark": "text-accent", "wordmark": "font-semibold tracking-tight text-foreground"},
+          "variant": "inline"
+        },
+        "chart": {
+          "parts": {"delta": "font-mono text-xs text-accent", "title": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground", "total": "font-mono tabular-nums tracking-tight"},
+          "variant": "kpi"
+        },
+        "field": {
+          "parts": {"hint": "text-xs text-muted-foreground", "label": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground", "control": "bg-card border-border"},
+          "variant": "stacked"
+        },
+        "gantt": {
+          "parts": {"bar": "bg-accent", "tick": "font-mono text-[11px] text-muted-foreground", "today": "bg-accent"},
+          "variant": "table"
+        },
+        "status": {"parts": {"text": "font-mono text-xs uppercase tracking-[0.12em]"}, "variant": "dot"},
+        "figures": {
+          "parts": {"label": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground", "value": "font-mono tabular-nums tracking-tight"},
+          "variant": "ruled"
+        },
+        "sideBar": {"parts": {"panel": "bg-card border-border text-foreground"}, "variant": "open"},
+        "calendar": {
+          "parts": {"day": "font-mono tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background", "header": "font-mono text-xs uppercase tracking-[0.14em]"},
+          "variant": "split"
+        },
+        "navLinks": {
+          "parts": {"link": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground", "badge": "font-mono text-accent"},
+          "variant": "plain"
+        },
+        "schedule": {
+          "parts": {"now": "bg-accent", "event": "border-l-2 border-accent bg-muted", "hours": "font-mono text-[11px] text-muted-foreground", "laneHead": "font-mono text-xs uppercase tracking-[0.12em]"},
+          "variant": "cards"
+        },
+        "dataTable": {
+          "parts": {"row": "border-b border-border hover:bg-muted", "cell": "py-4 tabular-nums", "head": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground"},
+          "variant": "grid"
+        },
+        "headerBar": {"parts": {"root": "bg-background border-border text-foreground"}, "variant": "sticky"},
+        "mobileNav": {
+          "parts": {"link": "text-2xl tracking-tight text-foreground", "note": "font-mono text-xs text-muted-foreground", "account": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground"},
+          "variant": "full"
+        },
+        "emptyState": {
+          "parts": {"icon": "text-accent", "root": "border-border", "text": "text-muted-foreground", "title": "tracking-tight"},
+          "variant": "dashed"
+        },
+        "pageHeader": {
+          "parts": {"row": "border-b border-border pb-6", "lead": "text-muted-foreground max-w-xl", "title": "text-title tracking-tight", "eyebrow": "font-mono text-[11px] uppercase tracking-[0.18em] text-accent"},
+          "variant": "split"
+        },
+        "accountMenu": {"face": "rounded", "panel": "sheet", "variant": "face", "signedOut": "links"},
+        "attachments": {"parts": {"meta": "font-mono text-xs text-muted-foreground", "name": "text-sm"}, "variant": "grid"},
+        "notificationCenter": {
+          "parts": {"item": "border-b border-border", "time": "font-mono text-xs text-muted-foreground", "groupLabel": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground"},
+          "variant": "split"
+        }
+      },
+      "customCss": ["@keyframes ds-drift { from { transform: scale(1.04) translate3d(0,0,0); } to { transform: scale(1.12) translate3d(-2%,-1.5%,0); } }", ".ds-drift { animation: ds-drift 24s ease-in-out infinite alternate; will-change: transform; }", "@media (prefers-reduced-motion: reduce) { .ds-drift { animation: none; } }"],
+      "typography": {"body": "dm-sans", "scale": "standard", "labels": "upper", "heading": "epilogue", "headingCase": "normal", "headingWeight": 600, "headingTracking": "tight"},
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {
+      "NURSE": "admission-board",
+      "DOCTOR": "admission-board",
+      "WARD_MANAGER": "ward-overview"
+    }},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-transparent border-0", "children": [
+            {"el": "div", "class": "mx-3 mt-3 md:mx-8 flex items-center justify-between gap-4 border border-border bg-card px-4 py-2 rounded-lg", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "span", "class": "hidden md:inline font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground", "text": "Ward staff only"},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16 px-6 lg:px-10 py-10", "children": [
+            {"el": "div", "class": "mx-auto max-w-7xl grid gap-10 md:grid-cols-[1.2fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "p", "class": "max-w-xs text-sm text-muted-foreground", "text": "Every bed, every set of obs, one clear ward."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Ward", "lines": [
+                  {"label": "Staff sign in", "to": "sign-in"},
+                  {"label": "Admissions and discharge"},
+                  {"label": "Observations"}
+                ]},
+                {"title": "Help", "lines": [
+                  {"label": "Forgot your password? Use the link on sign-in", "to": "sign-in"},
+                  {"label": "Ask your ward manager for an invitation"}
+                ]},
+                {"title": "Care", "lines": [
+                  {"label": "Records are for authorised ward staff"},
+                  {"label": "Sign out when you leave a screen"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-7xl mt-10 border-t border-border pt-4", "children": [
+              {"el": "smallPrint", "variant": "inline", "class": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground"}
+            ]}
+          ]}
+        ]
+      }},
+      "ward": {"layout": "console", "access": "NURSE|DOCTOR|WARD_MANAGER", "basePath": "/ward", "home": "admission-board", "menu": "ward", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground",
+        "main": "max-w-3xl mx-auto w-full px-6 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto w-full px-6 pt-4 pb-3 flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "div", "class": "md:hidden", "children": [{"el": "mobileNav", "menu": "ward", "label": "Menu"}]},
+                {"el": "div", "class": "hidden md:block"},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "bell"},
+                  {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "signedOut": "links", "theme": true}
+                ]}
+              ]},
+              {"el": "div", "class": "flex justify-center border-b border-border pb-4", "children": [{"el": "brand", "variant": "inline"}]},
+              {"el": "navLinks", "menu": "ward", "variant": "pill", "phone": "scroll", "label": "Ward", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@statusStrip flex items-center justify-between max-w-3xl mx-auto w-full", "children": [
+            {"el": "smallPrint", "variant": "inline"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "manage": {"layout": "console", "access": "WARD_MANAGER", "basePath": "/manage", "home": "ward-overview", "menu": "manage", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-3xl mx-auto w-full px-6 py-10",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto w-full px-6 pt-4 pb-5 flex flex-col items-center gap-4 border-b border-border", "children": [
+              {"el": "div", "class": "w-full flex items-center justify-between", "children": [
+                {"el": "span", "class": "font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground", "text": "Ward management"},
+                {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "signedOut": "links"}
+              ]},
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "variant": "pill", "menu": "manage", "phone": "scroll", "label": "Ward management", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "max-w-3xl mx-auto w-full px-6 @statusStrip flex items-center justify-between", "children": [
+            {"el": "span", "text": "CareLedger · ward manager"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "NURSE|DOCTOR|WARD_MANAGER", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Staff sign in", "page": "sign-in", "icon": "Stethoscope"}],
+      "byRole": {"NURSE": [{"label": "Your details", "page": "profile", "icon": "IdCard"}], "DOCTOR": [{"label": "Your details", "page": "profile", "icon": "IdCard"}], "WARD_MANAGER": [{"label": "Your details", "page": "profile", "icon": "IdCard"}]}
+    }},
+    "footer": {"note": "© CareLedger", "about": "Every bed, every set of obs, one clear ward.", "columns": [
+      {"title": "Ward", "links": [
+        {"label": "Ward board", "page": "admission-board"},
+        {"label": "Beds", "page": "beds"}
+      ]},
+      {"title": "Patients", "links": [
+        {"label": "Patients", "page": "patients"},
+        {"label": "Observations", "page": "observations"}
+      ]}
+    ]},
+    "menus": {
+      "ward": [
+        {"label": "Ward", "items": [
+          {"label": "Ward board", "page": "admission-board", "icon": "Kanban", "badge": {"entity": "Admission", "states": ["DISCHARGE_PLANNED"]}},
+          {"label": "Patients", "page": "patients", "icon": "Users"},
+          {"label": "Beds", "page": "beds", "icon": "BedDouble"},
+          {"label": "Admissions", "page": "admissions", "icon": "ClipboardList"},
+          {"label": "Observations", "page": "observations", "icon": "HeartPulse"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "manage": [
+        {"label": "Manage", "items": [
+          {"label": "Overview", "page": "ward-overview", "icon": "LayoutGrid"},
+          {"label": "Occupancy", "page": "occupancy", "icon": "ChartColumn"},
+          {"label": "Staff", "page": "people", "icon": "UserCog"},
+          {"label": "Ward board", "page": "admission-board", "icon": "Kanban"},
+          {"label": "Beds", "page": "beds", "icon": "BedDouble"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Patient": {"name": "Patient", "plural": "Patients", "icon": "User"}, "Bed": {"name": "Bed", "plural": "Beds", "icon": "BedDouble"}, "Admission": {"name": "Admission", "plural": "Admissions", "icon": "ClipboardList"}, "Observation": {"name": "Observation", "plural": "Observations", "icon": "HeartPulse"}},
+      "states": {"admissionFlow": {
+        "ADMITTED": {"text": "Admitted", "tone": "primary", "icon": "BedDouble"},
+        "DISCHARGE_PLANNED": {"text": "Discharge planned", "tone": "warning", "icon": "CalendarClock"},
+        "DISCHARGED": {"text": "Discharged", "tone": "muted", "icon": "DoorOpen"}
+      }},
+      "enums": {"Patient.sex": {"FEMALE": {"text": "Female"}, "MALE": {"text": "Male"}, "OTHER": {"text": "Other"}}},
+      "fields": {"Patient.nhsNumber": "NHS number", "Observation.news2Score": "Early warning score", "Observation.systolicBp": "Systolic BP", "Admission.expectedDischarge": "Expected discharge"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "relative min-h-screen overflow-hidden bg-muted flex items-center justify-center px-4 py-12", "children": [
+          {"el": "div", "class": "absolute inset-0", "children": [
+            {"el": "img", "src": "unsplash:1519494026892-80bbd2d6fd0d", "alt": "A quiet hospital ward corridor", "eager": true, "width": 1600, "class": "@driftPhoto"},
+            {"el": "div", "class": "@photoVeil"}
+          ]},
+          {"el": "div", "class": "relative w-full max-w-md border border-border bg-card p-8 shadow-[6px_6px_0_0_hsl(var(--foreground))]", "children": [
+            {"el": "div", "class": "flex items-center gap-4 border-b border-border pb-6", "children": [
+              {"el": "div", "class": "w-20 shrink-0", "children": [{"el": "use", "view": "wristband"}]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@marginNote", "text": "CareLedger · Ward staff"},
+                {"el": "h1", "class": "text-title tracking-tight", "text": "Sign in to the ward"}
+              ]}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "mt-6 space-y-4", "children": [
+              {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "w-full", "text": "Open the ward board", "pendingText": "Signing in…"}
+            ]},
+            {"el": "div", "class": "@laterNote mt-8", "children": [
+              {"el": "h2", "class": "@marginNote", "text": "Forgot your password?"},
+              {"el": "p", "class": "mt-2", "text": "Ask your ward manager. They can send you a reset link from the Staff page, and you choose a new password from it."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admission-board", "surface": "ward", "path": "/ward", "title": "Ward board", "roles": "NURSE|DOCTOR|WARD_MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[18rem_1fr]", "children": [
+          {"el": "aside", "class": "space-y-5 lg:border-r lg:border-border lg:pr-8", "children": [
+            {"el": "div", "class": "w-16", "children": [{"el": "use", "view": "vitalsTrace"}]},
+            {"el": "p", "class": "@marginNote", "text": "Ward · all bays"},
+            {"el": "h1", "class": "text-title tracking-tight", "text": "Who needs a decision today"},
+            {"el": "a", "class": "inline-flex items-center gap-2 border border-border bg-card px-4 py-2 text-sm font-medium", "to": "admission-new", "children": [{"el": "icon", "icon": "BedDouble"}, "Admit a patient"]},
+            {"el": "h2", "class": "@marginNote pt-4 border-t border-border", "text": "Discharge waiting"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Admission", "filter": {"state": ["DISCHARGE_PLANNED"]}, "sort": "expectedDischarge:asc", "limit": 8},
+              "as": "q",
+              "empty": [{"el": "p", "class": "@emptySlot", "text": "No discharges waiting"}],
+              "children": [
+                {"el": "a", "class": "block border-b border-border py-3", "to": {"page": "admission", "params": {"id": "$q.id"}}, "children": [
+                  {"el": "strong", "class": "block", "text": "{$q.patient.fullName}"},
+                  {"el": "span", "class": "@marginStamp", "text": "{$q.bed.bedNumber} · due {date:$q.expectedDischarge}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "board", "variant": "columns", "source": {"entity": "Admission", "limit": 100}, "as": "a", "title": "{$a.patient.fullName}", "subtitle": "{$a.bed.bedNumber} · {$a.reason}", "meta": "{$a.reference}", "due": "$a.expectedDischarge", "to": {"page": "admission", "params": {"id": "$a.id"}}, "live": 20, "limit": 20}
+          ]}
+        ]}
+      ]},
+      {"id": "patients", "surface": "ward", "path": "/ward/patients", "title": "Patients", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone treated on the ward, found by name or NHS number.", "actions": [{"label": "New patient", "to": "patient-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Patient",
+          "search": true,
+          "rowLink": {"page": "patient"},
+          "empty": "No patients yet. Add the first patient to start an admission.",
+          "facets": ["sex"]
+        }}
+      ]},
+      {"id": "patient-new", "surface": "ward", "path": "/ward/patients/new", "title": "New patient", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "lead": "Register a person before admitting them to a bed."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Register a person before admitting them to a bed."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Patient",
+              "mode": "create",
+              "fields": ["fullName", "nhsNumber", "dateOfBirth", "sex", "allergies", "nextOfKin", "nextOfKinPhone"],
+              "onSuccess": {"page": "patients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "patient", "surface": "ward", "path": "/ward/patients/[id]", "title": "Patient", "layout": "wide", "load": {"r": {"entity": "Patient", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "title": "{$page.r.fullName}", "lead": "Who this patient is and every stay they have had.", "actions": [
+          {"label": "Edit", "to": {"page": "patient-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "admissions",
+            "columns": ["reference", "bed", "state", "admittedAt", "expectedDischarge"],
+            "title": "Admissions"
+          }}
+        ]}
+      ]},
+      {"id": "patient-edit", "surface": "ward", "path": "/ward/patients/[id]/edit", "title": "Edit patient", "layout": "wide", "load": {"r": {"entity": "Patient", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "lead": "Keep identity, allergies and contacts correct."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep identity, allergies and contacts correct."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Patient",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["fullName", "nhsNumber", "dateOfBirth", "sex", "allergies", "nextOfKin", "nextOfKinPhone"],
+              "onSuccess": {"page": "patients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "beds", "surface": "ward", "path": "/ward/beds", "title": "Beds", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Which beds are free and which are taken.", "actions": [{"label": "New bed", "to": "bed-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Bed",
+          "search": true,
+          "rowLink": {"page": "bed"},
+          "empty": "No beds set up. Add the ward's beds so patients can be admitted."
+        }}
+      ]},
+      {"id": "bed-new", "surface": "ward", "path": "/ward/beds/new", "title": "New bed", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "beds", "label": "Beds"}, "lead": "Add a bed to a bay."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a bed to a bay."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Bed",
+              "mode": "create",
+              "fields": ["bedNumber", "bay", "notes"],
+              "onSuccess": {"page": "beds"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "bed", "surface": "ward", "path": "/ward/beds/[id]", "title": "Bed", "layout": "wide", "load": {"r": {"entity": "Bed", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "beds", "label": "Beds"}, "title": "{$page.r.bedNumber}", "lead": "Who is in this bed now and who has been."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "admissions",
+            "columns": ["reference", "patient", "state", "admittedAt"],
+            "title": "Admissions"
+          }}
+        ]}
+      ]},
+      {"id": "admissions", "surface": "ward", "path": "/ward/admissions", "title": "Admissions", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every stay on the ward, from admission to discharge.", "actions": [{"label": "New admission", "to": "admission-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Admission",
+          "search": true,
+          "sort": "admittedAt:desc",
+          "rowLink": {"page": "admission"},
+          "empty": "No admissions yet. Admit a patient to a free bed.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Admitted", "state": ["ADMITTED"]},
+            {"label": "Discharge planned", "state": ["DISCHARGE_PLANNED"]},
+            {"label": "Discharged", "state": ["DISCHARGED"]}
+          ]
+        }}
+      ]},
+      {"id": "admission-new", "surface": "ward", "path": "/ward/admissions/new", "title": "Admit a patient", "roles": "DOCTOR|WARD_MANAGER|NURSE", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admissions", "label": "Admissions"}, "lead": "Place a patient in a free bed."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Place a patient in a free bed."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Admission",
+              "mode": "create",
+              "fields": ["patient", "bed", "reason", "admittedAt", "expectedDischarge", "dischargeSummary"],
+              "onSuccess": {"page": "admissions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admission", "surface": "ward", "path": "/ward/admissions/[id]", "title": "Admission", "layout": "wide", "load": {"r": {"entity": "Admission", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "admissions", "label": "Admissions"},
+          "title": "{$page.r.reference}",
+          "lead": "One stay: its state, its moves and its observations.",
+          "actions": [
+            {"label": "Edit", "to": {"page": "admission-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "admissionFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "observations",
+            "columns": ["reference", "recordedAt", "temperature", "pulse", "respiratoryRate", "systolicBp", "oxygenSaturation", "news2Score"],
+            "title": "Observations"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "admissionFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "admission-edit", "surface": "ward", "path": "/ward/admissions/[id]/edit", "title": "Edit admission", "layout": "wide", "load": {"r": {"entity": "Admission", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admissions", "label": "Admissions"}, "lead": "Fill in what planning and authorising a discharge need."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Fill in what planning and authorising a discharge need."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Admission",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["patient", "bed", "reason", "admittedAt", "expectedDischarge", "dischargeSummary"],
+              "onSuccess": {"page": "admissions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "observations", "surface": "ward", "path": "/ward/observations", "title": "Observations", "roles": "NURSE|DOCTOR|WARD_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Vital signs recorded for admitted patients.", "actions": [{"label": "New observation", "to": "observation-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Observation",
+          "search": true,
+          "sort": "recordedAt:desc",
+          "rowLink": {"page": "observation"},
+          "empty": "No observations recorded. Take the first set of vitals for an admitted patient."
+        }}
+      ]},
+      {"id": "observation-new", "surface": "ward", "path": "/ward/observations/new", "title": "Record observations", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "observations", "label": "Observations"}, "lead": "Take a set of vitals for an admitted patient."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Take a set of vitals for an admitted patient."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Observation",
+              "mode": "create",
+              "fields": ["admission", "recordedAt", "temperature", "pulse", "respiratoryRate", "systolicBp", "oxygenSaturation", "notes"],
+              "onSuccess": {"page": "observations"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "observation", "surface": "ward", "path": "/ward/observations/[id]", "title": "Observation", "layout": "wide", "load": {"r": {"entity": "Observation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "observations", "label": "Observations"}, "title": "{$page.r.reference}", "lead": "A single set of vital signs and its score."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "notifications", "surface": "ward", "path": "/ward/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "ward", "path": "/ward/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Ward · You", "title": "Your profile", "lead": "Your name and sign-in details, as ward colleagues see them."},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-1", "text": "Your details"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Your name and contact details shown to ward colleagues."},
+            {"el": "div", "class": "@sheetFacts", "children": [
+              {"el": "div", "class": "@factRow", "children": [
+                {"el": "span", "class": "@marginNote", "text": "Name"},
+                {"el": "span", "text": "{$user.fullName}"}
+              ]},
+              {"el": "div", "class": "@factRow", "children": [
+                {"el": "span", "class": "@marginNote", "text": "Email"},
+                {"el": "span", "class": "font-mono text-sm", "text": "{$user.email}"}
+              ]}
+            ]},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-1", "text": "Account settings"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Change your password or email, set up two-step sign-in, or close your account."},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["security", "preferences", "data"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-1", "text": "Signed in"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title tracking-tight mb-2", "text": "Where you're signed in"},
+            {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Review devices signed in to your account and sign out any you don't recognise."},
+            {"el": "sessions", "variant": "list"}
+          ]}
+        ]}
+      ]},
+      {"id": "ward-overview", "surface": "manage", "path": "/manage", "title": "Ward overview", "roles": "WARD_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Ward", "title": "Ward overview", "lead": "Which beds are taken, who is leaving and who needs a nurse now."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "section", "class": "space-y-8", "children": [
+            {"el": "figures", "variant": "lead", "items": [
+              {"label": "Beds taken", "entity": "Admission", "state": ["ADMITTED", "DISCHARGE_PLANNED"], "to": {"page": "admission-board"}},
+              {"label": "Beds on the ward", "entity": "Bed", "to": {"page": "beds"}},
+              {"label": "Leaving soon", "entity": "Admission", "state": ["DISCHARGE_PLANNED"], "to": {"page": "admission-board"}}
+            ]},
+            {"el": "div", "class": "border border-border bg-card p-6 space-y-4", "children": [
+              {"el": "h2", "class": "marginNote", "text": "Taken beds"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex flex-wrap gap-3",
+                "source": {"entity": "Admission", "filter": {"state": ["ADMITTED", "DISCHARGE_PLANNED"]}, "sort": "admittedAt:desc", "limit": 100},
+                "as": "a",
+                "empty": [
+                  {"el": "p", "class": "@emptySlot", "text": "Every bed is free. Admit a patient from the ward board."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "admission", "params": {"id": "$a.id"}}, "class": "flex h-16 w-24 flex-col justify-between border border-foreground bg-foreground p-2 text-background", "children": [
+                    {"el": "span", "class": "font-mono text-xs tabular-nums", "text": "{$a.bed.bedNumber}"},
+                    {"el": "span", "class": "font-mono text-[10px] uppercase tracking-[0.12em]", "text": "{$a.patient.fullName}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "border border-border bg-card p-6 space-y-4", "children": [
+              {"el": "h2", "class": "marginNote", "text": "Every bed by bay"},
+              {"el": "each", "tag": "div", "class": "flex flex-wrap gap-3", "source": {"entity": "Bed", "sort": "bay:asc", "limit": 100}, "as": "b", "empty": [{"el": "p", "class": "@emptySlot", "text": "No beds yet. Add the first bed to start the map."}], "children": [
+                {"el": "a", "to": {"page": "bed", "params": {"id": "$b.id"}}, "class": "flex h-16 w-24 flex-col justify-between border border-border p-2 hover:border-accent", "children": [
+                  {"el": "span", "class": "font-mono text-xs tabular-nums", "text": "{$b.bedNumber}"},
+                  {"el": "span", "class": "font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground", "text": "{$b.bay}"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex gap-4 pt-2", "children": [
+                {"el": "a", "to": "beds", "class": "font-mono text-xs uppercase tracking-[0.14em] text-accent", "text": "All beds"},
+                {"el": "a", "to": "occupancy", "class": "font-mono text-xs uppercase tracking-[0.14em] text-accent", "text": "Occupancy report"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "marginNote pb-2", "text": "Planned discharges"},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Admission", "filter": {"state": ["DISCHARGE_PLANNED"]}, "sort": "expectedDischarge:asc", "limit": 8},
+                "as": "a",
+                "empty": [{"el": "p", "class": "@emptySlot", "text": "No discharges planned."}],
+                "children": [
+                  {"el": "a", "to": {"page": "admission", "params": {"id": "$a.id"}}, "class": "block border-b border-border py-3", "children": [
+                    {"el": "span", "class": "block font-medium", "text": "{$a.patient.fullName}"},
+                    {"el": "span", "class": "block marginStamp", "text": "{$a.bed.bedNumber} · leaves {date:$a.expectedDischarge}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "to": "admission-board", "class": "mt-3 inline-block font-mono text-xs uppercase tracking-[0.14em] text-accent", "text": "Ward board"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "marginNote pb-2", "text": "Highest warning scores"},
+              {"el": "each", "tag": "div", "source": {"entity": "Observation", "sort": "news2Score:desc", "limit": 6}, "as": "o", "empty": [{"el": "p", "class": "@emptySlot", "text": "No observations recorded yet."}], "children": [
+                {"el": "a", "to": {"page": "observation", "params": {"id": "$o.id"}}, "class": "@entryRow", "children": [
+                  {"el": "span", "class": "font-mono text-xl tabular-nums text-accent", "text": "{$o.news2Score}"},
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "block font-medium", "text": "{$o.admission}"},
+                    {"el": "span", "class": "marginStamp", "text": "{datetime:$o.recordedAt}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "to": "observations", "class": "mt-3 inline-block font-mono text-xs uppercase tracking-[0.14em] text-accent", "text": "All observations"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "occupancy", "surface": "manage", "path": "/manage/occupancy", "title": "Daily bed occupancy", "roles": "WARD_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Ward · occupancy", "title": "Daily bed occupancy", "lead": "Which beds hold an admitted patient, and who is due to leave."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Beds taken (admitted or discharge planned)", "entity": "Admission", "state": ["ADMITTED", "DISCHARGE_PLANNED"], "to": {"page": "admissions"}},
+          {"label": "Beds on the ward", "entity": "Bed", "to": {"page": "beds"}},
+          {"label": "Discharge planned", "entity": "Admission", "state": ["DISCHARGE_PLANNED"]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-6 lg:grid-cols-[14rem_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title tracking-tight", "text": "Beds by bay"},
+            {"el": "p", "class": "marginNote mt-2", "text": "Every bed, grouped by bay. Open one to see who is in it."}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Bed", "sort": "bay:asc", "limit": 100},
+            "as": "b",
+            "caption": "Beds by bay",
+            "columns": [
+              {"label": "Bay", "value": "{$b.bay}", "sort": "bay"},
+              {"label": "Bed", "value": "{$b.bedNumber}", "sort": "bedNumber"},
+              {"label": "Notes", "value": "{$b.notes}", "hide": "sm"}
+            ],
+            "to": {"page": "bed", "params": {"id": "$b.id"}},
+            "search": true,
+            "empty": "No beds yet. Add one from the Beds page."
+          }
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-6 lg:grid-cols-[14rem_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title tracking-tight", "text": "Taken beds"},
+            {"el": "p", "class": "marginNote mt-2", "text": "Admissions not yet discharged, and when each patient is expected to leave."}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Admission", "filter": {"state": ["ADMITTED", "DISCHARGE_PLANNED"]}, "sort": "admittedAt:desc", "limit": 100},
+            "as": "a",
+            "caption": "Taken beds",
+            "columns": [
+              {"label": "Bed", "value": "{$a.bed.bedNumber}"},
+              {"label": "Patient", "value": "{$a.patient.fullName}"},
+              {"label": "Admitted", "value": "{date:$a.admittedAt}", "hide": "sm"},
+              {"label": "Expected out", "value": "{date:$a.expectedDischarge}"},
+              {"label": "State", "status": "$a.state", "hide": "md"}
+            ],
+            "to": {"page": "admission", "params": {"id": "$a.id"}},
+            "empty": "Every bed is free. Admit a patient from the Ward board."
+          }
+        ]}
+      ]},
+      {"id": "people", "surface": "manage", "path": "/manage/people", "title": "Staff", "roles": "WARD_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Manage · Accounts", "title": "Staff", "lead": "Invite nurses and doctors, see who has an account, and change or pause access.", "actions": [
+          {"label": "Ward overview", "to": "ward-overview", "icon": "LayoutGrid", "variant": "outline"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [{"el": "userAdmin", "variant": "table"}]},
+        {"el": "p", "class": "@laterNote mt-10", "text": "Nurses and doctors join by invitation only. A role change counts from the person's next request."}
+      ]}
+    ],
+    "views": {
+      "wristband": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 8, "y": 34, "rx": 4, "fill": "none", "kind": "rect", "width": 80, "height": 28, "stroke": "foreground", "strokeWidth": 2},
+            {"r": 4, "cx": 22, "cy": 48, "fill": "mark", "kind": "circle"},
+            {"x1": 34, "x2": 78, "y1": 42, "y2": 42, "kind": "line", "stroke": "muted", "strokeWidth": 2},
+            {"x1": 34, "x2": 66, "y1": 50, "y2": 50, "kind": "line", "stroke": "muted", "strokeWidth": 2},
+            {"x1": 34, "x2": 72, "y1": 57, "y2": 57, "kind": "line", "stroke": "foreground", "strokeWidth": 2}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "vitalsTrace": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x1": 8, "x2": 88, "y1": 72, "y2": 72, "kind": "line", "stroke": "border", "strokeWidth": 1.5, "strokeDasharray": "3 3"},
+            {"fill": "none", "kind": "polyline", "round": true, "points": "8,52 28,52 36,36 46,68 56,24 66,52 88,52", "stroke": "foreground", "strokeWidth": 2},
+            {"r": 5, "cx": 88, "cy": 52, "fill": "mark", "kind": "circle"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-xl px-6 py-24 space-y-6", "children": [
+        {"el": "p", "class": "font-mono text-[11px] uppercase tracking-[0.18em] text-accent", "text": "Error 404"},
+        {"el": "h1", "class": "text-title tracking-tight", "text": "This page is not on the ward"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The address may be mistyped or the page may have moved. Staff can go back to sign in and open the ward board from there."},
+        {"el": "a", "to": "sign-in", "class": "inline-flex items-center gap-2 border border-border bg-card px-4 py-2 text-sm", "children": [{"el": "icon", "icon": "Stethoscope"}, "Back to staff sign in"]}
+      ]}
+    ]
+  }
+}

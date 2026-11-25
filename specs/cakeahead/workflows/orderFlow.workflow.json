@@ -1,0 +1,22 @@
+{"kind": "stateMachine", "name": "orderFlow", "label": "Order lifecycle", "subject": "Order", "initial": "PLACED", "states": ["PLACED", "READY", "COLLECTED", "CANCELLED"], "final": ["COLLECTED", "CANCELLED"], "transitions": [
+  {"action": "markReady", "label": "Mark ready", "from": ["PLACED"], "to": "READY", "roles": "BAKER|OWNER", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your cake order is ready for pickup", "kind": "orders"}}
+  ]},
+  {"action": "collect", "label": "Collected", "from": ["READY"], "to": "COLLECTED", "roles": "OWNER|BAKER", "effects": [{"set": {"collectedAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["PLACED"],
+    "to": "CANCELLED",
+    "roles": "CUSTOMER|OWNER",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["OWNER"]}}]},
+        "message": "Only the customer on this order can do this."
+      }
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now"}}],
+    "ui": {"confirm": "Cancel this order?", "danger": true}
+  }
+]}

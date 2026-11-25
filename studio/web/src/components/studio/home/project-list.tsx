@@ -28,8 +28,10 @@ const Head = ({ id, title, n, children }: { id: string; title: string; n: number
 
 export function ProjectList({ projects: fresh }: { projects: Project[] }) {
   const [open, setOpen] = useState(false);
+  const [stoppedOpen, setStoppedOpen] = useState(false);
   const carried = useCarried();
   const archivedList = useRef<HTMLUListElement>(null);
+  const stoppedList = useRef<HTMLUListElement>(null);
   const [held, setHeld] = useState(fresh);   // the list as it was when a tile was picked up
   if (!carried && held !== fresh) setHeld(fresh);
   useReleased();   // the pointer went off a tile the list had changes for
@@ -44,9 +46,12 @@ export function ProjectList({ projects: fresh }: { projects: Project[] }) {
     if (!fresh.some((p) => p.slug === l.slug)) toast({ text: `${l.name} was removed.` });
   }, [carried, fresh]);
   const newest = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const shelf = newest.filter((p) => tileState(p) === 'live');
+  // Live is only an app that answers now; a built app that is stopped waits behind its own quiet button as a plain row, and runs again only
+  // when it is opened and woken (Preview). Drawing every built app as a tile kept hundreds of miniatures, their fonts and their hands in the page.
+  const shelf = newest.filter((p) => p.status === 'LIVE');
+  const stopped = newest.filter((p) => p.status === 'STOPPED');
   const archived = newest.filter((p) => p.status === 'ARCHIVED');
-  const rest = newest.filter((p) => !shelf.includes(p) && !archived.includes(p));
+  const rest = newest.filter((p) => !shelf.includes(p) && !stopped.includes(p) && !archived.includes(p));
   const hot = rest.find((p) => tileState(p) === 'building');
   const bench = hot ? [hot, ...rest.filter((p) => p !== hot)] : rest;   // the lead (Home's one rule): the piece in the kiln, else the newest
   return (
@@ -62,6 +67,11 @@ export function ProjectList({ projects: fresh }: { projects: Project[] }) {
       )}
       <section className="k-plist__group" aria-labelledby="s-home-shelf">
         <Head id="s-home-shelf" title="Live" n={shelf.length}>
+          {stopped.length > 0 && (
+            <button type="button" className="k-btn k-btn--ghost k-btn--sm k-plist__more" aria-expanded={stoppedOpen} aria-controls="s-home-stopped" onClick={() => setStoppedOpen((o) => !o)}>
+              <span className="k-btn__label">Stopped<span className="k-plist__n k-num">{stopped.length}</span></span><Icon name="caret-down" size="sm" />
+            </button>
+          )}
           {archived.length > 0 && (
             <button type="button" className="k-btn k-btn--ghost k-btn--sm k-plist__more" aria-expanded={open} aria-controls="s-home-archived" onClick={() => setOpen((o) => !o)}>
               <span className="k-btn__label">Archived<span className="k-plist__n k-num">{archived.length}</span></span><Icon name="caret-down" size="sm" />
@@ -70,7 +80,12 @@ export function ProjectList({ projects: fresh }: { projects: Project[] }) {
         </Head>
         {shelf.length ? (
           <ul className="k-plist__shelf">{shelf.map((p, i) => <li key={p.id} className="s-tile" data-slug={p.slug}><ProjectTile p={p} i={bench.length + i} sm /></li>)}</ul>
-        ) : <p className="k-plist__empty">Nothing live yet</p>}
+        ) : <p className="k-plist__empty">Nothing running. Open a project and wake it to run it.</p>}
+        {stoppedOpen && stopped.length > 0 && (   /* rows only while open: a closed list holds nothing in the page */
+          <ul ref={stoppedList} className="k-prows k-plist__archived s-archived" id="s-home-stopped">
+            {stopped.map((p) => <ProjectRow key={p.id} p={p} list={stoppedList} stopped />)}
+          </ul>
+        )}
         {archived.length > 0 && (
           <ul ref={archivedList} className="k-prows k-plist__archived s-archived" id="s-home-archived" hidden={!open}>
             {archived.map((p) => <ProjectRow key={p.id} p={p} list={archivedList} />)}

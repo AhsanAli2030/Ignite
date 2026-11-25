@@ -239,6 +239,8 @@ model StudioSetting {
   concurrency     Int      @default(1)
   /// A visual-review round after the crawls (slower; off by default for speed).
   review          Boolean  @default(false)
+  /// The look must be a saved one: the best-rated saved look is tailored and used whatever its score (off: one that rates the bar or more, else a new one).
+  savedLooksOnly  Boolean  @default(false)
   /// The model the interview runs on, chosen in Settings (one Studio can price); null means the environment's STUDIO_MODEL_INTERVIEW.
   interviewModel  String?
   /// The interview's effort (low, medium, high, xhigh or max), chosen in Settings; null means the environment's STUDIO_EFFORT_INTERVIEW.

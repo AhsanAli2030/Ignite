@@ -1,0 +1,15 @@
+{"kind": "stateMachine", "name": "loanFlow", "label": "Loan lifecycle", "subject": "Loan", "initial": "ACTIVE", "states": ["ACTIVE", "OVERDUE", "RETURNED"], "final": ["RETURNED"], "transitions": [
+  {
+    "action": "markOverdue",
+    "label": "Mark overdue",
+    "from": ["ACTIVE"],
+    "to": "OVERDUE",
+    "roles": "system",
+    "effects": [
+      {"set": {"overdueAt": "$now"}},
+      {"notify": {"to": {"roles": ["MEMBER", "COORDINATOR"]}, "title": "A tool is overdue", "kind": "loans"}}
+    ],
+    "timeout": {"after": "P0D", "since": "dueAt"}
+  },
+  {"action": "return", "label": "Check in", "from": ["ACTIVE", "OVERDUE"], "to": "RETURNED", "roles": "VOLUNTEER|COORDINATOR", "effects": [{"set": {"returnedAt": "$now"}}]}
+]}

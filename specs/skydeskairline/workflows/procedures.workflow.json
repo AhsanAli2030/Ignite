@@ -1,0 +1,19 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookFlight",
+    "label": "Book a flight",
+    "roles": "PASSENGER",
+    "input": {"flight": {"type": "ref", "entity": "Flight", "required": true, "label": "Flight"}, "seat": {"type": "string", "label": "Seat"}},
+    "steps": [
+      {"find": "Flight", "id": "$input.flight", "as": "f"},
+      {"assert": {"$f.state": "SCHEDULED"}, "message": "This flight is no longer open for booking."},
+      {
+        "create": "Booking",
+        "data": {"fare": "$f.fare", "seat": "$input.seat", "flight": "$f.id", "passenger": "$actor.passengerProfile.id", "paymentStatus": "PAID"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Booked. Fare paid with demo payment."}
+  }
+]}

@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "lostReportFlow", "label": "Lost report lifecycle", "subject": "LostReport", "initial": "OPEN", "states": ["OPEN", "MATCHED", "RESOLVED", "CLOSED"], "final": ["RESOLVED", "CLOSED"], "transitions": [
+  {"action": "match", "label": "Link a found item", "from": ["OPEN"], "to": "MATCHED", "roles": "DESK_STAFF", "pre": {"requireFields": ["matchedItem"]}, "effects": [
+    {"set": {"matchedAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "A found item may be yours: {title}", "kind": "lostReports"}}
+  ]},
+  {"action": "unmatch", "label": "Not a match", "from": ["MATCHED"], "to": "OPEN", "roles": "DESK_STAFF", "effects": [{"set": {"openAt": "$now"}}]},
+  {"action": "resolve", "label": "Mark returned", "from": ["MATCHED", "OPEN"], "to": "RESOLVED", "roles": "DESK_STAFF", "effects": [
+    {"set": {"resolvedAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your lost report is resolved: {title}", "kind": "lostReports"}}
+  ]},
+  {
+    "action": "close",
+    "label": "Withdraw report",
+    "from": ["OPEN", "MATCHED"],
+    "to": "CLOSED",
+    "roles": "MEMBER|DESK_STAFF",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.member.user": "$actor.id"}, {"$actor.role": {"in": ["DESK_STAFF"]}}]},
+        "message": "Only the reported by on this lost report can do this."
+      }
+    ]},
+    "effects": [{"set": {"closedAt": "$now"}}],
+    "ui": {"confirm": "Withdraw this report?"}
+  }
+]}

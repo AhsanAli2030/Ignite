@@ -5,8 +5,9 @@ import { asked, events, install, msg, reset, rule, run, world } from './intervie
 
 /**
  * An edit the person wrote into the brief (`InterviewService.edit`, and the website's): it runs the interviewer in `--mode edit`,
- * relays its patches, saves them through writeBrief and ends with `edit.done`. It is not an answer: no message is made. On plain
- * inputs (see interview-harness.ts).
+ * relays its patches, saves them through writeBrief and ends with `edit.done`. It is not an answer: no message is made. A change an
+ * app's person asked for in the chat once its interview was done is the same edit with Studio's reply kept after it (`{ reply: true }`).
+ * On plain inputs (see interview-harness.ts).
  */
 beforeAll(install);
 
@@ -17,7 +18,7 @@ describe('InterviewService.edit', () => {
   const setC = { type: 'brief.patch', path: 'rules.-', value: rule('C') };
   const takeOutA = { type: 'brief.patch', op: 'remove', path: 'rules.0', match: 'A' };
 
-  test('runs the interviewer in edit mode with the words and the open question, relays what it records and ends with edit.done', async () => {
+  test('runs the interviewer in edit mode with the words, relays what it records and ends with edit.done', async () => {
     const w = world('APP', asked, brief());
     run.lines = [setC, takeOutA, { type: 'coverage', total: 12, byDimension: {}, weakest: null }, { type: 'usage', turns: 2, costUsd: 0.01, spend: [] }];
     const { got, emit } = events();
@@ -25,7 +26,7 @@ describe('InterviewService.edit', () => {
     expect(run.started).toHaveLength(1);
     expect(run.started[0].args).toContain('--mode');
     expect(run.started[0].args[run.started[0].args.indexOf('--mode') + 1]).toBe('edit');
-    expect(run.started[0].input).toMatchObject({ edit: 'C is a rule too', open: 'What must never happen?', version: 1 });
+    expect(run.started[0].input).toMatchObject({ edit: 'C is a rule too', open: null, version: 1 });   // an app's interview asks no question of one a turn: none is open
     expect((run.started[0].input.transcript as unknown[])).toHaveLength(4);   // the whole conversation, none of it changed
     expect(got.map((e) => e.type)).toEqual(['brief.patch', 'brief.patch', 'coverage', 'edit.done']);
     expect(got[1]).toEqual({ type: 'brief.patch', op: 'remove', path: 'rules.0', match: 'A' });   // a removal is relayed as one
@@ -56,10 +57,15 @@ describe('InterviewService.edit', () => {
     expect(w.usage.map((u) => u.label)).toEqual(['Interview · brief edit']);
   });
 
-  test('the open question is null when the person spoke last (nothing is waiting)', async () => {
+  test('no question is open, whoever spoke last: a round that waits is on the card, and an edit does not answer it', async () => {
     const w = world('APP', [...asked, msg('PERSON', 'Never double book', 4)], brief());
     await w.svc().edit(w.project, 'x', events().emit);
     expect(run.started[0].input.open).toBeNull();
+    const round = { kind: 'questions', batch: 1, recap: '', questions: [{ id: 'cancel', header: 'Cancellations', question: 'What happens?', dimension: 'rules', control: { kind: 'choice' }, suggestions: [{ label: 'A' }, { label: 'B' }], pick: 0 }] };
+    const asking = world('APP', [msg('PERSON', 'Bookings', 0), msg('STUDIO', 'Cancellations: What happens?', 1, null, round)], brief());
+    await asking.svc().edit(asking.project, 'x', events().emit);
+    expect(run.started[1].input.open).toBeNull();
+    expect((run.started[1].input.transcript as { text: string }[]).map((m) => m.text)).toEqual(['Bookings', 'Cancellations: What happens?']);   // the round's words are in the conversation it reads
   });
 
   test('the conversation it reads tells what each question offered: the answers, their second lines and the control', async () => {
@@ -68,7 +74,7 @@ describe('InterviewService.edit', () => {
     const w = world('APP', [...asked.slice(0, 3), q], brief());
     await w.svc().edit(w.project, 'x', events().emit);
     expect((run.started[0].input.transcript as unknown[])[3]).toEqual({ role: 'STUDIO', text: 'Who gets an alert?', dimension: 'rules', suggestions: ['The patient', 'The physio'], details: [null, 'On the schedule'], control });
-    expect(run.started[0].input.open).toBe('Who gets an alert?');
+    expect(run.started[0].input.open).toBeNull();
   });
 
   test('words that decide nothing: edit.done with 0 applied, nothing written', async () => {
@@ -133,6 +139,52 @@ describe('InterviewService.edit', () => {
     expect(err).toBeInstanceOf(InterviewError);
     expect(err.message).toBe('The change was cancelled.');
     expect(w.brief.rev).toBe(0);
+  });
+
+  /* a change asked for in the chat, once the interview is done: the person's words are the conversation's last message (the controller keeps them) */
+  const done = { kind: 'done', summary: 'Bookings for six clinics.', decided: [], ready: true };
+  const asking = (words: string) => [msg('PERSON', 'Bookings for six clinics', 0), msg('STUDIO', 'Bookings for six clinics.', 1, null, done), msg('PERSON', words, 2)];
+
+  test('a change asked for in the chat: saved, then Studio’s reply is kept, saying what it wrote, then edit.done; the request is read once, as the edit', async () => {
+    const w = world('APP', asking('C is a rule too'), brief());
+    run.lines = [setC, { type: 'brief.patch', path: 'notifications.-', value: { when: 'A booking is made', to: 'The front desk' } }, { type: 'usage', turns: 2, costUsd: 0.01, spend: [{ model: 'm', inputTokens: 1, outputTokens: 1 }] }];
+    const seen: { type: string; rev: number; made: number }[] = [];
+    await w.app().edit(w.project, 'C is a rule too', (e) => { seen.push({ type: e.type, rev: w.brief.rev, made: w.created.length }); }, undefined, undefined, { reply: true });
+    expect((run.started[0].input.transcript as { text: string }[]).map((m) => m.text)).toEqual(['Bookings for six clinics', 'Bookings for six clinics.']);
+    expect(run.started[0].input).toMatchObject({ edit: 'C is a rule too', open: null });
+    expect(w.created).toEqual([{ role: 'STUDIO', text: 'Done.\nRule: C\nAlerts: A booking is made', dimension: null, suggestions: [], label: null, about: null }]);
+    expect(seen.at(-1)).toEqual({ type: 'edit.done', rev: 1, made: 1 });   // saved, then replied, then done
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.usage.map((u) => u.label)).toEqual(['Interview · change']);
+  });
+
+  test('a change that needed nothing, or only took something out, says so in its reply', async () => {
+    const none = world('APP', asking('hm'), brief());
+    await none.app().edit(none.project, 'hm', events().emit, undefined, undefined, { reply: true });
+    expect(none.created.map((m) => m.text)).toEqual(['Nothing in the brief needed to change for that.']);
+    reset();
+    const out = world('APP', asking('Take A out'), brief());
+    run.lines = [takeOutA];
+    await out.app().edit(out.project, 'Take A out', events().emit, undefined, undefined, { reply: true });
+    expect(out.created.map((m) => m.text)).toEqual(['Done: the brief is updated.']);
+  });
+
+  test('a reply that can’t be kept is no failure: the change is saved and edit.done is sent', async () => {
+    const w = world('APP', asking('C is a rule too'), brief());
+    run.lines = [setC];
+    w.projects.addMessage = (async () => { throw new Error('the database is not there'); }) as never;
+    const { got, emit } = events();
+    await w.app().edit(w.project, 'C is a rule too', emit, undefined, undefined, { reply: true });
+    expect(got.at(-1)).toEqual({ type: 'edit.done', applied: 1 });
+    expect(w.brief.rev).toBe(1);
+  });
+
+  test('a change that failed with nothing recorded gets no reply', async () => {
+    const w = world('APP', asking('C is a rule too'), brief());
+    run.lines = [{ type: 'error', message: 'The interviewer stopped before it read the change. Try the change again.' }];
+    const err = await w.app().edit(w.project, 'C is a rule too', events().emit, undefined, undefined, { reply: true }).catch((e) => e);
+    expect(err).toBeInstanceOf(InterviewError);
+    expect(w.created).toEqual([]);
   });
 });
 

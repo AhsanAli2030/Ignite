@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, caretToEnd } from '../fixtures';
 import {
   MOCK, SCREENS, USER, authApi, axeViolations, boxes, covered, errorsApartFromTheFailure, fail, failEverything, failPath, openScreen, prepare, scenario, slowEverything,
   type Failure,
@@ -330,7 +330,7 @@ test.describe('a sentence written into the brief that does not save', () => {
       await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
       await failPath(page, /\/projects\/harbour\/brief$/, how, ['PATCH']);
       await rule(page).focus();
-      await page.keyboard.press('ControlOrMeta+End');
+      await caretToEnd(page);
       await page.keyboard.type(' on a Monday');
       await page.keyboard.press('Escape');
       await expect(toast(page)).toHaveText('That change didn’t save.');
@@ -344,7 +344,7 @@ test.describe('a sentence written into the brief that does not save', () => {
     await failPath(page, /\/projects\/harbour\/brief\/edits$/, '500', ['POST']);
     const keeps = page.locator('.s-brief-doc [data-line="keeps"] .k-briefpiece__text');
     await keeps.focus();
-    await page.keyboard.press('ControlOrMeta+End');
+    await caretToEnd(page);
     await page.keyboard.press('Backspace');
     await page.keyboard.type(' and referrals.');
     await page.keyboard.press('Escape');
@@ -650,7 +650,7 @@ test.describe('two tabs and history', () => {
     const was = await rule(page, 2).innerText();
     // tab one changes the sentence
     await rule(page, 2).focus();
-    await page.keyboard.press('ControlOrMeta+End');
+    await caretToEnd(page);
     await page.keyboard.type(' (agreed on Friday)');
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await request.get(`${MOCK}/projects/harbour/brief`).then((r) => r.json())).data.rules[2].text).toContain('(agreed on Friday)');
@@ -1191,7 +1191,7 @@ test.describe('a sentence written into the brief that never reached Studio', () 
   const MINE = 'It keeps patients, appointments, clinics and invoices and referrals.';
   async function writeKeeps(page: Page) {
     await keeps(page).locator('.k-briefpiece__text').focus();
-    await page.keyboard.press('ControlOrMeta+End');
+    await caretToEnd(page);
     await page.keyboard.press('Backspace');
     await page.keyboard.type(' and referrals.');
     await page.keyboard.press('Escape');

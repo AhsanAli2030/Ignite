@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "projectFlow", "label": "Project lifecycle", "subject": "Project", "initial": "ACTIVE", "states": ["ACTIVE", "COMPLETED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "completeProject", "label": "Mark completed", "from": ["ACTIVE"], "to": "COMPLETED", "roles": "ADMIN", "effects": [{"set": {"completedAt": "$now"}}]},
+  {"action": "reopenProject", "label": "Reopen", "from": ["COMPLETED"], "to": "ACTIVE", "roles": "ADMIN", "effects": [{"set": {"activeAt": "$now"}}]},
+  {"action": "archiveProject", "label": "Archive", "from": ["ACTIVE", "COMPLETED"], "to": "ARCHIVED", "roles": "ADMIN", "effects": [{"set": {"archivedAt": "$now"}}], "ui": {"confirm": "Archive this project?"}}
+]}

@@ -58,10 +58,17 @@ export const BRIEFS: Record<string, Brief> = {
   /**
    * Harbour Clinics, as the approved screens draw it (studio/design/screens: flowmap.js, plan-spec.js, interview-v2-screen.js). Its skeleton compiles
    * (`skeleton: 1`): the Brief view draws what it keeps with the data model's details, as Approve will build it. Fieldnote has none: its own fields are drawn.
+   * Its parts (`modules`), as the plan-mode interviewer names them (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md C1): Bookings
+   * (the appointment's workflow lives there, with the patients), Clinics and Billing. Tidemark and Fieldnote have none: the film works theirs out.
    */
   harbour: briefSchema.parse({
     app: { name: 'Harbour Clinics', slug: 'harbour', oneLiner: 'Bookings, check-in and billing for six physiotherapy clinics.', audience: 'Front desks, physiotherapists, the operations manager and patients booking online', locale: 'en-GB', currency: 'GBP', timezone: 'Europe/London' },
     context: { persona: 'manager', industry: 'Physiotherapy', scale: 'Six clinics around Edinburgh, about 300 patients', today: 'Phone calls and a shared spreadsheet', goals: 'Fewer missed appointments, and the front desk starts every day from one page', depth: 'standard' },
+    modules: [
+      { key: 'bookings', label: 'Bookings', summary: 'Patients book online, the front desk checks them in and physios see who is next', roles: ['patient', 'frontDesk', 'physio'], records: ['appointment', 'patient'] },
+      { key: 'clinics', label: 'Clinics', summary: 'The six clinics and their opening hours, watched by the operations manager', roles: ['manager'], records: ['clinic'] },
+      { key: 'billing', label: 'Billing', summary: 'What each visit costs and how it was paid', roles: ['frontDesk', 'manager'], records: ['invoice'] },
+    ],
     roles: [
       { key: 'patient', label: 'Patient', description: 'Books online, without an account', staff: false, landsOn: 'book' },
       { key: 'frontDesk', label: 'Front desk', description: 'Books, checks in and takes payment at one clinic', staff: true, landsOn: 'today' },
@@ -199,7 +206,13 @@ export const ACCENTS: Record<string, string> = {
 
 export type { Line };
 
-/** The interview so far, per project. The last STUDIO line is the open question. */
+/** What the person wrote on Home for Harbour: its description, the first message of its interview in plan mode (the first line of its transcript below). */
+export const HARBOUR_DESCRIPTION = 'Bookings for our six physio clinics. Front desk, physios, an ops manager, and patients booking online.';
+
+/**
+ * The interview so far, per project, as one question a turn asked it (before plan mode): the last STUDIO line is the open question. Harbour's is kept for
+ * `harbourMid` (the Brief view's tests of a later turn); the mock's Harbour is interviewed in plan mode (store.ts `harbourTalk`).
+ */
 export const TRANSCRIPTS: Record<string, Line[]> = {
   fieldnote: [
     ['PERSON', 'An app for our site inspectors. They walk a construction site with a phone and log what’s wrong, with photos.'],
@@ -257,7 +270,8 @@ export const TRANSCRIPTS: Record<string, Line[]> = {
  * Harbour Clinics as interview-v2 leaves it after its sixth answer: what the first six answers decided (the brief without what the last three add: the
  * rebook rule, My day, the texts), two questions the brief holds open (dashed notes on the map), and the seventh question asked, "When a patient misses an
  * appointment, what should happen?", a choice with what each answer would do to the brief; it is the first of six questions, one of each kind of control (interview-script.ts).
- * The seed of a DRAFTING Harbour (`setScenario`); `finished` is the whole of it, the closing line and all.
+ * The one-question-a-turn interview, kept for the Brief view's tests of a later turn (lib/studio/brief/stage.test.ts): the mock's own Harbour is interviewed in plan
+ * mode (store.ts `setScenario`).
  */
 export function harbourMid(): { brief: Brief; transcript: Line[] } {
   const brief = structuredClone(BRIEFS.harbour);

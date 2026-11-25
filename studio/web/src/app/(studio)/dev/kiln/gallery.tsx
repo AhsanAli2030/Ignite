@@ -10,7 +10,7 @@
  */
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { MapData, MapNode, MapStage, PickOf } from 'studio-shared';
+import { batchQuestionSchema, type MapData, type MapNode, type MapStage, type PickOf } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { Ask, AskThink, Made, Trail } from '@/components/kiln/ask';
 import { ApprovalCard, type ApprovalKind } from '@/components/kiln/approval';
@@ -29,6 +29,9 @@ import { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { isDecide, lineOf, type Line } from '@/components/studio/thread/line';
 import { AnswerControl, type Sent } from '@/components/studio/thread/controls';
+import { BatchArriving, BatchCard, reviewRows } from '@/components/studio/thread/batch';
+import { PlanLineView, planLineOf } from '@/components/studio/thread/plan-steps';
+import { EMPTY_DRAFT, type BatchDraft, type Round } from '@/components/studio/thread/batch-host';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
 import { useCinder } from '@/hooks/use-cinder';
@@ -287,6 +290,83 @@ function AskSection() {
       <Col>
         <Spec label="The wait, writing" data-specimen="ask-made"><Ask lead={[]} question="" focus={null}><AskThink task="Adding the Invoices screen" /><Made rows={MADE} more={2} /></Ask></Spec>
         <Spec label="The wait, nothing written yet" data-specimen="ask-slot"><Ask lead={[]} question="" focus={null}><AskThink task="Reading your answer" /><Made rows={[]} /></Ask></Spec>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- ask-batch: an app's round of questions, one card (plan mode) */
+
+/** Harbour's round as an app's interview asks it: a choice, a number and a pick-several, each with Studio's pick already chosen. */
+const ROUND: Round = {
+  id: 'gallery-round',
+  batch: 1,
+  recap: 'Bookings for six physio clinics: the front desk books and checks patients in, physios run their day, patients book online and get a text for every change. Three things change the build.',
+  questions: [
+    { id: 'missedVisit', header: 'Missed visits', question: 'When a patient misses an appointment, what should happen?', lead: 'Missed appointments cost a clinic most of an hour.', dimension: 'rules', control: { kind: 'choice' }, pick: 0, suggestions: [{ label: 'Ask them to rebook', detail: 'They get open times that week' }, { label: 'Charge a £20 fee', detail: 'Added to their next invoice' }, { label: 'Flag them after two', detail: 'The front desk sees it when they next book' }] },
+    { id: 'firstVisit', header: 'First visit', question: 'How long is a first appointment?', dimension: 'rules', control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes', marks: [{ at: 15, label: '15' }, { at: 45, label: 'Usual' }, { at: 90, label: '90' }] }, suggestions: [] },
+    { id: 'whoHears', header: 'Who hears', question: 'Who should hear when an appointment changes?', dimension: 'notifications', control: { kind: 'multi', on: [0, 2] }, suggestions: [{ label: 'The patient', detail: 'By text' }, { label: 'Front desk' }, { label: 'The physio', detail: 'In the app' }, { label: 'Operations manager' }] },
+  ].map((x) => batchQuestionSchema.parse(x)),
+};
+
+/** The follow-up round a first round's answers can open: two questions on what they opened, titled so; its Review lists the first round's answers too. */
+const FOLLOW: Round = {
+  id: 'gallery-follow',
+  batch: 2,
+  recap: 'I’ve written the plan with your answers. They opened two more things that change what I build, so before I finish: each has my pick ready.',
+  questions: [
+    { id: 'signIn', header: 'Sign-in', question: 'How do patients get in?', lead: 'Your answers mean people outside the team use it too.', dimension: 'roles', control: { kind: 'choice' }, pick: 0, suggestions: [{ label: 'They sign up themselves', detail: 'An account with their email, made in a minute' }, { label: 'The team invites them', detail: 'No one gets in without an invite' }, { label: 'No account needed', detail: 'They use it straight away, from a link' }] },
+    { id: 'look', header: 'The look', question: 'How should it feel to use?', dimension: 'design', control: { kind: 'choice' }, pick: 0, suggestions: [{ label: 'Calm and clear', detail: 'Quiet colours and plenty of air' }, { label: 'Warm and friendly', detail: 'Soft colours and rounder corners' }, { label: 'Bold and modern', detail: 'One strong colour and sharp type' }] },
+  ].map((x) => batchQuestionSchema.parse(x)),
+};
+/** The first round's answers, as a follow-up's Review lists them. */
+const FIRST_ANSWERS = reviewRows(ROUND, (id) => (id === 'missedVisit' ? { id, selected: ['Charge a £20 fee'], other: '' } : null));
+
+/** One card as the thread draws it, locked (the gallery's other controls keep the number keys); its tabs still open, to read. */
+function BatchDemo({ label, specimen, start, sending, round = ROUND }: { label: string; specimen: string; start: BatchDraft; sending?: boolean; round?: Round }) {
+  const [draft, setDraft] = useState(start);
+  return <Spec label={label} data-specimen={specimen}><BatchCard round={round} draft={draft} setDraft={setDraft} locked sending={sending} earlier={round.batch > 1 ? FIRST_ANSWERS : undefined} onSend={noop} /></Spec>;
+}
+
+/** The plan's line at each point of an interview (thread/plan-steps.tsx `planLineOf`), as the conversation pins it. */
+const NO_RUN: Omit<Parameters<typeof planLineOf>[0], 'state'> = { run: null, rounds: [], answered: [], round: null };
+const answeredOf = (round: Round) => ({ kind: 'answered' as const, id: `a-${round.id}`, round, answers: [], note: '' });
+const PLAN_AT: { label: string; specimen: string; at: Parameters<typeof planLineOf>[0] }[] = [
+  { label: 'Reading your idea', specimen: 'plan-reading', at: { ...NO_RUN, state: 'reading' } },
+  { label: 'Asking', specimen: 'plan-asking', at: { ...NO_RUN, state: 'asking', rounds: [ROUND], round: ROUND } },
+  { label: 'Writing the plan', specimen: 'plan-writing', at: { ...NO_RUN, state: 'working', rounds: [ROUND], answered: [answeredOf(ROUND)] } },
+  { label: 'A follow-up', specimen: 'plan-follow', at: { ...NO_RUN, state: 'asking', rounds: [ROUND, FOLLOW], answered: [answeredOf(ROUND)], round: FOLLOW } },
+  { label: 'Ready to build', specimen: 'plan-ready', at: { ...NO_RUN, state: 'done', rounds: [ROUND, FOLLOW], answered: [answeredOf(ROUND), answeredOf(FOLLOW)] } },
+];
+function PlanStepsDemo() {
+  return (
+    <>
+      {PLAN_AT.map((x) => (
+        <Spec key={x.specimen} label={x.label} data-specimen={x.specimen}>
+          {(() => { const line = planLineOf(x.at); return line && <PlanLineView line={line} />; })()}
+        </Spec>
+      ))}
+    </>
+  );
+}
+
+function AskBatchSection() {
+  return (
+    <Section id="ask-batch" title="An app's round">
+      <Col>
+        <Spec label="The read-back" data-specimen="batch-recap"><StudioLine text={ROUND.recap} /></Spec>
+        <BatchDemo label="Studio's pick, chosen" specimen="batch-first" start={EMPTY_DRAFT} />
+        <BatchDemo label="A question you changed" specimen="batch-yours" start={{ tab: 2, answers: { whoHears: { selected: ['The patient', 'Front desk'], other: 'And the clinic manager' } }, note: '' }} />
+      </Col>
+      <Col>
+        <BatchDemo label="Review" specimen="batch-review" start={{ tab: 3, answers: { missedVisit: { selected: ['Charge a £20 fee'], other: '' } }, note: 'Most of our patients are over 60.' }} />
+        <BatchDemo label="Sending" specimen="batch-sending" start={{ ...EMPTY_DRAFT, tab: 3 }} sending />
+        <Spec label="Being written" data-specimen="batch-arriving"><BatchArriving arriving={ROUND.questions.slice(0, 2).map((q, index) => ({ index, header: q.header, text: q.question }))} /></Spec>
+      </Col>
+      <Col>
+        <BatchDemo label="A follow-up round" specimen="batch-follow" start={EMPTY_DRAFT} round={FOLLOW} />
+        <BatchDemo label="A follow-up's Review" specimen="batch-follow-review" start={{ ...EMPTY_DRAFT, tab: 2 }} round={FOLLOW} />
+        <PlanStepsDemo />
       </Col>
     </Section>
   );
@@ -604,8 +684,9 @@ function MapVariant() {
 /* ---------------------------------------------------------------- the brief document (?brief=<slug>) */
 
 /**
- * The brief document where the workspace puts the brief (the left of the panel, 36% wide), beside a blank map; the column on the
- * left says what BriefDoc handed on: the sentence read last and what it names, and the interview's events.
+ * The brief document where the workspace puts an app's brief: the drawer at the panel's outer edge, 42% of it and never wider than the conversation
+ * (views/brief-drawer.css), over a blank canvas; the column on the left says what BriefDoc handed on: the sentence read last and what it names, and the
+ * interview's events.
  */
 function BriefDemo({ slug }: { slug: string }) {
   const { data } = useBrief(slug);
@@ -633,8 +714,9 @@ function BriefDemo({ slug }: { slug: string }) {
         <section className="s-panel" aria-label="Brief">
           <div className="k-briefpanel">
             <header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header>
-            <div className="grid min-h-0 grid-cols-[clamp(300px,36%,400px)_minmax(0,1fr)]">
-              <div className="k-briefpanel__body px-6 pt-8 pb-10">
+            <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(320px,42%,var(--chat-width))]">
+              <div className="bg-[var(--canvas)]" aria-hidden />
+              <div className="k-briefpanel__body border-l border-[var(--line)] px-6 pt-8 pb-10">
                 {data && (
                   <BriefDoc
                     slug={slug} brief={data}
@@ -643,7 +725,6 @@ function BriefDemo({ slug }: { slug: string }) {
                   />
                 )}
               </div>
-              <div className="bg-[var(--surface-sunken)]" aria-hidden />
             </div>
           </div>
         </section>
@@ -686,6 +767,7 @@ export function KilnGallery() {
       <MessagesSection />
       <AnsweredSection />
       <AskSection />
+      <AskBatchSection />
       <ApprovalSection />
       <StepsSection />
       <ErrorSection />

@@ -250,101 +250,195 @@ test('the app preview draws in a page with Harbour’s own look', async ({ page 
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(246, 248, 247)');
 });
 
-/* ---------- answer previews (item 5): the mock says what the API says ---------- */
+/* ---------- an app's interview in plan mode: the mock says what the API says (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md C2, C3) ---------- */
 
-type Ev = { type: string; id?: string; path?: string; value?: unknown; effects?: unknown };
-type Said = { id: string; role: string; text: string; suggestions: string[]; effects: ({ path: string; value?: unknown }[] | null)[] | null };
-const said = async (request: APIRequestContext) => (await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as Said[];
-const turn = async (request: APIRequestContext, body: object) => [...(await (await request.post(`${MOCK}/projects/harbour/messages`, { data: body })).text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]) as Ev);
+type Ev = { type: string; id?: string; path?: string; value?: unknown; index?: number; header?: string; questions?: { id: string }[]; ready?: boolean; summary?: string; applied?: number };
+type Said = { id: string; role: string; text: string; form?: { kind: string; questions?: { id: string; header: string; control: { kind: string } }[]; answers?: unknown[]; decided?: string[]; ready?: boolean } | null };
+const said = async (request: APIRequestContext, slug = 'harbour') => (await (await request.get(`${MOCK}/projects/${slug}/messages`)).json()) as Said[];
+const forms = async (request: APIRequestContext, slug = 'harbour') => (await said(request, slug)).map((m) => m.form?.kind ?? null);
+/** A run's events, read to the end of its stream (a POST's own, or `interview/events`, which ends with the run). */
+const streamOf = async (res: { text(): Promise<string> }) => [...(await res.text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]) as Ev);
 const rules = async (request: APIRequestContext) => ((await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: { rules: { text: string }[] } }).data.rules.map((r) => r.text);
+const interviewAt = (request: APIRequestContext, data: object) => request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', ...data } });
+const ASKING = 'Answer Studio’s questions first, or let Studio decide.';
 
-test.describe('answer previews', () => {
+test.describe('an app’s interview in plan mode', () => {
   test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });   // the whole interview again: the other specs start from it
-  test('DRAFTING is the interview partway, and `finished` the whole of it', async ({ request }) => {
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
-    const mid = await said(request), brief = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { left: number; data: { openQuestions: { label: string; about: string }[]; screens: unknown[] } };
-    expect(mid).toHaveLength(15);   // with interview-v2's recap line before the seventh question
-    expect(mid.at(-1)!.effects).toHaveLength(3);   // one set for each of its three answers ("Decide for me" is the page's own row now, not a stored answer)
-    expect(mid.slice(0, -1).every((m) => m.effects === null)).toBe(true);
-    expect(brief.left).toBe(6);   // not a stub: what is left to cover, and never fewer than the questions the scripted interview still has (six, from here)
-    expect(brief.data.openQuestions.map((q) => [q.label, q.about])).toEqual([['Who hears about changes?', 'page:appointments'], ['Their first screen?', 'page:patients']]);
-    expect(((await project(request)) as { briefReady: boolean }).briefReady).toBe(false);
+
+  test('DRAFTING is the round waiting (Studio asks first, then plans: the brief is only what it understood, the app, its parts and its people); `finished` is the interview done', async ({ request }) => {
+    expect((await interviewAt(request, {})).ok()).toBe(true);
+    const asking = await said(request);
+    expect(asking.map((m) => [m.role, m.form?.kind ?? null])).toEqual([['PERSON', null], ['STUDIO', 'questions']]);
+    expect(asking[1].form!.questions!.map((q) => [q.id, q.header, q.control.kind])).toEqual([['missed', 'Missed visits', 'choice'], ['length', 'First visit', 'number'], ['notify', 'Who hears', 'multi']]);
+    const brief = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { left: number | null; coverage: number; data: { app: { name: string }; modules: { label: string }[]; roles: unknown[]; records: unknown[]; lifecycles: unknown[]; screens: unknown[] } };
+    expect(brief.left).toBeNull();   // an app's interview counts no questions left: its round is on its message
+    expect(brief.data.app.name).toBe('Harbour Clinics');
+    expect(brief.data.modules.map((m) => m.label)).toEqual(['Bookings', 'Clinics', 'Billing']);
+    expect(brief.data.roles).toHaveLength(4);
+    expect([brief.data.records.length, brief.data.lifecycles.length, brief.data.screens.length], 'the plan waits for the answers').toEqual([0, 0, 0]);
+    expect(brief.coverage).toBeLessThan(85);
+    let p = await project(request);
+    expect([p.interview, p.briefReady, p.thinking]).toEqual(['asking', false, false]);
 
     await scenario(request, 'DRAFTING');   // this file's helper asks for the finished one
-    const whole = await said(request);
-    expect(whole).toHaveLength(20);
-    expect(whole.at(-1)!.suggestions).toEqual([]);   // the closing line
-    expect(whole.every((m) => m.effects === null)).toBe(true);
-    expect(((await project(request)) as { briefReady: boolean }).briefReady).toBe(true);
+    expect(await forms(request)).toEqual([null, 'questions', 'answers', 'done']);
+    const done = (await said(request)).at(-1)!;
+    expect(done.form!.ready).toBe(true);
+    expect(done.form!.decided!.length).toBeGreaterThan(0);
+    p = await project(request);
+    expect([p.interview, p.briefReady]).toEqual(['done', true]);
+    // and any other status has the interview done
+    await scenario(request, 'SPEC_READY');
+    expect((await project(request)).interview).toBe('done');
   });
 
-  test('an answer’s stream says the question, then its previews (`question.effects`), stored on the message and readable on the next read', async ({ request }) => {
-    await scenario(request, 'DRAFTING');
-    const events = await turn(request, { text: 'Patients, appointments and invoices' });
-    const done = events.findIndex((e) => e.type === 'question.done'), fx = events.findIndex((e) => e.type === 'question.effects');
-    expect(fx).toBeGreaterThan(done);
-    expect(events[fx].id).toBe(events[done].id);
-    expect((await said(request)).find((m) => m.id === events[done].id)!.effects).toEqual(events[fx].effects);
-  });
-
-  test('a pick applies the stored effects at once, before the answer is read, once, and uses them up', async ({ request }) => {
-    await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
-    const asked = (await said(request)).at(-1)!;
-    expect(asked.suggestions[0]).toBe('Ask them to rebook');
-    const events = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 0 } });
-    // the effects' patch comes first, said as saved (the brief has it already), before anything of the question
-    expect(events[0]).toMatchObject({ type: 'brief.patch', path: 'rules.-', saved: true, value: { text: 'A missed appointment texts the patient open times that week', kind: 'automation' } });
-    expect(events.findIndex((e) => e.type === 'question.done')).toBeGreaterThan(0);
-    expect((await rules(request)).filter((t) => /missed appointment/.test(t))).toEqual(['A missed appointment texts the patient open times that week']);   // once: the answer made no second rule
-    expect((await said(request)).find((m) => m.id === asked.id)!.effects).toBeNull();   // used up
-    // the same pick again (a retry) is typed now: no effects left to apply
-    const again = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 0 } });
-    expect(again.some((e) => e.type === 'brief.patch' && e.path === 'rules.-' && (e.value as { text: string }).text.startsWith('A missed appointment texts'))).toBe(false);
-  });
-
-  test('a pick that is not what it says is the answer typed: the message is not the latest, the words are not the suggestion, or the option is not one', async ({ request }) => {
-    const bads = [
-      () => ({ text: 'Ask them to rebook', pick: { message: 'msg_harbour_3', option: 0 } }),          // the message is not the latest
-      (id: string) => ({ text: 'Something else', pick: { message: id, option: 0 } }),                   // the words are not the suggestion
-      (id: string) => ({ text: 'Ask them to rebook', pick: { message: id, option: 9 } }),               // the option is not one
-      () => ({ text: 'Ask them to rebook', pick: 'x' }),                                                 // not a pick at all
-      (id: string) => ({ text: 'Decide for me', pick: { message: id, option: 2 } }),                    // the words are not that suggestion
-    ];
-    for (const bad of bads) {
-      await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
-      const asked = (await said(request)).at(-1)!;
-      const events = await turn(request, bad(asked.id));
-      // nothing is applied as a pick: no patch is said as saved (words that are an answer's own are read by the interviewer, which records them the ordinary way)
-      expect(events.some((e) => e.type === 'brief.patch' && (e as { saved?: boolean }).saved === true)).toBe(false);
-      expect((await said(request)).find((m) => m.id === asked.id)!.effects).not.toBeNull();   // and not used up
-      expect(events.at(-1)!.type === 'question.effects' || events.some((e) => e.type === 'question.done')).toBe(true);   // the turn went on
+  test('a new app is read in plan mode: Studio reads its description in the background, writes the brief and asks its round; the project says where its interview stands', async ({ request }) => {
+    const created = await request.post(`${MOCK}/projects`, { data: { line: 'Bookings for dog groomers' } });
+    expect(created.status()).toBe(201);
+    const p = (await created.json()) as { slug: string; thinking: boolean; interview: string };
+    try {
+      expect([p.thinking, p.interview]).toEqual([true, 'reading']);
+      const events = await streamOf(await request.get(`${MOCK}/projects/${p.slug}/interview/events`));   // followed from its start, to its end
+      const types = events.map((e) => e.type);
+      for (const t of ['interview.thinking', 'say', 'interview.writing', 'noted', 'brief.patch', 'coverage', 'question', 'questions']) expect(types, t).toContain(t);
+      expect(types.indexOf('say')).toBeLessThan(types.indexOf('brief.patch'));   // the read-back first
+      expect(types.lastIndexOf('brief.patch')).toBeLessThan(types.indexOf('question'));   // then the brief, then the round as it is written
+      expect(events.filter((e) => e.type === 'interview.writing').map((e) => e.path)).toContain('ask_batch');
+      const round = events.find((e) => e.type === 'questions')!;
+      expect(round.questions!.map((q) => q.id)).toEqual(['signOff', 'reminders']);
+      expect(events.filter((e) => e.type === 'question').map((e) => e.header)).toEqual(['Sign-off', 'Reminders']);
+      const messages = await said(request, p.slug);
+      expect(messages.map((m) => m.form?.kind ?? null)).toEqual([null, 'questions']);
+      expect(messages[1].id).toBe(round.id);   // the round's event names the message that keeps it
+      const after = (await (await request.get(`${MOCK}/projects/${p.slug}`)).json()) as { thinking: boolean; interview: string; briefReady: boolean };
+      expect([after.thinking, after.interview, after.briefReady]).toEqual([false, 'asking', false]);
+    } finally {
+      await request.post(`${MOCK}/_scenario`, { data: { slug: p.slug, forget: true } });
     }
   });
-});
 
-/* ---------- the closing line is for a brief that can be approved ---------- */
+  test('the round’s answers are kept and read in the background: Studio reads them (working), then the interview is done; what was changed is written in place of Studio’s pick, and the same round cannot be answered twice', async ({ request }) => {
+    expect((await interviewAt(request, {})).ok()).toBe(true);
+    const round = (await said(request)).at(-1)!;
+    const sent = await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: round.id, answers: [{ id: 'missed', selected: ['Charge a £20 fee'], other: '' }, { id: 'nothing', selected: ['x'] }], note: '' } });
+    expect(sent.status()).toBe(200);
+    const working = (await sent.json()) as { thinking: boolean; interview: string };
+    expect([working.thinking, working.interview]).toEqual([true, 'working']);
+    const answers = (await said(request)).at(-1)!;
+    expect(answers.role).toBe('PERSON');
+    expect(answers.form).toMatchObject({ kind: 'answers', questionsId: round.id, answers: [{ id: 'missed', selected: ['Charge a £20 fee'], other: '' }] });   // kept to the round's own questions
+    expect(answers.text).toBe('Missed visits: Charge a £20 fee\nFirst visit: Studio’s pick (45 minutes)\nWho hears: Studio’s pick (The patient, The physio)');
+    await expect.poll(async () => (await project(request)).interview, { timeout: 15_000 }).toBe('done');
+    expect(await forms(request)).toEqual([null, 'questions', 'answers', 'done']);
+    const now = await rules(request);
+    expect(now).toContain('A missed appointment adds £20 to the patient’s next invoice');
+    expect(now).not.toContain('A missed appointment texts the patient open times that week');
+    expect((await project(request)).briefReady).toBe(true);
+    const again = await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: round.id, answers: [] } });
+    expect([again.status(), (await again.json()).message]).toEqual([409, 'These questions were already answered. Reload the page.']);
+  });
 
-test.describe('the interview below the approval line', () => {
-  test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });
-  const wraps = (m: Said) => m.suggestions.includes('Review the brief') || /ready to (review|approve|plan)|covers everything/i.test(m.text);
-  test('keeps asking: partway it is a question with answers and no closing words; after any answer a closing line comes only with a brief that is ready', async ({ request }) => {
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
-    const state = async () => (await project(request)) as { briefReady: boolean; coverage: number };
-    const start = await state();
-    expect(start.briefReady).toBe(false);
-    expect(start.coverage).toBeLessThan(85);
-    const open = (await said(request)).at(-1)!;
-    expect(wraps(open)).toBe(false);
-    expect(open.suggestions.length).toBeGreaterThan(0);
-    for (const text of ['Patients, appointments and invoices', 'Admins and members', 'Only managers approve']) {
-      await turn(request, { text });
-      if (wraps((await said(request)).at(-1)!)) expect((await state()).briefReady).toBe(true);
+  test('`followUp`: the first round’s answers write the plan and ask a follow-up round of two (batch 2); its answers always end the interview, and a third round is never asked', async ({ request }) => {
+    expect((await interviewAt(request, { followUp: true })).ok()).toBe(true);
+    const first = (await said(request)).at(-1)!;
+    expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: first.id, answers: [], note: '' } })).status()).toBe(200);
+    await expect.poll(async () => (await project(request)).interview, { timeout: 15_000 }).toBe('asking');
+    expect(await forms(request)).toEqual([null, 'questions', 'answers', 'questions']);
+    const second = (await said(request)).at(-1)! as Said & { form: { batch?: number } };
+    expect(second.form.batch).toBe(2);
+    expect(second.form.questions!.map((q) => q.id)).toEqual(['signIn', 'look']);
+    const plan = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: { records: unknown[]; lifecycles: unknown[] } };
+    expect(plan.data.records.length, 'the plan is written before the follow-up').toBeGreaterThan(0);
+    expect((await project(request)).briefReady).toBe(false);   // asking: Approve waits for the follow-up
+    const sent = await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: second.id, answers: [{ id: 'look', selected: ['Warm and friendly'], other: '' }], note: '' } });
+    expect(sent.status()).toBe(200);
+    await expect.poll(async () => (await project(request)).interview, { timeout: 15_000 }).toBe('done');
+    expect(await forms(request)).toEqual([null, 'questions', 'answers', 'questions', 'answers', 'done']);
+    const design = ((await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: { design: { direction: string } } }).data.design.direction;
+    expect(design).toMatch(/^Warm and friendly/);
+    expect((await project(request)).briefReady).toBe(true);
+    // either round's id is spent
+    for (const id of [first.id, second.id]) expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: id, answers: [] } })).status()).toBe(409);
+  });
+
+  test('what a round may not be sent: answers that do not fit (400), another round (409), a website (404), a project that is not there (404)', async ({ request }) => {
+    expect((await interviewAt(request, {})).ok()).toBe(true);
+    const id = (await said(request)).at(-1)!.id;
+    expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: '', answers: [] } })).status()).toBe(400);
+    expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: id, answers: 'all of them' } })).status()).toBe(400);
+    expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: 'another', answers: [] } })).status()).toBe(409);
+    expect((await request.post(`${MOCK}/projects/marrowgrain/answers`, { data: { questionsId: id, answers: [] } })).status()).toBe(404);
+    expect((await request.post(`${MOCK}/projects/nothing-here/answers`, { data: { questionsId: id, answers: [] } })).status()).toBe(404);
+    expect((await project(request)).interview).toBe('asking');   // nothing was kept
+  });
+
+  test('while the round waits, words and Approve are refused in one sentence; once the interview is done, words are a change: Studio’s reply follows them, and nothing is asked', async ({ request }) => {
+    expect((await interviewAt(request, {})).ok()).toBe(true);
+    for (const res of [await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Add a waiting list' } }), await request.post(`${MOCK}/projects/harbour/brief/approve`)]) {
+      expect([res.status(), (await res.json()).message]).toEqual([409, ASKING]);
     }
+    expect((await interviewAt(request, { interview: 'done' })).ok()).toBe(true);
+    const before = (await said(request)).length;
+    const events = await streamOf(await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Patients can bring a friend' } }));
+    const types = events.map((e) => e.type);
+    expect(types).toContain('noted');
+    expect(types.at(-1)).toBe('edit.done');
+    expect(types).not.toContain('questions');
+    expect(types).not.toContain('question.done');
+    expect(events.find((e) => e.type === 'brief.patch')).toMatchObject({ path: 'rules.-', value: { text: 'Patients can bring a friend' } });
+    const after = await said(request);
+    expect(after.length).toBe(before + 2);
+    expect(after.slice(-2).map((m) => [m.role, m.text, m.form ?? null])).toEqual([['PERSON', 'Patients can bring a friend', null], ['STUDIO', 'Done.\nRule: Patients can bring a friend', null]]);
+    expect((await project(request)).interview).toBe('done');
+    // an approved brief takes no words here: they go to the plan or the app
+    await scenario(request, 'SPEC_READY');
+    const approved = await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'One more thing' } });
+    expect([approved.status(), (await approved.json()).message]).toEqual([409, 'The brief is approved: ask for changes to the plan or the app.']);
+  });
 
-    await scenario(request, 'DRAFTING');   // the finished interview: its closing line, and a brief that can be approved
-    const end = await state();
-    expect(end.briefReady).toBe(true);
-    expect(end.coverage).toBeGreaterThanOrEqual(85);
-    expect(wraps((await said(request)).at(-1)!)).toBe(true);
+  test('a stalled read says why; Try again reads again (and only then); words sent to a stalled interview are read with the rest', async ({ request }) => {
+    expect((await interviewAt(request, { interview: 'stalled' })).ok()).toBe(true);
+    let p = await project(request);
+    expect([p.interview, p.interviewError, p.briefReady]).toEqual(['stalled', 'Studio took too long writing the brief. Try again.', false]);
+    const retried = await request.post(`${MOCK}/projects/harbour/interview/retry`);
+    expect(retried.status()).toBe(200);
+    expect(((await retried.json()) as { thinking: boolean }).thinking).toBe(true);
+    await expect.poll(async () => (await project(request)).interview, { timeout: 15_000 }).toBe('asking');
+    expect((await project(request)).interviewError).toBeNull();
+    const again = await request.post(`${MOCK}/projects/harbour/interview/retry`);
+    expect([again.status(), (await again.json()).message]).toEqual([409, 'Nothing is waiting to be tried again.']);
+    expect((await request.post(`${MOCK}/projects/marrowgrain/interview/retry`)).status()).toBe(404);
+    // words added while it is stalled: kept, and a read streamed to the request that sent them
+    expect((await interviewAt(request, { interview: 'stalled' })).ok()).toBe(true);
+    const events = await streamOf(await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'We also do sports massage' } }));
+    expect(events.map((e) => e.type)).toContain('questions');
+    expect((await said(request)).map((m) => [m.role, m.form?.kind ?? null])).toEqual([['PERSON', null], ['PERSON', null], ['STUDIO', 'questions']]);
+    p = await project(request);
+    expect(p.interview).toBe('asking');
+  });
+
+  test('a read that stops says so in its stream and leaves the interview stalled, with what it had written saved', async ({ request }) => {
+    expect((await interviewAt(request, { interview: 'reading', fail: true })).ok()).toBe(true);
+    expect((await project(request)).thinking).toBe(true);
+    const events = await streamOf(await request.get(`${MOCK}/projects/harbour/interview/events`));
+    expect(events.at(-1)).toEqual({ type: 'error', message: 'Studio took too long writing the brief. Try again.' });
+    const p = await project(request);
+    expect([p.thinking, p.interview, p.interviewError]).toEqual([false, 'stalled', 'Studio took too long writing the brief. Try again.']);
+    const brief = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: { modules: unknown[]; records: unknown[] } };
+    expect(brief.data.modules.length).toBeGreaterThan(0);   // its first write, the parts and the people, was saved
+    expect(brief.data.records).toEqual([]);
+  });
+
+  test('an interview from before plan mode reads as legacy, and Finish the brief wraps it up in one read', async ({ request }) => {
+    try {
+      const p = await (await request.get(`${MOCK}/projects/fieldnote`)).json() as { interview: string };
+      expect(p.interview).toBe('legacy');
+      expect((await request.post(`${MOCK}/projects/fieldnote/interview/retry`)).status()).toBe(200);
+      await expect.poll(async () => ((await (await request.get(`${MOCK}/projects/fieldnote`)).json()) as { interview: string }).interview, { timeout: 15_000 }).toBe('done');
+      expect(((await (await request.get(`${MOCK}/projects/fieldnote`)).json()) as { briefReady: boolean }).briefReady).toBe(true);
+      expect((await said(request, 'fieldnote')).at(-1)!.form?.kind).toBe('done');
+    } finally {
+      await request.post(`${MOCK}/_scenario`, { data: { reset: true } });   // the read is in the mock's copy of Fieldnote: every project back as the seed has it
+    }
   });
 });

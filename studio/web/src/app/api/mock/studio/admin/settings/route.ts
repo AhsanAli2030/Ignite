@@ -8,7 +8,7 @@ export const GET = mockRoute(async () => {
 
 /** Like studio/api settings.service `update`: a number outside what is kept saves as the nearest one that is. */
 export const PATCH = mockRoute(async (req: Request) => {
-  const body = (await req.json().catch(() => null)) as { limits?: Record<string, unknown>; concurrency?: unknown; review?: unknown; interview?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { limits?: Record<string, unknown>; concurrency?: unknown; review?: unknown; savedLooksOnly?: unknown; interview?: unknown } | null;
   if (!body || typeof body !== 'object') return bad('Send the settings to change');
   const chosen = readInterviewPatch(body.interview);
   if (chosen.error !== undefined) return bad(chosen.error);   // before anything is saved, as the API does
@@ -25,5 +25,6 @@ export const PATCH = mockRoute(async (req: Request) => {
   if (typeof l.costUsd === 'number' && l.costUsd > 0) s.limits.costUsd = Math.min(LIMIT_RANGES.costUsd.max, l.costUsd);
   s.concurrency = clampLimit(body.concurrency, LIMIT_RANGES.concurrency) ?? s.concurrency;
   if (typeof body.review === 'boolean') s.review = body.review;
+  if (typeof body.savedLooksOnly === 'boolean') s.savedLooksOnly = body.savedLooksOnly;
   return ok(settingsView());
 });

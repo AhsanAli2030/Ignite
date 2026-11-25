@@ -7,6 +7,7 @@ A card in the thread that stops Studio until the person decides: approve the bri
 - **Facts** `k-approval__meta` 13/18 `text-muted`: one line, the numbers that decide it ("88% covered · nothing blocking · version 2"). Never a paragraph; if a fact does not change the decision, it is not on the card.
 - **Actions** 32px, 8px apart, wrapping in a narrow column: the primary (or danger) and a secondary that keeps things as they are.
 - The card: `surface`, 1px `line-strong` edge, `shadow-raised`, `radius-xl`, 16px padding.
+- **Body** `k-approval__body` (an app's brief, plan mode), between the facts and the actions, 12px apart, and folded away with the card: `k-approval__summary` 14/20 in `text` (what will be built, two plain sentences); `k-approval__decided`, a small heading `k-approval__h` ("Studio decided", 12/16 `text-muted`) over a `k-approval__list` of at most six lines (13/18 `text-secondary`, a 4px dot each: what Studio decided that the person may want to check, how people get in among them); `k-approval__ready`, the heading "Ready for the build" over a StepList (Data model, Workflows, Look, Demo data), its marks in line with the words above. A part still being made is a step to come (`next`, "Being designed"), never a live one: a live step in the thread reads as Studio at work. A card with a body has room for it when it is tall (`max-height` 2400px on its full layer).
 
 ## Variants
 - **Brief:** Approve the brief (⌘↵) and Keep refining.
@@ -32,7 +33,7 @@ The words and buttons are the same in both, as the brand book requires of approv
 
 ## Accessibility
 - `role="group"` with `aria-labelledby` on the title. Move focus to the card only if the person is not typing.
-- ⌘↵ (Ctrl+↵) approves the waiting card, except the danger variant.
+- ⌘↵ (Ctrl+↵) approves the waiting card, except the danger variant. The first waiting card to listen takes it; a card drawn as a specimen beside others (the gallery) leaves it to them (`chord={false}` on the React component) and keeps its key hint.
 - After approving, announce the line ("Plan approved") in an `aria-live="polite"` region.
 - The danger variant has a glyph, the words "Can't be undone" and a named verb, so colour is never the only cue.
 

@@ -44,7 +44,7 @@ import { ManifestSchema, SeedCatalogSchema, SeedScenariosSchema, SeedUsersSchema
 import { TEXTS, textDoc } from '../app/text';
 import { withElementsReference } from '../app/views/elements-doc';
 import { apiEngines, apiPackages, webEngines, webPackages } from '../app/engines';
-import { createProjectShell, ensureApiPackages, ensureEnginePackages, ensureWebPackages } from './project';
+import { createProjectShell, ensureApiPackages, ensureEnginePackages, ensureWebConfig, ensureWebPackages } from './project';
 import { printGenResult } from './gen';
 import { localBin } from '../app/local-bin';
 
@@ -240,6 +240,7 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   for (const f of pruneStaleUserPins(root, plan.pins)) console.log(`  pin:    identity - User.${f} (stale)`);
   // the packages the app's kit engines and platform features need (an editor, spreadsheets …), as app:gen adds them
   await ensureWebPackages(root);
+  ensureWebConfig(root);
   await ensureApiPackages(root, apiPackages(apiEngines(plan.model)));
   await ensureEnginePackages(root, webPackages(webEngines(plan.model)));
   const pins = applyAppPins(root, plan.pins);
@@ -320,6 +321,7 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     return 0;
   }
   await ensureWebPackages(root);
+  ensureWebConfig(root);
   for (const f of pruneStaleUserPins(root, plan.pins)) console.log(`  pin:    identity - User.${f} (stale)`);
   await ensureApiPackages(root, apiPackages(apiEngines(plan.model)));
   await ensureEnginePackages(root, webPackages(webEngines(plan.model)));

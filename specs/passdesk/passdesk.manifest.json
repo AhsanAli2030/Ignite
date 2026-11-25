@@ -1,0 +1,1365 @@
+{
+  "version": 2,
+  "app": {"name": "passdesk", "title": "Pass Desk", "description": "Front desk, trainers and members run a small gym: check-ins, class passes, class bookings and pass balances in one place.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5864, "apiPort": 5865}},
+  "backend": {
+    "roles": [
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Signs members in and sells class passes."},
+      {"name": "TRAINER", "label": "Trainer", "staff": true, "description": "Runs classes and sees who has booked."},
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Books classes and checks their pass balance."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "MemberPass", "via": "member"},
+        {"entity": "CheckIn", "via": "member"},
+        {"entity": "Booking", "via": "member"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "PassType",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "classCount": "int=10", "price": "money", "validDays": "int=90"},
+        "api": {"list": "FRONT_DESK|TRAINER", "detail": "FRONT_DESK|TRAINER", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "ui": {"list": ["name", "classCount", "price", "validDays"], "form": ["name", "classCount", "price", "validDays"], "search": ["name"]},
+        "detail": {"include": {"sold": ["reference", "member", "classesLeft", "state"]}}
+      },
+      {
+        "model": "MemberProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "passBalance": {"sum": "passes.classesLeft"}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "MEM-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TRAINER|MEMBER", "detail": "FRONT_DESK|TRAINER|MEMBER", "create": "FRONT_DESK", "update": "FRONT_DESK|MEMBER", "delete": "FRONT_DESK"},
+        "ui": {"list": ["reference", "fullName", "email", "phone", "passBalance"], "form": ["fullName", "email", "phone", "user"], "search": ["fullName", "email", "reference"]},
+        "detail": {"include": {
+          "passes": ["reference", "passType", "classesLeft", "expiresOn", "state"],
+          "checkIns": ["reference", "checkedInAt", "note"],
+          "bookings": ["reference", "gymClass", "state"]
+        }}
+      },
+      {
+        "model": "MemberPass",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "passes"}, "passType": {"relation": "PassType", "onDelete": "Restrict", "inverse": "sold"}, "classesTotal": "int", "classesUsed": "int=0", "classesLeft": {"computed": "$row.classesTotal - $row.classesUsed", "type": "int"}, "price": "money", "expiresOn": "date?", "usedUpAt": "datetime?", "expiredAt": "datetime?"},
+        "system": ["reference", "classesUsed", "usedUpAt", "expiredAt"],
+        "numbering": {"field": "reference", "prefix": "PASS-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TRAINER|MEMBER", "detail": "FRONT_DESK|TRAINER|MEMBER", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "ui": {"list": ["reference", "member", "passType", "classesLeft", "expiresOn", "state"], "form": ["member", "passType", "classesTotal", "price", "expiresOn"], "search": ["reference"]},
+        "detail": {"include": {"bookings": ["reference", "gymClass", "state"]}}
+      },
+      {
+        "model": "CheckIn",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "checkIns"}, "checkedInAt": "datetime=now", "note": "string?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "CHK-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TRAINER", "detail": "FRONT_DESK|TRAINER", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "ui": {"list": ["reference", "member", "checkedInAt", "note"], "form": ["member", "checkedInAt", "note"], "search": ["reference", "note"], "dateField": "checkedInAt"}
+      },
+      {
+        "model": "GymClass",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "trainerName": "string",
+          "startsAt": "datetime",
+          "durationMinutes": "int=60",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "capacity": "int=15",
+          "booked": {"count": "bookings"},
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["reference", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "CLS-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TRAINER|MEMBER", "detail": "FRONT_DESK|TRAINER|MEMBER", "create": "FRONT_DESK|TRAINER", "update": "FRONT_DESK|TRAINER", "delete": "FRONT_DESK|TRAINER"},
+        "ui": {"list": ["title", "trainerName", "startsAt", "capacity", "booked", "state"], "form": ["title", "trainerName", "startsAt", "durationMinutes", "capacity"], "search": ["title", "trainerName"], "dateField": "startsAt"},
+        "detail": {"include": {"bookings": ["reference", "member", "state"]}}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "bookings"}, "gymClass": {"relation": "GymClass", "onDelete": "Restrict", "inverse": "bookings"}, "pass": {"relation": "MemberPass", "onDelete": "Restrict", "inverse": "bookings"}, "attendedAt": "datetime?", "noShowAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "attendedAt", "noShowAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "BKG-", "pad": 5, "start": 1},
+        "unique": [["member", "gymClass"]],
+        "api": {"list": "FRONT_DESK|TRAINER|MEMBER", "detail": "FRONT_DESK|TRAINER|MEMBER", "update": "MEMBER", "delete": "MEMBER"},
+        "ui": {"list": ["reference", "member", "gymClass", "pass", "state"], "form": ["member", "gymClass", "pass"], "search": ["reference"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": {"by": "FRONT_DESK", "roles": "TRAINER|FRONT_DESK"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "FRONT_DESK"}
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "schibsted-grotesk", "mode": "light", "radius": "md"},
+    "brand": {"name": "Pass Desk", "tagline": "Every class, punched in.", "logoIcon": "Ticket"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#0A0D0E", "primary": "#00C2D6", "primaryForeground": "#04090A", "card": "#FFFFFF", "muted": "#EDF3F4", "mutedForeground": "#445155", "accent": "#006878", "border": "#B9C7CB", "dark": {
+        "background": "#080B0C",
+        "foreground": "#F2F7F8",
+        "primary": "#1FD8E8",
+        "primaryForeground": "#041012",
+        "card": "#101517",
+        "muted": "#1A2123",
+        "mutedForeground": "#A9B7BB",
+        "accent": "#3DE0EE",
+        "border": "#2E3A3D"
+      }},
+      "typography": {"heading": "anton", "body": "schibsted-grotesk", "headingWeight": 400, "headingCase": "upper", "headingTracking": "wide", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-4", "outlinedBox": "bg-card border-2 border-foreground p-5", "labelPlate": "text-xs uppercase tracking-[0.12em] text-muted-foreground", "tightHeadline": "text-display uppercase leading-[0.95] tracking-wide text-foreground", "figureLine": "text-5xl uppercase tracking-wide text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground", "tabActive": "bg-primary text-primary-foreground", "bigAction": "bg-primary text-primary-foreground border-2 border-foreground px-6 py-5 font-semibold uppercase tracking-wide", "quietAction": "bg-card text-foreground border-2 border-foreground px-6 py-5 font-semibold hover:bg-muted", "tagPill": "inline-flex items-center border-2 border-foreground rounded-full px-3 text-sm font-medium text-foreground", "stepBand": "border-t-2 border-foreground py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t-2 border-foreground pt-8 mt-12", "punchStub": "bg-card border-2 border-foreground p-5 border-dashed", "classSlot": "flex items-center justify-between gap-4 border-b border-dashed border-border py-4", "placesLeft": "inline-flex items-center bg-primary text-primary-foreground px-2 py-0.5 text-sm font-semibold uppercase tracking-wide"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "uppercase tracking-wide text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border-2 border-foreground",
+          "title": "uppercase tracking-wide text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border-2 border-foreground bg-card text-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-xs uppercase tracking-[0.12em] text-muted-foreground border-b-2 border-foreground",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "pills", "parts": {
+          "tab": "text-foreground font-medium data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground"
+        }},
+        "calendar": {"variant": "year", "parts": {
+          "day": "text-foreground data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground",
+          "header": "uppercase tracking-wide text-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-card border-2 border-foreground text-foreground",
+          "laneHead": "uppercase tracking-wide text-foreground"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "bg-card border-2 border-foreground",
+          "title": "uppercase tracking-wide text-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "uppercase tracking-wide text-foreground",
+          "label": "text-xs uppercase tracking-[0.12em] text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "uppercase tracking-wide text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {
+          "link": "text-foreground font-medium uppercase tracking-wide hover:text-accent"
+        }},
+        "accountMenu": {"variant": "text", "face": "none", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted border border-border",
+          "card": "bg-card border-2 border-foreground",
+          "columnTitle": "uppercase tracking-wide text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary text-primary-foreground",
+          "row": "border-b border-border",
+          "today": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border-2 border-foreground",
+          "groupLabel": "uppercase tracking-[0.12em] text-muted-foreground",
+          "unreadDot": "bg-primary"
+        }}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "customCss": ["[data-el=\"card\"],[data-el=\"schedule\"] [data-part=\"event\"],[data-el=\"board\"] [data-part=\"card\"],[data-el=\"notificationCenter\"] [data-part=\"item\"],[data-el=\"chart\"][data-variant=\"kpi\"]{box-shadow:4px 4px 0 0 var(--foreground)}", "@media (prefers-color-scheme: dark){[data-el=\"card\"]{box-shadow:4px 4px 0 0 var(--primary)}}"],
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"FRONT_DESK": "desk-today", "TRAINER": "desk-classes", "MEMBER": "me-schedule"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b-2 border-foreground bg-background", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "mobileNav", "show": "always", "variant": "sheet", "side": "right", "label": "Menu", "account": true, "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-dashed border-foreground mt-16", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-10 grid gap-6 md:grid-cols-[1fr_auto] items-end", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "div", "class": "flex flex-col md:items-end gap-2", "children": [
+                {"el": "p", "class": "@mutedNote", "text": "Bookings, passes and check-ins for members, trainers and the desk."},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "FRONT_DESK|TRAINER", "basePath": "/desk", "home": "desk-today", "menu": "desk", "chrome": {
+        "frame": "sidebar",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Desk menu", "class": "border-r-2 border-foreground bg-card", "children": [
+            {"el": "div", "class": "px-4 py-5 border-b-2 border-foreground", "children": [{"el": "brand", "variant": "name", "label": "Desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk sections", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 px-4 py-4 border-t border-border", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "signedOut": "links"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "border-b-2 border-foreground bg-background md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "mobileNav", "show": "phone", "side": "left", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 py-3 flex items-center justify-between gap-4", "children": [{"el": "smallPrint", "variant": "inline", "note": "Every class, punched in."}]}
+        ]
+      }},
+      "me": {"layout": "account", "access": "MEMBER", "basePath": "/me", "home": "me-schedule", "menu": "member", "chrome": {
+        "frame": "topbar",
+        "class": "bg-background",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-card border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-[1200px] items-center justify-between gap-6 px-5 py-3 sm:px-8", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "menu": "member", "variant": "plain", "label": "My gym", "class": "hidden md:flex flex-1 justify-center"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "mobileNav", "menu": "member", "show": "always", "side": "right", "account": true, "theme": true, "children": [
+                  {"el": "accountMenu", "variant": "text", "panel": "sheet", "signedOut": "links"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-foreground", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-4 sm:px-8 text-sm text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Cancel at least 12 hours before class to get your class back."}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "FRONT_DESK|TRAINER|MEMBER", "page": "me-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"FRONT_DESK": [{"label": "Account & security", "page": "desk-settings", "icon": "ShieldCheck"}], "TRAINER": [{"label": "Account & security", "page": "desk-settings", "icon": "ShieldCheck"}], "MEMBER": [
+        {"label": "Your details", "page": "me-profile", "icon": "IdCard"},
+        {"label": "Account & security", "page": "me-settings", "icon": "ShieldCheck"}
+      ]}
+    }},
+    "footer": {"note": "© Pass Desk"},
+    "menus": {
+      "desk": [
+        {"label": "Today", "items": [
+          {"label": "Today at the desk", "page": "desk-today", "icon": "ClipboardCheck", "roles": "FRONT_DESK"},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Classes", "items": [
+          {"label": "Classes", "page": "desk-classes", "icon": "Dumbbell", "badge": {"entity": "GymClass", "states": ["SCHEDULED"]}},
+          {"label": "Timetable", "page": "desk-timetable", "icon": "CalendarDays"},
+          {"label": "Bookings", "page": "desk-bookings", "icon": "Ticket", "badge": {"entity": "Booking", "states": ["BOOKED"]}}
+        ]},
+        {"label": "Members & passes", "items": [
+          {"label": "Members", "page": "desk-members", "icon": "Users", "roles": "FRONT_DESK"},
+          {"label": "Member passes", "page": "desk-passes", "icon": "CreditCard", "roles": "FRONT_DESK"},
+          {"label": "Pass types", "page": "desk-pass-types", "icon": "Layers", "roles": "FRONT_DESK"},
+          {"label": "Check-ins", "page": "desk-checkins", "icon": "LogIn", "roles": "FRONT_DESK"}
+        ]},
+        {"label": "Reports", "items": [
+          {"label": "Class attendance", "page": "desk-attendance", "icon": "ChartColumn"},
+          {"label": "Pass sales", "page": "desk-sales", "icon": "ChartLine", "roles": "FRONT_DESK"},
+          {"label": "People", "page": "desk-people", "icon": "UserCog", "roles": "FRONT_DESK"}
+        ]}
+      ],
+      "member": [
+        {"label": "My gym", "items": [
+          {"label": "Class schedule", "page": "me-schedule", "icon": "CalendarDays"},
+          {"label": "My bookings", "page": "me-bookings", "icon": "Ticket", "badge": {"entity": "Booking", "states": ["BOOKED"]}},
+          {"label": "My passes", "page": "me-passes", "icon": "CreditCard"},
+          {"label": "Notifications", "page": "me-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"PassType": {"name": "Pass type", "plural": "Pass types", "icon": "Layers"}, "MemberProfile": {"name": "Member", "plural": "Members", "icon": "Users"}, "MemberPass": {"name": "Pass", "plural": "Member passes", "icon": "CreditCard"}, "CheckIn": {"name": "Check-in", "plural": "Check-ins", "icon": "LogIn"}, "GymClass": {"name": "Class", "plural": "Classes", "icon": "Dumbbell"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "Ticket"}},
+      "states": {
+        "memberPassFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "CircleCheck"}, "USED_UP": {"text": "Used up", "tone": "muted", "icon": "CircleSlash"}, "EXPIRED": {"text": "Expired", "tone": "warning", "icon": "Hourglass"}},
+        "gymClassFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleX"}},
+        "bookingFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "Ticket"}, "ATTENDED": {"text": "Attended", "tone": "success", "icon": "UserCheck"}, "NO_SHOW": {"text": "No-show", "tone": "warning", "icon": "UserX"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleX"}}
+      },
+      "fields": {"MemberProfile.passBalance": "Classes left", "MemberPass.classesLeft": "Classes left", "GymClass.booked": "Booked"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center justify-center px-5 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-md", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "h1", "class": "@tightHeadline mt-10", "text": "Sign in to Pass Desk"},
+            {"el": "div", "class": "h-1 w-16 bg-foreground mt-4"},
+            {"el": "p", "class": "@mutedNote mt-4", "text": "Every class, punched in. Use your email and password to reach your bookings, passes or the desk."},
+            {"el": "div", "class": "@punchStub mt-8", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@bigAction w-full mt-4", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "New to the gym?"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Create a member account and start booking classes."},
+              {"el": "a", "to": "sign-up", "class": "@quietAction inline-block mt-4", "text": "Join the gym"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join the gym", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center justify-center px-5 py-12", "children": [
+          {"el": "section", "class": "w-full max-w-md grid gap-8", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "grid gap-3", "children": [
+              {"el": "h1", "class": "@tightHeadline", "text": "Join Pass Desk"},
+              {"el": "div", "class": "h-1 w-16 bg-foreground"},
+              {"el": "p", "class": "@mutedNote", "text": "Add your name, email and phone. You get a member number straight away, then you can buy a pass at the desk and book classes."}
+            ]},
+            {"el": "div", "class": "@punchStub grid gap-5", "children": [
+              {"el": "use", "view": "punchRow"},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create my account", "onDone": {"to": "me-schedule", "toast": "Welcome to Pass Desk."}}
+            ]},
+            {"el": "p", "class": "@mutedNote border-t border-border pt-5", "children": [
+              "Already a member? ",
+              {"el": "a", "class": "font-semibold text-foreground underline", "to": "sign-in", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-today", "surface": "desk", "path": "/desk", "title": "Today at the desk", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Today at the desk", "lead": "Check people in as they arrive, and keep an eye on the next class."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_340px] mt-8", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "GymClass", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 1},
+              "as": "n",
+              "empty": [
+                {"el": "div", "class": "@punchStub", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Next class"},
+                  {"el": "p", "class": "text-title uppercase mt-2", "text": "Nothing left today"},
+                  {"el": "p", "class": "@mutedNote mt-2", "text": "Every scheduled class for today has started or finished. Schedule one from Classes."},
+                  {"el": "a", "class": "@quietAction inline-block mt-4", "to": "desk-class-new", "text": "New class"}
+                ]}
+              ],
+              "children": [
+                {"el": "article", "let": {"left": {"sub": ["$n.capacity", "$n.booked"]}}, "class": "@outlinedBox shadow-[6px_6px_0_0_hsl(var(--foreground))]", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Next class · {time:$n.startsAt}"},
+                  {"el": "h2", "class": "@tightHeadline mt-3", "text": "{$n.title}"},
+                  {"el": "p", "class": "@mutedNote mt-2", "text": "With {$n.trainerName}"},
+                  {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4 mt-6 border-t-2 border-dashed border-foreground pt-5", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@figureLine", "text": "{$left}"},
+                      {"el": "p", "class": "@labelPlate", "text": "places left of {$n.capacity}"}
+                    ]},
+                    {"el": "a", "class": "@bigAction", "to": {"page": "desk-class", "params": {"id": "$n.id"}}, "text": "Open class"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Check a member in"},
+              {"el": "p", "class": "@mutedNote mt-1 mb-4", "text": "Pick the member as they arrive. Their classes left show on the check-in record."},
+              {"el": "form", "action": {"procedure": "checkInMember"}, "onDone": {"to": "desk-checkins", "toast": "Member checked in."}},
+              {"el": "div", "class": "flex gap-4 mt-4 text-sm", "children": [
+                {"el": "a", "class": "underline", "to": "desk-members", "text": "Find in all members"},
+                {"el": "a", "class": "underline", "to": "desk-checkin-new", "text": "Check-in with a note"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-10", "children": [
+            {"el": "a", "class": "@bigAction block text-center", "to": "desk-pass-sell", "text": "Sell a pass"},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Later today"},
+              {
+                "el": "each",
+                "source": {"entity": "GymClass", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 8},
+                "as": "c",
+                "empty": [{"el": "p", "class": "@mutedNote py-4", "text": "No more classes scheduled today."}],
+                "children": [
+                  {"el": "a", "class": "@classSlot", "to": {"page": "desk-class", "params": {"id": "$c.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$c.title}"},
+                      {"el": "br"},
+                      {"el": "small", "class": "@mutedNote", "text": "{time:$c.startsAt} · {$c.trainerName}"}
+                    ]},
+                    {"el": "span", "class": "@placesLeft", "text": "{$c.booked}/{$c.capacity}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "text-sm underline", "to": "desk-classes", "text": "All classes"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Arrived today"},
+              {"el": "each", "source": {"entity": "CheckIn", "range": {"days": 1}, "sort": "checkedInAt:desc", "limit": 8}, "as": "k", "empty": [{"el": "p", "class": "@mutedNote py-4", "text": "Nobody has checked in yet today."}], "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "desk-checkin", "params": {"id": "$k.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$k.member}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "@mutedNote", "text": "{$k.note}"}
+                  ]},
+                  {"el": "span", "class": "@mutedNote", "text": "{time:$k.checkedInAt}"}
+                ]}
+              ]},
+              {"el": "a", "class": "text-sm underline", "to": "desk-checkins", "text": "All check-ins"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-members", "surface": "desk", "path": "/desk/members", "title": "Members", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone who has joined the gym and how many classes they have left.", "actions": [{"label": "New member profile", "to": "desk-member-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-members"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search members", "placeholder": "Search members"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "MemberProfile", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Classes left", "value": "{$r.passBalance}", "hide": "sm"}
+            ],
+            "to": {"page": "desk-member", "params": {"id": "$r.id"}},
+            "caption": "Members",
+            "empty": "No members yet. Members appear when they join, or add one at the desk."
+          }
+        ]}
+      ]},
+      {"id": "desk-member", "surface": "desk", "path": "/desk/members/[id]", "title": "Member", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-members", "label": "Members"}, "title": "{$page.r.fullName}", "lead": "Contact details, passes, visits and bookings for this member."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "passes",
+              "columns": ["reference", "passType", "classesLeft", "expiresOn", "state"],
+              "title": "Passes"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "checkIns",
+              "columns": ["reference", "checkedInAt", "note"],
+              "title": "Check ins"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "bookings",
+              "columns": ["reference", "gymClass", "state"],
+              "title": "Bookings"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-member-new", "surface": "desk", "path": "/desk/members/new", "title": "Add a member", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-members", "label": "Members"}, "lead": "Add someone who joins at the front desk."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add someone who joins at the front desk."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MemberProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "phone", "user"],
+              "onSuccess": {"page": "desk-members"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-passes", "surface": "desk", "path": "/desk/passes", "title": "Member passes", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every pass sold, classes left and when it runs out.", "actions": [{"label": "New member pass", "to": "desk-pass-sell", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-passes"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search member passes", "placeholder": "Search member passes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "MemberPass", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Member", "value": "{$r.member}"},
+              {"label": "Pass type", "value": "{$r.passType}", "hide": "sm"},
+              {"label": "Classes left", "value": "{$r.classesLeft}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "desk-pass", "params": {"id": "$r.id"}},
+            "caption": "Member passes",
+            "empty": "No passes sold yet. Sell the first one to a member."
+          }
+        ]}
+      ]},
+      {"id": "desk-pass", "surface": "desk", "path": "/desk/passes/[id]", "title": "Pass", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "MemberPass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-passes", "label": "Member passes"}, "title": "{$page.r.reference}", "lead": "Balance, expiry and the classes booked with this pass.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "bookings",
+              "columns": ["reference", "gymClass", "state"],
+              "title": "Bookings"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "memberPassFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "memberPassFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-pass-sell", "surface": "desk", "path": "/desk/passes/sell", "title": "Sell a pass", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk", "title": "Sell a pass", "lead": "Pick the member and the bundle. The price and class count come from the pass type.", "back": {"to": "desk-passes", "label": "Member passes"}},
+        {"el": "form", "action": {"procedure": "sellPass"}, "onDone": {"to": "desk-passes", "toast": "Pass sold."}, "class": "mt-8", "children": [
+          {"el": "section", "class": "@stepBand", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Member and pass type"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Who is buying? Not on the books yet?"},
+              {"el": "a", "to": "desk-member-new", "class": "text-sm font-medium underline", "text": "Add a member first"}
+            ]},
+            {"el": "div", "class": "max-w-md", "children": [{"el": "field", "name": "member", "label": "Member"}]}
+          ]},
+          {"el": "section", "class": "@stepBand", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "What they get"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Choose the bundle. Classes, price and validity are shown on each."},
+              {"el": "a", "to": "desk-pass-types", "class": "text-sm font-medium underline", "text": "See all pass types"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "choice", "name": "passType", "as": "t", "source": {"entity": "PassType", "sort": "price:asc", "limit": 50}, "class": "grid gap-4 sm:grid-cols-2", "option": {
+                "class": "@punchStub aria-checked:bg-muted aria-checked:border-solid cursor-pointer",
+                "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$t.name}"},
+                  {"el": "p", "class": "@figureLine mt-2", "text": "{$t.classCount} classes"},
+                  {"el": "p", "class": "@mutedNote mt-1", "text": "{money:$t.price} · valid {plural:$t.validDays|# day|# days}"}
+                ]
+              }},
+              {"el": "error", "class": "mt-4"},
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "button", "action": "submit", "class": "@bigAction", "text": "Sell pass", "pendingText": "Selling…"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-pass-types", "surface": "desk", "path": "/desk/pass-types", "title": "Pass types", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The bundles the desk sells and their prices.", "actions": [{"label": "New pass type", "to": "desk-pass-type-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-pass-types"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search pass types", "placeholder": "Search pass types"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "PassType", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Class count", "value": "{$r.classCount}"},
+              {"label": "Price", "value": "{money:$r.price}", "hide": "sm", "align": "end"},
+              {"label": "Valid days", "value": "{$r.validDays}", "hide": "sm"}
+            ],
+            "to": {"page": "desk-pass-type", "params": {"id": "$r.id"}},
+            "caption": "Pass types",
+            "empty": "No pass types yet. Add the bundles you sell."
+          }
+        ]}
+      ]},
+      {"id": "desk-pass-type-new", "surface": "desk", "path": "/desk/pass-types/new", "title": "New pass type", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-pass-types", "label": "Pass types"}, "lead": "Set up a bundle to sell at the desk."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a bundle to sell at the desk."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PassType",
+              "mode": "create",
+              "fields": ["name", "classCount", "price", "validDays"],
+              "onSuccess": {"page": "desk-pass-types"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-pass-type", "surface": "desk", "path": "/desk/pass-types/[id]", "title": "Pass type", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "PassType", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-pass-types", "label": "Pass types"}, "title": "{$page.r.name}", "lead": "Details of this bundle and how many have been sold."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "sold",
+              "columns": ["reference", "member", "classesLeft", "state"],
+              "title": "Sold"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-checkins", "surface": "desk", "path": "/desk/check-ins", "title": "Check-ins", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Who has walked in and when.", "actions": [{"label": "New check in", "to": "desk-checkin-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-checkins"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search check-ins", "placeholder": "Search check-ins"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "CheckIn", "sort": "checkedInAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Member", "value": "{$r.member}"},
+              {"label": "Checked in at", "value": "{date:$r.checkedInAt}", "hide": "sm"},
+              {"label": "Note", "value": "{$r.note}", "hide": "sm"}
+            ],
+            "to": {"page": "desk-checkin", "params": {"id": "$r.id"}},
+            "caption": "Check-ins",
+            "empty": "No check-ins yet. Check a member in when they arrive."
+          }
+        ]}
+      ]},
+      {"id": "desk-checkin-new", "surface": "desk", "path": "/desk/check-ins/new", "title": "Check a member in", "roles": "FRONT_DESK", "layout": "wide", "query": {"member": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk", "title": "Check a member in", "lead": "Find who has arrived, glance at their balance, and sign them in.", "back": {"to": "desk-checkins", "label": "All check-ins"}},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "1 · Find the member"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Search by name, email or member number, then pick the row."}
+          ]},
+          {"el": "div", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "MemberProfile", "sort": "fullName:asc", "limit": 100},
+              "as": "m",
+              "search": true,
+              "pageSize": 8,
+              "columns": [
+                {"label": "Member", "value": "{$m.fullName}"},
+                {"label": "Number", "value": "{$m.reference}", "hide": "sm"},
+                {"label": "Email", "value": "{$m.email}", "hide": "md"},
+                {"label": "Phone", "value": "{$m.phone}", "hide": "md"}
+              ],
+              "to": {"page": "desk-checkin-new", "query": {"member": "$m.id"}},
+              "empty": "No member matches that search."
+            },
+            {"el": "p", "class": "@mutedNote mt-4", "children": [
+              "Not on the list? ",
+              {"el": "a", "to": "desk-member-new", "class": "underline font-medium text-foreground", "text": "Add them as a new member"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "2 · Check them in"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Add a note if the desk needs one. The time is set to now."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "form", "create": "CheckIn", "fields": ["member", "note"], "initial": {"member": "$query.member"}, "submit": "Check in", "onDone": {"to": "desk-checkins", "toast": "Checked in"}}
+          ]}
+        ]},
+        {"el": "section", "class": "@stepBand", "when": {"$query.member": {"isNull": false}}, "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "3 · Classes left"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Active passes, soonest expiry first."},
+            {"el": "use", "view": "punchRow"}
+          ]},
+          {"el": "div", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "MemberPass", "filter": {"state": ["ACTIVE"], "where": {"member": "$query.member"}}, "sort": "expiresOn:asc", "limit": 20},
+              "as": "p",
+              "empty": [
+                {"el": "p", "class": "@mutedNote", "children": [
+                  "No active pass. ",
+                  {"el": "a", "to": "desk-pass-sell", "class": "underline font-medium text-foreground", "text": "Sell a pass"}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "strong", "text": "{$p.passType}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{$p.reference} · expires {date:$p.expiresOn}"}
+                  ]},
+                  {"el": "span", "class": "@figureLine", "text": "{$p.classesLeft} / {$p.classesTotal}"}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "desk-pass-sell", "class": "@quietAction inline-block mt-6", "text": "Sell a pass"}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-checkin", "surface": "desk", "path": "/desk/check-ins/[id]", "title": "Check-in", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "CheckIn", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-checkins", "label": "Check-ins"}, "title": "{$page.r.reference}", "lead": "Who came in, when, and any note left."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-classes", "surface": "desk", "path": "/desk/classes", "title": "Classes", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Run classes and see who has booked.", "actions": [{"label": "New gym class", "to": "desk-class-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-classes"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search classes", "placeholder": "Search classes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "GymClass", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Trainer name", "value": "{$r.trainerName}"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}", "hide": "sm"},
+              {"label": "Capacity", "value": "{$r.capacity}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "desk-class", "params": {"id": "$r.id"}},
+            "caption": "Classes",
+            "empty": "No classes yet. Add the first class to the timetable."
+          }
+        ]}
+      ]},
+      {"id": "desk-class", "surface": "desk", "path": "/desk/classes/[id]", "title": "Class", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "load": {"r": {"entity": "GymClass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-classes", "label": "Classes"}, "title": "{$page.r.title}", "lead": "Who is coming and how to close the class off.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "bookings",
+              "columns": ["reference", "member", "state"],
+              "title": "Bookings"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "gymClassFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "gymClassFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-class-new", "surface": "desk", "path": "/desk/classes/new", "title": "New class", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-classes", "label": "Classes"}, "lead": "Add a class to the timetable."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a class to the timetable."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "GymClass",
+              "mode": "create",
+              "fields": ["title", "trainerName", "startsAt", "durationMinutes", "capacity"],
+              "onSuccess": {"page": "desk-classes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-bookings", "surface": "desk", "path": "/desk/bookings", "title": "Bookings", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every booking and whether the member turned up."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-bookings"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search bookings", "placeholder": "Search bookings"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Booking", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Member", "value": "{$r.member}"},
+              {"label": "Gym class", "value": "{$r.gymClass}", "hide": "sm"},
+              {"label": "Pass", "value": "{$r.pass}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "desk-booking", "params": {"id": "$r.id"}},
+            "caption": "Bookings",
+            "empty": "No bookings yet. They appear when members book classes."
+          }
+        ]}
+      ]},
+      {"id": "desk-booking", "surface": "desk", "path": "/desk/bookings/[id]", "title": "Booking", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "load": {"r": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-bookings", "label": "Bookings"}, "title": "{$page.r.reference}", "lead": "Who booked what, with which pass.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookingFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookingFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-attendance", "surface": "desk", "path": "/desk/reports/attendance", "title": "Class attendance", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Class attendance", "lead": "Who booked, who came and who didn't, class by class."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_300px] mt-8", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate mb-4", "text": "Attendance by class"},
+            {"el": "chart", "type": "stackedBars", "source": {"entity": "Booking", "limit": 100}, "group": "gymClass", "field": "count", "title": "Bookings by class"}
+          ]},
+          {"el": "aside", "class": "@punchStub", "children": [
+            {"el": "h2", "class": "@labelPlate mb-4", "text": "Waiting on the floor"},
+            {"el": "figures", "variant": "ruled", "items": [
+              {"label": "Booked, not yet marked", "entity": "Booking", "state": ["BOOKED"], "to": {"page": "desk-bookings"}},
+              {"label": "Attended", "entity": "Booking", "state": ["ATTENDED"]},
+              {"label": "No-shows", "entity": "Booking", "state": ["NO_SHOW"]}
+            ]},
+            {"el": "a", "class": "@quietAction mt-6 block text-center", "to": "desk-bookings", "text": "Open bookings"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@labelPlate mb-4", "text": "Class by class"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "GymClass", "sort": "startsAt:desc", "limit": 30},
+            "as": "c",
+            "caption": "Recent classes",
+            "empty": "No classes yet. Schedule one from Classes.",
+            "columns": [
+              {"label": "Class", "value": "{$c.title}"},
+              {"label": "Starts", "value": "{datetime:$c.startsAt}", "hide": "sm"},
+              {"label": "Trainer", "value": "{$c.trainerName}", "hide": "md"},
+              {"label": "Booked", "value": "{$c.booked} of {$c.capacity}", "align": "end"},
+              {"label": "State", "status": "$c.state"}
+            ],
+            "to": {"page": "desk-class", "params": {"id": "$c.id"}}
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@labelPlate mb-4", "text": "Bookings"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Booking", "sort": "createdAt:desc", "limit": 30},
+            "as": "b",
+            "caption": "Recent bookings",
+            "empty": "No bookings yet. They appear once members book a class.",
+            "columns": [
+              {"label": "Class", "value": "{$b.gymClass.title}"},
+              {"label": "Member", "value": "{$b.member.fullName}"},
+              {"label": "Attended", "value": "{datetime:$b.attendedAt}", "hide": "md"},
+              {"label": "No-show", "value": "{datetime:$b.noShowAt}", "hide": "lg"},
+              {"label": "State", "status": "$b.state"}
+            ],
+            "to": {"page": "desk-booking", "params": {"id": "$b.id"}}
+          }
+        ]}
+      ]},
+      {"id": "desk-sales", "surface": "desk", "path": "/desk/reports/sales", "title": "Pass sales", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Pass sales", "lead": "Passes sold and money taken, week by week."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_320px] items-start", "children": [
+          {"el": "div", "class": "space-y-12", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate mb-4", "text": "Money taken per week"},
+              {"el": "chart", "source": {"entity": "MemberPass", "limit": 100}, "field": "price", "date": "expiresOn", "by": "week", "periods": 12, "mark": "column", "format": "money", "title": "Passes sold per week", "compare": true, "variant": "card"},
+              {"el": "p", "class": "@mutedNote mt-3", "text": "Each column is the takings from passes that week, placed by expiry date."}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@labelPlate mb-4", "text": "Weekly sales"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "MemberPass", "sort": "expiresOn:desc", "limit": 50},
+                "as": "p",
+                "caption": "Passes sold, latest expiry first",
+                "columns": [
+                  {"label": "Pass", "value": "{$p.reference}"},
+                  {"label": "Member", "value": "{$p.member}", "hide": "sm"},
+                  {"label": "Type", "value": "{$p.passType}", "hide": "md"},
+                  {"label": "Expires", "value": "{date:$p.expiresOn}", "hide": "sm"},
+                  {"label": "Price", "value": "{money:$p.price}", "align": "end", "total": "sum:price"}
+                ],
+                "to": {"page": "desk-pass", "params": {"id": "$p.id"}},
+                "pageSize": 10,
+                "empty": "No passes sold yet. Sell the first one and it shows up here."
+              },
+              {"el": "a", "class": "@mutedNote underline mt-4 inline-block", "to": "desk-passes", "text": "See every pass, with filters"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "figures", "variant": "ruled", "items": [
+              {"label": "Passes sold, 30 days", "entity": "MemberPass", "period": "30d", "compare": true},
+              {"label": "Taken, 30 days", "entity": "MemberPass", "metric": "sum.price", "period": "30d", "format": "money"}
+            ]},
+            {"el": "div", "class": "@punchStub space-y-4", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Sell a pass"},
+              {"el": "p", "class": "@mutedNote", "text": "Pick a member and a pass type; the price and class count come from the type."},
+              {"el": "a", "class": "@bigAction block text-center", "to": "desk-pass-sell", "text": "Sell a pass"},
+              {"el": "a", "class": "@quietAction block text-center", "to": "desk-pass-types", "text": "Pass types and prices"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk", "title": "People", "lead": "Member accounts, staff accounts and trainer invitations.", "actions": [
+          {"label": "Add a member", "to": "desk-member-new", "icon": "UserPlus"},
+          {"label": "All members", "to": "desk-members", "variant": "outline"}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Member accounts"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Open a member to review or fix their details."}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "MemberProfile", "sort": "fullName:asc", "limit": 100},
+            "as": "m",
+            "search": true,
+            "pageSize": 10,
+            "columns": [
+              {"label": "Member", "value": "{$m.fullName}"},
+              {"label": "Number", "value": "{$m.reference}", "hide": "sm"},
+              {"label": "Email", "value": "{$m.email}", "hide": "md"},
+              {"label": "Phone", "value": "{$m.phone}", "hide": "md"}
+            ],
+            "to": {"page": "desk-member", "params": {"id": "$m.id"}},
+            "empty": "No members yet. Add the first one."
+          }
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Staff accounts and invitations"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Invite trainers, change roles, pause or reset accounts."}
+          ]},
+          {"el": "userAdmin"}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/inbox", "title": "Notifications", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Account & security", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Account & security", "lead": "Sign-in details, two-step sign-in and where you are signed in."},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Password and email"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Change your sign-in password and the email address you use to sign in."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Signed-in devices"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Review where you are signed in and sign out devices you don't recognise."}
+          ]},
+          {"el": "sessions"}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Close account"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Close your account permanently after confirming."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "me-schedule", "surface": "me", "path": "/me", "title": "Class schedule", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "What's on", "lead": "Pick a class, see the places left, and book it with one of your passes."},
+        {
+          "el": "schedule",
+          "variant": "cards",
+          "view": "week",
+          "source": {"entity": "GymClass", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 100},
+          "start": "startsAt",
+          "end": "endsAt",
+          "as": "p",
+          "title": "{$p.title}",
+          "subtitle": "{$p.trainerName} · {$p.booked} of {$p.capacity} places taken",
+          "to": {"page": "me-book", "params": {"id": "$p.id"}},
+          "live": 60
+        },
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title", "text": "Your next classes"},
+          {"el": "p", "class": "@mutedNote mt-2", "text": "Classes you have already booked."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "Booking", "filter": {"state": ["BOOKED"]}, "sort": "createdAt:desc", "limit": 10},
+            "as": "b",
+            "empty": [
+              {"el": "emptyState", "icon": "Ticket", "title": "Nothing booked yet", "text": "Choose a class above and it will show up here.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "me-booking", "params": {"id": "$b.id"}}, "class": "@classSlot", "children": [
+                {"el": "span", "children": [{"el": "strong", "text": "{$b.gymClass.title}"}]},
+                {"el": "span", "class": "@mutedNote", "text": "{$b.state}"}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "me-bookings", "class": "@tagPill mt-4", "text": "All my bookings"}
+        ]}
+      ]},
+      {"id": "me-book", "surface": "me", "path": "/me/book/[id]", "title": "Book a class", "roles": "MEMBER", "layout": "wide", "load": {"cls": {"entity": "GymClass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "me-schedule", "class": "@mutedNote", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Back to the class schedule"]},
+        {"el": "h1", "class": "@tightHeadline mt-4", "text": "Book a class"},
+        {"el": "form", "action": {"procedure": "bookClass"}, "initial": {"gymClass": "$page.cls.id"}, "onDone": {"to": "me-bookings", "toast": "You're booked in."}, "class": "mt-10", "children": [
+          {"el": "section", "class": "@stepBand", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "The class you're booking"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Check the time and trainer before you confirm."}
+            ]},
+            {"el": "div", "class": "@punchStub", "children": [
+              {"el": "h3", "class": "figureLine @figureLine", "text": "{$page.cls.title}"},
+              {"el": "p", "class": "mt-2", "text": "{datetime:$page.cls.startsAt} · {$page.cls.durationMinutes} minutes · with {$page.cls.trainerName}"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "{$page.cls.booked} of {$page.cls.capacity} places taken"}
+            ]}
+          ]},
+          {"el": "section", "class": "@stepBand", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Choose a pass"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "The class comes off the pass you pick."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "choice", "name": "pass", "as": "p", "source": {"entity": "MemberPass", "filter": {"state": ["ACTIVE"]}, "sort": "expiresOn:asc", "limit": 50}, "option": {
+                "class": "@outlinedBox mb-3 cursor-pointer aria-checked:bg-muted aria-checked:shadow-none",
+                "children": [
+                  {"el": "strong", "text": "{$p.passType}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{plural:$p.classesLeft|# class left|# classes left} · expires {date:$p.expiresOn}"}
+                ]
+              }},
+              {"el": "p", "class": "@mutedNote", "text": "No active pass? Check your passes, or ask at the desk."},
+              {"el": "a", "to": "me-passes", "class": "underline", "text": "See my passes"}
+            ]}
+          ]},
+          {"el": "section", "class": "@stepBand", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Cancelling later"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "The 12-hour rule."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "text": "Cancel at least 12 hours before the class and the class goes back on your pass. Cancel later and it doesn't."},
+              {"el": "error"},
+              {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4", "children": [
+                {"el": "button", "action": "submit", "class": "@bigAction", "text": "Confirm booking", "pendingText": "Booking…"},
+                {"el": "a", "to": "me-schedule", "class": "underline", "text": "Pick a different class"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "me-bookings", "surface": "me", "path": "/me/bookings", "title": "My bookings", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "h1", "class": "@tightHeadline", "text": "My bookings"},
+        {"el": "p", "class": "@mutedNote mt-3", "text": "Every class you've booked. Cancel one you can't make."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-10 border-t-2 border-foreground",
+          "source": {"entity": "Booking", "sort": "createdAt:desc", "limit": 100},
+          "as": "b",
+          "empty": [
+            {"el": "div", "class": "@punchStub mt-10", "children": [
+              {"el": "h2", "class": "@figureLine", "text": "Nothing booked yet"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Pick a class from the calendar and it will show up here."},
+              {"el": "a", "to": "me-schedule", "class": "@bigAction mt-5 inline-block", "text": "See the class schedule"}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "a", "to": {"page": "me-booking", "params": {"id": "$b.id"}}, "class": "block flex-1", "children": [
+                {"el": "strong", "class": "text-lg", "text": "{$b.gymClass}"},
+                {"el": "span", "class": "@mutedNote block", "text": "{$b.reference} · pass {$b.pass}"}
+              ]},
+              {"el": "div", "children": [{"el": "status", "value": "$b.state"}]},
+              {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$b"}, "class": "@quietAction !py-2", "text": "Cancel", "pendingText": "Cancelling…"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "me-booking", "surface": "me", "path": "/me/bookings/[id]", "title": "Booking {$page.b.reference}", "roles": "MEMBER", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "me-bookings", "class": "@mutedNote inline-flex items-center gap-2 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my bookings"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Booking {$page.b.reference}"},
+            {"el": "h1", "class": "@tightHeadline mt-2", "text": "{$page.b.gymClass.title}"},
+            {"el": "div", "class": "border-t-2 border-foreground w-16 mt-4 mb-8"},
+            {"el": "div", "class": "@punchStub", "children": [
+              {"el": "use", "view": "ticketEdge"},
+              {"el": "dl", "class": "grid gap-4 sm:grid-cols-2 mt-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Paid with"},
+                  {"el": "dd", "children": [
+                    {"el": "a", "to": {"page": "me-pass", "params": {"id": "$page.b.pass.id"}}, "class": "underline text-lg", "children": ["{$page.b.pass.reference}"]}
+                  ]}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Class"},
+                  {"el": "dd", "children": [
+                    {"el": "a", "to": "me-schedule", "class": "underline text-lg", "children": ["Back to the schedule"]}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "dl", "class": "@sectionRule grid gap-4 sm:grid-cols-3", "children": [
+              {"el": "div", "when": {"$page.b.attendedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Attended"},
+                {"el": "dd", "text": "{datetime:$page.b.attendedAt}"}
+              ]},
+              {"el": "div", "when": {"$page.b.noShowAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Marked no-show"},
+                {"el": "dd", "text": "{datetime:$page.b.noShowAt}"}
+              ]},
+              {"el": "div", "when": {"$page.b.cancelledAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Cancelled"},
+                {"el": "dd", "text": "{datetime:$page.b.cancelledAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "div", "class": "@outlinedBox", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Status"},
+              {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.b.state"}]}
+            ]},
+            {"el": "div", "class": "@outlinedBox", "when": {"$page.b.state": "BOOKED"}, "children": [
+              {"el": "h2", "class": "text-xl uppercase tracking-wide", "text": "Cancel this booking"},
+              {"el": "p", "class": "@mutedNote my-3", "text": "Cancel at least 12 hours before class and the class goes back to your pass. Later than that, it does not."},
+              {"el": "button", "class": "@quietAction w-full", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "text": "Cancel booking", "pendingText": "Cancelling…", "onDone": {"to": "me-bookings", "toast": "Booking cancelled"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "me-passes", "surface": "me", "path": "/me/passes", "title": "My passes", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My gym", "title": "My passes", "lead": "Every pass you own, with the classes you have left and when it runs out."},
+        {"el": "section", "class": "mt-8", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "MemberPass", "sort": "state:asc", "limit": 50},
+            "as": "p",
+            "tag": "div",
+            "empty": [
+              {"el": "div", "class": "@punchStub", "children": [
+                {"el": "use", "view": "ticketEdge"},
+                {"el": "p", "class": "text-title uppercase text-foreground mt-3", "text": "No passes yet"},
+                {"el": "p", "class": "@mutedNote mt-2", "text": "Ask at the front desk to buy a pass, and it will show up here."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                {"el": "a", "to": {"page": "me-pass", "params": {"id": "$p.id"}}, "class": "min-w-0 block", "children": [
+                  {"el": "span", "class": "block text-title uppercase tracking-wide text-foreground", "text": "{$p.passType.name}"},
+                  {"el": "span", "class": "@mutedNote block", "text": "{$p.reference} · Paid {money:$p.price}"},
+                  {"el": "span", "class": "@mutedNote block", "when": {"$p.expiresOn": {"isNull": false}}, "text": "Expires {date:$p.expiresOn}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "use", "view": "punchRow"},
+                  {"el": "p", "class": "@figureLine", "text": "{$p.classesLeft}"},
+                  {"el": "p", "class": "@labelPlate", "text": "of {$p.classesTotal} left"},
+                  {"el": "status", "value": "$p.state"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title", "text": "Ready to book?"},
+          {"el": "p", "class": "@mutedNote mt-3 max-w-xl", "text": "If a pass has classes left, pick a class from the schedule and book it. No pass? The front desk sells them."},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "a", "to": "me-schedule", "class": "@bigAction inline-flex", "text": "See the class schedule"}
+          ]}
+        ]}
+      ]},
+      {"id": "me-pass", "surface": "me", "path": "/me/passes/[id]", "title": "Pass {$page.pass.reference}", "roles": "MEMBER", "layout": "wide", "load": {"pass": {"entity": "MemberPass", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "me-passes", "class": "@mutedNote inline-flex items-center gap-2 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my passes"]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "{$page.pass.reference}"},
+            {"el": "h1", "class": "@tightHeadline mt-2", "text": "{$page.pass.passType}"},
+            {"el": "div", "class": "@punchStub mt-8 flex flex-wrap items-center justify-between gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Classes left"},
+                {"el": "p", "class": "@figureLine", "text": "{$page.pass.classesLeft} of {$page.pass.classesTotal}"}
+              ]},
+              {"el": "use", "view": "punchRow"}
+            ]},
+            {"el": "h2", "class": "@sectionRule text-title uppercase tracking-wide", "text": "Bookings made with this pass"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Booking", "filter": {"where": {"pass": "$page.pass"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "b",
+              "empty": [
+                {"el": "div", "class": "@punchStub mt-4", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "No classes booked with this pass yet."},
+                  {"el": "a", "to": "me-schedule", "class": "@bigAction mt-4 inline-block", "text": "See the class schedule"}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "a", "to": {"page": "me-booking", "params": {"id": "$b.id"}}, "children": [
+                    {"el": "strong", "class": "block", "text": "{$b.gymClass.title}"},
+                    {"el": "span", "class": "@mutedNote", "text": "{$b.reference}"}
+                  ]},
+                  {"el": "status", "value": "$b.state"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@outlinedBox", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Status"},
+              {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.pass.state"}]},
+              {"el": "a", "to": "me-schedule", "class": "@bigAction mt-5 block text-center", "text": "Book a class"}
+            ]},
+            {"el": "div", "class": "@outlinedBox", "children": [
+              {"el": "p", "class": "@labelPlate mb-3", "text": "Key facts"},
+              {"el": "facts", "record": "$page.pass", "fields": ["classesTotal", "classesUsed", "classesLeft", "price", "expiresOn"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "me-profile", "surface": "me", "path": "/me/profile", "title": "Your details", "roles": "MEMBER", "layout": "wide", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your member number and how the desk reaches you."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[2fr_1fr] items-start", "children": [
+          {"el": "div", "class": "space-y-12", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "My details"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Change your email or phone and save. Your member number stays the same."},
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "form", "edit": "$page.me", "fields": ["fullName", "email", "phone"], "columns": 1, "submit": "Save details", "onDone": {"to": "me-profile", "toast": "Details saved"}}
+              ]}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Active passes"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4",
+                "source": {"entity": "MemberPass", "filter": {"state": ["ACTIVE"]}, "sort": "expiresOn:asc", "limit": 50},
+                "as": "p",
+                "empty": [
+                  {"el": "div", "class": "@punchStub", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "No active passes"},
+                    {"el": "p", "class": "@mutedNote", "text": "Ask at the desk to buy a class pass."}
+                  ]}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "me-pass", "params": {"id": "$p.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$p.passType.name}"},
+                      {"el": "span", "class": "@mutedNote block", "text": "{$p.reference} · expires {date:$p.expiresOn}"}
+                    ]},
+                    {"el": "span", "class": "@figureLine", "text": "{$p.classesLeft}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@mutedNote underline mt-4 inline-block", "to": "me-passes", "text": "See all my passes"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@outlinedBox space-y-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Classes left"},
+              {"el": "p", "class": "@figureLine mt-2", "text": "{$page.me.passBalance}"},
+              {"el": "p", "class": "@mutedNote", "text": "across your active passes"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Member number"},
+              {"el": "p", "class": "text-xl font-semibold", "text": "{$page.me.reference}"}
+            ]},
+            {"el": "a", "class": "@bigAction block text-center", "to": "me-schedule", "text": "Book a class"}
+          ]}
+        ]}
+      ]},
+      {"id": "me-inbox", "surface": "me", "path": "/me/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "me-settings", "surface": "me", "path": "/me/settings", "title": "Account & security", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account & security", "lead": "Your sign-in, your devices and your account."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Password and email"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Signed-in devices"},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Close my account"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "desk-timetable", "surface": "desk", "path": "/desk/timetable", "title": "Timetable", "roles": "FRONT_DESK|TRAINER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Classes", "title": "Timetable", "lead": "Upcoming classes with trainer and places. Open one to see who has booked.", "actions": [{"label": "New class", "to": "desk-class-new", "icon": "Plus"}]},
+        {
+          "el": "schedule",
+          "variant": "cards",
+          "view": "week",
+          "source": {"entity": "GymClass", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 100},
+          "start": "startsAt",
+          "end": "endsAt",
+          "as": "c",
+          "title": "{$c.title}",
+          "subtitle": "{$c.trainerName} · {$c.booked} of {$c.capacity} booked",
+          "to": {"page": "desk-class", "params": {"id": "$c.id"}},
+          "skip": ["CANCELLED"],
+          "live": 60
+        },
+        {"el": "section", "class": "@sectionRule flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title uppercase tracking-wide", "text": "Gap in the timetable?"},
+            {"el": "p", "class": "@mutedNote", "text": "Schedule a new class, or review every class in the list."}
+          ]},
+          {"el": "div", "class": "flex gap-3", "children": [
+            {"el": "a", "to": "desk-class-new", "class": "@bigAction", "text": "Add a class"},
+            {"el": "a", "to": "desk-classes", "class": "@quietAction", "text": "All classes"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "punchRow": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 6, "y": 30, "width": 84, "height": 36, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "circle", "cx": 22, "cy": 48, "r": 6, "fill": "primary", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 40, "cy": 48, "r": 6, "fill": "primary", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 58, "cy": 48, "r": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 76, "cy": 48, "r": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 2}
+        ]}
+      ],
+      "ticketEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 48, "x2": 88, "y2": 48, "stroke": "foreground", "strokeWidth": 3, "strokeDasharray": "6 6"},
+          {"kind": "circle", "cx": 8, "cy": 48, "r": 8, "fill": "background", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 88, "cy": 48, "r": 8, "fill": "primary", "stroke": "foreground", "strokeWidth": 3}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-20", "children": [
+        {"el": "p", "class": "@labelPlate", "text": "Page not found"},
+        {"el": "h1", "class": "@tightHeadline mt-3", "text": "No class on this page"},
+        {"el": "p", "class": "@mutedNote mt-4", "text": "The address you followed doesn't match anything at Pass Desk. Head back to sign in and pick up from there."},
+        {"el": "a", "to": "sign-in", "class": "@bigAction inline-block mt-8", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

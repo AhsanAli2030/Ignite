@@ -6,13 +6,13 @@ import type { Project as ProjectRow } from '../prisma/client';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import { AssetsService, type AssetOwner } from './assets.service';
 import { interviewErrorEvent } from './interview-error';
-import { InterviewRuns, type RunKind } from './interview-runs';
+import { InterviewRuns, type Busy, type RunKind } from './interview-runs';
 import { InterviewService } from './interview.service';
 import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
-import { FIRST_QUESTION, ProjectsService, assertWritable } from './projects.service';
-import { BRIEF_READING, readPick, type InterviewEvent } from './shared';
+import { ProjectsService, assertWritable } from './projects.service';
+import { BRIEF_ASKING, BRIEF_READING, answersBodySchema, briefReady, readPick, type InterviewEvent, type InterviewState, type Target } from './shared';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
 import { checkSiteUrl } from './site/source-url';
@@ -20,6 +20,12 @@ import { SpecService } from './spec.service';
 import { openSse, type Sse } from './sse';
 import { readNotes, readTarget } from './target';
 import { UsageService } from './usage.service';
+
+/** What an app's interview routes say when they refuse (409). */
+const ANSWERED = 'These questions were already answered. Reload the page.';
+const NOTHING_TO_RETRY = 'Nothing is waiting to be tried again.';
+const BRIEF_APPROVED = 'The brief is approved: ask for changes to the plan or the app.';
+const MOVED_ON = 'The interview moved on while that was sent. Reload the page.';
 
 /** /apis/v1/studio/projects — projects, the interview, briefs, builds, spec and preview of each. */
 @Controller('studio/projects')
@@ -47,10 +53,15 @@ export class ProjectsController {
     return { slug: p.slug, kind: p.kind };
   }
 
+  /** The 409 while the project is busy: a run of Studio's under way, or its brief being approved. */
+  private busy(busy: Busy) {
+    return new ConflictException(busy === 'approving' ? 'The brief is being approved.' : 'Studio is still reading your last answer.');
+  }
+
   /** Starts the project's interview run, or refuses (409) while one is under way. The check and the start are one step, so two answers cannot both get in. */
   private beginRun(p: ProjectRow, kind: RunKind) {
     const busy = this.runs.live(p.id);
-    if (busy) throw new ConflictException(busy === 'approving' ? 'The brief is being approved.' : 'Studio is still reading your last answer.');
+    if (busy) throw this.busy(busy);
     return this.runs.begin(p.id, kind);
   }
 
@@ -84,14 +95,22 @@ export class ProjectsController {
     return p;
   }
 
+  /** An app's own routes (its interview's round, Try again) answer only for an app: a website's interview asks one question a turn. */
+  private async app(user: AuthUser, slug: string) {
+    const p = await this.projects.find(user, slug);
+    if (p.kind === 'SITE') throw new NotFoundException('This project isn’t an app');
+    return p;
+  }
+
   @Get()
   list(@CurrentUser() user: AuthUser) {
     return this.projects.list(user);
   }
 
   /**
-   * One line in, a project out. It returns at once with `thinking: true`; the interview's opening
-   * question is written in the background, and the interview page waits for it.
+   * One line in, a project out. It returns at once with `thinking: true`; in the background an app's description is read and its
+   * understanding written (then its first round of questions, or the whole brief and its end), a website's opening question is written, and the interview page
+   * follows it.
    */
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
@@ -107,23 +126,55 @@ export class ProjectsController {
     }
     const kind = body?.kind === 'SITE' ? 'SITE' : 'APP';
     const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth, kind);
-    // a brief supplied directly (the bench, studio/builder/src/bench.ts): no interview to run
+    // a brief supplied directly (the bench, studio/builder/src/bench.ts): no interview to run, so it is done from the start
     if (kind === 'APP' && body?.interview === false) {
-      await this.projects.addMessage(p.id, { role: 'STUDIO', text: 'Brief supplied directly.' });
+      await this.projects.addMessage(p.id, { role: 'STUDIO', text: 'Brief supplied directly.', form: { kind: 'done', summary: '', decided: [], ready: true } });
       return this.projects.get(user, p.slug);
     }
-    void this.openInterview(p, this.runs.begin(p.id, 'opening'));
+    const run = this.runs.begin(p.id, 'opening');
+    void (kind === 'APP' ? this.readRun(p, run) : this.openInterview(p, run));
     return this.projects.get(user, p.slug);
   }
 
-  /** Asks the opening question with Claude, or the fixed one when Claude can't answer in time. Its events are kept in `run` for a page that arrives while it is written. */
+  /**
+   * An app's read in the background (`InterviewService.read`: the description, the answers, or Try again). Its events are kept in `run`
+   * for the pages that follow it; what goes wrong is said as the run's `error` (the interview is then stalled, its reason on the project),
+   * and the run ends with it. The look is asked for once (`lookOnce`).
+   */
+  private async readRun(p: ProjectRow, run: ReturnType<InterviewRuns['begin']>) {
+    const look = this.lookOnce(p);
+    try {
+      await this.interview.read(p, run.emit, undefined, { onSaved: look.onSaved });
+    } catch (e) {
+      this.log.warn(`the interview of ${p.slug} stalled: ${(e as Error).message}`);
+      run.emit(interviewErrorEvent(e));
+    } finally {
+      run.end();
+      look.after();
+    }
+  }
+
+  /**
+   * The look of a read's brief, asked for once: the moment the read saves the brief (a round is shown, or it is done), so the look and
+   * the demo rows are made while the person reads the brief; else when the read is over. Only a brief that can be approved gets one
+   * (`briefOpen`): a round asked first leaves it unfinished, so its look waits for the read that writes the plan.
+   */
+  private lookOnce(p: ProjectRow) {
+    let asked = false;
+    return {
+      onSaved: () => { asked = true; void this.lookAfter(p); },
+      after: () => { if (!asked) void this.lookAfter(p); },
+    };
+  }
+
+  /** A website's opening question, with Claude, or its fixed one when Claude can't answer in time. Its events are kept in `run` for a page that arrives while it is written. */
   private async openInterview(p: ProjectRow, run: ReturnType<InterviewRuns['begin']>) {
     try {
       if (this.interview.ready()) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 90_000);
         try {
-          await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, run.emit, ctrl.signal);
+          await this.siteInterview.turn(p, run.emit, ctrl.signal);
           return;
         } catch {
           /* fall back to the fixed first question */
@@ -131,7 +182,7 @@ export class ProjectsController {
           clearTimeout(timer);
         }
       }
-      await this.projects.addMessage(p.id, { role: 'STUDIO', ...(p.kind === 'SITE' ? SITE_FIRST_QUESTION : FIRST_QUESTION) });
+      await this.projects.addMessage(p.id, { role: 'STUDIO', ...SITE_FIRST_QUESTION });
     } catch (e) {
       this.log.warn(`could not open the interview for ${p.slug}: ${(e as Error).message}`);
     } finally {
@@ -154,7 +205,12 @@ export class ProjectsController {
     return this.projects.messages(user, slug);
   }
 
-  /** One interview turn, streamed as server-sent InterviewEvents. The page closing does not cancel it: the question is still asked and saved, and a page that comes back follows it. `pick`: the answer is a suggestion of the question it replies to, several of a multi's, or a number (read by `readPick`; see `applyPick`). */
+  /**
+   * Words the person sends to the interview, streamed as server-sent InterviewEvents. The page closing does not cancel the run: what it is
+   * for is still saved, and a page that comes back follows it. A website's are its answer to the open question, one turn (`pick`: the answer
+   * is a suggestion of the question it replies to, several of a multi's, or a number, read by `readPick`; see `applyPick`). An app's are
+   * taken by where its interview stands (`appMessage`). `target`: what an app's words point at (read by `readTarget`).
+   */
   @Post(':slug/messages')
   async answer(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
     const p = await this.projects.find(user, slug);
@@ -162,6 +218,7 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write an answer first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
+    if (p.kind !== 'SITE') return this.appMessage(p, text.slice(0, 8000), readTarget(body?.target, this.warn), res);
     const run = this.beginRun(p, 'turn');
     try {
       await this.projects.answer(p.id, text.slice(0, 8000));
@@ -169,9 +226,106 @@ export class ProjectsController {
       run.end();
       throw e;
     }
-    await this.pipeRun(res, run, (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, emit, undefined, readPick(body?.pick)));
+    await this.pipeRun(res, run, (emit) => this.siteInterview.turn(p, emit, undefined, readPick(body?.pick)));
     void this.lookAfter(p);
     void req;
+  }
+
+  /**
+   * An app's words, taken by where its interview stands (`messageWay`). Once it is done (or is an older one whose brief can be approved)
+   * they are a change request: kept as the person's message, read as an edit (`InterviewService.edit`), and answered by Studio's reply
+   * before `edit.done`. While it is stalled (or is an older one to wrap up) they are more of what the person wants: kept, and read with the
+   * rest (`InterviewService.read`). The way is checked again once the run has begun, so words never land in an interview that moved on.
+   */
+  private async appMessage(p: ProjectRow, text: string, target: Target | undefined, res: Response) {
+    const way = await this.messageWay(p);
+    const run = this.beginRun(p, way === 'change' ? 'edit' : 'opening');
+    try {
+      if ((await this.messageWay(p, false)) !== way) throw new ConflictException(MOVED_ON);
+      await this.projects.addMessage(p.id, { role: 'PERSON', text });
+    } catch (e) {
+      run.end();
+      throw e;
+    }
+    if (way === 'change') {
+      await this.pipeRun(res, run, (emit) => this.interview.edit(p, text, emit, undefined, target, { reply: true }));
+      void this.lookAfter(p);
+      return;
+    }
+    const look = this.lookOnce(p);
+    await this.pipeRun(res, run, (emit) => this.interview.read(p, emit, undefined, { onSaved: look.onSaved }));
+    look.after();
+  }
+
+  /**
+   * How an app takes the words sent to its interview: `change` once it is done (or is an older one whose brief can be approved), `read`
+   * while it is stalled (or is an older one). Refused (409) while its round waits for its answers (BRIEF_ASKING: the card is where they
+   * go), while Studio reads, and once the brief is approved. `thinking`: as `ProjectsService.interviewOf` takes it.
+   */
+  private async messageWay(p: ProjectRow, thinking?: boolean): Promise<'change' | 'read'> {
+    const state = await this.projects.interviewState(p, thinking);
+    if (state === 'asking') throw new ConflictException(BRIEF_ASKING);
+    if (state === 'reading' || state === 'working') throw this.busy(this.runs.live(p.id) ?? 'opening');
+    const cur = await this.projects.latestBrief(p.id);
+    if (cur?.approvedAt) throw new ConflictException(BRIEF_APPROVED);
+    return state === 'done' || (state === 'legacy' && !!cur && briefReady(this.projects.briefData(cur))) ? 'change' : 'read';
+  }
+
+  /**
+   * The answers to an app's round, all at once (`AnswersBody`; a question left out is blank, which keeps Studio's pick): kept as the
+   * person's message, with the round's batch, then read in the background (an `answers` run: round 1's writes the plan and finishes, or
+   * asks one short follow-up round; the follow-up's always finishes). It answers at once with the project (`thinking`, interview
+   * `working`); the page follows the read at :slug/interview/events. 400 for answers that don't fit; 409 while Studio is busy, and when
+   * these questions are not the latest round, the one waiting for its answers (checked again once the run has begun, so two sends of
+   * one round never both keep their answers, and round 1's id never answers the follow-up); 404 for a website.
+   */
+  @Post(':slug/answers')
+  @HttpCode(200)
+  async answers(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
+    const p = await this.app(user, slug);
+    assertWritable(p);
+    const parsed = answersBodySchema.safeParse(body ?? {});
+    if (!parsed.success) throw new HttpException('Those answers don’t fit the questions', HttpStatus.BAD_REQUEST);
+    if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
+    const { questionsId } = parsed.data;
+    const waiting = await this.projects.interviewOf(p);
+    if (waiting.round?.id !== questionsId) throw waiting.state === 'reading' || waiting.state === 'working' ? this.busy(this.runs.live(p.id) ?? 'answers') : new ConflictException(ANSWERED);
+    const run = this.beginRun(p, 'answers');
+    try {
+      const again = await this.projects.interviewOf(p, false);
+      if (!again.round || again.round.id !== questionsId) throw new ConflictException(ANSWERED);
+      await this.projects.addAnswers(p.id, parsed.data, again.round.questions, again.round.batch);
+    } catch (e) {
+      run.end();
+      throw e;
+    }
+    void this.readRun(p, run);
+    return this.projects.get(user, slug);
+  }
+
+  /**
+   * Try again: an app's read, run again in the background, as the first one is. For a read that stopped (the interview is stalled, with
+   * its reason on the project), and for an older interview that asked one question a turn and never finished, wrapped up in one read.
+   * 409 for anything else (checked again once the run has begun) and while Studio is busy; 404 for a website.
+   */
+  @Post(':slug/interview/retry')
+  @HttpCode(200)
+  async retryInterview(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    const p = await this.app(user, slug);
+    assertWritable(p);
+    if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
+    const waits = (s: InterviewState) => s === 'stalled' || s === 'legacy';
+    const state = await this.projects.interviewState(p);
+    if (!waits(state)) throw state === 'reading' || state === 'working' ? this.busy(this.runs.live(p.id) ?? 'opening') : new ConflictException(NOTHING_TO_RETRY);
+    const run = this.beginRun(p, 'opening');
+    try {
+      if (!waits(await this.projects.interviewState(p, false))) throw new ConflictException(NOTHING_TO_RETRY);
+    } catch (e) {
+      run.end();
+      throw e;
+    }
+    void this.readRun(p, run);
+    return this.projects.get(user, slug);
   }
 
   /**
@@ -409,15 +563,22 @@ export class ProjectsController {
   /**
    * Freezes the brief and queues its plan. Refused (409) while Studio is still reading an answer: that turn would write the answer into the
    * brief after it was approved, as a new version, and the project would fall back to drafting with a plan made without it. The project is
-   * held while it is approved, so no answer can start being read in between.
+   * held while it is approved, so no answer can start being read in between. Refused too while an app's round waits for its answers
+   * (BRIEF_ASKING): they would change the brief, so the person answers them, or lets Studio decide, first. That is asked before the hold:
+   * the check of what is under way and the hold are one step (nothing awaited between them), or a run begun in the gap would fail the hold.
+   * And it is asked once more under the hold, where nothing can change it: a read that kept its round while the first check was being
+   * answered was still under way then (so it read as reading, not asking), and has settled by the time of the hold.
    */
   @Post(':slug/brief/approve')
   async approve(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
+    if (p.kind !== 'SITE' && (await this.projects.interviewState(p)) === 'asking') throw new ConflictException(BRIEF_ASKING);
     const busy = this.runs.live(p.id);
     if (busy) throw new ConflictException(busy === 'approving' ? 'The brief is being approved.' : BRIEF_READING);
     const release = this.runs.hold(p.id);
     try {
+      if (p.kind !== 'SITE' && (await this.projects.interviewState(p, false)) === 'asking') throw new ConflictException(BRIEF_ASKING);
       return await this.jobs.approve(user, slug);
     } finally {
       release();

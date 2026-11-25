@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors, drained, answered } from '../fixtures';
+import { test, expect, shot, consoleErrors, drained, answered, caretToEnd } from '../fixtures';
 
 /**
  * Websites in the same workspace (src/components/studio/views/*, thread/site-plan-run.ts, thread/site-build-run.ts,
@@ -219,7 +219,7 @@ test.describe('the Brief view of a website', () => {
     await open(page, MARROW, '', '.s-brief-doc');
     const one = page.locator('.k-briefpiece--lede .k-briefpiece__text');
     await one.click();
-    await page.keyboard.press('Control+End');
+    await caretToEnd(page);
     await page.keyboard.type(' in Bristol');
     await page.locator('.k-briefpiece--name .k-briefpiece__text').click();   // leaving the sentence hands it over
     await expect.poll(() => sent.length).toBe(1);
@@ -390,7 +390,7 @@ test.describe('the Brief view of a website', () => {
     const words = page.locator('.k-briefpiece[data-line="page-wholesale"] .k-briefpiece__text');
     const was = (await words.textContent())!;
     await words.focus();
-    await page.keyboard.press('Control+End');
+    await caretToEnd(page);
     await page.keyboard.type(' It lifts cards when you hover.');
     await page.keyboard.press('Escape');
     await expect.poll(() => edits).toEqual([`${was} It lifts cards when you hover.`]);
@@ -1263,7 +1263,7 @@ test.describe('"Add images" in the composer', () => {
     // an app's: only where they ask for a change to the running app (live.html and asleep.html), not on the Brief, the Plan or the Build
     ['harbour', 'LIVE', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asking for a change', true],
     ['harbour', 'STOPPED', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asleep (sending wakes it)', true],
-    ['harbour', 'DRAFTING', '.s-brief-doc', 'an app’s Brief', false],
+    ['harbour', 'DRAFTING', '.s-brief-canvas', 'an app’s Brief', false],   // an app's Brief view is its film (the brief a drawer over it)
     ['harbour', 'SPEC_READY', '.s-build-map .s-bc .react-flow__viewport', 'an app’s Plan', false],   // an app's Build view is its canvas
     ['harbour', 'BUILDING', '.s-build-map .s-bc .react-flow__viewport', 'an app’s Build', false],
   ];

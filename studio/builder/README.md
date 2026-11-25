@@ -18,12 +18,29 @@ Most apps now take two runners instead of one Builder session:
     compile its data model and workflows in under a second, and only a fix round still uses an agent (the editor).
     Try a Brief by hand with `bun studio/builder/src/skeleton-check.ts <brief.json> --write <slug> --check`. Design:
     `docs/superpowers/specs/2026-11-19-brief-skeleton-generators-design.md`.
-  - **What it finishes with:** the demo data is seeded and loaded into the app's database (`app:data`).
-  - **Before Approve (`--mode prelook`, a `LOOK` job):** the look and the demo rows for the Brief, into the job's own folder
-    (`look.out.json`, `demo.out.json`), writing nothing into `specs/`. `--another` is "Try another look" on the brief's card: the look
-    is designed anew (no saved design is reused) and drawn away from the look the Brief has now (`historyWithLook`: it counts as the
-    app's newest draw, as `--mode look` counts the app's last one on disk). The demo rows are left alone while they still fit, and
-    the run succeeds only if a look was made. Only the API passes it; it needs a Brief that already has its look.
+  - **What it finishes with:** the demo data is seeded and loaded into the app's database (`app:data`). Each real step of that
+    load is told as a `spec.db` event, for the Build's "Database is being created": `creating` as it begins (`tables`, and `fresh`
+    when the app's project is made first), `pushed` the moment `app:data` prints that the tables are in (Prisma's "in sync with
+    your/the schema" line or the generator's `db: seed …`, read live through `cli(args, env, onLine)`; else just before `loaded`),
+    `loaded` (`rows`, `people`), `ready` when `data.ready` is written (a one run, `--through`, only) and `failed` (`reason`) when
+    the database refuses the data; a fix round then begins again with `creating`. `--mode edit` tells it too: the Build page
+    leaves an edit's database out of its film. The seed lane keeps its words for older pages and runs.
+  - **Before Approve (`--mode prelook`, a `LOOK` job, started as soon as the interview has written the Brief):** the look and the
+    demo rows for the Brief, into the job's own folder (`look.out.json`, `demo.out.json`, each written whole: a Spec started beside
+    the job reads them the moment they land), then the generator's data check of the data model those rows were made for
+    (`app:check <slug> --scope=data --json --strict-behaviour --spec=<job>/spec/<slug>`, in memory) into `check.out.json` (keyed by
+    the rows' seedKey, at most 20 findings), its verdict added to the rows as `checked` (the Brief's `demo.seed.checked`). When no
+    rows come from it (no skeleton, one that doesn't compile, a seed that fails, rows that still fit), `demo.none` says so at once,
+    so the Spec stops waiting for them. It writes nothing into `specs/` or `gen-projects/` and touches no database: the app has
+    none until Approve. Approve never waits for it: the Spec starts beside it (the worker lends it a slot, even at concurrency 1)
+    and follows it (`--prep <its folder>`). One still making a look for another look key (the answers changed the app's name, its
+    industry, its public site or its design) is stopped at Approve, nothing is queued in its place, and the Spec designs the look
+    and makes the rows itself. One whose look still fits is followed even when the data changed since: the Spec refuses rows made
+    for another data model and makes them again itself, in seconds.
+  - **`--mode prelook --another`** is "Try another look" on the brief's card: the look is designed anew (no saved design is reused)
+    and drawn away from the look the Brief has now (`historyWithLook`: it counts as the app's newest draw, as `--mode look` counts
+    the app's last one on disk). The demo rows are left alone while they still fit, and the run succeeds only if a look was made.
+    Only the API passes it; it needs a Brief that already has its look.
   - **Live drafts:** every agent's work streams to the Spec page as it is written. The drafts are live-only events
     (`spec.draft`, `spec.thinking`).
 - **`src/pages-run.ts` — the build of an approved spec with its look.**

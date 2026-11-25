@@ -1,0 +1,245 @@
+/* The live window (live-window.tsx): a glass browser frame round the real running app. The canvas's glass (globals.css .world-glass) and the Build
+   head's (build-view.css .s-bh) in Kiln's tokens, light and dark: a translucent raised surface over a soft gradient, a light along its top edge, a hairline
+   round it and a deep soft shadow. Its bar is minimal browser chrome (no traffic lights): the page and its address in a pill (the host dimmed), who is
+   signed in, Follow the build, Desktop or Phone, Open in a new tab. Its body is a quiet well the device sits in, scaled to fit, rounded, with a soft
+   shadow; the app's own ground shows through while it loads. Every change is a fade (the cover, the toast, the frame coming in); reduced motion: no motion
+   but the fades. The window is a container: a narrow one drops words before it drops controls. */
+.s-lw {
+  --lw-fill: color-mix(in oklab, var(--surface-raised) 80%, transparent);
+  --lw-fill-2: color-mix(in oklab, var(--surface-sunken) 62%, transparent);
+  --lw-sheen: color-mix(in oklab, var(--ink) 6%, transparent);
+  --lw-edge: color-mix(in oklab, var(--ink) 12%, transparent);
+  --lw-shine: color-mix(in oklab, var(--ink) 15%, transparent);
+  --lw-shadow: 0 1px 2px -1px rgba(0, 0, 0, .5), 0 26px 60px -30px rgba(0, 0, 0, .85);
+  --lw-well: color-mix(in oklab, var(--surface-sunken) 70%, transparent);
+  --lw-well-glow: color-mix(in oklab, var(--ember) 7%, transparent);
+  --lw-pill: color-mix(in oklab, var(--ink) 6%, transparent);
+  --lw-pill-hover: color-mix(in oklab, var(--ink) 10%, transparent);
+  --lw-frost: color-mix(in oklab, var(--surface) 58%, transparent);
+  --lw-screen: 0 0 0 1px color-mix(in oklab, var(--ink) 12%, transparent), 0 22px 48px -22px rgba(0, 0, 0, .8), 0 3px 8px -3px rgba(0, 0, 0, .45);
+  --lw-bezel: color-mix(in oklab, var(--surface-raised) 70%, #000 30%);
+  --lw-skel: color-mix(in oklab, var(--ink) 9%, transparent);
+  --lw-skel-2: color-mix(in oklab, var(--ink) 16%, transparent);
+  container: lw / inline-size;
+  position: relative; isolation: isolate;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 280px; height: 100%;
+  border: 1px solid var(--lw-edge); border-radius: 16px; overflow: hidden;
+  background-color: var(--lw-fill);
+  background-image: linear-gradient(180deg, var(--lw-sheen) 0, transparent 96px), linear-gradient(160deg, transparent 40%, var(--lw-fill-2) 100%);
+  box-shadow: inset 0 1px 0 0 var(--lw-shine), var(--lw-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+  color: var(--text); font: 400 13px/18px var(--font-sans);
+}
+[data-theme="light"] .s-lw {
+  --lw-fill: color-mix(in oklab, var(--surface) 84%, transparent);
+  --lw-fill-2: color-mix(in oklab, var(--surface-sunken) 70%, transparent);
+  --lw-sheen: rgba(255, 255, 255, .85);
+  --lw-edge: color-mix(in oklab, var(--ink) 10%, transparent);
+  --lw-shine: rgba(255, 255, 255, .95);
+  --lw-shadow: 0 1px 2px -1px rgba(17, 17, 18, .08), 0 24px 52px -28px rgba(17, 17, 18, .26);
+  --lw-well: color-mix(in oklab, var(--surface-sunken) 82%, transparent);
+  --lw-well-glow: color-mix(in oklab, var(--ember) 6%, transparent);
+  --lw-pill: color-mix(in oklab, var(--ink) 5%, transparent);
+  --lw-pill-hover: color-mix(in oklab, var(--ink) 8%, transparent);
+  --lw-frost: color-mix(in oklab, var(--surface) 62%, transparent);
+  --lw-screen: 0 0 0 1px color-mix(in oklab, var(--ink) 10%, transparent), 0 20px 44px -24px rgba(17, 17, 18, .34), 0 2px 6px -2px rgba(17, 17, 18, .12);
+  --lw-bezel: color-mix(in oklab, var(--surface-raised) 86%, var(--ink) 14%);
+  --lw-skel: color-mix(in oklab, var(--ink) 7%, transparent);
+  --lw-skel-2: color-mix(in oklab, var(--ink) 12%, transparent);
+}
+
+/* ---------- the bar ---------- */
+.s-lw__bar {
+  display: flex; align-items: center; gap: 10px; min-width: 0; height: 50px; padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--lw-edge);
+}
+.s-lw__where { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.s-lw__title { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px/18px var(--font-sans); letter-spacing: -.005em; color: var(--ink); }
+.s-lw__address {
+  display: inline-flex; align-items: center; gap: 7px; flex: 1 1 auto; min-width: 0; max-width: 440px; height: 30px; padding: 0 12px 0 10px;
+  border-radius: var(--radius-pill); background: var(--lw-pill); box-shadow: inset 0 0 0 1px var(--lw-edge);
+  font: 400 12px/16px var(--font-mono); white-space: nowrap; overflow: hidden;
+}
+.s-lw__addr-i { flex: none; color: var(--text-subtle); }
+.s-lw__host { flex: none; color: var(--text-subtle); }
+.s-lw__path { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.s-lw__tools { display: flex; align-items: center; gap: 6px; flex: none; }
+
+/* who is signed in, and the switch to anyone else */
+.s-lw__acct { gap: 0; }
+.s-lw__acct-menu { max-width: 440px; }
+.s-lw__chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 280px; height: 30px; padding: 0 9px 0 5px; border: 0; border-radius: var(--radius-pill);
+  background: var(--lw-pill); box-shadow: inset 0 0 0 1px var(--lw-edge); color: var(--text-secondary); font: 500 12px/16px var(--font-sans); cursor: pointer;
+  transition: background-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out);
+}
+.s-lw__chip-i { flex: none; color: var(--text-muted); }
+.s-lw__chip-caret { margin-left: -1px; }
+@media (hover: hover) and (pointer: fine) { .s-lw__chip:not(:disabled):hover { background: var(--lw-pill-hover); } }
+.s-lw__chip:active:not(:disabled) { transform: scale(.97); }
+.s-lw__chip:disabled { cursor: default; opacity: .6; }
+.s-lw__chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.s-lw__chip-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-lw__chip-words b { font-weight: 600; color: var(--ink); }
+.s-lw__chip-k, .s-lw__chip-role { color: var(--text-muted); }
+.s-lw__av {
+  display: grid; place-items: center; flex: none; width: 21px; height: 21px; border-radius: 50%;
+  background: var(--lw-role-chip, color-mix(in oklab, var(--ember) 18%, var(--surface-raised))); color: var(--lw-role-ink, var(--ember-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lw-role, var(--ember)) 45%, transparent);
+  font: 650 11px/1 var(--font-sans);
+}
+
+/* Follow the build: ember while it follows (its dot breathing), quiet once a page is pinned, with the way back */
+.s-lw__follow {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 260px; height: 30px; padding: 0 11px 0 10px; border: 0; border-radius: var(--radius-pill);
+  background: var(--lw-pill); box-shadow: inset 0 0 0 1px var(--lw-edge); color: var(--text-secondary); font: 500 12px/16px var(--font-sans); white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, transform var(--dur-press) var(--ease-out);
+}
+.s-lw__follow[data-on] { background: color-mix(in oklab, var(--ember) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ember) 30%, transparent); color: var(--ember-text); }
+@media (hover: hover) and (pointer: fine) { .s-lw__follow:not(:disabled):hover { background: var(--lw-pill-hover); } .s-lw__follow[data-on]:not(:disabled):hover { background: color-mix(in oklab, var(--ember) 16%, transparent); } }
+.s-lw__follow:active:not(:disabled) { transform: scale(.97); }
+.s-lw__follow:disabled { cursor: default; opacity: .55; }
+.s-lw__follow:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.s-lw__follow-i { flex: none; color: var(--text-muted); }
+.s-lw__follow-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.s-lw__follow-words b { font-weight: 600; color: var(--ink); }
+.s-lw__follow-again { flex: none; padding-left: 8px; border-left: 1px solid var(--lw-edge); color: var(--ember-text); font-weight: 600; }
+.s-lw__dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ember) 20%, transparent); animation: s-lw-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.s-lw__follow[data-paused] .s-lw__dot { animation: none; opacity: .55; }
+@keyframes s-lw-breathe { from { transform: scale(.7); opacity: .7; } to { transform: scale(1); opacity: 1; } }
+.s-lw__size { flex: none; }
+
+/* a narrower window drops words, then the device switch, never the account or Follow */
+@container lw (max-width: 900px) { .s-lw__chip-k { display: none; } .s-lw__address { max-width: 320px; } }
+@container lw (max-width: 760px) { .s-lw__title { display: none; } .s-lw__chip-role { display: none; } }
+.s-lw__follow-short { display: none; }
+@container lw (max-width: 620px) {
+  .s-lw__follow-words { display: none; }
+  .s-lw__follow-short { display: inline; }
+  .s-lw__follow-again { padding-left: 0; border-left: 0; }
+}
+@container lw (max-width: 500px) { .s-lw__size { display: none; } .s-lw__host { display: none; } }
+
+/* ---------- the body: a quiet well, the device in it ---------- */
+.s-lw__body {
+  position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden;
+  background: radial-gradient(70% 55% at 50% 0%, var(--lw-well-glow), transparent 70%), var(--lw-well);
+}
+.s-lw__body > .s-lw__device {
+  position: relative; overflow: hidden; border-radius: 10px;
+  background: var(--k-app-bg, #f6f7f4); box-shadow: var(--lw-screen);
+}
+.s-lw[data-device="phone"] .s-lw__body > .s-lw__device {
+  border-radius: 26px;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent), 0 0 0 7px var(--lw-bezel), 0 0 0 8px color-mix(in oklab, var(--ink) 16%, transparent), 0 26px 50px -24px rgba(0, 0, 0, .75);
+}
+.s-lw[data-state="none"] .s-lw__body > .s-lw__device { display: none; }
+.s-lw__device > iframe {
+  position: absolute; left: 0; top: 0; display: block; border: 0; transform-origin: 0 0; background: var(--k-app-bg, #fff);
+  opacity: 0; transition: opacity 520ms var(--ease-out);
+}
+.s-lw__device[data-shown] > iframe { opacity: 1; }
+.s-lw[data-state="asleep"] .s-lw__device > iframe { opacity: .25; filter: saturate(.4); }
+
+/* the frosted cover while a page opens (a short wait before it shows: a page already there never blinks) */
+.s-lw__cover, .s-lw__sleep {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 24px; text-align: center;
+  background: var(--lw-frost); -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25);
+  color: var(--text-muted); font: 400 13px/18px var(--font-sans);
+}
+.s-lw__cover { animation: s-lw-in 280ms var(--ease-out) 140ms both; }
+.s-lw__cover > b, .s-lw__sleep > b { color: var(--ink); font: 600 15px/20px var(--font-sans); letter-spacing: -.01em; }
+.s-lw__spin { width: 18px; height: 18px; margin-bottom: 6px; }
+.s-lw__sleep { animation: s-lw-in 360ms var(--ease-out) both; }
+.s-lw__wake { margin-top: 10px; }
+.s-lw__sleep-moon { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 6px; border-radius: 50%; background: var(--lw-pill); box-shadow: inset 0 0 0 1px var(--lw-edge); color: var(--text-secondary); }
+@keyframes s-lw-in { from { opacity: 0; } }
+
+/* "Now showing …": comes up from the foot of the device, stays a moment, goes */
+.s-lw__toast {
+  position: absolute; z-index: 3; left: 50%; bottom: 14px; display: inline-flex; align-items: center; gap: 7px; max-width: calc(100% - 28px); height: 32px; padding: 0 14px 0 11px;
+  border-radius: var(--radius-pill); background: color-mix(in oklab, var(--surface-raised) 92%, transparent); box-shadow: 0 0 0 1px var(--lw-edge), var(--shadow-overlay);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: var(--text-secondary); font: 500 12.5px/16px var(--font-sans); white-space: nowrap; pointer-events: none;
+  translate: -50% 0; animation: s-lw-toast 3200ms var(--ease-out) both;
+}
+.s-lw__toast b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--ink); }
+.s-lw__toast-i { flex: none; color: var(--ember); }
+@keyframes s-lw-toast {
+  0% { opacity: 0; transform: translateY(10px) scale(.98); }
+  12% { opacity: 1; transform: none; }
+  82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(4px); }
+}
+
+/* ---------- before the app runs: a sketch of a window, breathing ---------- */
+.s-lw__none { display: grid; justify-items: center; gap: 6px; max-width: 360px; padding: 24px; text-align: center; color: var(--text-muted); animation: s-lw-in 420ms var(--ease-out) both; }
+.s-lw__none > b { margin-top: 14px; color: var(--ink); font: 600 15px/21px var(--font-sans); letter-spacing: -.01em; text-wrap: balance; }
+.s-lw__none > span { text-wrap: balance; }
+.s-lw__sketch {
+  position: relative; display: grid; grid-template-rows: 22px 1fr; width: 188px; height: 124px; border-radius: 12px; overflow: hidden;
+  background: color-mix(in oklab, var(--surface-raised) 70%, transparent); box-shadow: 0 0 0 1px var(--lw-edge), 0 18px 36px -22px rgba(0, 0, 0, .6);
+}
+.s-lw__sketch::after {
+  content: ""; position: absolute; inset: -40%; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--ember) 22%, transparent), transparent);
+  animation: s-lw-glow 4.8s var(--ease-in-out) infinite alternate;
+}
+.s-lw__sketch-bar { display: flex; align-items: center; gap: 4px; padding: 0 9px; border-bottom: 1px solid var(--lw-edge); }
+.s-lw__sketch-bar > i { width: 5px; height: 5px; border-radius: 50%; background: var(--lw-skel-2); }
+.s-lw__sketch-bar > i:last-child { width: 64px; height: 7px; margin-left: 8px; border-radius: 4px; background: var(--lw-skel); }
+.s-lw__sketch-body { display: grid; align-content: start; gap: 8px; padding: 14px 14px; }
+.s-lw__sketch-body > i { display: block; height: 7px; border-radius: 4px; background: var(--lw-skel); }
+.s-lw__sketch-body > i:nth-child(1) { width: 46%; height: 10px; background: var(--lw-skel-2); }
+.s-lw__sketch-body > i:nth-child(2) { width: 82%; }
+.s-lw__sketch-body > i:nth-child(3) { width: 64%; }
+.s-lw__sketch-body > i:nth-child(4) { width: 72%; }
+@keyframes s-lw-glow { from { opacity: .35; transform: translate(-8%, 6%); } to { opacity: .9; transform: translate(8%, -4%); } }
+
+/* ---------- the app starting: a page in grey while it compiles ---------- */
+.s-lw__skel { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: var(--surface); }
+.s-lw__skel-page { position: absolute; inset: 0; display: grid; grid-template-rows: 64px auto auto 1fr; gap: 28px; padding: 0 0 40px; }
+.s-lw__skel-page i { display: block; border-radius: 8px; background: var(--lw-skel); }
+.s-lw__skel-page::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--ink) 5%, transparent) 50%, transparent 70%) no-repeat;
+  background-size: 50% 100%; animation: s-lw-sweep 1.8s var(--ease-in-out) infinite;
+}
+.s-lw__skel-nav { display: flex; align-items: center; gap: 22px; padding: 0 6%; border-bottom: 1px solid var(--lw-edge); }
+.s-lw__skel-nav > i { width: 9%; height: 14px; }
+.s-lw__skel-nav > i:first-child { width: 14%; height: 20px; background: var(--lw-skel-2); margin-right: auto; }
+.s-lw__skel-head { display: grid; gap: 14px; padding: 0 6%; }
+.s-lw__skel-head > i:first-child { width: 38%; height: 30px; background: var(--lw-skel-2); }
+.s-lw__skel-head > i:last-child { width: 56%; height: 14px; }
+.s-lw__skel-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4%; padding: 0 6%; }
+.s-lw__skel-cards > i { height: 110px; border-radius: 14px; }
+.s-lw__skel-rows { display: grid; align-content: start; gap: 14px; padding: 0 6%; }
+.s-lw__skel-rows > i { height: 18px; }
+.s-lw__skel-rows > i:nth-child(odd) { width: 88%; }
+.s-lw[data-device="phone"] .s-lw__skel-cards { grid-template-columns: 1fr; }
+.s-lw[data-device="phone"] .s-lw__skel-cards > i:nth-child(n + 2) { display: none; }
+.s-lw[data-device="phone"] .s-lw__skel-nav > i:nth-child(n + 3) { display: none; }
+.s-lw__skel-words {
+  position: relative; display: grid; justify-items: center; gap: 4px; padding: 18px 24px; border-radius: 14px; text-align: center;
+  background: color-mix(in oklab, var(--surface-raised) 88%, transparent); box-shadow: 0 0 0 1px var(--lw-edge), var(--shadow-overlay);
+  color: var(--text-muted); font: 400 13px/18px var(--font-sans); animation: s-lw-in 360ms var(--ease-out) both;
+}
+.s-lw__skel-words > b { color: var(--ink); font: 600 15px/20px var(--font-sans); letter-spacing: -.01em; }
+.s-lw__skel-words > .s-lw__spin { margin-bottom: 8px; }
+@keyframes s-lw-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .s-lw__dot, .s-lw__sketch::after, .s-lw__skel-page::after { animation: none; }
+  .s-lw__toast { animation-name: s-lw-toast-still; }
+  .s-lw__chip:active, .s-lw__follow:active { transform: none; }
+}
+@keyframes s-lw-toast-still { 0% { opacity: 0; } 12% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+/* a slim window (a narrow column beside the conversation): the bar keeps who is signed in (their avatar), Follow (its dot) and Open */
+@container lw (max-width: 420px) {
+  .s-lw__bar { justify-content: space-between; padding: 0 8px; }
+  .s-lw__where { flex: 0 1 auto; }
+  .s-lw__address { padding: 0 10px; }
+  .s-lw__path, .s-lw__chip-words, .s-lw__follow-short { display: none; }
+  .s-lw__chip { padding: 0 6px 0 5px; }
+  .s-lw__follow { padding: 0 9px; }
+}

@@ -16,7 +16,8 @@ import { Badge, dayOf, edited } from './project-tile';
 import { TileMenu, useProjectActions } from './tile-menu';
 import { useTileHand, type Drop } from './use-tile-hand';
 
-export function ProjectRow({ p, list }: { p: Project; list: RefObject<HTMLElement | null> }) {
+/** `stopped`: a built app that is not running, in the Stopped list: it opens like any project, and its hand archives it (tray) or asks about it (Gather). */
+export function ProjectRow({ p, list, stopped = false }: { p: Project; list: RefObject<HTMLElement | null>; stopped?: boolean }) {
   const [detail] = useDetail();
   const root = useRef<HTMLElement | null>(null);   // the list item: what is carried
   const menu = useRef<HTMLButtonElement>(null);
@@ -25,20 +26,22 @@ export function ProjectRow({ p, list }: { p: Project; list: RefObject<HTMLElemen
   const actions = useProjectActions(p);
   useLayoutEffect(() => { root.current = link.current?.closest('li') ?? null; }, []);
   useTileHand(root, {
-    slug: p.slug, name: p.name, archived: true, keep: list, frame: link, press: 0.985, lift: 1.015,
-    drop: (where: Drop) => (where === 'out' ? actions.archive(false) : where === 'gather' ? askAbout(p, qc) : undefined),
+    slug: p.slug, name: p.name, archived: !stopped, keep: list, frame: link, press: 0.985, lift: 1.015,
+    drop: (where: Drop) => (stopped
+      ? (where === 'tray' ? actions.archive(true) : where === 'gather' ? askAbout(p, qc) : undefined)
+      : (where === 'out' ? actions.archive(false) : where === 'gather' ? askAbout(p, qc) : undefined)),
     menu: () => menu.current?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })),
   });
   return (
     <li className="k-prows__item s-tile s-tile--row" data-slug={p.slug}>
-      <Link ref={link} className="k-prow k-prow--archived s-row" href={homeHref(p)} draggable={false}>
+      <Link ref={link} className={stopped ? 'k-prow s-row' : 'k-prow k-prow--archived s-row'} href={homeHref(p)} draggable={false}>
         <span className="k-prow__main">
           <span className="k-prow__title"><span className="k-prow__name" data-trunc>{p.name}</span></span>
           {p.oneLiner && <span className="k-prow__line" data-trunc>{p.oneLiner}</span>}
         </span>
         <span className="k-prow__status s-row__status"><Badge p={p} detail={detail} /></span>
         <span className="k-prow__when s-row__when" {...tip(edited(p.updatedAt))}>{dayOf(p.updatedAt)}</span>
-        <span className="s-row__restore" aria-hidden="true">Restore</span>
+        {!stopped && <span className="s-row__restore" aria-hidden="true">Restore</span>}
       </Link>
       <TileMenu p={p} actions={actions} trigger={menu} />
     </li>

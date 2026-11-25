@@ -3,7 +3,7 @@
  * The interview stream carries InterviewEvents.
  */
 import type { DimensionKey } from './coverage';
-import type { InterviewQuestion } from './interview';
+import { batchQuestionSchema, type BatchQuestion } from './interview';
 import type { Sketch } from './page-sketch';
 import type { AnswerEffects, BriefPatch } from './patch';
 import type { AskControl } from './ask-control';
@@ -141,11 +141,24 @@ export type SiteFoundKind = 'logo' | 'image' | 'colour' | 'font' | 'form' | 'con
 /** What a Spec job does at once, each shown as a lane on the Spec page. */
 export type LaneKey = 'schema' | 'workflows' | 'screens' | 'look' | 'seed' | 'check';
 export type LaneState = 'waiting' | 'working' | 'done' | 'failed';
+/**
+ * The app's database as the Spec makes it (`spec.db`), each a real moment of `app:data`: `creating` (it begins: the project's
+ * shell when there is none, its schema, the push), `pushed` (the tables are in the database; the demo rows go in next), `loaded`
+ * (the demo rows are in), `ready` (the hand-over to the Build is written: a one run only), `failed` (the database refused the
+ * data; a round that fixes the data model then begins again with `creating`).
+ */
+export type DbStep = 'creating' | 'pushed' | 'loaded' | 'ready' | 'failed';
 /** `run`: the generated app answers on its web and API ports — the last gate; the build is then done. */
 export type GateKey = 'check' | 'seed' | 'run';
 
 /** Where an app's design came from, in words for the Spec and Build pages. */
 export type DesignSource = { kind: 'reused' | 'new'; text: string };
+
+/**
+ * A demo person of a generated app one can sign in as (its seed's users, one per role): `label` "Name · Role label", and `role` the role's own key
+ * (`FRONT_DESK`: the manifest's, as a page's `roles` and the app's own session name it); an older app's hand-listed account may have none.
+ */
+export type DemoLogin = { label: string; email: string; password: string; role?: string };
 
 export type JobEvent =
   | { type: 'phase'; phase: PhaseKey; label: string }
@@ -169,7 +182,13 @@ export type JobEvent =
    * pages). `version`: an app's SPEC, BUILD or CHANGE job that passed says which version of the spec it made (its rank among the app's passed
    * jobs, as `rankVersions` gives it: the number the picker lists), so what says it ("That's version 4.") has it from the first frame.
    */
-  | { type: 'done'; ok: boolean; summary: string; webPort?: number; apiPort?: number; gaps: string[]; simulated?: boolean; stop?: StopInfo; version?: number }
+  /**
+   * `late`: a build that launched before its last pictures, its compile check and its app's first answer: those follow `done`
+   * (build.shot, gate `run`, note) and end with `late.done`, so the stream stays open until then.
+   */
+  | { type: 'done'; ok: boolean; summary: string; webPort?: number; apiPort?: number; gaps: string[]; simulated?: boolean; stop?: StopInfo; version?: number; late?: boolean }
+  /** What followed a `late` done is over: the job's stream ends here. */
+  | { type: 'late.done' }
   | { type: 'error'; message: string; phase: PhaseKey }
   /* ---- Spec jobs ---- */
   /** The tables every app starts with (sign-in), drawn before anything else. */
@@ -190,6 +209,14 @@ export type JobEvent =
   /** The checker's verdict: issues are cleared at each run. */
   | { type: 'spec.check'; ok: boolean; errors: number; warnings: number; round: number }
   | { type: 'lane'; lane: LaneKey; state: LaneState; text?: string }
+  /**
+   * The app's database, step by step (`DbStep`), so the Build plays "Database is being created" from when it is and ticks it off
+   * only once the tables are in. Sent by the Spec's own runs only (`spec-run --mode build` and `--mode edit`; never the LOOK job's
+   * prelook, which touches no database). `tables`: the data model's tables, besides the ones every app starts with; `rows` and
+   * `people`: the demo rows loaded and the people one can sign in as; `reason`: why the database refused the data, in a few words
+   * (at most 200 characters); `fresh`: the app had no project yet, so its shell is made first (the first build is the slow one).
+   */
+  | { type: 'spec.db'; step: DbStep; tables?: number; rows?: number; people?: number; reason?: string; fresh?: boolean }
   /** The look the look agent set: its colours and fonts, and the direction it was drawn from. */
   | { type: 'spec.look'; design: DesignTokens; direction: string; art?: { idea: string; language: string } }
   /** What a spec edit changed, in a few words (past tense: "Added an emergency contact"): the name of its version. Sent once, by the editor. */
@@ -212,12 +239,23 @@ export type JobEvent =
    * it is failed, why the fixer could not finish it, for the app's owner ("appointments don’t keep a room yet"), when it said.
    */
   | { type: 'build.page'; op: 'put' | 'remove'; id: string; title?: string; path?: string; surface?: string; roles?: string; kind?: 'view' | 'blocks'; sketch?: Sketch[]; state?: PageState; by?: string; errors?: number; reason?: string }
-  /** One of the agents building the app (a page writer, the checker, the fixers), as a lane on the Build page. */
-  | { type: 'build.agent'; id: string; label: string; model: string; state: LaneState; text?: string }
-  /** A real screenshot of a page of the running app (`url`: the API path that serves it; `path`: the address photographed). */
-  | { type: 'build.shot'; page: string; title?: string; url: string; path?: string }
-  /** The app is running while it is built (the worker started it on build.live): where to open it. */
-  | { type: 'build.app'; webUrl: string }
+  /**
+   * One of the agents building the app (a page writer, the checker, the fixers), as a lane on the Build page; the site map's mappers
+   * (`map-<n>`) are sent by the Spec. `page`: the page a writer is on now (the one it is writing, else the one it put last); `pages`:
+   * the pages it has (a writer's, in its order; a mapper's; the ones the fixers are on now). By page id, an area's header and footer as
+   * `area:<surface>`. Older runs send neither.
+   */
+  | { type: 'build.agent'; id: string; label: string; model: string; state: LaneState; text?: string; page?: string; pages?: string[] }
+  /**
+   * A real screenshot of a page of the running app (`url`: the API path that serves it; `path`: the address photographed; `as`: the demo person it
+   * was photographed as, by email, '' signed out). Older runs send no `as`.
+   */
+  | { type: 'build.shot'; page: string; title?: string; url: string; path?: string; as?: string }
+  /**
+   * The app is running while it is built (the worker started it on build.live): where to open it (by the name Studio is opened by), and the demo
+   * people one can sign in as, one per role. Older runs send no `logins`.
+   */
+  | { type: 'build.app'; webUrl: string; logins?: DemoLogin[] }
   /**
    * The page writers ask Studio to start the app now (a command to the worker, not shown): it is generated with the
    * pages written so far, and each ready page is photographed as it really is, while the others are still written.
@@ -358,13 +396,31 @@ export type SpecCurrent = { jobId: string; at: string; kind: 'plan' | 'build'; t
  * with a field missing (a version apart, a bug) must not stop a page from reading the rest, or take the screen down with it. A `question.done` keeps only the
  * pieces that read (a lead that is not a list of lines is no lead); without its id or its answers it is not one. An `error` is always kept: with no words of its
  * own it says none. A type this page does not know is skipped.
+ * An app's round (plan mode): `say` and `noted` need their words, and `question` its place (a whole number from 0), its tab and its words; a `retract` is always
+ * kept. `questions` needs its id and questions that all read as the round's (`batchQuestionSchema`): one that does not read skips the event, and the page reads
+ * the saved form from the messages instead. `interview.done` needs its id; its summary and decided lines are what reads of them, and it is `ready` only when it says so.
+ * The id of either is the saved message's, which the page keys the round's draft and the run's end by: words, never empty.
  */
 export function readInterviewEvent(raw: unknown): InterviewEvent | null {
   const e = raw as Record<string, unknown> | null;
   const str = (x: unknown): x is string => typeof x === 'string';
   const lines = (x: unknown): x is string[] => Array.isArray(x) && x.every(str);
+  const whole = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x);
+  const messageId = (x: unknown): x is string => str(x) && x.length > 0;
   if (!e || typeof e !== 'object') return null;
   switch (e.type) {
+    case 'say': return str(e.text) ? { type: 'say', text: e.text } : null;
+    case 'noted': return str(e.text) ? { type: 'noted', text: e.text } : null;
+    case 'question': return whole(e.index) && e.index >= 0 && str(e.header) && str(e.text) ? { type: 'question', index: e.index, header: e.header, text: e.text } : null;
+    case 'retract': return { type: 'retract' };
+    case 'questions': {
+      if (!messageId(e.id)) return null;
+      const questions = batchQuestionSchema.array().min(1).safeParse(e.questions);
+      if (!questions.success) return null;
+      return { type: 'questions', id: e.id, batch: whole(e.batch) && e.batch >= 1 ? e.batch : 1, recap: str(e.recap) ? e.recap : '', questions: questions.data };
+    }
+    case 'interview.done':
+      return messageId(e.id) ? { type: 'interview.done', id: e.id, summary: str(e.summary) ? e.summary : '', decided: Array.isArray(e.decided) ? e.decided.filter(str) : [], ready: e.ready === true } : null;
     case 'question.delta':
     case 'interview.thinking': return str(e.text) ? (e as InterviewEvent) : null;
     case 'interview.writing': return str(e.path) ? (e as InterviewEvent) : null;
@@ -389,6 +445,11 @@ export function readInterviewEvent(raw: unknown): InterviewEvent | null {
 
 /** How long an interview run (a turn, or an edit) may take before the API stops it: the page reads the brief again by then. */
 export const INTERVIEW_TURN_LIMIT_MS = 240_000;
+/**
+ * How long one try at an app's read may take (the description, or the answers) before the API stops it: one run writes the whole
+ * Brief, so it gets longer than a turn. A try that runs out is tried once more; then the interview is stalled, with Try again.
+ */
+export const INTERVIEW_READ_LIMIT_MS = 300_000;
 /** What the page adds to the limit before it reads the brief for a run it lost: the API waits up to 1 s for a stopped run to die (`killGroup`), then saves. */
 export const INTERVIEW_RUN_GRACE_MS = 5_000;
 
@@ -419,14 +480,23 @@ export type InterviewEvent =
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
   /** An edit the person wrote into the brief was read and saved (`POST /brief/edits`): `applied` patches. It ends the stream, as `question.done` ends a turn's. */
   | { type: 'edit.done'; applied: number }
-  // the App interview as one form (the batched interview), live: Studio's read-back as it is written, a line for each thing it notes, each question as it is
-  // written; then the saved form (`questions`) and, at the end, `interview.done`
+  // the App interview in plan mode (interview.ts), live: Studio's read-back as it is written, a line for each thing it notes, each question of a round as it is
+  // written; then the saved round (`questions`, the first or a follow-up), or the end (`interview.done`). Either settles the run.
+  /** Studio's read-back of the description, as it is written (each event adds to the words before it). */
   | { type: 'say'; text: string }
+  /** What one change Studio just wrote into the brief says, in plain words (`describePatch`): "People: Front desk, Physio". */
   | { type: 'noted'; text: string }
-  | { type: 'question'; round: number; index: number; question: InterviewQuestion }
-  /** The questions shown while a round was written were refused: they are taken back, a corrected round follows. */
+  /** A question of the round as it is written: its place (from 0), its tab and its words. */
+  | { type: 'question'; index: number; header: string; text: string }
+  /** The questions shown while the round was written were sent back: they are taken away, and a corrected round may follow. */
   | { type: 'retract' }
-  | { type: 'questions'; id: string; batch: number; intro: string; recap: string; questions: InterviewQuestion[] }
-  | { type: 'interview.done'; id: string; summary: string; decided: string[] }
+  /**
+   * A round, saved (the message `id` holds its form): which round it is (`batch`: 1 for the questions after the description, 2 for a
+   * follow-up after the first answers; written as at most `MAX_ROUNDS`, read as any whole number from 1), Studio's read-back and the
+   * questions, each with Studio's pick.
+   */
+  | { type: 'questions'; id: string; batch: number; recap: string; questions: BatchQuestion[] }
+  /** The end, saved (the message `id`): Studio's summary, what it decided for the person, and whether the brief can be approved. */
+  | { type: 'interview.done'; id: string; summary: string; decided: string[]; ready: boolean }
   /** `unsaved`: Studio read the answer and wrote patches that were shown live, but the Brief did not take them (see BRIEF_UNSAVED). */
   | { type: 'error'; message: string; code?: 'unsaved' };

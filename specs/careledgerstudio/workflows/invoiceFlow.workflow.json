@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "ISSUED", "states": ["ISSUED", "PAID", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {"action": "pay", "label": "Pay now", "from": ["ISSUED"], "to": "PAID", "roles": "PATIENT|FRONT_DESK|MANAGER", "effects": [{"set": {"paidAt": "$now"}}]},
+  {"action": "void", "label": "Void", "from": ["ISSUED"], "to": "VOID", "roles": "MANAGER", "pre": {"requireNote": true}, "effects": [{"set": {"voidAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+]}

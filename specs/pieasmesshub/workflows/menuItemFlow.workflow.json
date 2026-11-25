@@ -1,0 +1,28 @@
+{
+  "kind": "stateMachine",
+  "name": "menuItemFlow",
+  "label": "Menu lifecycle",
+  "subject": "MenuItem",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED"],
+  "final": [],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "MESS_MANAGER", "pre": {"requireFields": ["dishes", "price"]}, "effects": [{"set": {"publishedAt": "$now"}}]},
+    {"action": "unpublish", "label": "Back to draft", "from": ["PUBLISHED"], "to": "DRAFT", "roles": "MESS_MANAGER", "effects": [{"set": {"draftAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "bookMeal",
+      "label": "I will eat this meal",
+      "subject": "MenuItem",
+      "roles": "STUDENT",
+      "when": ["PUBLISHED"],
+      "steps": [
+        {"find": "MenuItem", "id": "$row.id", "as": "m"},
+        {"create": "MealBooking", "data": {"menu": "$row.id", "charge": "$m.price", "student": "$actor.studentProfile.id"}, "as": "made"}
+      ],
+      "returns": {"id": "$made.id"},
+      "ui": {"successToast": "Meal marked"}
+    }
+  ]
+}

@@ -1,10 +1,14 @@
 /**
  * The canvas as the Brief made it, for the Build view to start from at Approve (brief-to-build §7.7, one-canvas design §3.8): what
  * is done during the brief is done. `briefSpec` is the Brief's world (its skeleton compiled, with the look and the demo rows made
- * for it) and `briefShown` the Brief beside it: the Brief view draws them, and the Build view's first frame is the same world. `overBrief` is what the canvas draws once the
+ * for it) and `briefShown` the Brief beside it: the Build view lays out the same world. `overBrief` is what the canvas draws once the
  * plan's run is telling it: the plan's part where the plan has told it, the Brief's until then, so a table or a workflow is never
- * gone for the moment between Approve and the plan's first events. `newOnly` keeps of the director's reveal only what the Brief did
- * not draw: the site map's pages and areas the plan brings.
+ * gone for the moment between Approve and the plan's first events.
+ * What the stage plays of it (2026-11-24 plan-mode design §6.5, overturning brief-to-build §7.7 for the Approve run): the interview's
+ * film drew only the app, its parts, its people and the workflows, so at Approve those are done (`unfilmed` keeps the director's
+ * reveal of everything else: the database, the demo data, the look and the site map are performed in their scenes). A run over a
+ * world already built (a change to the plan, a plan approved after it passed) performs none of it: `newOnly` keeps only the site
+ * map's pages and areas the plan brings.
  */
 import type { Brief, DesignTokens } from 'studio-shared';
 import { briefPages } from '@/components/studio/theater/pages';
@@ -61,4 +65,23 @@ export function newOnly(reveal: Record<string, number>, b: Brief): Record<string
   const { pages, surfaces } = briefPages(b);
   const had = new Set([...pages.map((p) => `page:${p.id}`), ...Object.keys(surfaces).map((s) => `area:${s}`)]);
   return Object.fromEntries(Object.entries(reveal).filter(([k]) => (k.startsWith('page:') || k.startsWith('area:')) && !had.has(k)));
+}
+
+/** What the interview's film drew: the workflows (their states, moves and tokens), the lanes they sit in and the one-step actions beside them. */
+const FILMED = /^(flow:|state:|move:|token:|lane:|flows:)|^region:workflows$/;
+
+/**
+ * The director's reveal for the Approve run over the Brief's world (the Build film): what the interview's film drew is there from the start
+ * (left out of the reveal: shown); everything else is performed in its scene, as the director times it. The Brief's own screens are the site
+ * map's until the plan's land, and the film never drew them: hidden until the site map's scene and the plan's frame have both come
+ * (`sitemapAt`: when the site map takes the stage, `frame`: when the plan's first site map landed, null before), so a screen the plan
+ * has no page for is never drawn then taken away; the Brief's areas come with the site map's scene, as its own do.
+ */
+export function unfilmed(reveal: Record<string, number>, b: Brief, sitemapAt: number, frame: number | null = null): Record<string, number> {
+  const out: Record<string, number> = Object.fromEntries(Object.entries(reveal).filter(([k]) => !FILMED.test(k)));
+  const { pages, surfaces } = briefPages(b);
+  const pagesAt = Math.max(sitemapAt, frame ?? Number.POSITIVE_INFINITY);
+  pages.forEach((p, i) => { out[`page:${p.id}`] ??= pagesAt + Math.min(i, 40) * 45; });
+  for (const s of Object.keys(surfaces)) out[`area:${s}`] ??= Math.max(0, sitemapAt - 250);
+  return out;
 }

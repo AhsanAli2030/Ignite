@@ -1,0 +1,1026 @@
+{
+  "version": 2,
+  "app": {"name": "glowdesksalon", "title": "GlowDesk Salon", "description": "A beauty parlour system where staff list and manage the products that customers can browse and buy.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5844, "apiPort": 5845}},
+  "backend": {
+    "roles": [
+      {"name": "STAFF", "label": "Staff", "staff": true, "description": "Lists and updates products and looks after customer orders."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses the products and buys them."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Category",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text?", "sortOrder": "int=0"},
+        "api": {"list": "STAFF|CUSTOMER", "detail": "STAFF|CUSTOMER", "create": "STAFF", "update": "STAFF", "delete": "STAFF"},
+        "ui": {"list": ["name", "description", "sortOrder"], "form": ["name", "description", "sortOrder"], "search": ["name"], "public": ["name", "description", "sortOrder"]},
+        "detail": {"include": {"products": ["name", "sku", "price", "stockQty"]}}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"name": "string", "sku": "string!unique", "category": {"relation": "Category", "onDelete": "Restrict", "inverse": "products"}, "description": "text?", "photo": "image?", "price": "money", "stockQty": "int=0", "active": "boolean=true"},
+        "api": {"list": "STAFF|CUSTOMER", "detail": "STAFF|CUSTOMER", "create": "STAFF", "update": "STAFF", "delete": "STAFF"},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.stockQty": {"gte": 0}}, "message": "Stock cannot be below zero."},
+          {"test": {"$row.price": {"gte": 0}}, "message": "Price cannot be negative."}
+        ],
+        "ui": {
+          "list": ["photo", "name", "sku", "category", "price", "stockQty", "active"],
+          "form": ["name", "sku", "category", "description", "photo", "price", "stockQty", "active"],
+          "search": ["name", "sku"],
+          "public": ["name", "sku", "category", "description", "photo", "price", "stockQty"],
+          "publicKey": "sku",
+          "filters": {}
+        },
+        "publicWhere": {"active": [true]},
+        "detail": {"include": {"orderLines": ["order", "quantity", "unitPrice", "lineTotal"]}}
+      },
+      {
+        "model": "CustomerProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "STAFF|CUSTOMER", "detail": "STAFF|CUSTOMER", "create": "STAFF", "update": "STAFF|CUSTOMER", "delete": "STAFF"},
+        "ui": {"list": ["displayName", "email", "phone"], "form": ["displayName", "email", "phone", "user"], "search": ["displayName", "email"]},
+        "detail": {"include": {"orders": ["reference", "state", "total", "createdAt"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "note": "text?", "total": {"sum": "lines.lineTotal"}, "paidAt": "datetime?", "readyAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "paidAt", "readyAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|CUSTOMER", "detail": "STAFF|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["reference", "customer", "state", "total", "createdAt"], "form": ["note"], "search": ["reference"]},
+        "detail": {"include": {"lines": ["product", "quantity", "unitPrice", "lineTotal"]}}
+      },
+      {
+        "model": "OrderLine",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money", "lineTotal": {"computed": "$row.unitPrice * $row.quantity", "type": "money"}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "LN-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|CUSTOMER", "detail": "STAFF|CUSTOMER", "create": "STAFF|CUSTOMER", "update": "STAFF", "delete": "STAFF"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1."}],
+        "ui": {"list": ["reference", "order", "product", "quantity", "unitPrice", "lineTotal"], "form": ["order", "product", "quantity", "unitPrice"], "search": ["reference"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "STAFF", "roles": "STAFF"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "STAFF"}
+  },
+  "frontend": {
+    "theme": {"font": "figtree", "mode": "dark", "preset": "violet-bloom", "radius": "sm"},
+    "brand": {"name": "GlowDesk Salon", "tagline": "Shade by shade, from our shelf to your hands", "logoIcon": "Sparkles"},
+    "design": {
+      "page": {"wide": "max-w-7xl mx-auto px-4 py-6", "narrow": "max-w-3xl mx-auto px-4 py-6"},
+      "shape": {"buttons": "square", "corners": "square", "shadows": "none"},
+      "colors": {
+        "card": "#3A1510",
+        "dark": {"card": "#321210", "muted": "#421A14", "accent": "#F0C987", "border": "#5E2A20", "primary": "#FF6A45", "background": "#230A07", "foreground": "#F8ECE4", "mutedForeground": "#DEC1B5", "primaryForeground": "#230A07"},
+        "muted": "#4A1D16",
+        "accent": "#F0C987",
+        "border": "#6B2D22",
+        "primary": "#FF5A36",
+        "background": "#2B0E0A",
+        "foreground": "#F6E9E0",
+        "mutedForeground": "#DDBFB2",
+        "primaryForeground": "#2B0E0A"
+      },
+      "header": {"logo": "wordmark", "layout": "classic"},
+      "styles": {"priceTag": "font-bold text-accent tabular-nums", "tillSlip": "bg-card border border-border border-dashed p-4 text-foreground", "shadeCard": "grid grid-cols-2 md:grid-cols-4 gap-px bg-border border border-border", "shadeChip": "inline-flex items-center gap-2 border border-border bg-card px-2 py-1 text-xs uppercase tracking-widest text-foreground", "stockFlag": "inline-block bg-primary text-primary-foreground px-2 py-0.5 text-xs uppercase tracking-widest", "swatchRow": "flex items-center gap-3 border-b border-border py-2 text-foreground", "helpColumn": "text-sm text-muted-foreground max-w-xs", "shelfLabel": "border-l-4 border-primary bg-card pl-3 py-2 text-foreground", "footerStrip": "border-t border-border bg-card text-muted-foreground text-xs uppercase tracking-widest px-4 py-2", "queueTicket": "bg-card border border-border p-3 hover:border-primary text-foreground", "sectionRule": "border-t border-border pt-4 mt-6 text-foreground", "shopHeading": "font-bold text-3xl text-foreground border-b-2 border-primary pb-2 inline-block", "counterStrip": "bg-muted border-b border-border px-4 py-1 text-xs uppercase tracking-widest text-muted-foreground"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "spacing": "compact",
+      "elements": {
+        "card": {
+          "parts": {"root": "border border-border bg-card", "badge": "bg-primary text-primary-foreground uppercase text-xs", "price": "text-accent font-semibold tabular-nums", "title": "font-bold text-foreground"},
+          "variant": "overlay"
+        },
+        "tabs": {
+          "parts": {"tab": "uppercase text-xs tracking-wider", "list": "bg-muted border border-border", "count": "text-accent"},
+          "variant": "segmented"
+        },
+        "board": {
+          "parts": {"tag": "bg-primary text-primary-foreground", "card": "bg-card border border-border hover:border-primary", "count": "text-muted-foreground", "column": "bg-muted/60 border border-border", "columnHeader": "uppercase text-xs tracking-widest text-accent"},
+          "variant": "columns"
+        },
+        "brand": {
+          "parts": {"tagline": "text-muted-foreground text-xs", "wordmark": "font-bold text-foreground"},
+          "variant": "inline"
+        },
+        "chart": {
+          "parts": {"bar": "fill-primary", "root": "bg-card border border-border", "title": "font-bold text-foreground", "total": "text-accent font-bold tabular-nums"},
+          "variant": "split"
+        },
+        "field": {
+          "parts": {"hint": "text-muted-foreground text-xs", "label": "uppercase text-xs tracking-wider text-muted-foreground", "control": "bg-card border border-border", "fieldError": "text-primary"},
+          "variant": "stacked"
+        },
+        "figures": {
+          "parts": {"label": "uppercase text-xs tracking-widest text-muted-foreground", "value": "font-bold text-accent tabular-nums"},
+          "variant": "lead"
+        },
+        "gallery": {
+          "parts": {"tile": "border border-border", "caption": "text-muted-foreground text-xs", "counter": "text-accent"},
+          "variant": "mosaic"
+        },
+        "sideBar": {"parts": {"root": "bg-card border-border text-foreground"}, "variant": "open"},
+        "calendar": {
+          "parts": {"day": "border border-border bg-card", "today": "bg-primary text-primary-foreground", "header": "uppercase text-xs tracking-widest text-accent"},
+          "variant": "grid"
+        },
+        "navLinks": {
+          "parts": {"link": "uppercase text-xs tracking-widest text-muted-foreground hover:text-foreground", "more": "text-muted-foreground"},
+          "variant": "underline"
+        },
+        "dataTable": {
+          "parts": {"card": "bg-card border border-border hover:border-primary", "head": "text-muted-foreground uppercase text-xs tracking-wider", "number": "font-semibold text-accent tabular-nums", "toolbar": "border-b border-border"},
+          "variant": "cards"
+        },
+        "headerBar": {"parts": {"root": "bg-background border-b border-border text-foreground"}, "variant": "sticky"},
+        "mobileNav": {
+          "parts": {"link": "uppercase tracking-widest text-foreground", "note": "text-muted-foreground"},
+          "variant": "sheet"
+        },
+        "emptyState": {
+          "parts": {"root": "border border-dashed border-border bg-card/40", "text": "text-muted-foreground", "title": "font-bold text-foreground"},
+          "variant": "dashed"
+        },
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "root": "border-b border-border pb-3", "title": "font-bold text-foreground", "eyebrow": "text-accent uppercase tracking-widest text-xs"},
+          "variant": "standard"
+        },
+        "accountMenu": {
+          "face": "circle",
+          "panel": "sheet",
+          "parts": {"who": "text-muted-foreground", "item": "text-foreground", "trigger": "border border-border bg-card text-foreground"},
+          "variant": "button",
+          "signedOut": "button"
+        },
+        "notificationCenter": {
+          "parts": {"item": "bg-card border border-border", "time": "text-muted-foreground", "unreadDot": "bg-primary", "groupLabel": "uppercase text-xs tracking-widest text-accent"},
+          "variant": "cards"
+        },
+        "gantt": {"variant": "table"},
+        "attachments": {"variant": "grid"},
+        "schedule": {"variant": "timeline"}
+      },
+      "customCss": ".ds-perforated{border-top:2px dotted var(--ds-accent)}",
+      "typography": {"body": "figtree", "scale": "standard", "labels": "upper", "heading": "zilla-slab", "headingCase": "normal", "headingWeight": 700, "headingTracking": "normal"},
+      "density": "compact",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"STAFF": "order-queue", "CUSTOMER": "shop"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "shop-home", "chrome": {
+        "header": [
+          {"el": "div", "class": "@counterStrip flex items-center justify-between gap-4", "children": [
+            {"el": "span", "class": "truncate", "text": "Open Tue to Sat. Pick up after your appointment"},
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "themeToggle", "variant": "text"},
+              {"el": "a", "to": "sign-in", "text": "Sign in"},
+              {"el": "a", "to": "sign-up", "text": "Join"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-6 px-4 py-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "class": "ml-auto", "variant": "underline", "links": [{"label": "Shop", "to": "shop-home", "exact": true}]},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button", "label": "Sign in to order"},
+              {"el": "mobileNav", "variant": "sheet", "side": "right", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-card mt-16", "children": [
+            {"el": "div", "class": "mx-auto max-w-7xl px-4 py-10 grid gap-8 md:grid-cols-4", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "brand", "variant": "inline", "tagline": true},
+                {"el": "p", "class": "@helpColumn", "text": "An independent beauty parlour. Browse the shelf here, pay and collect at the salon."}
+              ]},
+              {"el": "div", "class": "md:col-span-3", "children": [
+                {"el": "footerLinks", "variant": "columns", "columns": [
+                  {"title": "Shop", "lines": [{"label": "All products", "to": "shop-home"}]},
+                  {"title": "Your account", "lines": [
+                    {"label": "Create an account", "to": "sign-up", "when": "signedOut"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"}
+                  ]},
+                  {"title": "Visit", "lines": [
+                    {"label": "Open Tue to Sat, 9 to 6"},
+                    {"label": "hello@glowdesksalon.dev", "href": "mailto:hello@glowdesksalon.dev"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@footerStrip", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "shop", "menu": "account", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-2", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "themeToggle"}, {"el": "accountMenu"}, {"el": "mobileNav"}]}
+            ]},
+            {"el": "div", "class": "border-t border-border px-4", "children": [
+              {"el": "navLinks", "menu": "account", "variant": "tabs", "phone": "scroll", "label": "Your shop pages"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@footerStrip flex items-center justify-between gap-3", "children": [{"el": "smallPrint", "variant": "inline"}]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "STAFF", "basePath": "/desk", "home": "order-queue", "menu": "desk", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@counterStrip flex items-center justify-between gap-4", "children": [
+              {"el": "span", "text": "Till open · staff counter"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]},
+            {"el": "div", "class": "flex items-center gap-4 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "desk", "label": "Menu"},
+              {"el": "brand", "variant": "inline", "label": "Desk"},
+              {"el": "navLinks", "variant": "underline", "menu": "desk", "label": "Desk", "class": "flex-1 ml-4"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@footerStrip flex items-center justify-between gap-4", "children": [
+            {"el": "smallPrint", "variant": "inline"},
+            {"el": "span", "text": "Shade by shade"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in to order", "page": "sign-in", "icon": "ShoppingBag"}],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "Your details", "page": "my-details", "icon": "IdCard"},
+          {"label": "Sign-in and security", "page": "account-settings", "icon": "ShieldCheck"}
+        ],
+        "STAFF": [{"label": "Sign-in and security", "page": "desk-settings", "icon": "KeyRound"}]
+      }
+    }},
+    "footer": {"note": "© GlowDesk Salon", "about": "Shade by shade, from our shelf to your hands. Pay and collect in the salon.", "columns": [
+      {"title": "Shop", "links": [{"label": "Our products", "page": "shop-home"}]},
+      {"title": "Your account", "links": [
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Create an account", "page": "sign-up"}
+      ]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "Shop", "items": [
+          {"label": "Products", "page": "shop", "icon": "Palette"},
+          {"label": "My orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Counter", "items": [
+          {"label": "Order queue", "page": "order-queue", "icon": "ClipboardList", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Today", "page": "today", "icon": "Sun"},
+          {"label": "Orders", "page": "orders", "icon": "Receipt"}
+        ]},
+        {"label": "Shelf", "items": [
+          {"label": "Products", "page": "products", "icon": "Palette"},
+          {"label": "Categories", "page": "categories", "icon": "Tags"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Customers", "page": "customers", "icon": "Users"},
+          {"label": "People", "page": "people", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Category": {"name": "Category", "plural": "Categories", "icon": "Tags"}, "Product": {"name": "Product", "plural": "Products", "icon": "Palette"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Receipt"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListOrdered"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "We have your order", "icon": "ClipboardList"},
+        "READY": {"text": "Ready to collect", "tone": "warning", "customerText": "Ready for you to collect", "icon": "PackageCheck"},
+        "COLLECTED": {"text": "Paid and collected", "tone": "success", "customerText": "Collected", "icon": "BadgeCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "XCircle"}
+      }},
+      "bands": {"Product.stockQty": [
+        {"lt": 1, "text": "Sold out", "tone": "danger"},
+        {"lt": 6, "text": "Low stock", "tone": "warning"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Product.stockQty": "In stock", "Product.active": "Shown in shop", "Product.sku": "Product code", "Category.sortOrder": "Display order"},
+      "formats": {"Product.photo": {"image": {"size": "md", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "shop-home", "surface": "entry", "path": "/", "title": "Our products", "layout": "wide", "query": {"q": "string", "category": "string"}, "view": [
+        {"el": "section", "class": "py-16 md:py-28 flex flex-col gap-8 max-w-5xl", "children": [
+          {"el": "use", "view": "shadeSwatch"},
+          {"el": "h1", "class": "text-display font-bold text-foreground leading-tight", "text": "Everything on our shelf is something we use on you. Pick it up after your appointment."},
+          {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+            {"el": "a", "to": "sign-in", "class": "bg-primary text-primary-foreground px-5 py-3 uppercase text-xs tracking-widest font-bold", "text": "Sign in to order"},
+            {"el": "a", "to": "sign-up", "class": "text-foreground underline underline-offset-4 uppercase text-xs tracking-widest", "text": "New here? Create an account"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule flex flex-col gap-6 mb-16", "children": [
+          {"el": "h2", "class": "@shopHeading", "text": "Shop the shelf"},
+          {"el": "form", "action": {"query": "shop-home"}, "class": "flex flex-wrap items-end gap-3", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by name or product code", "class": "bg-card border border-border px-3 py-2 min-w-72 text-foreground"},
+            {"el": "button", "action": "submit", "text": "Search", "class": "bg-card border border-border px-4 py-2 uppercase text-xs tracking-widest text-foreground"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+            {"el": "a", "to": "shop-home", "class": "@shadeChip", "text": "All"},
+            {"el": "each", "source": {"entity": "Category", "public": true, "sort": "sortOrder:asc", "limit": 100}, "as": "k", "children": [
+              {"el": "a", "to": {"page": "shop-home", "query": {"category": "$k.id", "q": "$query.q"}}, "class": "@shadeChip", "text": "{$k.name}"}
+            ]}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Category", "public": true, "sort": "sortOrder:asc", "limit": 100},
+          "as": "c",
+          "tag": "div",
+          "class": "flex flex-col gap-20",
+          "children": [
+            {"el": "section", "class": "flex flex-col gap-6", "when": {"any": [{"$query.category": {"isNull": true}}, {"$query.category": "$c.id"}]}, "children": [
+              {"el": "h2", "class": "@shelfLabel font-bold text-2xl", "text": "{$c.name}"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4",
+                "source": {"entity": "Product", "public": true, "filter": {"where": {"category": "$c"}}, "query": {"q": "$query.q"}, "sort": "name:asc", "limit": 100},
+                "as": "p",
+                "children": [
+                  {"el": "card", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.sku}", "price": "$p.price", "ratio": "portrait", "to": {"page": "product-public", "params": {"sku": "$p.sku"}}, "children": [
+                    {"el": "span", "class": "@stockFlag", "text": "Low stock", "when": {"$p.stockQty": {"lt": 6}}}
+                  ]}
+                ]
+              }
+            ]}
+          ],
+          "empty": [
+            {"el": "div", "class": "border border-dashed border-border bg-card/40 p-6 text-muted-foreground", "text": "Nothing on the shelf yet. Check back soon."}
+          ]
+        },
+        {"el": "section", "class": "@tillSlip my-24 flex flex-col gap-4 max-w-2xl", "children": [
+          {"el": "h2", "class": "font-bold text-2xl", "text": "Ready to order?"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Sign in or create a customer account, choose your products and pay when you collect them at the salon."},
+          {"el": "use", "view": "tillPerforation"},
+          {"el": "div", "class": "flex flex-wrap gap-4 items-center", "children": [
+            {"el": "a", "to": "sign-in", "class": "bg-primary text-primary-foreground px-5 py-3 uppercase text-xs tracking-widest font-bold", "text": "Sign in"},
+            {"el": "a", "to": "sign-up", "class": "underline underline-offset-4 uppercase text-xs tracking-widest text-foreground", "text": "Create an account"}
+          ]}
+        ]}
+      ]},
+      {"id": "product-public", "surface": "entry", "path": "/products/[sku]", "title": "{$page.product.name}", "layout": "wide", "load": {"product": {"entity": "Product", "by": {"sku": "$params.sku"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "shop-home", "class": "@counterStrip inline-flex items-center gap-2 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All products"]},
+        {"el": "div", "class": "grid md:grid-cols-2 gap-8", "children": [
+          {"el": "div", "class": "border border-border bg-card", "children": [
+            {"el": "img", "src": "{$page.product.photo.url}", "alt": "{$page.product.name}", "width": 800, "class": "w-full aspect-square object-cover"}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "shadeSwatch"},
+              {"el": "span", "class": "@shadeChip", "text": "{$page.product.category.name}"}
+            ]},
+            {"el": "h1", "class": "@shopHeading", "text": "{$page.product.name}"},
+            {"el": "p", "class": "text-muted-foreground text-xs uppercase tracking-widest", "text": "Code {$page.product.sku}"},
+            {"el": "p", "class": "@priceTag text-4xl", "text": "{money:$page.product.price}"},
+            {"el": "p", "class": "text-foreground", "text": "{$page.product.description}", "when": {"$page.product.description": {"isNull": false}}},
+            {"el": "div", "class": "@swatchRow", "children": [
+              {"el": "span", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "In stock"},
+              {"el": "span", "class": "@priceTag", "text": "{$page.product.stockQty}"},
+              {"el": "span", "class": "@stockFlag", "text": "Low stock", "when": {"$page.product.stockQty": {"lt": 6, "gt": 0}}},
+              {"el": "span", "class": "@stockFlag", "text": "Sold out", "when": {"$page.product.stockQty": {"lt": 1}}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@tillSlip mt-10 flex flex-col md:flex-row md:items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-bold text-2xl text-foreground", "text": "Want to order this?"},
+            {"el": "p", "class": "@helpColumn", "text": "Ordering needs an account. Sign in or join, place your order, then pay and collect it in the salon."}
+          ]},
+          {"el": "div", "class": "flex gap-3", "when": "signedOut", "children": [
+            {"el": "a", "to": {"page": "sign-in"}, "class": "bg-primary text-primary-foreground px-4 py-2 uppercase text-xs tracking-widest", "text": "Sign in to order"},
+            {"el": "a", "to": {"page": "sign-up"}, "class": "border border-border px-4 py-2 uppercase text-xs tracking-widest text-foreground", "text": "Join"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-4 py-10 bg-background [background-image:radial-gradient(circle_at_1px_1px,var(--ds-accent)_1px,transparent_0)] [background-size:22px_22px]", "children": [
+          {"el": "div", "class": "w-full max-w-md bg-card border border-border p-6 space-y-6", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h1", "class": "font-bold text-3xl text-foreground border-b-2 border-primary pb-2 inline-block", "text": "Sign in"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Staff and customers use the same door. Your email and password take you to your own counter or shelf."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "w-full bg-primary text-primary-foreground uppercase text-xs tracking-widest py-3", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "div", "class": "border-t border-dashed border-border pt-4 space-y-2", "children": [
+              {"el": "p", "class": "text-xs uppercase tracking-widest text-accent", "text": "New here?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Create a customer account to order products and collect them in the salon."},
+              {"el": "a", "to": "sign-up", "class": "inline-block text-sm text-foreground underline underline-offset-4", "text": "Create your account"}
+            ]},
+            {"el": "a", "to": "shop-home", "class": "block text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground", "text": "Just browsing? See our products"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center px-4 py-10 bg-background", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "relative w-full max-w-md flex flex-col gap-6", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "@tillSlip flex flex-col gap-5 p-6", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h1", "class": "@shopHeading", "text": "Create your account"},
+                {"el": "p", "class": "@helpColumn", "text": "Tell us your name, email and phone, then pick a password. You can order products online and pay when you collect them in the salon."}
+              ]},
+              {"el": "use", "view": "tillPerforation"},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "shop", "toast": "Welcome to GlowDesk. Have a look at the shelf."}}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground flex flex-wrap gap-2 items-center", "children": [
+              "Already have an account?",
+              {"el": "a", "to": "sign-in", "class": "text-accent uppercase text-xs tracking-widest underline", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shop", "surface": "account", "path": "/account", "title": "Our products", "roles": "CUSTOMER", "layout": "wide", "query": {"q": "string", "category": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Shade card", "title": "Our products", "lead": "Pick from the shelf, place an order, and pay when you collect it in the salon.", "actions": [{"label": "Place an order", "to": "order-new", "icon": "ShoppingBag"}]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[300px_1fr] mt-6", "children": [
+          {"el": "aside", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "text-xs uppercase tracking-widest text-accent", "text": "Your open orders"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "READY"]}, "sort": "createdAt:desc", "limit": 8},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "empty": [
+                {"el": "div", "class": "@tillSlip space-y-2", "children": [
+                  {"el": "p", "class": "text-sm", "text": "Nothing waiting for you."},
+                  {"el": "a", "to": "order-new", "class": "text-sm text-primary underline", "text": "Start an order"}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "@tillSlip hover:border-primary space-y-2", "children": [
+                  {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "strong", "text": "{$o.reference}"},
+                    {"el": "span", "class": "@priceTag", "text": "{money:$o.total}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$o.state", "audience": "customer", "size": "sm"}]},
+                  {"el": "p", "when": {"$o.readyAt": {"isNull": false}}, "class": "text-xs text-muted-foreground", "text": "Ready since {date:$o.readyAt}"},
+                  {"el": "p", "when": {"$o.note": {"isNull": false}}, "class": "text-xs text-muted-foreground", "text": "{$o.note}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "flex flex-wrap gap-4 text-sm", "children": [
+              {"el": "a", "to": "my-orders", "class": "underline text-muted-foreground hover:text-foreground", "text": "All my orders"},
+              {"el": "a", "to": "order-new", "class": "underline text-primary", "text": "New order"}
+            ]}
+          ]},
+          {"el": "section", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "@shopHeading", "text": "Browse products"},
+            {"el": "div", "class": "border-y border-border py-3 space-y-3", "children": [
+              {"el": "form", "action": {"query": "shop"}, "class": "flex flex-wrap items-end gap-3", "children": [
+                {"el": "input", "name": "q", "type": "text", "placeholder": "Search by name or code", "label": "Search"},
+                {"el": "button", "action": "submit", "text": "Search", "class": "bg-primary text-primary-foreground px-4 py-2 text-xs uppercase tracking-widest"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "a", "to": "shop", "class": "@shadeChip hover:border-primary", "text": "All"},
+                {"el": "each", "source": {"entity": "Category", "sort": "sortOrder:asc", "limit": 30}, "as": "c", "children": [
+                  {"el": "a", "to": {"page": "shop", "query": {"category": "$c.id"}}, "class": "@shadeChip hover:border-primary", "text": "{$c.name}"}
+                ]}
+              ]}
+            ]},
+            {"el": "each", "source": {"entity": "Category", "sort": "sortOrder:asc", "limit": 30}, "as": "c", "tag": "div", "class": "space-y-6", "children": [
+              {"el": "div", "class": "space-y-3", "when": {"any": [{"$query.category": {"isNull": true}}, {"$query.category": "$c.id"}]}, "children": [
+                {"el": "h3", "class": "@shelfLabel font-bold", "text": "{$c.name}"},
+                {
+                  "el": "each",
+                  "source": {"entity": "Product", "filter": {"where": {"active": true, "category": "$c.id"}}, "query": {"q": "$query.q"}, "sort": "name:asc", "limit": 60},
+                  "as": "p",
+                  "tag": "div",
+                  "class": "grid gap-4 sm:grid-cols-2 xl:grid-cols-3",
+                  "children": [
+                    {"el": "card", "image": "{$p.photo.url}", "title": "{$p.name}", "subtitle": "{$p.category.name}", "price": "$p.price", "priceNote": "{$p.stockQty} in stock", "ratio": "portrait", "to": {"page": "shop-product", "params": {"id": "$p.id"}}, "children": [
+                      {"el": "span", "when": {"$p.stockQty": {"lt": 6}}, "class": "@stockFlag", "text": "Low stock"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-product", "surface": "account", "path": "/account/products/[id]", "title": "{$page.product.name}", "roles": "CUSTOMER", "layout": "wide", "load": {"product": {"entity": "Product", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "shop", "class": "@shadeChip mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All products"]},
+        {"el": "div", "class": "grid grid-cols-1 md:grid-cols-5 gap-8", "children": [
+          {"el": "div", "class": "md:col-span-2 border border-border bg-card", "children": [
+            {"el": "img", "src": "{$page.product.photo.url}", "alt": "{$page.product.name}", "width": 640, "class": "w-full aspect-square object-cover"}
+          ]},
+          {"el": "div", "class": "md:col-span-3 flex flex-col gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "span", "class": "@shadeChip", "children": [{"el": "use", "view": "shadeSwatch"}, "{$page.product.category.name}"]},
+              {"el": "h1", "class": "@shopHeading text-display mt-3", "text": "{$page.product.name}"}
+            ]},
+            {"el": "div", "class": "flex items-end justify-between border-b border-border pb-3", "children": [
+              {"el": "p", "class": "@priceTag text-4xl", "text": "{money:$page.product.price}"},
+              {"el": "div", "children": [
+                {"el": "span", "class": "@stockFlag", "text": "Low stock", "when": {"$page.product.stockQty": {"lt": 6, "gt": 0}}},
+                {"el": "span", "class": "@stockFlag", "text": "Sold out", "when": {"$page.product.stockQty": {"lt": 1}}},
+                {"el": "p", "class": "text-xs uppercase tracking-widest text-muted-foreground mt-1", "text": "{plural:$page.product.stockQty|# in stock|# in stock}"}
+              ]}
+            ]},
+            {"el": "p", "class": "text-foreground max-w-prose", "text": "{$page.product.description}", "when": {"$page.product.description": {"isNull": false}}},
+            {"el": "div", "class": "@tillSlip flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-xl font-bold", "text": "Order this product"},
+              {"el": "p", "class": "@helpColumn", "text": "Start an order with this product. You pay at the salon when you collect it."},
+              {"el": "use", "view": "tillPerforation"},
+              {"el": "a", "to": "order-new", "class": "inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground px-4 py-2 uppercase tracking-widest text-xs font-bold w-fit", "when": {"$page.product.stockQty": {"gt": 0}}, "children": [{"el": "icon", "icon": "ShoppingBag"}, "Start an order"]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "This product is sold out right now.", "when": {"$page.product.stockQty": {"lt": 1}}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "order-new", "surface": "account", "path": "/account/orders/new", "title": "Place an order", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Pay at the salon", "title": "Place an order", "lead": "Start your order here. You pay in the salon when you collect it."},
+        {"el": "section", "class": "grid grid-cols-1 md:grid-cols-[18rem_1fr] gap-6 mt-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-bold text-xl text-foreground", "text": "Choose your products"},
+            {"el": "p", "class": "@helpColumn mt-1", "text": "What is on the shelf now. Open a product to see its details."}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid grid-cols-2 lg:grid-cols-3 gap-3",
+            "source": {"entity": "Product", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 60},
+            "as": "p",
+            "empty": [
+              {"el": "emptyState", "icon": "Palette", "title": "Nothing on the shelf yet", "text": "Check back soon, or ask at the counter.", "action": {"label": "Back to products", "to": "shop"}}
+            ],
+            "children": [
+              {"el": "card", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category.name}", "meta": "{$p.stockQty} in stock", "price": "$p.price", "ratio": "portrait", "to": {"page": "shop-product", "params": {"id": "$p.id"}}}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "my-8", "children": [{"el": "use", "view": "tillPerforation"}]},
+        {"el": "section", "class": "grid grid-cols-1 md:grid-cols-[18rem_1fr] gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-bold text-xl text-foreground", "text": "Your order"},
+            {"el": "p", "class": "@helpColumn mt-1", "text": "Each line is a product and a quantity. A line total is the unit price times the quantity, and the order total adds the lines up."}
+          ]},
+          {"el": "div", "class": "@tillSlip", "children": [
+            {"el": "p", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Till slip"},
+            {"el": "p", "class": "text-foreground mt-2", "text": "Your lines and total appear on the order once it is placed, and you can follow them under My orders."}
+          ]}
+        ]},
+        {"el": "div", "class": "my-8", "children": [{"el": "use", "view": "tillPerforation"}]},
+        {"el": "section", "class": "grid grid-cols-1 md:grid-cols-[18rem_1fr] gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-bold text-xl text-foreground", "text": "Note and payment"},
+            {"el": "p", "class": "@helpColumn mt-1", "text": "Add a note for the team if you like. Payment is made in the salon."}
+          ]},
+          {"el": "form", "create": "Order", "fields": ["note"], "submit": "Place order", "onDone": {
+            "to": {"page": "my-order", "params": {"id": "$result.id"}},
+            "toast": "Order placed. Pay in the salon when you collect."
+          }}
+        ]},
+        {"el": "p", "class": "mt-6 text-sm", "children": [
+          {"el": "a", "to": "my-orders", "class": "text-accent underline", "text": "See my orders"},
+          " · ",
+          {"el": "a", "to": "shop", "class": "text-accent underline", "text": "Back to products"}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your till slips", "title": "My orders", "lead": "Newest first. Open one to see its lines or cancel it while it is still placed.", "actions": [{"label": "Place an order", "to": "order-new", "icon": "ShoppingBag"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-3 mt-6 md:grid-cols-2",
+          "source": {"entity": "Order", "sort": "createdAt:desc", "limit": 50},
+          "as": "o",
+          "children": [
+            {"el": "div", "class": "@tillSlip relative block hover:border-primary", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "text-xs uppercase tracking-widest text-muted-foreground after:absolute after:inset-0", "text": "{$o.reference}"},
+                {"el": "status", "value": "$o.state", "audience": "customer"}
+              ]},
+              {"el": "p", "class": "@priceTag text-3xl mt-3", "text": "{money:$o.total}"},
+              {"el": "p", "class": "text-xs uppercase tracking-widest text-muted-foreground mt-2", "text": "Placed {date:$o.createdAt}"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "when": {"$o.readyAt": {"isNull": false}}, "text": "Ready since {date:$o.readyAt}"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "when": {"$o.paidAt": {"isNull": false}}, "text": "Paid {date:$o.paidAt}"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "when": {"$o.cancelledAt": {"isNull": false}}, "text": "Cancelled {date:$o.cancelledAt}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "div", "class": "md:col-span-2", "children": [
+              {"el": "emptyState", "icon": "Receipt", "title": "No orders yet", "text": "Pick a few products from the shelf and place your first order. You pay at the salon when you collect.", "action": {"label": "Browse products", "to": "shop"}},
+              {"el": "p", "class": "mt-3 text-sm", "children": [
+                {"el": "a", "to": "order-new", "class": "underline text-accent", "text": "Or go straight to a new order"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.order.reference}", "roles": "CUSTOMER", "layout": "narrow", "load": {"order": {"entity": "Order", "by": {"id": "$params.id"}, "live": 10}}, "view": [
+        {"el": "a", "to": "my-orders", "class": "text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My orders"]},
+        {"el": "section", "class": "@tillSlip mt-4 space-y-4", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-xs uppercase tracking-widest text-accent", "text": "Your order"},
+              {"el": "h1", "class": "text-title font-bold text-foreground border-b-2 border-primary pb-2 inline-block", "text": "{$page.order.reference}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.order.state", "audience": "customer"}]}
+          ]},
+          {"el": "dl", "class": "divide-y divide-border border-y border-border", "children": [
+            {"el": "div", "class": "flex justify-between py-2", "children": [
+              {"el": "dt", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Total"},
+              {"el": "dd", "class": "@priceTag text-lg", "text": "{money:$page.order.total}"}
+            ]},
+            {"el": "div", "class": "flex justify-between py-2", "when": {"$page.order.note": {"isNull": false}}, "children": [
+              {"el": "dt", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Your note"},
+              {"el": "dd", "class": "text-sm text-foreground text-right max-w-xs", "text": "{$page.order.note}"}
+            ]},
+            {"el": "div", "class": "flex justify-between py-2", "when": {"$page.order.readyAt": {"isNull": false}}, "children": [
+              {"el": "dt", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Ready since"},
+              {"el": "dd", "class": "text-sm text-foreground", "text": "{datetime:$page.order.readyAt}"}
+            ]},
+            {"el": "div", "class": "flex justify-between py-2", "when": {"$page.order.paidAt": {"isNull": false}}, "children": [
+              {"el": "dt", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Paid and collected"},
+              {"el": "dd", "class": "text-sm text-foreground", "text": "{datetime:$page.order.paidAt}"}
+            ]},
+            {"el": "div", "class": "flex justify-between py-2", "when": {"$page.order.cancelledAt": {"isNull": false}}, "children": [
+              {"el": "dt", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Cancelled"},
+              {"el": "dd", "class": "text-sm text-foreground", "text": "{datetime:$page.order.cancelledAt}"}
+            ]}
+          ]},
+          {"el": "p", "class": "@helpColumn", "text": "You pay in the salon when you collect. You can cancel until we mark the order ready.", "when": {"$page.order.state": "PLACED"}},
+          {"el": "use", "view": "tillPerforation"},
+          {"el": "div", "class": "flex justify-end", "when": {"$page.order.state": "PLACED"}, "children": [
+            {"el": "button", "action": {"transition": "orderFlow.cancelByCustomer", "record": "$page.order"}, "text": "Cancel my order", "pendingText": "Cancelling…", "class": "border border-border px-4 py-2 text-xs uppercase tracking-widest text-foreground hover:border-primary", "onDone": {"to": "my-orders", "toast": "Your order was cancelled."}}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-xl font-bold text-foreground mb-3", "text": "What you ordered"},
+          {"el": "each", "source": {"entity": "OrderLine", "filter": {"where": {"order": "$page.order"}}, "limit": 100}, "as": "l", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "This order has no lines."}], "children": [
+            {"el": "div", "class": "@swatchRow justify-between", "children": [
+              {"el": "a", "to": {"page": "shop-product", "params": {"id": "$l.product.id"}}, "class": "font-bold text-foreground hover:text-accent", "text": "{$l.product}"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$l.quantity} × {money:$l.unitPrice}"},
+              {"el": "span", "class": "@priceTag", "text": "{money:$l.lineTotal}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-details", "surface": "account", "path": "/account/details", "title": "Your details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Your details", "lead": "The salon uses these to reach you about your orders."},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-3 mt-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-bold text-lg text-foreground", "text": "Name and phone"},
+            {"el": "p", "class": "@helpColumn mt-1", "text": "Change how we greet you and the number we call when an order is ready."},
+            {"el": "p", "class": "@helpColumn mt-3", "text": "Email on file: {$page.me.email}"}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.me", "fields": ["displayName", "phone"], "submit": "Save details", "onDone": {"to": "shop", "toast": "Details saved"}}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [{"el": "use", "view": "tillPerforation"}]},
+        {"el": "div", "class": "flex flex-wrap gap-4 text-xs uppercase tracking-widest", "children": [
+          {"el": "a", "to": "shop", "class": "text-accent underline", "text": "Back to the shop"},
+          {"el": "a", "to": "account-settings", "class": "text-accent underline", "text": "Password and sign-in security"}
+        ]}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "account-settings", "surface": "account", "path": "/account/settings", "title": "Sign-in and security", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Sign-in and security", "lead": "Keep your sign-in safe and see where you are signed in."},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "font-bold text-xl text-foreground", "text": "Your sign-in details"},
+          {"el": "p", "class": "@helpColumn mt-1 mb-3", "text": "Change your password and email address, and turn two-step sign-in on or off."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "div", "class": "my-8", "children": [{"el": "use", "view": "tillPerforation"}]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "font-bold text-xl text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@helpColumn mt-1 mb-3", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "div", "class": "my-8", "children": [{"el": "use", "view": "tillPerforation"}]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "font-bold text-xl text-foreground", "text": "Close your account"},
+          {"el": "p", "class": "@helpColumn mt-1 mb-3", "text": "You will be asked to confirm before your customer account is closed."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "order-queue", "surface": "desk", "path": "/desk", "title": "Order queue", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Counter", "title": "Order queue", "lead": "New orders wait on the left. Mark them ready, then take payment at the till when the customer collects.", "actions": [
+          {"label": "All orders", "to": "orders", "variant": "outline"},
+          {"label": "Today", "to": "today", "variant": "ghost"}
+        ]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Waiting to be prepared", "entity": "Order", "state": ["PLACED"]},
+          {"label": "Ready at the till", "entity": "Order", "state": ["READY"]},
+          {"label": "Collected in 30 days", "entity": "Order", "state": ["COLLECTED"], "period": "30d"}
+        ]},
+        {"el": "div", "class": "@sectionRule", "children": [{"el": "board", "source": {"entity": "Order"}}]}
+      ]},
+      {"id": "today", "surface": "desk", "path": "/desk/today", "title": "Today", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Counter", "title": "Today", "lead": "What is waiting at the till, what is running low, and how the week is going."},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6", "children": [
+          {"el": "section", "class": "lg:col-span-2 @tillSlip", "children": [
+            {"el": "h2", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Waiting at the till"},
+            {"el": "div", "class": "flex items-end gap-4 my-3", "children": [
+              {"el": "div", "class": "text-primary font-bold tabular-nums", "children": [
+                {"el": "stat", "class": "text-display", "source": {"entity": "Order", "filter": {"state": ["PLACED", "READY"]}}}
+              ]},
+              {"el": "p", "class": "text-muted-foreground pb-3", "text": "orders placed or ready, not yet collected"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "READY"]}, "sort": "createdAt:asc", "limit": 6},
+              "as": "o",
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Nothing waiting. New orders show up here as customers place them."}
+              ],
+              "children": [
+                {"el": "a", "class": "@swatchRow justify-between", "to": {"page": "order", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "span", "class": "font-bold", "text": "{$o.reference}"},
+                  {"el": "span", "class": "text-muted-foreground flex-1", "text": "{$o.customer}"},
+                  {"el": "span", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "{$o.state}"},
+                  {"el": "span", "class": "@priceTag", "text": "{money:$o.total}"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "inline-block mt-4 text-xs uppercase tracking-widest text-primary", "to": "order-queue", "text": "Open the order queue"}
+          ]},
+          {"el": "section", "class": "@shelfLabel", "children": [
+            {"el": "h2", "class": "text-xs uppercase tracking-widest text-muted-foreground mb-2", "text": "Products running low"},
+            {"el": "each", "tag": "div", "source": {"entity": "Product", "filter": {"where": {"active": true}}, "sort": "stockQty:asc", "limit": 6}, "as": "p", "empty": [{"el": "p", "class": "text-muted-foreground", "text": "Stock looks healthy."}], "children": [
+              {"el": "a", "class": "@swatchRow justify-between", "to": {"page": "product", "params": {"id": "$p.id"}}, "children": [
+                {"el": "span", "class": "flex-1", "text": "{$p.name} · {$p.sku}"},
+                {"el": "span", "class": "@stockFlag", "when": {"$p.stockQty": {"lt": 6}}, "text": "Low"},
+                {"el": "span", "class": "@priceTag", "text": "{$p.stockQty}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@sectionRule grid grid-cols-1 lg:grid-cols-2 gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-xs uppercase tracking-widest text-muted-foreground mb-2", "text": "Takings per week"},
+            {"el": "chart", "source": {"entity": "Order", "filter": {"state": ["COLLECTED"]}, "limit": 100}, "field": "total", "date": "paidAt", "by": "week", "periods": 8, "format": "money", "title": "Takings per week", "compare": true},
+            {"el": "a", "class": "text-xs uppercase tracking-widest text-primary", "to": "orders", "text": "All orders"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-xs uppercase tracking-widest text-muted-foreground mb-2", "text": "Best-selling products"},
+            {"el": "each", "tag": "div", "source": {"entity": "OrderLine", "sort": "quantity:desc", "limit": 8}, "as": "l", "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No collected orders yet, so no best sellers."}], "children": [
+              {"el": "div", "class": "@swatchRow justify-between", "children": [
+                {"el": "span", "class": "flex-1", "text": "{$l.product}"},
+                {"el": "span", "class": "text-muted-foreground", "text": "× {$l.quantity}"},
+                {"el": "span", "class": "@priceTag", "text": "{money:$l.lineTotal}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex gap-4 mt-3", "children": [
+              {"el": "a", "class": "text-xs uppercase tracking-widest text-primary", "to": "products", "text": "Products"},
+              {"el": "a", "class": "text-xs uppercase tracking-widest text-primary", "to": "order-lines", "text": "Order lines"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "orders", "surface": "desk", "path": "/desk/orders", "title": "Orders", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every order in the salon, newest first"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "reference",
+          "fields": ["customer", "total", "createdAt"],
+          "rowLink": {"page": "order"}
+        }}
+      ]},
+      {"id": "order", "surface": "desk", "path": "/desk/orders/[id]", "title": "Order {$page.order.reference}", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "Items, total and the next step for this order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["product", "quantity", "unitPrice", "lineTotal"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "desk", "path": "/desk/order-lines", "title": "Order lines", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every product and quantity across all orders"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "OrderLine",
+          "titleField": "reference",
+          "fields": ["order", "product", "quantity"],
+          "rowLink": {"page": "order-line"}
+        }}
+      ]},
+      {"id": "order-line", "surface": "desk", "path": "/desk/order-lines/[id]", "title": "Order line {$page.orderLine.reference}", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "order-lines", "label": "Order lines"}, "title": "{$page.r.reference}", "lead": "One product on one order"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "products", "surface": "desk", "path": "/desk/products", "title": "Products", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything the salon sells, with price and stock", "actions": [{"label": "New product", "to": "product-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Product",
+          "titleField": "name",
+          "fields": ["photo", "sku", "category"],
+          "image": "photo",
+          "rowLink": {"page": "product"}
+        }}
+      ]},
+      {"id": "product", "surface": "desk", "path": "/desk/products/[id]", "title": "{$page.product.name}", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "title": "{$page.r.name}", "lead": "Details, price and stock for this product", "actions": [
+          {"label": "Edit", "to": {"page": "product-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orderLines",
+            "columns": ["order", "quantity", "unitPrice", "lineTotal"],
+            "title": "Order lines"
+          }}
+        ]}
+      ]},
+      {"id": "product-new", "surface": "desk", "path": "/desk/products/new", "title": "Add a product", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "lead": "List something new for customers to buy"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "List something new for customers to buy"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "create",
+              "fields": ["name", "sku", "category", "description", "photo", "price", "stockQty", "active"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "product-edit", "surface": "desk", "path": "/desk/products/[id]/edit", "title": "Edit product", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "lead": "Update price, stock or what customers see"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update price, stock or what customers see"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "sku", "category", "description", "photo", "price", "stockQty", "active"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "categories", "surface": "desk", "path": "/desk/categories", "title": "Categories", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The groups products are shelved under", "actions": [{"label": "New category", "to": "category-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Category",
+          "titleField": "name",
+          "fields": ["description", "sortOrder"]
+        }}
+      ]},
+      {"id": "category-new", "surface": "desk", "path": "/desk/categories/new", "title": "Add a category", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "A new group for the shelf"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "A new group for the shelf"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Category",
+              "mode": "create",
+              "fields": ["name", "description", "sortOrder"],
+              "onSuccess": {"page": "categories"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "category-edit", "surface": "desk", "path": "/desk/categories/[id]/edit", "title": "Edit category", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "Category", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Rename or reorder this group"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Rename or reorder this group"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Category",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "description", "sortOrder"],
+              "onSuccess": {"page": "categories"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who signed up to buy from the salon"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "CustomerProfile",
+          "titleField": "displayName",
+          "fields": ["email", "phone"],
+          "rowLink": {"page": "customer"}
+        }}
+      ]},
+      {"id": "customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "{$page.customerProfile.displayName}", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "title": "{$page.r.displayName}", "lead": "Contact details and every order this customer made"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "state", "total", "createdAt"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Who can sign in", "lead": "Staff and customer accounts, and the invitations still waiting."},
+        {"el": "section", "class": "@sectionRule", "label": "Accounts", "children": [
+          {"el": "div", "class": "flex items-center gap-3 mb-3", "children": [
+            {"el": "use", "view": "shadeSwatch"},
+            {"el": "h2", "class": "text-xl font-bold", "text": "Accounts"}
+          ]},
+          {"el": "p", "class": "@helpColumn mb-4", "text": "Review staff and customer accounts, change a role, pause an account or send a reset link."},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "use", "view": "tillPerforation"},
+        {"el": "section", "class": "@sectionRule", "label": "Invitations", "children": [
+          {"el": "div", "class": "flex items-center gap-3 mb-3", "children": [
+            {"el": "use", "view": "shadeSwatch"},
+            {"el": "h2", "class": "text-xl font-bold", "text": "Invitations"}
+          ]},
+          {"el": "p", "class": "@helpColumn", "text": "Invite new staff or customers from the account list above. Invitations that haven't been accepted appear with the accounts, where you can withdraw them."}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "STAFF", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Sign-in and security", "roles": "STAFF", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your login", "title": "Sign-in and security", "lead": "Keep your own access to the till safe."},
+        {"el": "section", "class": "@sectionRule", "label": "Your account", "children": [
+          {"el": "h2", "class": "text-xl font-bold mb-1", "text": "Your account"},
+          {"el": "p", "class": "@helpColumn mb-4", "text": "Change your password, email and two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]}
+        ]},
+        {"el": "use", "view": "tillPerforation"},
+        {"el": "section", "class": "@sectionRule", "label": "Where you're signed in", "children": [
+          {"el": "h2", "class": "text-xl font-bold mb-1", "text": "Where you're signed in"},
+          {"el": "p", "class": "@helpColumn mb-4", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "shadeSwatch": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 8, "y": 8, "fill": "primary", "kind": "rect", "width": 80, "height": 56},
+            {"x": 8, "y": 64, "fill": "card", "kind": "rect", "width": 80, "height": 24, "stroke": "border", "strokeWidth": 2},
+            {"x1": 20, "x2": 60, "y1": 76, "y2": 76, "kind": "line", "stroke": "mark", "strokeWidth": 3}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "tillPerforation": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x1": 4, "x2": 92, "y1": 48, "y2": 48, "kind": "line", "stroke": "mark", "strokeWidth": 3, "strokeDasharray": "4 6"},
+            {"r": 5, "cx": 4, "cy": 48, "fill": "background", "kind": "circle", "stroke": "border", "strokeWidth": 2},
+            {"r": 5, "cx": 92, "cy": 48, "fill": "background", "kind": "circle", "stroke": "border", "strokeWidth": 2}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 py-24 flex flex-col gap-4", "children": [
+        {"el": "h1", "class": "@shopHeading", "text": "This shelf is empty"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The page you wanted isn't in the salon. Head back to the products."},
+        {"el": "a", "to": "shop-home", "class": "@stockFlag w-fit", "text": "Back to the shop"}
+      ]}
+    ]
+  }
+}

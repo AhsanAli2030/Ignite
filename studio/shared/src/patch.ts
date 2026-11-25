@@ -30,6 +30,11 @@ export const BRIEF_MOVED = 'The brief changed while you were approving it. Have 
  * new version, and the plan would be made from the brief without it.
  */
 export const BRIEF_READING = 'Studio is still reading your last answer. Approve the brief once it has asked its next question.';
+/**
+ * An app's brief was approved, or words were sent as a change, while a round of Studio's questions waits for its answers (409): the
+ * answers (or Let Studio decide, which keeps Studio's picks) come first, so nothing is built from a brief the answers would still change.
+ */
+export const BRIEF_ASKING = 'Answer Studio’s questions first, or let Studio decide.';
 /** An interview turn's patches could not be saved (the turn's `error` event, code `unsaved`). */
 export const BRIEF_UNSAVED = 'Studio couldn’t save that to the brief.';
 /** Any write to an archived project (409): it is read-only, on the server as in the page. */

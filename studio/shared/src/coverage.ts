@@ -1,6 +1,11 @@
 /**
- * Coverage: how complete a Brief is, per dimension. Deterministic, so the interview steers by it
- * and the Approve gate can trust it; the model never scores itself.
+ * Coverage: how complete a Brief is, per dimension. Deterministic, so the Approve gate can trust it; the model never
+ * scores itself. Since the app interview became plan mode (2026-11-24: ask first, then plan, with at most two rounds of
+ * questions) it no longer paces an app's questions: once the answers are in, the interviewer writes professional defaults for
+ * what nobody said, which reach `APPROVE_AT` on their own, so for an app coverage is the line a buildable Brief crosses, not a
+ * measure of what the person said. The per-turn pacing below (`STAGES`, `DEPTH_QUESTIONS`, `questionsLeft`) stays exported:
+ * older per-turn interviews were paced by it, and the website interview, still one question a turn, paces itself the same
+ * way (site/coverage.ts). `APPROVE_AT` and the dimensions are unchanged, and a Brief's `modules` count in none of them.
  */
 import type { Brief, DEPTHS } from './brief';
 import { isBlocked, lint } from './lint';
@@ -29,13 +34,18 @@ const filled = (...xs: string[]) => xs.filter((x) => x.trim().length > 0).length
 
 export const APPROVE_AT = 85;
 
-/** Whether an app's brief can be reviewed and approved: coverage at `APPROVE_AT` and nothing blocking. One definition for the API's `briefReady`, the count of questions left, and the interviewer's wrap-up. */
+/**
+ * Whether an app's brief can be reviewed and approved: coverage at `APPROVE_AT` and nothing blocking. One definition for the API's
+ * `briefReady`, the count of questions left, and the interviewer's finish (plan mode asks first and writes the plan after the answers,
+ * so a Brief is this only once its last run has written it whole).
+ */
 export const briefReady = (b: Brief, cov: Coverage = coverage(b)) => cov.total >= APPROVE_AT && !isBlocked(lint(b));
 
 /**
- * The interview's agenda: the order a consultant would cover things in. The interview asks within
+ * The per-turn interview's agenda: the order a consultant would cover things in. The interview asks within
  * the first stage that isn't done, so design and demo data come last instead of whenever their
- * weight happens to be the largest gap.
+ * weight happens to be the largest gap. An app's plan-mode interview asks by none of it: it writes the whole
+ * Brief in the order its film tells it (the app, its parts, its people, then each part's work).
  */
 export const STAGES = [
   { key: 'business', label: 'Understanding the business', dims: ['purpose'] },
@@ -71,7 +81,10 @@ export function stageOf(b: Brief, cov: Coverage = coverage(b)): Stage {
   return { key: last.key, label: last.label, number: of, of, focus: null };
 }
 
-/** Questions per interview depth, `[least, most]`: the interviewer paces to it, and the Brief head counts against it. */
+/**
+ * Questions per interview depth, `[least, most]`: the per-turn interviewer paced to it, and the Brief head counted against it. An app
+ * in plan mode asks at most `MAX_QUESTIONS` (interview.ts) whatever the depth.
+ */
 export const DEPTH_QUESTIONS = { quick: [4, 6], standard: [8, 12], thorough: [15, 20] } as const satisfies Record<(typeof DEPTHS)[number], readonly [number, number]>;
 
 /**
@@ -81,6 +94,7 @@ export const DEPTH_QUESTIONS = { quick: [4, 6], standard: [8, 12], thorough: [15
  * are two questions; each of the brief's open questions counts 1), at least the depth's least number of questions less those answered,
  * and never below 1 until it is ready.
  * ponytail: a heuristic. If it reads off, tune the weights here; no model call is needed.
+ * A per-turn count: an app in plan mode has no "more questions" to count (its Brief head shows none).
  */
 export function questionsLeft(b: Brief, answered: number): number {
   const cov = coverage(b);

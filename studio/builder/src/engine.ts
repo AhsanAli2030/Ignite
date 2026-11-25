@@ -6,7 +6,10 @@
  *   while the model is still working. Every token is billed to ANTHROPIC_API_KEY.
  * - `runClaudeCode`: the Agent SDK, which starts a Claude Code process on the Claude subscription logged in on this machine. It is slower to start.
  *
- * Both say what the model is writing as it writes its tool calls (`onWriting`, src/writing.ts), from the raw stream events.
+ * Both say what the model is writing as it writes its tool calls (`onWriting`, src/writing.ts), from the raw stream events, and, for a run that asks for
+ * them, the rest of what streams (`onSay`, `onTool`, `onPatch`, `onQuestion`: the app interview's read-back, the start of each call, each whole patch and
+ * each whole question of a round). The Claude API engine ends a run as soon as it has what it came for (`done`); Claude Code does too for a run that asks for
+ * it (`endOnDone`, the app's interview), so no model turn is paid only to hear that its last call worked.
  *
  * `engineFor()` picks one from STUDIO_CLAUDE_AUTH (src/auth.ts). The model and the effort come from the environment (src/models.ts), never from here.
  */
@@ -18,7 +21,7 @@ import { z } from 'zod';
 import { estimateCost, lastSentence, spendOf, thoughtSayable, type ModelSpend } from 'studio-shared';
 import { claudeAuth, claudeEnv } from './auth.ts';
 import { effort, model } from './models.ts';
-import { writingWatch, type Writing } from './writing.ts';
+import { writingWatch, type WatchMore, type Writing } from './writing.ts';
 
 /** What a tool says back to the model: text, and whether the call failed. */
 export type ToolReply = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -56,9 +59,18 @@ export function engineTool<Shape extends z.ZodRawShape>(name: string, descriptio
 }
 
 /**
- * `onWriting`: what the model is writing, said as it writes it: each patch of `update_brief` once its object is whole in the streamed input, and the question when `ask`
- * starts (see src/writing.ts). Always before the tool runs: it says nothing of what the tool will do.
- * `done`: the run has what it came for (the question was asked and previewed), checked after each model turn once its tools have run.
+ * `onWriting`: what the model is writing, said as it writes it: each patch of `update_brief` once its object is whole in the streamed input, and a call that ends
+ * a run when it starts (`ask`, `ask_batch`, `finish`; see src/writing.ts). Always before the tool runs: it says nothing of what the tool will do.
+ * The four below are for a run that wants more of the stream (the app's interview in plan mode); a run that leaves them out is told what it always was:
+ * `onSay`: a piece of text the model writes outside its tool calls, as it is written (`block` keeps two blocks apart, of one reply or of two);
+ * `onTool`: a tool call starts (every call, by its name);
+ * `onPatch`: one patch of `update_brief`, the moment it is whole (as written, not yet checked);
+ * `onQuestion`: one question of `ask_batch`, the moment it is whole (its place in the round, and the question as written, not yet checked).
+ * `done`: the run has what it came for (the interviewer's round of questions or its finish; the website's question asked and previewed), checked after each
+ * model turn once its tools have run: the run then ends there.
+ * `endOnDone`: on Claude Code, `done` is also checked after each tool call, and the query ends right after the call that made it true (`endWhenDone`), instead
+ * of the model reading that call's answer and closing with a word of its own. The app's interview asks for it; the website's leaves it out and runs as it
+ * always did (the Claude API engine ends after the model turn either way).
  */
 export type EngineRun = {
   system: string;
@@ -68,8 +80,16 @@ export type EngineRun = {
   signal: AbortSignal;
   onThinking: (sentence: string) => void;
   onWriting: (writing: Writing) => void;
+  onSay?: (delta: string, block: string) => void;
+  onTool?: (name: string) => void;
+  onPatch?: (raw: unknown) => void;
+  onQuestion?: (index: number, raw: unknown) => void;
   done: () => boolean;
+  endOnDone?: boolean;
 };
+
+/** The rest of the stream a run asked for (see `EngineRun`), as the reader of the stream takes it. */
+const moreOf = (r: EngineRun): WatchMore => ({ tool: r.onTool, text: r.onSay, patch: r.onPatch, question: r.onQuestion });
 
 /** `ok` is false exactly when `stopped` says why the run ended early. `costUsd` is null for a model with no price. */
 export type EngineResult = { ok: boolean; turns: number; spend: ModelSpend[]; costUsd: number | null; stopped?: 'refusal' | 'turns' | 'auth' | 'error'; message?: string };
@@ -95,7 +115,7 @@ function thinkingRelay(say: (sentence: string) => void, now: () => number) {
   };
 }
 
-/** Most the model may write in one reply: an interview turn writes a few hundred tokens, so this is only a ceiling. */
+/** Most the model may write in one reply: a reply writes one part of a Brief (a few thousand tokens at most), so this is only a ceiling. */
 const MAX_OUTPUT = 32_000;
 
 const KEY_REFUSED = 'The Claude API key was refused. Check ANTHROPIC_API_KEY in studio/api/.env.';
@@ -161,7 +181,8 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
     }, { signal: r.signal });
 
     for await (const stream of runner) {
-      const watch = writingWatch(r.onWriting);
+      // a reader for each reply, numbered by the turns before it, so the blocks of two replies are never taken for one
+      const watch = writingWatch(r.onWriting, moreOf(r), turns);
       stream.on('thinking', (_piece, thinking) => relay(thinking));
       stream.on('streamEvent', (event) => watch.feed(event));
       const reply = await stream.finalMessage();
@@ -175,8 +196,9 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
       if (reply.stop_reason === 'refusal') return end('refusal', reply.stop_details?.explanation ?? 'The model declined to answer.');
       if (reply.stop_reason === 'end_turn' || reply.stop_reason === 'stop_sequence') return end();
       if (reply.stop_reason !== 'tool_use') return end('error', `The model stopped early (${reply.stop_reason}).`);
-      // A reply's calls run together or not at all: `ask` closes the brief, so a good `ask` must never run beside an `update_brief` that failed. Each call of a reply with a bad one
-      // is answered with what failed and how to send them again; the model's next reply does. That costs a model turn, so it is bounded by `maxTurns` like any other.
+      // A reply's calls run together or not at all: the call that ends a run (`ask_batch`, `finish`, the website's `ask`) closes the brief, so a good one must never
+      // run beside an `update_brief` that failed. Each call of a reply with a bad one is answered with what failed and how to send them again; the model's next reply
+      // does. That costs a model turn, so it is bounded by `maxTurns` like any other.
       refused = refusals(reply.content.filter((b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === 'tool_use'), byName, watch.torn);
 
       await runner.generateToolResponse();   // runs the calls now; the runner sends these results with the next turn
@@ -228,11 +250,23 @@ const resultText = (c: unknown): string => (typeof c === 'string' ? c : Array.is
 /** What the person is told when Claude Code has no account to use. */
 const NOT_SIGNED_IN = 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.';
 
+/**
+ * What ends a Claude Code run once it has what it came for, for a run that asks for it (`endOnDone`): after each tool call (`PostToolUse`), when
+ * `done()` is true, the hook answers `continue: false`, and the query ends right after that call's answer instead of sending it back to the model for
+ * a closing word (a whole model turn, read from the cache, paid only to hear "ok"). The result still arrives, with its usage, as for any other run
+ * (probed 2026-11-05, see agent.ts `endAfter`). A call refused by its handler leaves `done()` false, so the model still gets to send it again.
+ */
+const endWhenDone = (r: EngineRun): Options['hooks'] => ({
+  PostToolUse: [{ hooks: [async () => (r.done() ? { continue: false, stopReason: 'finished' } : {})] }],
+});
+
 /** One interview turn on Claude Code (the Agent SDK) and the Claude subscription logged in here: the run as it was before the API engine, with its thinking said as the API engine says it. */
 export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
   const abort = new AbortController();
   r.signal.addEventListener('abort', () => abort.abort(), { once: true });
   if (r.signal.aborted) abort.abort();
+  // the run was ended by `endWhenDone` and has what it came for (only a run that asked for that hook: any other ends as it always did)
+  const endedDone = () => r.endOnDone === true && r.done();
 
   const options: Options = {
     model: model('INTERVIEW'),
@@ -242,6 +276,7 @@ export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
     tools: [], // no built-in tools at all: only the ones below
     mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: r.tools.map((t) => tool(t.name, t.description, t.schema.shape, t.handler as never)) }) },
     allowedTools: r.tools.map((t) => `mcp__studio__${t.name}`),
+    ...(r.endOnDone ? { hooks: endWhenDone(r) } : {}),
     strictMcpConfig: true,
     permissionMode: 'default',
     thinking: { type: 'adaptive', display: 'summarized' },
@@ -253,7 +288,8 @@ export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
   };
 
   const relay = thinkingRelay(r.onThinking, Date.now);
-  const watch = writingWatch(r.onWriting);
+  // one reader for the whole run: each reply's `message_start` keeps its blocks apart from the last one's
+  const watch = writingWatch(r.onWriting, moreOf(r));
   let thinking = '';
   let result: EngineResult | null = null;
   try {
@@ -270,7 +306,8 @@ export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
           if (b.type === 'tool_result' && b.is_error) process.stderr.write(`[engine] a call was sent back: ${resultText(b.content).replace(/\s+/g, ' ').slice(0, 240)}\n`);
         }
       } else if (m.type === 'result') {
-        const ok = m.subtype === 'success';
+        // a run ended by `endWhenDone` has what it came for, however the SDK names the way it stopped
+        const ok = m.subtype === 'success' || endedDone();
         result = { ok, turns: m.num_turns, spend: spendOf(m.modelUsage), costUsd: m.total_cost_usd, ...(ok ? {} : { stopped: m.subtype === 'error_max_turns' ? 'turns' as const : 'error' as const }) };
       }
     }
@@ -278,6 +315,8 @@ export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
     if (r.signal.aborted) return { ok: false, turns: 0, spend: [], costUsd: null, stopped: 'error', message: 'Stopped.' };
     const msg = (e as Error).message ?? String(e);
     process.stderr.write(`[engine] ${msg}\n`);
+    // a run that already has what it came for is not undone by the way its query ended (`endWhenDone` stopped it)
+    if (endedDone()) return result ?? { ok: true, turns: 0, spend: [], costUsd: null };
     const signedOut = /login|auth|credential|401|403/i.test(msg);
     return { ok: false, turns: 0, spend: [], costUsd: null, stopped: signedOut ? 'auth' : 'error', message: signedOut ? NOT_SIGNED_IN : msg };
   }

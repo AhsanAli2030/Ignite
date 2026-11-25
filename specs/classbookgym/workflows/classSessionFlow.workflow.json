@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "classSessionFlow", "label": "Class lifecycle", "subject": "ClassSession", "initial": "SCHEDULED", "states": ["SCHEDULED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "complete", "label": "Finish class", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TRAINER", "effects": [{"set": {"completedAt": "$now"}}]},
+  {"action": "cancel", "label": "Cancel class", "from": ["SCHEDULED"], "to": "CANCELLED", "roles": "TRAINER", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}], "ui": {"confirm": "Cancel this class for everyone booked?", "danger": true}}
+]}

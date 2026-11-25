@@ -537,7 +537,7 @@ export function useWakePreview(slug: string) {
   });
 }
 
-export type SettingsPatch = { limits?: Partial<Settings['limits']>; concurrency?: number; review?: boolean; interview?: InterviewPatch };
+export type SettingsPatch = { limits?: Partial<Settings['limits']>; concurrency?: number; review?: boolean; savedLooksOnly?: boolean; interview?: InterviewPatch };
 
 /**
  * Changes settings. Only what was sent is taken from the answer, so two writes to different settings that cross on the way
@@ -557,6 +557,7 @@ export function useUpdateSettings() {
         if (body.limits) next.limits = { ...old.limits, ...Object.fromEntries(Object.keys(body.limits).map((k) => [k, s.limits[k as keyof Settings['limits']]])) };
         if (body.concurrency !== undefined) next.concurrency = s.concurrency;
         if (body.review !== undefined) next.review = s.review;
+        if (body.savedLooksOnly !== undefined) next.savedLooksOnly = s.savedLooksOnly;
         // the model and the effort are separate writes: each takes only its own part of the answer
         if (body.interview) {
           next.interview = { ...old.interview, env: s.interview.env, models: s.interview.models, set: { ...old.interview.set } };
@@ -749,7 +750,10 @@ export function useExploreAgain(slug: string) {
   });
 }
 
-/** Runs an app interview's pending step again (a failed run), or wraps up an older one-question-at-a-time interview. */
+/**
+ * Runs an app interview's read again (Try again: a read that stalled), or wraps up an older one-question-at-a-time interview in one read ("Finish the brief"). It answers
+ * at once with the project (`thinking`); the read runs in the background, and the page follows it with followInterview. 409 for anything else, or while Studio is busy.
+ */
 export function useRetryInterview(slug: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -807,7 +811,10 @@ async function* streamed(path: string, text: string, signal?: AbortSignal, more:
   for await (const f of frames(res)) { const e = readInterviewEvent(f); if (e) yield e; else console.warn('Studio skipped an interview event it could not read:', JSON.stringify(f)?.slice(0, 200)); }
 }
 
-/** Sends the answers to an app interview's round; Studio records them in the background (follow it with followInterview). */
+/**
+ * Sends the answers to an app interview's round, all at once (a question left out keeps Studio's pick); Studio reads them in the background and answers at once with the
+ * project (`thinking`, interview `working`): the page follows the read with followInterview. A 409 is Studio busy, or a round that was already answered.
+ */
 export async function sendAnswers(slug: string, body: AnswersBody): Promise<Project> {
   return call<Project>(`/projects/${slug}/answers`, { method: 'POST', body: JSON.stringify(body) });
 }
@@ -815,9 +822,11 @@ export async function sendAnswers(slug: string, body: AnswersBody): Promise<Proj
 /**
  * Sends an answer and yields the interview's streamed events. `pick`: what the answer picked of the question `message` (an `option`, several `options`, or a
  * `value`: studio-shared `AnswerPick`), so the server applies the effects it stored for it, when they still apply; without it, or when they do not, the words are read as typed.
+ * An app's words are taken by where its interview stands (a change to the brief once it is done, more of the description while it is stalled); `target`: the piece they
+ * point at, which a change is made to (a website's answer sends none).
  */
-export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSignal; pick?: AnswerPick } = {}) =>
-  streamed(`/projects/${slug}/messages`, text, opts.signal, opts.pick ? { pick: opts.pick } : {});
+export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSignal; pick?: AnswerPick; target?: Target } = {}) =>
+  streamed(`/projects/${slug}/messages`, text, opts.signal, { ...(opts.pick ? { pick: opts.pick } : {}), ...(opts.target ? { target: opts.target } : {}) });
 
 /**
  * Follows the interview run under way for the project (its opening, or a turn another page or tab started) and yields its events: all it has sent so far, then
@@ -888,7 +897,8 @@ function openJob(id: string, onEvent: (e: StoredJobEvent) => void, onLive?: (e: 
       }
       last = Math.max(last, e.seq);
       onEvent(e);
-      if (e.type === 'done') { over = true; stream.close(); }
+      // a `late` done is followed by the last pictures until `late.done`
+      if ((e.type === 'done' && !e.late) || e.type === 'late.done') { over = true; stream.close(); }
     };
     stream.onerror = () => { if (stream.readyState === EventSource.CLOSED && !over) timer = window.setTimeout(open, Math.min(15_000, 1000 * 2 ** tries++)); };
   };

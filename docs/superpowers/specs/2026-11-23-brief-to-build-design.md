@@ -5,6 +5,8 @@ Date: 2026-11-23. Branch: `abdulrehman/2026-11-23-brief-to-build`, cut from the 
 
 ## 1. The ruling
 
+*Superseded by `2026-11-24-plan-mode-interview-and-film-design.md` (for apps: the interview is one read and at most one round of questions, and what is made while the brief is made is prepared out of sight, then shown in the Build's film).*
+
 The person's words: "we would also want to remove the plan step as we would like to go from the brief to build and
 skip the unnecessary plan step and do the things in the canvas that we do in the plan step during the brief so that
 we get fast things and things done while we are making brief." Also: the interview is ours (one question a turn); the
@@ -60,6 +62,8 @@ buildable in one run:
 - No schema change. The statuses stay; `SPEC_READY` is passed through in an instant, or is an old project's.
 
 ### 3.3 The web: three views (`studio/web`)
+
+*Superseded by `2026-11-24-plan-mode-interview-and-film-design.md` (for apps the Brief view is the canvas alone, playing the interview film, with the brief in a drawer at `?sheet=brief`; websites keep this section's split).*
 
 **Views and status** (`lib/studio/views.ts`, the frame, Home, the command menu):
 
@@ -323,6 +327,8 @@ Seen and left, for the person or for a later piece:
   Removed: the sweep scene of a live app's Plan view (the old link opens Build, which is swept).
 
 ### 7.7 The Build view starts as the Brief's canvas (`8df492e2`)
+
+*Superseded by `2026-11-24-plan-mode-interview-and-film-design.md` (at Approve the Build performs what the film never drew: the database, the demo data, the look, then the site map, each gated on its real event; only the workflows carry over as done, and plan edits still perform nothing).*
 
 Found by the journey's rehearsal: at Approve the Build view drew the map again from nothing (every piece raw, every
 record at 0, no look), a second after the Brief view had shown it all planned and in the look. Behind a look still

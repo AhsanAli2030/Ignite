@@ -1,20 +1,26 @@
 'use client';
 
-/** The controls that are a dial: a line with stops, least to most (`scale`), and a number in a range (`number`). The send button says the answer in words. */
+/**
+ * The controls that are a dial: a line with stops, least to most (`scale`), and a number in a range (`number`). The send button says the answer in words; a form
+ * that sends the control (`take`) has its own buttons, and takes what the dial shows instead.
+ */
 import { useRef, useState } from 'react';
 import { answerText, type AskControl } from 'studio-shared';
 import { AnswerSend, pressed } from '@/components/kiln/answer';
 import { Dial, type DialHandle } from '@/components/kiln/dial';
-import { leaveAs, leftAs, lower, useKeys, usePreview, type Ctl } from './shared';
+import type { Sent } from './index';
+import { leaveAs, leftAs, lower, useKeys, usePreview, useTake, type Ctl } from './shared';
 
-export function Scale({ line, control, locked, enter, answer, preview, root, answered }: Ctl) {
+export function Scale({ line, control, locked, enter, answer, preview, root, answered, take }: Ctl) {
   const n = line.options.length;
   const [stop, setStop] = useState(() => leftAs<number>(line.id) ?? Math.max(0, line.at.indexOf(control.kind === 'scale' ? control.at : 0)));
   const [swap, setSwap] = useState(false);   // the read-out changes with a fade, unless a key moved the thumb
   const dial = useRef<DialHandle>(null);
   usePreview(preview, locked, answered, [stop]);
-  // a thumb that is being dragged when the answer goes ends where it is, so the read-out stays what was sent
-  const send = (from: HTMLElement | null) => { dial.current?.drop(); leaveAs(line.id, stop); answer({ text: answerText(control, line.options, { option: stop }) ?? line.options[stop], pick: { option: stop }, from }); };
+  // the stop, as the answer: a thumb that is being dragged when it goes ends where it is, so the read-out stays what was sent, and it is left to come back there
+  const asAnswer = (): Sent => { dial.current?.drop(); leaveAs(line.id, stop); return { text: answerText(control, line.options, { option: stop }) ?? line.options[stop], pick: { option: stop }, from: null }; };
+  const send = (from: HTMLElement | null) => answer({ ...asAnswer(), from });
+  useTake(take, locked ? null : asAnswer);
   useKeys(root, locked ? null : (e) => {
     const k = +e.key;
     if (k >= 1 && k <= n) { dial.current?.set(k - 1, false); return true; }
@@ -35,7 +41,7 @@ export function Scale({ line, control, locked, enter, answer, preview, root, ans
           </div>
         )}
       />
-      <AnswerSend text={`Choose ${lower(line.options[stop])}`} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />
+      {!take && <AnswerSend text={`Choose ${lower(line.options[stop])}`} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />}
     </>
   );
 }
@@ -45,7 +51,7 @@ const tidy = (v: number) => Math.round(v * 1e6) / 1e6;
 /** Whether what is typed is a number: not empty, not a lone "-" or ".". */
 const readable = (t: string) => t !== '' && Number.isFinite(Number(t));
 
-export function Count({ line, control, locked, enter, answer, root }: Ctl) {
+export function Count({ line, control, locked, enter, answer, root, take }: Ctl) {
   const { min, max, step, value, unit, marks = [] } = control as Extract<AskControl, { kind: 'number' }>;
   const count = Math.round((max - min) / step) + 1;
   const idx = (v: number) => Math.max(0, Math.min(count - 1, Math.round((v - min) / step)));
@@ -58,12 +64,15 @@ export function Count({ line, control, locked, enter, answer, root }: Ctl) {
   const bad = typed !== null && !readable(typed);   // empty, or not a number: there is nothing to send
   const n = typed !== null && !bad ? tidy(Number(typed)) : val(stop);   // a number between the stops, or outside them, is kept as typed
   const text = answerText(control, [], { value: n }) ?? '';
-  const send = (from: HTMLElement | null) => {
-    if (bad) return;
+  // the number, as the answer (none while it is not one: nothing to send): a thumb being dragged ends where it is, and it is left to come back as it was, at its stop or as typed
+  const asAnswer = (): Sent | null => {
+    if (bad) return null;
     dial.current?.drop();
     leaveAs(line.id, { stop, typed });
-    answer({ text, pick: n >= min && n <= max ? { value: n } : null, from });   // out of range: the words only, nothing is applied
+    return { text, pick: n >= min && n <= max ? { value: n } : null, from: null };   // out of range: the words only, nothing is applied
   };
+  const send = (from: HTMLElement | null) => { const s = asAnswer(); if (s) answer({ ...s, from }); };
+  useTake(take, locked ? null : asAnswer);
   useKeys(root, locked ? null : (e) => { if (e.key === 'Enter') { send(null); return true; } });
   /** What the field may hold: digits; a leading minus only when the range goes below 0; a point only when a step is not whole. A paste is cut down to that. */
   const clean = (raw: string) => {
@@ -103,7 +112,7 @@ export function Count({ line, control, locked, enter, answer, root }: Ctl) {
           </div>
         )}
       />
-      <AnswerSend text={bad ? 'Type a number' : text} blocked={bad} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />
+      {!take && <AnswerSend text={bad ? 'Type a number' : text} blocked={bad} locked={locked} enter={enter} onPress={(e) => send(pressed(e))} />}
     </>
   );
 }

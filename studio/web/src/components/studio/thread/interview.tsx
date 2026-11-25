@@ -6,7 +6,7 @@
  * an answer, the wait (`AskThink` and a row for each piece it writes, `Made`); and "Approve the brief" when the brief is ready. Once the brief is approved the answers are
  * listed or folded as they always were.
  *
- * `useInterviewHost` (the frame, once) runs the turns: every answer the person sends Studio while drafting (the composer, a
+ * `useTurnsHost` (through `useInterviewHost`: the frame, once) runs the turns: every answer the person sends Studio while drafting (the composer, a
  * picked answer) is one turn, one at a time. Words they write into the brief (a sentence of their own, "Take out: …") are an
  * `edit`, on the same chain, so the two never interleave: no thread line, and the open question stays open. While either streams,
  * `live` is the Brief with its patches applied, so the brief and the map change as Studio writes; the server's copy takes over
@@ -23,6 +23,10 @@
  * the brief, the map and Cinder come alive with no code of their own. Until then the open question is not answerable (held, locked, while the page finds out whether
  * that run has asked it already; when it has, only its previews are taken from the stream), and an answer sent meanwhile is refused (409).
  * A stream that cannot be opened leaves the poll: the thread says Studio is reading until the project stops saying so.
+ *
+ * That is a website's interview (`useTurnsHost`, `TurnsInterview`). An app's reads its description at once, asks first and then plans, in two rounds at most (plan mode:
+ * docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md): its host is batch-host.ts and its thread batch-interview.tsx. `useInterviewHost` and
+ * `Interview` keep their names for the frame and pick one or the other by the project's kind; both hosts give the Brief view the same fields.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
@@ -36,6 +40,7 @@ import type { Message, Project } from '@/lib/mock/studio/schemas';
 import { StreamDropped, followInterview, keys, sendAnswer, useApproveBrief, useBrief, useJobs, useMessages, useProject, useSiteBrief } from '@/lib/studio/api';
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
+import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
 import { lookStateOf } from '@/lib/studio/brief-prep';
 import { useLookAgain } from '@/lib/studio/use-look-again';
@@ -46,10 +51,12 @@ import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, pieces
 import { countOf } from './plan';
 import { readEdit, type EditOutcome } from './read-edit';
 import { useSettle } from './settle';
+import { useBatchHost, type BatchState } from './batch-host';
+import { BatchInterview } from './batch-interview';
 
 export type { Line };
 
-type Turn = {
+export type Turn = {
   you: string;
   /** What the answer picked (by the question's own suggestions, `PickOf`), or none for the person's own words, "Decide for me", and an answer that is not what its control says it is. */
   picked?: PickOf;
@@ -95,18 +102,21 @@ const middleOf = (el: HTMLElement) => { const r = el.getBoundingClientRect(); re
 /** A piece's name stays this long, so a batch of patches does not flicker through the line. */
 const NAME_MS = 600;
 /** What Studio thought before a question, kept beside it while it is the open one (it is not stored: a reload has none). */
-type Thought = { id: string; secs: number; sum: string };
+export type Thought = { id: string; secs: number; sum: string };
 
 /** `brief` with a streamed patch applied; a patch that does not apply leaves it as it is (the server's copy comes when the stream ends). */
-function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0], site: boolean): Brief | SiteBrief {
+export function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0], site: boolean): Brief | SiteBrief {
   const patch = patchOfEvent(e);
   if (!patch) return brief;
   try { return site ? applySitePatch(brief as SiteBrief, patch) : applyPatch(brief as Brief, patch); } catch { return brief; }
 }
 
 
-/** `giveBack`: words the page could not keep (a sentence that did not save) go back to the composer, with the piece they pointed at. */
-export function useInterviewHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void) {
+/**
+ * A website's interview, one question a turn (an app's is `useBatchHost`; `useInterviewHost` picks). Inert with no project (`p` undefined: an app's, or one not read yet).
+ * `giveBack`: words the page could not keep (a sentence that did not save) go back to the composer, with the piece they pointed at.
+ */
+export function useTurnsHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void) {
   const qc = useQueryClient();
   const messagesRead = useMessages(slug);
   const { data: messages } = messagesRead;
@@ -442,10 +452,23 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     read: messages ? null : readOf(messagesRead),
     /** The conversation was read and a later read failed: it may be old. */
     stale: messages ? readOf(messagesRead) : null,
+    /** An app's interview in plan mode (batch-host.ts): its round, its card and its runs. A website has none. */
+    batch: null as BatchState | null,
   };
 }
 
-export type InterviewHost = ReturnType<typeof useInterviewHost>;
+/**
+ * The interview's host, for the frame (once): an app's (`useBatchHost`, plan mode) or a website's (`useTurnsHost`, one question a turn), by the project's kind. Both
+ * are always called, each inert for the other kind, so the hooks keep their order while the project loads and when its kind is first known.
+ */
+export function useInterviewHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void): InterviewHost {
+  const app = p?.kind === 'APP';
+  const turns = useTurnsHost(slug, app ? undefined : p, giveBack);
+  const batch = useBatchHost(slug, app ? p : undefined, giveBack);
+  return app ? batch : turns;
+}
+
+export type InterviewHost = ReturnType<typeof useTurnsHost>;
 export const InterviewContext = createContext<InterviewHost | null>(null);
 export function useInterview(): InterviewHost {
   const iv = useContext(InterviewContext);
@@ -515,9 +538,18 @@ function LookRow({ b, slug, again }: { b: Brief; slug: string; again: ReturnType
   );
 }
 
-/** The interview's part of the thread. */
-export function Interview({ project: p, setView, onShow }: { project: Project | undefined; setView: (v: View) => void; /** A piece is being shown in the Brief: where the Brief is behind a tab (a phone), it comes forward. */ onShow?: () => void }) {
+type InterviewProps = { project: Project | undefined; setView: (v: View) => void; /** A piece is being shown in the Brief: where the Brief is behind a tab (a phone), it comes forward. */ onShow?: () => void };
+
+/** The interview's part of the thread: an app's (plan mode: its round, the approval with what is ready) or a website's (one question a turn), by the project's kind. */
+export function Interview(props: InterviewProps) {
+  const { batch } = useInterview();
+  return props.project?.kind === 'APP' && batch ? <BatchInterview {...props} batch={batch} /> : <TurnsInterview {...props} />;
+}
+
+/** A website's interview in the thread, one question a turn. */
+export function TurnsInterview({ project: p, setView, onShow }: InterviewProps) {
   const { slug, thread, turn: t, answering, ask, setPreview, read, away, waitTask, pieces, show, spoken } = useInterview();
+  const { openBrief } = useWorkspace();   // every "show me the brief" here opens it to read (an app's drawer over its canvas, a website's Brief view)
   const approve = useApproveBrief(slug);
   // what will be built, and what the interview left undecided (it goes to the build with the approval): the card says both (the Brief's own read: no request of its own)
   const card = p?.status === 'DRAFTING' && p.briefReady, site = p?.kind === 'SITE';
@@ -571,7 +603,7 @@ export function Interview({ project: p, setView, onShow }: { project: Project | 
   const openMade = (key: string) => {
     const m = t?.made.find((x) => x.key === key);
     if (m) show(m);
-    setView('brief');
+    openBrief();
     onShow?.();
   };
 
@@ -591,7 +623,7 @@ export function Interview({ project: p, setView, onShow }: { project: Project | 
         // the plan is made: a few answers are listed as site-plan.html lists them (each opens the Brief); more, and every later stage, fold into one line
         ? answered.length > 0
           ? PLANNING.includes(p.status) && answered.length <= LISTED
-            ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} full q={x.q} a={x.a} onClick={() => setView('brief')} />)}</div></>
+            ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} full q={x.q} a={x.a} onClick={openBrief} />)}</div></>
             : <AnsweredFold full items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
           : thread.first && <YouMsg text={thread.first} />
         // while the interview goes on every answer stays in sight, as a chip: what a person said is never put away while they are still saying it
@@ -617,7 +649,7 @@ export function Interview({ project: p, setView, onShow }: { project: Project | 
           )
           : <StudioLine key={line.id} text={line.text} />)}
       {p?.briefApproved ? (
-        <ApprovalCard kind="brief" state="done" title="The brief is ready to build" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={() => setView('brief')} />
+        <ApprovalCard kind="brief" state="done" title="The brief is ready to build" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={openBrief} />
       ) : p?.status === 'DRAFTING' && p.briefReady && (
         <ApprovalCard
           kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} held={again.making ? 'Approve when the new look is ready' : undefined} enter={readyAtFirst === false}

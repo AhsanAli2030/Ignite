@@ -84,8 +84,8 @@ const frameLine = (p: ScreenPage) => `- \`${p.id}\` ${p.path} · ${p.surface}${p
 export async function mapSite(o: {
   brief: Brief; plan: ScreensPlan; entities: RawEntity[]; workflows: RawWorkflow[];
   onMap: (id: string, map: PageMap) => void; onProgress?: (mapped: number, total: number) => void;
-  /** each mapper's progress, for the agents on the Build page */
-  onLane?: (lane: { id: string; label: string; state: 'working' | 'done' | 'failed'; text: string }) => void;
+  /** each mapper's progress, for the agents on the Build page; `pages`: its pages by id, in the order it maps them */
+  onLane?: (lane: { id: string; label: string; state: 'working' | 'done' | 'failed'; text: string; pages: string[] }) => void;
   /** the pages a writer designs (the rest are built straight from the plan, and need no map) */
   only?: (p: ScreenPage) => boolean;
 }): Promise<number> {
@@ -98,10 +98,11 @@ export async function mapSite(o: {
     const laneId = `map-${n}`;
     const label = n.startsWith('again-') ? `Site map · again ${n.slice(6)}` : `Site map ${n}`;
     const names = pages.map((p) => p.title.replace(/\{[^}]*\}/g, '').trim() || p.id);
-    o.onLane?.({ id: laneId, label, state: 'working', text: `Mapping ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}` });
+    const ids = pages.map((p) => p.id);
+    o.onLane?.({ id: laneId, label, state: 'working', text: `Mapping ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`, pages: ids });
     const finish = () => {
       const got = pages.filter((p) => mapped.has(p.id)).length;
-      o.onLane?.({ id: laneId, label, state: got ? 'done' : 'failed', text: got === pages.length ? `${got} page${got === 1 ? '' : 's'} mapped` : `${got} of ${pages.length} mapped` });
+      o.onLane?.({ id: laneId, label, state: got ? 'done' : 'failed', text: got === pages.length ? `${got} page${got === 1 ? '' : 's'} mapped` : `${got} of ${pages.length} mapped`, pages: ids });
     };
     const agent: Agent = {
       name: `mapper ${n}`, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: pages.length * 2 + 4, system,

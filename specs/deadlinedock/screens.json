@@ -1,0 +1,1097 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for everyone, with a link to create a member account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to TaskFlow",
+            "intent": "Members and admins enter their email and password to reach their work.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "email"
+              ]
+            },
+            "links": [
+              "dashboard"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New here? Create a member account",
+            "intent": "People without an account go to the join page to sign up as a member.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join TaskFlow",
+      "kind": "auth",
+      "about": "Members create their own account with name, email and password",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new member enters their name, email and password to register and land on the dashboard.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "dashboard"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard",
+      "surface": "work",
+      "path": "/work",
+      "title": "Dashboard",
+      "kind": "dashboard",
+      "about": "Launcher home of section tiles (Tasks, Board, Projects, Comments, Files, plus People for admins) with a donut chart of completed, pending and overdue tasks, the next tasks due, and the notification bell showing changes to tasks",
+      "custom": true,
+      "components": [
+        "notificationCenter",
+        "donutChart"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "section-tiles",
+            "title": "Where to work",
+            "intent": "Launcher tiles that open each area of work: Tasks, Board, Projects, Comments, Files, and People for admins.",
+            "links": [
+              "tasks",
+              "task-board",
+              "projects",
+              "comments",
+              "files",
+              "people"
+            ]
+          },
+          {
+            "id": "task-status",
+            "title": "Done, pending and overdue",
+            "intent": "Donut chart showing how many of your visible tasks are completed, pending and overdue, so you see where work stands at a glance.",
+            "shows": {
+              "entity": "Task",
+              "fields": [
+                "reference",
+                "title",
+                "priority",
+                "dueDate",
+                "completedAt",
+                "inProgressAt"
+              ],
+              "filter": "tasks the person can see, counted as done, pending (not done, deadline not passed) and overdue (deadline passed, not done)"
+            },
+            "links": [
+              "tasks"
+            ]
+          },
+          {
+            "id": "next-due",
+            "title": "Next tasks due",
+            "intent": "The upcoming tasks with the nearest deadlines, to open one and start or finish it.",
+            "shows": {
+              "entity": "Task",
+              "fields": [
+                "title",
+                "project.name",
+                "assignee.displayName",
+                "priority",
+                "dueDate"
+              ],
+              "filter": "tasks not done that the person can see, soonest deadline first, overdue highlighted, limited to the next few"
+            },
+            "actions": [
+              "startTask",
+              "completeTask"
+            ],
+            "links": [
+              "task",
+              "tasks",
+              "task-new"
+            ]
+          },
+          {
+            "id": "task-changes",
+            "title": "Changes to tasks",
+            "intent": "The notification bell and its list of recent changes to tasks (assigned to you, started, done, reopened), with unread marked, to open the task or the full inbox.",
+            "links": [
+              "notifications",
+              "task"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "task-board",
+      "surface": "work",
+      "path": "/work/board",
+      "title": "Task board",
+      "roles": "ADMIN|MEMBER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Kanban board of tasks in To do, In progress and Done columns; move cards between steps; search and filter by project, person, priority and deadline",
+      "lead": "Every task by step, so you see what is moving and what is stuck",
+      "empty": "No tasks match yet. Create a task to start the board.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "board-filters",
+            "title": "Find tasks",
+            "intent": "Search by title and narrow the board by project, person, priority and deadline.",
+            "shows": {
+              "entity": "Task",
+              "fields": [
+                "title",
+                "project.name",
+                "assignee.displayName",
+                "priority",
+                "dueDate"
+              ],
+              "filter": "tasks this person can see; narrowed by search text, project, assignee, priority and deadline"
+            }
+          },
+          {
+            "id": "board-columns",
+            "title": "Board",
+            "intent": "See tasks in To do, In progress and Done columns and move each card to its next step.",
+            "shows": {
+              "entity": "Task",
+              "fields": [
+                "title",
+                "project.name",
+                "assignee.displayName",
+                "priority",
+                "dueDate"
+              ],
+              "filter": "tasks this person can see, grouped into To do, In progress and Done columns, overdue ones highlighted, by deadline"
+            },
+            "actions": [
+              "startTask",
+              "completeTask",
+              "reopenTask"
+            ],
+            "links": [
+              "task",
+              "task-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tasks",
+      "surface": "work",
+      "path": "/work/tasks",
+      "title": "All tasks",
+      "roles": "ADMIN|MEMBER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task you can see: search by title, filter by project, person, priority and state, with overdue tasks highlighted",
+      "lead": "Every task on your projects, with overdue ones flagged",
+      "empty": "No tasks yet. Create the first task for a project."
+    },
+    {
+      "id": "task-new",
+      "surface": "work",
+      "path": "/work/tasks/new",
+      "title": "New task",
+      "roles": "ADMIN|MEMBER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task with title, project, assignee from that project, priority and deadline",
+      "lead": "Set what needs doing, who does it and by when"
+    },
+    {
+      "id": "task",
+      "surface": "work",
+      "path": "/work/tasks/[id]",
+      "title": "Task",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task with its facts, start, mark done, reopen and assign actions, comment thread, file drop for uploading attachments, and history",
+      "lead": "The task, its discussion, files and history in one place",
+      "custom": true,
+      "components": [
+        "fileDrop"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "task-summary",
+            "title": "Task",
+            "intent": "See the task's facts and move it along: start, mark done, reopen, or assign it to someone on the project.",
+            "shows": {
+              "entity": "Task",
+              "fields": [
+                "reference",
+                "title",
+                "description",
+                "project.name",
+                "assignee.displayName",
+                "priority",
+                "dueDate",
+                "inProgressAt",
+                "completedAt"
+              ],
+              "filter": "the task being opened"
+            },
+            "actions": [
+              "startTask",
+              "completeTask",
+              "reopenTask",
+              "assignTask"
+            ],
+            "links": [
+              "task-edit",
+              "project",
+              "tasks"
+            ]
+          },
+          {
+            "id": "task-comments",
+            "title": "Comments",
+            "intent": "Read the conversation on this task and follow each comment.",
+            "shows": {
+              "entity": "Comment",
+              "fields": [
+                "author.displayName",
+                "body",
+                "postedAt"
+              ],
+              "filter": "comments on this task, oldest first"
+            },
+            "links": [
+              "comment-new",
+              "comment"
+            ]
+          },
+          {
+            "id": "task-files",
+            "title": "Files",
+            "intent": "Drop in attachments for this task and open the ones already attached.",
+            "shows": {
+              "entity": "TaskFile",
+              "fields": [
+                "label",
+                "file",
+                "uploadedBy.displayName",
+                "uploadedAt"
+              ],
+              "filter": "files attached to this task, newest first"
+            },
+            "links": [
+              "file-new",
+              "file"
+            ]
+          },
+          {
+            "id": "task-history",
+            "title": "History",
+            "intent": "Follow what happened to the task: when it was started and when it was completed.",
+            "shows": {
+              "entity": "Task",
+              "fields": [
+                "reference",
+                "inProgressAt",
+                "completedAt",
+                "assignee.displayName"
+              ],
+              "filter": "the task being opened"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "task-edit",
+      "surface": "work",
+      "path": "/work/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "ADMIN|MEMBER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Change a task's title, description, assignee, priority or deadline",
+      "lead": "Update the details of this task"
+    },
+    {
+      "id": "comments",
+      "surface": "work",
+      "path": "/work/comments",
+      "title": "Comments",
+      "roles": "ADMIN|MEMBER",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Recent comments on tasks you can see, newest first, with task and author; open the task",
+      "lead": "The latest discussion across your tasks",
+      "empty": "No comments yet. Open a task to start the discussion."
+    },
+    {
+      "id": "comment-new",
+      "surface": "work",
+      "path": "/work/comments/new",
+      "title": "New comment",
+      "roles": "ADMIN|MEMBER",
+      "kind": "form",
+      "entity": "Comment",
+      "about": "Write a comment on a chosen task",
+      "lead": "Add a note to a task's discussion"
+    },
+    {
+      "id": "comment",
+      "surface": "work",
+      "path": "/work/comments/[id]",
+      "title": "Comment",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "Comment",
+      "about": "One comment in full with its author, time and a link to its task",
+      "lead": "A single note from a task's discussion"
+    },
+    {
+      "id": "files",
+      "surface": "work",
+      "path": "/work/files",
+      "title": "Files",
+      "roles": "ADMIN|MEMBER",
+      "kind": "list",
+      "entity": "TaskFile",
+      "about": "Files attached to tasks you can see, with task, uploader and date",
+      "lead": "Every document and picture attached to your tasks",
+      "empty": "No files yet. Attach one from a task."
+    },
+    {
+      "id": "file-new",
+      "surface": "work",
+      "path": "/work/files/new",
+      "title": "Upload a file",
+      "roles": "ADMIN|MEMBER",
+      "kind": "form",
+      "entity": "TaskFile",
+      "about": "Attach a named file to a chosen task",
+      "lead": "Attach a document or picture to a task"
+    },
+    {
+      "id": "file",
+      "surface": "work",
+      "path": "/work/files/[id]",
+      "title": "File",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "TaskFile",
+      "about": "One attached file with its name, task, uploader and date, to open or download",
+      "lead": "An attachment and where it belongs"
+    },
+    {
+      "id": "projects",
+      "surface": "work",
+      "path": "/work/projects",
+      "title": "Projects",
+      "roles": "ADMIN|MEMBER",
+      "kind": "list",
+      "entity": "Project",
+      "about": "Projects you belong to (admins see all) with state, dates and task count",
+      "lead": "The bodies of work you take part in",
+      "empty": "No projects yet. Admins create projects and add people to them."
+    },
+    {
+      "id": "project",
+      "surface": "work",
+      "path": "/work/projects/[id]",
+      "title": "Project",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "Project",
+      "about": "One project with its dates, people and tasks; admins can mark completed, reopen or archive",
+      "lead": "The project, its team and its tasks"
+    },
+    {
+      "id": "project-new",
+      "surface": "work",
+      "path": "/work/projects/new",
+      "title": "New project",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Admins create a project with name, description, start and due dates",
+      "lead": "Start a new body of work for the team"
+    },
+    {
+      "id": "project-edit",
+      "surface": "work",
+      "path": "/work/projects/[id]/edit",
+      "title": "Edit project",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Admins change a project's name, description and dates",
+      "lead": "Update the details of this project"
+    },
+    {
+      "id": "notifications",
+      "surface": "work",
+      "path": "/work/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|MEMBER",
+      "kind": "inbox",
+      "about": "Changes to tasks: assigned to you, started, done or reopened, newest first, with unread marked"
+    },
+    {
+      "id": "profile",
+      "surface": "work",
+      "path": "/work/profile",
+      "title": "Your profile",
+      "roles": "ADMIN|MEMBER",
+      "kind": "form",
+      "entity": "MemberProfile",
+      "about": "Edit your own name, job title and photo",
+      "lead": "How your teammates see you"
+    },
+    {
+      "id": "settings",
+      "surface": "work",
+      "path": "/work/settings",
+      "title": "Settings",
+      "roles": "ADMIN|MEMBER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password and email, turn two-step sign-in on or off, or close your account.",
+            "links": [
+              "profile"
+            ]
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "See the devices and browsers signed in to your account and sign out the ones you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-desk",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Admin",
+      "roles": "ADMIN",
+      "kind": "home",
+      "about": "Launcher home of tiles for admin work: Project people, People, Accounts, and back to tasks and projects",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "admin-tiles",
+            "title": "Admin desk",
+            "intent": "Admin picks the area of people and access work to open: who is on each project, the people list, or sign-in accounts.",
+            "links": [
+              "project-people",
+              "people",
+              "accounts"
+            ]
+          },
+          {
+            "id": "back-to-work",
+            "title": "Back to tasks and projects",
+            "intent": "Admin returns to day-to-day work: the task list, the projects list, or the work dashboard.",
+            "links": [
+              "tasks",
+              "projects",
+              "dashboard"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "project-people",
+      "surface": "admin",
+      "path": "/admin/project-people",
+      "title": "Project people",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "ProjectMember",
+      "about": "Who works on each project: filter by project, add or remove people",
+      "lead": "Who is on which project",
+      "empty": "Nobody is on a project yet. Add people to a project."
+    },
+    {
+      "id": "project-member-new",
+      "surface": "admin",
+      "path": "/admin/project-people/new",
+      "title": "Add to project",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "ProjectMember",
+      "about": "Add a person to a project",
+      "lead": "Choose a project and the person joining it"
+    },
+    {
+      "id": "people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members and admins with job title and email; search and open one",
+      "lead": "Everyone who works in TaskFlow",
+      "empty": "No people yet. Invite someone from Accounts."
+    },
+    {
+      "id": "person",
+      "surface": "admin",
+      "path": "/admin/people/[id]",
+      "title": "Person",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One person with job title, their projects and their assigned tasks",
+      "lead": "A teammate, their projects and their work"
+    },
+    {
+      "id": "person-new",
+      "surface": "admin",
+      "path": "/admin/people/new",
+      "title": "New person",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "MemberProfile",
+      "about": "Add a person's profile: name, email, job title and photo",
+      "lead": "Record who a new teammate is"
+    },
+    {
+      "id": "person-edit",
+      "surface": "admin",
+      "path": "/admin/people/[id]/edit",
+      "title": "Edit person",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "MemberProfile",
+      "about": "Change a person's name, email, job title or photo",
+      "lead": "Update this teammate's details"
+    },
+    {
+      "id": "accounts",
+      "surface": "admin",
+      "path": "/admin/accounts",
+      "title": "Accounts",
+      "roles": "ADMIN",
+      "kind": "content",
+      "about": "userAdmin: sign-in accounts and invitations — invite people, create admin accounts, close accounts",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "accounts-admin",
+            "title": "Sign-in accounts and invitations",
+            "intent": "Admins see who can sign in, invite people, create admin accounts and close accounts.",
+            "links": [
+              "admin-desk",
+              "people"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "work": {
+      "layout": "console",
+      "access": "ADMIN|MEMBER",
+      "basePath": "/work",
+      "home": "dashboard",
+      "menu": "work"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-desk",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|MEMBER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join the team",
+          "page": "sign-up",
+          "icon": "Handshake"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Admin desk",
+            "page": "admin-desk",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TaskFlow"
+  },
+  "menus": {
+    "work": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Task board",
+            "page": "task-board",
+            "icon": "KanbanSquare"
+          },
+          {
+            "label": "All tasks",
+            "page": "tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "FolderKanban"
+          },
+          {
+            "label": "Comments",
+            "page": "comments",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Files",
+            "page": "files",
+            "icon": "Paperclip"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Admin",
+        "items": [
+          {
+            "label": "Project people",
+            "page": "project-people",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Contact"
+          },
+          {
+            "label": "Accounts",
+            "page": "accounts",
+            "icon": "KeySquare"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MemberProfile": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "Contact"
+      },
+      "Project": {
+        "name": "Project",
+        "plural": "Projects",
+        "icon": "FolderKanban"
+      },
+      "ProjectMember": {
+        "name": "Project member",
+        "plural": "Project people",
+        "icon": "UsersRound"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquareText"
+      },
+      "TaskFile": {
+        "name": "File",
+        "plural": "Files",
+        "icon": "Paperclip"
+      }
+    },
+    "states": {
+      "projectFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "info",
+          "icon": "Play"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      },
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "neutral",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "primary",
+          "icon": "Loader"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "tone": "muted"
+        },
+        "MEDIUM": {
+          "text": "Medium",
+          "tone": "info"
+        },
+        "HIGH": {
+          "text": "High",
+          "tone": "warning"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "tone": "danger"
+        }
+      }
+    },
+    "formats": {
+      "MemberProfile.photo": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ADMIN": "dashboard",
+      "MEMBER": "dashboard"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN|MEMBER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "jobTitle"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "jobTitle",
+          "photo",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email",
+          "jobTitle"
+        ]
+      },
+      "detail": {
+        "include": {
+          "projects": [
+            "project"
+          ],
+          "assignedTasks": [
+            "title",
+            "priority",
+            "dueDate",
+            "state"
+          ]
+        }
+      }
+    },
+    "Project": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "state",
+          "startDate",
+          "dueDate"
+        ],
+        "form": [
+          "name",
+          "description",
+          "startDate",
+          "dueDate"
+        ],
+        "search": [
+          "name",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "members": [
+            "member"
+          ],
+          "tasks": [
+            "title",
+            "assignee",
+            "priority",
+            "dueDate",
+            "state"
+          ]
+        }
+      }
+    },
+    "ProjectMember": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "project",
+          "member",
+          "addedOn"
+        ],
+        "form": [
+          "project",
+          "member"
+        ],
+        "filters": {}
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN|MEMBER",
+        "update": "ADMIN|MEMBER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "project",
+          "assignee",
+          "priority",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "title",
+          "description",
+          "project",
+          "assignee",
+          "priority",
+          "dueDate"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "dateField": "dueDate",
+        "filters": {
+          "priorityFilter": {
+            "field": "priority",
+            "op": "in"
+          },
+          "stateFilter": {
+            "field": "title",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "body",
+            "author",
+            "postedAt"
+          ],
+          "files": [
+            "label",
+            "file",
+            "uploadedBy",
+            "uploadedAt"
+          ]
+        }
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN|MEMBER",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "author",
+          "body",
+          "postedAt"
+        ],
+        "form": [
+          "task",
+          "body"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "postedAt"
+      }
+    },
+    "TaskFile": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN|MEMBER",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "label",
+          "task",
+          "uploadedBy",
+          "uploadedAt"
+        ],
+        "form": [
+          "task",
+          "label",
+          "file"
+        ],
+        "search": [
+          "label"
+        ],
+        "dateField": "uploadedAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "dashboard",
+    "because": "because everyone starts the day checking what is due and overdue"
+  }
+}

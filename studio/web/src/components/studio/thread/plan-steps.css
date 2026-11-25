@@ -1,0 +1,6 @@
+/* Where an app's interview is (plan-steps.tsx): Kiln's plan line, pinned at the very top of the conversation while it scrolls, over what passes under it.
+   The thread's own top padding (20px, frame.css) is covered too (a band of the page's ground), so no line of the conversation shows above it; the
+   conversation under it still sits at the bottom (the auto margin is the next item's, not the line's). */
+.s-plan { position: sticky; top: -20px; z-index: 3; flex: none; padding-top: 20px; background: linear-gradient(to bottom, var(--canvas) 20px, transparent 20px); }
+.s-thread > .s-plan:first-child { margin-top: -20px; }
+.s-thread > .s-plan:first-child + * { margin-top: auto; }

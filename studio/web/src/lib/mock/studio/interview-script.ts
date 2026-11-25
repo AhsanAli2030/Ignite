@@ -9,8 +9,13 @@
  * Three answers change the appointment's workflow as a real interview does (the Brief view's canvas plays each change): asking a patient who missed to rebook adds a
  * state (Rescheduled, and the move that reaches it); a first visit's length takes out the front desk's "Mark missed" (a no-show is marked by itself 15 minutes in);
  * physios starting on My day check their own patients in (the move's roles change).
+ *
+ * In plan mode (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md C2) Harbour is asked three of them at once, as its first round (`harbourRound`:
+ * a choice, a number and a pick-several, each with Studio's pick chosen). Studio asks before it plans: while the round waits the brief holds only what Studio
+ * understood of the description (the app, its parts, its people), and the answers are read the same way the turns were (`withAnswers`) as the whole plan is
+ * written; `withPicks` is the plan with every pick kept (a read that asks nothing, an older interview wrapped up). The one-question-a-turn script stays for the Brief view's tests of a later turn (`harbourMid`, `scriptTurn`).
  */
-import { applyPatch, answerText, isDecide, type AnswerEffects, type AnswerPick, type AskControl, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
+import { applyPatch, answerText, batchQuestionSchema, isDecide, type AnswerEffects, type AnswerPick, type AskControl, type BatchAnswer, type BatchQuestion, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
 import { closingTurn, patchesFor } from './interviewer';
 import { PAWTRIM_RUN } from './pawtrim-run';
 import type { Line } from './previews';
@@ -274,37 +279,115 @@ export function firstQuestion(b: Brief): Line {
 
 /** The idea of the real run of 2026-11-23 ("A booking app for a small dog grooming salon: …"). */
 export const KNOWN_IDEA = /dog grooming salon/i;
+
+/** Pawtrim's parts, as the plan-mode interviewer names them: the bookings (the booking's workflow lives there), the dogs and their owners, and the salon itself. */
+const PAWTRIM_MODULES = [
+  { key: 'bookings', label: 'Bookings', summary: 'Owners book a slot for their dog, and groomers work through the day', roles: ['owner', 'groomer', 'manager'], records: ['booking'] },
+  { key: 'dogs', label: 'Dogs and owners', summary: 'Each owner and their dogs, with what the groomer needs to know', roles: ['owner', 'groomer'], records: ['ownerProfile', 'dog'] },
+  { key: 'salon', label: 'The salon', summary: 'Services, prices and opening hours, kept by the manager', roles: ['manager'], records: ['service', 'openingHour'] },
+];
+/** One demo person for each of Pawtrim's roles (the real run had none: its later turns were to ask). */
+const PAWTRIM_PEOPLE = [
+  { name: 'Lena Ibrahim', role: 'owner', story: 'Books a wash and trim for her spaniel on a Saturday' },
+  { name: 'Sam Ortiz', role: 'groomer', story: 'Works through a full day of dogs' },
+  { name: 'Ruth Hale', role: 'manager', story: 'Sets the prices and the opening hours' },
+];
+
 /**
- * What the real interviewer wrote in its first turn on that idea, before it asked anything: who uses it, how they sign in, the records, the booking's workflow, the
- * actions and the screens, with `skeleton: 1` (the Brief view's canvas plays it as the first whole write: workflows, then tables, then screens). From the real run's
- * Brief (pawtrim-run.json), less what came later (the look, the demo rows, the questions it left open). None for any other idea: it is read a dimension at a time.
+ * What the interviewer writes on that idea in its one read, in the film's order (the order a plan-mode read writes it: the app, its parts, its people and how they get in;
+ * then what each part keeps, its workflows and its actions; then the screens and the rest, with Studio's defaults), with `skeleton: 1` from the first, so the Brief view's
+ * canvas plays it as one whole write: the app, its parts, its people, then the workflows. From the real run's Brief (pawtrim-run.json), less what the look job makes (the
+ * look, the demo rows), with its parts and a demo person for each role. The description is complete, so nothing is asked. None for any other idea.
  */
 export function readWhole(idea: string): BriefPatch[] {
   if (!KNOWN_IDEA.test(idea)) return [];
   const b = PAWTRIM_RUN.brief.data;
   return [
-    { path: 'context', value: b.context }, { path: 'roles', value: b.roles }, { path: 'access', value: b.access }, { path: 'records', value: b.records },
-    { path: 'lifecycles', value: b.lifecycles }, { path: 'actions', value: b.actions }, { path: 'rules', value: b.rules }, { path: 'screens', value: b.screens },
-    { path: 'notifications', value: b.notifications }, { path: 'skeleton', value: 1 },
+    { path: 'skeleton', value: 1 },
+    { path: 'app.name', value: b.app.name }, { path: 'app.oneLiner', value: b.app.oneLiner }, { path: 'app.audience', value: b.app.audience }, { path: 'app.publicSite', value: b.app.publicSite ?? 'none' },
+    { path: 'context', value: b.context }, { path: 'modules', value: PAWTRIM_MODULES }, { path: 'roles', value: b.roles }, { path: 'access', value: b.access },
+    { path: 'records', value: b.records }, { path: 'lifecycles', value: b.lifecycles }, { path: 'actions', value: b.actions },
+    { path: 'screens', value: b.screens }, { path: 'components', value: b.components }, { path: 'rules', value: b.rules }, { path: 'notifications', value: b.notifications },
+    { path: 'reports', value: b.reports }, { path: 'design.direction', value: b.design.direction || 'Studio designs an original look' }, { path: 'demo.personas', value: PAWTRIM_PEOPLE },
   ];
 }
 
-/* ---------------------------------------------------------------- the coverage shown while the six questions are asked */
+/* ---------------------------------------------------------------- Harbour's round, in plan mode */
+
+/** The questions of Harbour's round, by their step: what a patient who misses gets (a choice), a first visit's length (a number), who hears of a change (several). */
+const ROUND: { id: string; header: string }[] = [{ id: 'missed', header: 'Missed visits' }, { id: 'length', header: 'First visit' }, { id: 'notify', header: 'Who hears' }];
+const stepOf = (id: string) => STEPS.find((s) => s.id === id)!;
+
+/** A scripted step as a question of the round (studio-shared `BatchQuestion`), Studio's pick chosen from its `decide`: a choice's `pick`, the ones a multi has on, a number's value. */
+function asked(s: Step, header: string): BatchQuestion {
+  const c = s.control, d = s.decide;
+  const control = c.kind === 'multi' && 'options' in d ? { ...c, on: d.options } : c.kind === 'scale' && 'option' in d ? { ...c, at: d.option } : c;
+  const pick = (c.kind === 'choice' || c.kind === 'confirm') && 'option' in d ? d.option : null;
+  return batchQuestionSchema.parse({ id: s.id, header, question: s.q, lead: s.lead?.join(' ') ?? '', dimension: s.dimension, about: s.about, control, suggestions: s.ask.map((a) => ({ label: a.t, detail: a.d ?? '' })), pick });
+}
+
+/** Harbour's round: three questions, each with Studio's pick chosen. */
+export const harbourRound = (): BatchQuestion[] => ROUND.map((r) => asked(stepOf(r.id), r.header));
 
 /**
- * The seed's brief is as complete as the six answers leave it (82% before the first, 85 or more after one), so the coverage a page shows is held under the approval line until
- * the last is answered: by the scripted question that is open (`openStep`), the most it shows. ponytail: a pacing rule for the prototype, not a coverage the brief has; it
- * ends with the last question, and the brief's own (`coverage`) is what shows then.
+ * What Studio reads back before its round (and keeps as the round's recap): what it understood, and that three things change what it builds. It asks before
+ * it plans: only the understanding is written when it asks (the app, its parts, its people), and the plan after the answers.
+ */
+export const HARBOUR_RECAP = 'Six physiotherapy clinics: patients book online, the front desk checks them in and takes payment, physios work from their day’s list, and an operations manager watches all six. Before I write the plan, three things change what I build. Each has my pick ready.';
+/** What Studio says the brief is, once the interview is done, and what it decided that the person may want to check. */
+export const HARBOUR_SUMMARY = 'Harbour Clinics runs bookings, check-in and billing for six physiotherapy clinics. Patients book online, the front desk works from Today, physios from My day, and the operations manager watches all six.';
+export const HARBOUR_DECIDED = [
+  'Sign-in: staff are invited by the operations manager; patients book without an account',
+  'Patients can move or cancel up to 24 hours before',
+  'A physio is never booked twice at once',
+  'Each clinic keeps its own opening hours',
+];
+
+/** Harbour's brief before its round's questions were settled: the whole brief less what the three answers write (the rebook rule, the texts and every notice). */
+export function beforeRound(full: Brief): Brief {
+  const b = structuredClone(full);
+  b.rules = b.rules.filter((r) => !/missed appointment|get a text/.test(r.text));
+  b.notifications = [];
+  return b;
+}
+
+/** `b` with each step's pieces for its answer written in, the round's order; a piece that does not apply is left out (the brief changed under it). */
+function writeIn(b: Brief, answer: (s: Step) => Answer): Brief {
+  for (const r of ROUND) {
+    const s = stepOf(r.id);
+    for (const p of s.read(b, answer(s)).pieces) { try { b = applyPatch(b, p.patch); } catch { /* left out */ } }
+  }
+  return b;
+}
+
+/** The brief with Studio's pick for every question of the round written in, as the interviewer writes its defaults before it asks (a blank answer keeps them). */
+export const withPicks = (b: Brief): Brief => writeIn(b, (s) => s.decide);
+
+/**
+ * The brief with the round's answers written in: each question's answer read the way its turn read it (`read`), and Studio's pick for one left blank. The person's own words
+ * (the Other box) are the answer when they gave some; a pick-several is what it ticked (nothing ticked is their own "None").
+ */
+export function withAnswers(b: Brief, questions: BatchQuestion[], answers: BatchAnswer[]): Brief {
+  return writeIn(b, (s) => {
+    const q = questions.find((x) => x.id === s.id), a = answers.find((x) => x.id === s.id);
+    if (!q || !a) return s.decide;
+    const labels = q.suggestions.map((x) => x.label), other = a.other.trim();
+    if (q.control.kind === 'multi') return a.selected.length || !other ? { options: a.selected.map((l) => labels.indexOf(l)).filter((i) => i >= 0).sort((x, y) => x - y) } : { own: other };
+    if (other) return { own: other };
+    if (q.control.kind === 'number') return typeof a.value === 'number' ? { value: a.value } : s.decide;
+    const i = labels.indexOf(a.selected[0] ?? '');
+    return i >= 0 ? { option: i } : s.decide;
+  });
+}
+
+/* ---------------------------------------------------------------- the coverage of a scripted question (the one-question-a-turn script) */
+
+/**
+ * The seed's brief was as complete as the six answers left it (82% before the first, 85 or more after one), so the coverage a scripted turn says is held under the approval
+ * line: by the scripted question it asks, the most it shows. ponytail: a pacing rule for the prototype, not a coverage the brief has.
  */
 const HELD = [74, 77, 79, 81, 83, 84];
 
-/** The scripted question the interview is on (the index of Studio's latest message among them, while its answer is read too); null when it is on none: the interview is over, or is not this one. */
-export function openStep(messages: readonly { role: string; text: string }[] | undefined): number | null {
-  const last = messages?.filter((m) => m.role === 'STUDIO').at(-1), i = last ? STEPS.findIndex((s) => s.q === last.text) : -1;
-  return i < 0 ? null : i;
-}
 export const stepIndex = (id: string | undefined) => { const i = STEPS.findIndex((s) => s.id === id); return i < 0 ? null : i; };
 /** The coverage to show: the brief's own, or while a scripted question is open (`at`) no more than that question's. */
 export const held = (at: number | null, real: number) => (at === null ? real : Math.min(real, HELD[at]));
-/** The questions the interview has left while one is open, that one included. */
-export const stepsLeft = (at: number) => STEPS.length - at;

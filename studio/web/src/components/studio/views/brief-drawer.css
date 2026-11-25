@@ -1,0 +1,50 @@
+/* An app's Brief view (brief-drawer.tsx): the canvas fills the panel (the stage) and the brief is a drawer over its outer edge, as wide as the conversation
+   at most. Layout and motion only, on Kiln's tokens and the drawer's own s- classes (the button, the scroller and the brief inside are Kiln's).
+   Motion is Kiln's sheet: in over --dur-base, out over --dur-hover, on --ease-drawer, sliding from its edge as it fades in; a fade alone under reduced motion;
+   none on the first paint or for a key (data-instant). Hidden (display: none) once it has left: brief-drawer.tsx sets `hidden` when its move has ended. */
+.s-brief-stage {
+  --s-brief-drawer: clamp(320px, 42%, var(--chat-width));   /* the drawer's width: 42% of the stage, never under 320 px, never wider than the conversation */
+  position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden;
+}
+.s-brief-stage > .s-brief-map { min-height: 0; min-width: 0; }
+/* over the canvas and the regions at its foot (z-index 5); under the panel's head, which is above the whole body */
+.s-brief-drawer {
+  position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: var(--s-brief-drawer);
+  display: grid; grid-template-rows: auto minmax(0, 1fr); border-left: 1px solid var(--line); background: var(--surface);
+  transform: translateX(100%); opacity: 0; pointer-events: none;   /* leaving, it lets presses through to the canvas */
+  transition: transform var(--dur-hover) var(--ease-drawer), opacity var(--dur-hover) var(--ease-drawer);
+}
+.s-brief-drawer[data-side="left"] { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--line); transform: translateX(-100%); }
+.s-brief-drawer[data-open] { transform: none; opacity: 1; pointer-events: auto; transition: transform var(--dur-base) var(--ease-drawer), opacity var(--dur-base) var(--ease-drawer); }
+.s-brief-drawer[data-instant] { transition: none; }
+/* its close button sits in a bar of its own, so the brief never scrolls under it; the brief's top margin is the bar */
+.s-brief-drawer__bar { display: flex; justify-content: flex-end; padding: 8px 8px 0; }
+.s-brief-drawer > .s-brief-body { padding-top: 8px; }
+.s-brief-toggle { flex: none; }
+/* the head's Approve and build, after the Brief button (approve-button.tsx): Kiln's small primary, held (aria-disabled) while it waits */
+.s-brief-approve { flex: none; }
+/* what Studio decided, at the top of the brief in the drawer (BriefDecided): a quiet box over the brief's sentences, every line whole */
+.s-brief-decided { margin: 0 0 16px; padding: 12px 14px 12px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); }
+.s-brief-decided__h { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--text-secondary); font: 600 12px/16px var(--font-sans); }
+.s-brief-decided__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 0 18px; list-style: disc; color: var(--text); font: 400 13px/19px var(--font-sans); overflow-wrap: break-word; text-wrap: pretty; }
+.s-brief-decided__list > li::marker { color: var(--text-subtle); }
+/* the line the canvas shows while it draws nothing yet stays in the room beside the open drawer */
+@media (min-width: 761px) {
+  .s-brief-stage[data-drawer="open"] > .s-brief-map > .s-brief-empty { margin-right: var(--s-brief-drawer); }
+  .s-brief-stage[data-drawer="open"]:has(> .s-brief-drawer[data-side="left"]) > .s-brief-map > .s-brief-empty { margin-right: 0; margin-left: var(--s-brief-drawer); }
+}
+/* reduced motion: movement goes, the fade stays */
+@media (prefers-reduced-motion: reduce) {
+  .s-brief-drawer, .s-brief-drawer[data-side="left"] { transform: none; transition: opacity var(--dur-hover) ease; }
+  .s-brief-drawer[data-open] { transition: opacity var(--dur-base) ease; }
+  .s-brief-drawer[data-instant] { transition: none; }
+}
+/* phones: the drawer is the whole panel, and the canvas under it is out of reach once the drawer has come in; nothing makes the page wider (the stage clips) */
+@media (max-width: 760px) {
+  .s-brief-drawer, .s-brief-drawer[data-side="left"] { left: 0; right: 0; width: auto; border: 0; }
+  .s-brief-stage[data-drawer="open"] > .s-brief-map { visibility: hidden; transition: visibility 0s linear var(--dur-base); }
+}
+/* a phone has no sides (the conversation is a tab): the drawer always comes from the right, where its button is, even with the desk's sides swapped */
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .s-brief-drawer[data-side="left"]:not([data-open]) { transform: translateX(100%); }
+}

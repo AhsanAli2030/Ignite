@@ -1,0 +1,12 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "requestBook",
+    "label": "Borrow a book",
+    "roles": "STUDENT",
+    "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}},
+    "steps": [
+      {"create": "Loan", "data": {"book": "$input.book", "student": "$actor.studentProfile.id", "loanDays": 14}, "as": "made"}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

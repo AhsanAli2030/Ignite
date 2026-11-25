@@ -1,0 +1,22 @@
+/* The interview's film on an app's Brief canvas (brief-canvas.tsx; docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md §5.5): its foot, and
+   how its cards answer a press. Layout only, on the canvas's own s- classes (what is in the foot is Kiln's: the scenes' Seg, and Skip or Play the film again).
+
+   The foot sits over the canvas along its bottom edge, over the canvas and its notes (z-index 5) and under the brief's drawer (6, brief-drawer.css), and keeps
+   clear of the drawer at either edge: --s-brief-over is what the drawer covers at the right, --s-brief-over-left at the left (the sides swapped; brief-canvas.tsx
+   `over`). Only what is in it takes the pointer: the canvas between its buttons still pans. */
+.s-brief-canvas__foot {
+  position: absolute; z-index: 5; left: calc(12px + var(--s-brief-over-left, 0px)); right: calc(12px + var(--s-brief-over, 0px)); bottom: 12px;
+  display: flex; align-items: center; gap: 8px; min-width: 0; pointer-events: none;
+}
+.s-brief-canvas__foot > * { pointer-events: auto; }
+/* the scenes: in the foot's row, not placed on their own (brief-view.css places a lone row of them: its offsets go), scrolled sideways where they do not all
+   fit. Relative, as a Seg is on its own: its pill is placed in it */
+.s-brief-canvas__foot > .s-brief-canvas__regions { position: relative; inset: auto; flex: 0 1 auto; min-width: 0; max-width: none; }
+/* Skip while the film plays, Play the film again at rest: at the row's end */
+.s-brief-canvas__film { flex: none; margin-left: auto; }
+/* a phone: Play the film again is its icon, named by its label */
+@media (max-width: 760px) { .s-brief-canvas__film-words { display: none; } }
+
+/* a card of the film that opens its sentence presses in, as Kiln's wide controls do (as the Build view's pieces do: brief-view.css) */
+.s-brief-canvas :is([data-key^="module:"], [data-key^="role:"], [data-key="intro"]):not(g):active { transform: scale(.985); }
+@media (prefers-reduced-motion: reduce) { .s-brief-canvas :is([data-key^="module:"], [data-key^="role:"], [data-key="intro"]):active { transform: none; } }

@@ -15,6 +15,8 @@ function controller(p: ReturnType<typeof row>) {
 }
 const writes: [string, (c: ProjectsController) => unknown][] = [
   ['an answer', (c) => c.answer(user, 'harbour', { text: 'yes' }, {} as never, {} as never)],
+  ['the answers to a round', (c) => c.answers(user, 'harbour', { questionsId: 'm1', answers: [] })],
+  ['Try again', (c) => c.retryInterview(user, 'harbour')],
   ['a brief edit', (c) => c.edit(user, 'harbour', { text: 'yes' }, {} as never)],
   ['a brief patch', (c) => c.patchBrief(user, 'harbour', { patches: [] })],
   ['an upload', (c) => c.addAsset(user, 'harbour', undefined, {})],
@@ -35,9 +37,10 @@ test('on a live project the same routes get past the guard', async () => {
   expect(await c.addAsset(user, 'harbour', undefined, {})).toBe('added');
   expect(await c.patchAsset(user, 'harbour', 'photo1', {})).toBe('patched');
   expect(await c.removeAsset(user, 'harbour', 'photo1')).toBe('removed');
-  // an answer and an edit with no words are refused for that, which is after the guard
+  // an answer and an edit with no words are refused for that, and answers that don't fit for that, which is after the guard
   expect(await c.answer(user, 'harbour', {}, {} as never, {} as never).catch((e: Error) => e.message)).toBe('Write an answer first');
   expect(await c.edit(user, 'harbour', {}, {} as never).catch((e: Error) => e.message)).toBe('Write the change first');
+  expect(await c.answers(user, 'harbour', {}).catch((e: Error) => e.message)).toBe('Those answers don’t fit the questions');
 });
 
 test('the jobs that write: approving, editing or changing the plan, asking for a change, undoing one, retrying and continuing are 409 on an archived project', async () => {

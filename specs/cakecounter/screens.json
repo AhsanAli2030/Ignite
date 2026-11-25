@@ -1,0 +1,1559 @@
+{
+  "pages": [
+    {
+      "id": "our-cakes",
+      "surface": "entry",
+      "path": "/",
+      "title": "Our cakes",
+      "kind": "home",
+      "entity": "Cake",
+      "about": "Public menu of available cakes with photos, prices and the bakery's opening hours, with a sign-up button to order online",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "our-cakes-menu",
+            "title": "Our cakes",
+            "intent": "Visitors browse the cakes they can order, with photo, description and price.",
+            "shows": {
+              "entity": "Cake",
+              "fields": [
+                "photo",
+                "name",
+                "description",
+                "price"
+              ],
+              "filter": "only cakes that are available, by name"
+            },
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "order-online",
+            "title": "Order online",
+            "intent": "Invite visitors to sign up or sign in so they can order a cake online.",
+            "links": [
+              "sign-up",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for counter staff, bakers and customers, with a link to sign up as a customer",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Counter staff, bakers and customers enter their email and password to sign in and land on their own home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-customer",
+            "title": "New here?",
+            "intent": "A first-time customer is pointed to sign up so they can order cakes online.",
+            "links": [
+              "sign-up",
+              "our-cakes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register with name, email, phone and password to order cakes online",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "A new customer fills in their name, email and phone so the bakery can contact them about orders.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "The customer chooses a password and registers, then goes on to order cakes online.",
+            "links": [
+              "account-home",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "counter-home",
+      "surface": "counter",
+      "path": "/counter",
+      "title": "Counter",
+      "kind": "home",
+      "about": "Launcher of section tiles for counter staff: orders board, all orders, new order, cake menu, customers, order lines, pickup report, people, with live counts of orders waiting",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "orders-waiting",
+            "title": "Orders waiting",
+            "intent": "Counter staff see at a glance how many orders are waiting at each step and jump to the board or the list.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "customerName",
+                "pickupAt"
+              ],
+              "filter": "orders not yet collected or cancelled, soonest pickup first, counted by step"
+            },
+            "links": [
+              "order-board",
+              "orders"
+            ]
+          },
+          {
+            "id": "counter-sections",
+            "title": "Counter sections",
+            "intent": "Tiles that open each part of the counter: board, orders, new order, cake menu, customers, order lines, pickup report and people.",
+            "links": [
+              "order-board",
+              "orders",
+              "order-new",
+              "cakes",
+              "customers",
+              "order-lines",
+              "pickup-report",
+              "people"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-board",
+      "surface": "counter",
+      "path": "/counter/board",
+      "title": "Orders board",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "about": "Kanban board of all cake orders in columns Received, Baking, Ready for pickup and Collected, cards sorted by pickup time; staff start, mark ready and hand over orders from the cards, and add a new order",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "received",
+            "title": "Received",
+            "intent": "New orders waiting to be baked, soonest pickup first; staff start baking from the card.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "customerName",
+                "customerPhone",
+                "pickupAt",
+                "channel"
+              ],
+              "filter": "orders in step Received, by pickup time"
+            },
+            "actions": [
+              "startBaking",
+              "cancel"
+            ],
+            "links": [
+              "order"
+            ]
+          },
+          {
+            "id": "baking",
+            "title": "Baking",
+            "intent": "Orders currently in the oven; staff mark them ready when done.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "customerName",
+                "pickupAt",
+                "bakingAt"
+              ],
+              "filter": "orders in step Baking, by pickup time"
+            },
+            "actions": [
+              "markReady"
+            ],
+            "links": [
+              "order"
+            ]
+          },
+          {
+            "id": "ready-for-pickup",
+            "title": "Ready for pickup",
+            "intent": "Finished orders waiting at the counter; staff hand them over to the customer.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "customerName",
+                "customerPhone",
+                "pickupAt",
+                "readyAt"
+              ],
+              "filter": "orders in step Ready, by pickup time"
+            },
+            "actions": [
+              "collect"
+            ],
+            "links": [
+              "order"
+            ]
+          },
+          {
+            "id": "collected",
+            "title": "Collected",
+            "intent": "Orders already handed over, for a quick look back.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "customerName",
+                "pickupAt",
+                "collectedAt"
+              ],
+              "filter": "orders in step Collected, most recent pickup first"
+            },
+            "links": [
+              "order"
+            ]
+          },
+          {
+            "id": "add-order",
+            "title": "New order",
+            "intent": "Start a new counter order.",
+            "links": [
+              "order-new",
+              "orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "orders",
+      "surface": "counter",
+      "path": "/counter/orders",
+      "title": "All orders",
+      "kind": "list",
+      "entity": "CakeOrder",
+      "about": "Every order, soonest pickup first: filter by step and channel, search by number, customer or phone, open one",
+      "lead": "Every cake order the bakery has taken",
+      "empty": "No orders yet. Take the first one with New order."
+    },
+    {
+      "id": "order",
+      "surface": "counter",
+      "path": "/counter/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "CakeOrder",
+      "about": "One order with customer, pickup, its cake lines with messages, total, progress and the moves to start baking, mark ready, hand over or cancel",
+      "lead": "Cakes, pickup and progress for this order"
+    },
+    {
+      "id": "order-new",
+      "surface": "counter",
+      "path": "/counter/orders/new",
+      "title": "New order",
+      "roles": "STAFF",
+      "kind": "form",
+      "entity": "CakeOrder",
+      "about": "Take a counter order: customer name and phone, pick cakes with quantity and message on the cake, and a pickup date in the future",
+      "lead": "Take an order from someone at the counter or on the phone",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "customer",
+            "title": "Who is it for",
+            "intent": "Enter the customer's name and phone for the counter order.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "customerName",
+                "customerPhone"
+              ]
+            }
+          },
+          {
+            "id": "cakes",
+            "title": "Cakes",
+            "intent": "Pick each cake from the menu with quantity and an optional message on the cake; at least one cake is needed.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "cake.name",
+                "cake.price",
+                "quantity",
+                "inscription"
+              ],
+              "filter": "cakes on the menu that are available"
+            }
+          },
+          {
+            "id": "pickup",
+            "title": "Pickup",
+            "intent": "Choose the pickup date and time, which must be in the future, and add any notes, then place the order.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "pickupAt",
+                "notes"
+              ]
+            },
+            "links": [
+              "orders",
+              "order"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cakes",
+      "surface": "counter",
+      "path": "/counter/cakes",
+      "title": "Cake menu",
+      "kind": "list",
+      "entity": "Cake",
+      "about": "The cakes on the menu with photo, price and whether they can be ordered; add and edit",
+      "lead": "Every cake the bakery sells",
+      "empty": "No cakes on the menu. Add your first cake."
+    },
+    {
+      "id": "cake",
+      "surface": "counter",
+      "path": "/counter/cakes/[id]",
+      "title": "Cake",
+      "kind": "record",
+      "entity": "Cake",
+      "about": "One cake with photo, description, price and availability, with edit",
+      "lead": "What this cake is and what it costs"
+    },
+    {
+      "id": "cake-new",
+      "surface": "counter",
+      "path": "/counter/cakes/new",
+      "title": "New cake",
+      "kind": "form",
+      "entity": "Cake",
+      "about": "Add a cake to the menu with name, description, photo and price",
+      "lead": "Add a cake customers can order"
+    },
+    {
+      "id": "customers",
+      "surface": "counter",
+      "path": "/counter/customers",
+      "title": "Customers",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers who signed up, search by name or email, open one",
+      "lead": "People who have signed up to order online",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "customer",
+      "surface": "counter",
+      "path": "/counter/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer's contact details and their orders",
+      "lead": "Contact details and past orders"
+    },
+    {
+      "id": "order-lines",
+      "surface": "counter",
+      "path": "/counter/order-lines",
+      "title": "Order lines",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Cakes ordered across all orders with quantity and message, filter by cake",
+      "lead": "Every cake ordered, order by order",
+      "empty": "No cakes have been ordered yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "counter",
+      "path": "/counter/order-lines/[id]",
+      "title": "Order line",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One cake in an order with quantity, unit price, line total and message, linking to its order",
+      "lead": "One cake within an order"
+    },
+    {
+      "id": "pickup-report",
+      "surface": "counter",
+      "path": "/counter/pickups",
+      "title": "Orders by pickup day",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "about": "Report of orders and cakes due each day, by pickup date",
+      "map": {
+        "sections": [
+          {
+            "id": "pickups-by-day",
+            "title": "Orders due each day",
+            "intent": "See how many orders are due for pickup on each day, soonest first, and open an order to act on it.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "pickupAt",
+                "reference",
+                "customerName",
+                "customerPhone",
+                "channel",
+                "total"
+              ],
+              "filter": "orders not cancelled or collected, grouped by pickup date, soonest first"
+            },
+            "links": [
+              "order",
+              "orders"
+            ]
+          },
+          {
+            "id": "cakes-due",
+            "title": "Cakes due each day",
+            "intent": "Check which cakes and how many are due each pickup day, with the messages to go on them.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "order.pickupAt",
+                "cake.name",
+                "quantity",
+                "inscription",
+                "order.reference"
+              ],
+              "filter": "lines of orders not cancelled or collected, grouped by pickup date, soonest first"
+            },
+            "links": [
+              "order-lines",
+              "order-line"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "counter",
+      "path": "/counter/people",
+      "title": "People",
+      "roles": "STAFF",
+      "kind": "settings",
+      "about": "Staff and baker accounts and invitations (userAdmin): invite bakers, manage accounts",
+      "lead": "Who can sign in to the bakery's system",
+      "map": {
+        "sections": [
+          {
+            "id": "invite-someone",
+            "title": "Invite a baker or staff member",
+            "intent": "Send an invitation by email so a new baker or counter staff member can set up their account (user administration)."
+          },
+          {
+            "id": "team-accounts",
+            "title": "Staff and bakers",
+            "intent": "See everyone with a staff or baker account and their pending invitations, and manage each account (user administration).",
+            "links": [
+              "staff-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-settings",
+      "surface": "counter",
+      "path": "/counter/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Your name, password, email, two-step sign-in, sessions and closing the account (accountSettings, sessions)",
+      "lead": "Your sign-in details and security",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your name and email",
+            "intent": "Check and change your name and sign-in email (account settings)."
+          },
+          {
+            "id": "password-and-two-step",
+            "title": "Password and two-step sign-in",
+            "intent": "Change your password and turn two-step sign-in on or off (account settings)."
+          },
+          {
+            "id": "your-sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of the ones you don't recognise (sessions)."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your own account after confirming (account settings)."
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-inbox",
+      "surface": "counter",
+      "path": "/counter/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts such as customers cancelling orders and orders marked ready"
+    },
+    {
+      "id": "bakery-home",
+      "surface": "bakery",
+      "path": "/bakery",
+      "title": "Bakery",
+      "roles": "BAKER",
+      "kind": "home",
+      "about": "Launcher of section tiles for bakers: bake list, orders, order lines, cake menu",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "bakery-sections",
+            "title": "Your bakery",
+            "intent": "Pick where to go: what to bake, the orders, the cakes ordered, or the cake menu.",
+            "links": [
+              "bake-list",
+              "bake-orders",
+              "bake-lines",
+              "bake-cakes"
+            ]
+          },
+          {
+            "id": "waiting-to-bake",
+            "title": "Waiting to bake",
+            "intent": "See the orders that still need baking, soonest pickup first, and jump into one.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "pickupAt",
+                "customerName"
+              ],
+              "filter": "orders in Received or Baking, soonest pickup first"
+            },
+            "links": [
+              "bake-order",
+              "bake-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bake-list",
+      "surface": "bakery",
+      "path": "/bakery/bake-list",
+      "title": "Bake list",
+      "roles": "BAKER",
+      "kind": "dashboard",
+      "about": "Calendar of orders by pickup day showing the cakes to bake with their messages, with buttons to start baking and mark ready",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "bake-calendar",
+            "title": "Bake calendar",
+            "intent": "See orders laid out by pickup day and pick a day to know what must be baked.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "pickupAt",
+                "customerName",
+                "channel"
+              ],
+              "filter": "orders not collected or cancelled, placed on the calendar by pickup day"
+            },
+            "links": [
+              "bake-order"
+            ]
+          },
+          {
+            "id": "cakes-to-bake",
+            "title": "Cakes to bake",
+            "intent": "Read the cakes on each order with quantity and message on the cake, then start baking or mark the order ready.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "order.reference",
+                "order.pickupAt",
+                "cake.name",
+                "quantity",
+                "inscription"
+              ],
+              "filter": "lines of orders still to bake or baking, for the selected day, by pickup time"
+            },
+            "actions": [
+              "startBaking",
+              "markReady"
+            ],
+            "links": [
+              "bake-order",
+              "bake-lines"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bake-orders",
+      "surface": "bakery",
+      "path": "/bakery/orders",
+      "title": "Orders",
+      "kind": "list",
+      "entity": "CakeOrder",
+      "about": "Orders to bake, soonest pickup first, filter by step",
+      "lead": "Orders waiting to be baked",
+      "empty": "Nothing to bake right now."
+    },
+    {
+      "id": "bake-order",
+      "surface": "bakery",
+      "path": "/bakery/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "CakeOrder",
+      "about": "One order's cakes, messages and pickup time with Start baking and Mark ready",
+      "lead": "What to bake for this order"
+    },
+    {
+      "id": "bake-lines",
+      "surface": "bakery",
+      "path": "/bakery/order-lines",
+      "title": "Cakes to bake",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Cakes ordered with quantity and message on the cake, filter by cake",
+      "lead": "Every cake ordered, with its message",
+      "empty": "No cakes ordered yet."
+    },
+    {
+      "id": "bake-cakes",
+      "surface": "bakery",
+      "path": "/bakery/cakes",
+      "title": "Cake menu",
+      "kind": "list",
+      "entity": "Cake",
+      "about": "The cakes on the menu, switch availability and edit descriptions",
+      "lead": "The cakes the bakery makes",
+      "empty": "No cakes on the menu yet."
+    },
+    {
+      "id": "baker-settings",
+      "surface": "bakery",
+      "path": "/bakery/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Your password, email, two-step sign-in, sessions and closing the account (accountSettings, sessions)",
+      "lead": "Your sign-in details and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-details",
+            "title": "Your account",
+            "intent": "Change your name, email and password."
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for your baker account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review devices signed in and sign out of any of them."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close your baker account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "baker-inbox",
+      "surface": "bakery",
+      "path": "/bakery/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts about new orders and changes for the bakers"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your cakes",
+      "kind": "home",
+      "about": "Launcher of tiles for customers: my orders, order a cake, cake menu, my details",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "account-tiles",
+            "title": "Your account",
+            "intent": "Choose where to go: follow your orders, order a cake, browse the menu or update your details.",
+            "links": [
+              "my-orders",
+              "my-order-new",
+              "my-cakes",
+              "my-profile"
+            ]
+          },
+          {
+            "id": "current-orders",
+            "title": "Your orders in progress",
+            "intent": "See your orders that are not yet collected, with pickup date and progress, and open one.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "pickupAt",
+                "channel",
+                "total"
+              ],
+              "filter": "this customer's orders not collected or cancelled, soonest pickup first"
+            },
+            "links": [
+              "my-order",
+              "my-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "kind": "list",
+      "entity": "CakeOrder",
+      "about": "Your orders with pickup date and a progress tracker from received to collected, open one or order again",
+      "lead": "Follow each order until you collect it",
+      "empty": "You haven't ordered a cake yet. Choose one from the menu.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "order-filters",
+            "title": "Find an order",
+            "intent": "Narrow your orders by step so you can see what is still coming and what is done.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "pickupAt",
+                "channel"
+              ],
+              "filter": "the signed-in customer's own orders; tabs for Received, Baking, Ready, Collected, Cancelled"
+            }
+          },
+          {
+            "id": "my-orders-list",
+            "title": "Your orders",
+            "intent": "See each order's pickup date and where it is from received to collected, then open one or order again.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "pickupAt",
+                "total",
+                "bakingAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "the signed-in customer's own orders, soonest pickup first"
+            },
+            "links": [
+              "my-order",
+              "my-order-new"
+            ]
+          },
+          {
+            "id": "no-orders",
+            "title": "No orders yet",
+            "intent": "When the customer has no orders, invite them to browse the cakes and place their first order.",
+            "links": [
+              "my-cakes",
+              "my-order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Your order",
+      "kind": "record",
+      "entity": "CakeOrder",
+      "about": "One of your orders with its cakes, messages, total, progress and a cancel button until 2 days before pickup",
+      "lead": "Where your order is and when to collect it",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the order number, pickup time, notes and total at a glance, and cancel while it is allowed.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "reference",
+                "pickupAt",
+                "channel",
+                "notes",
+                "total",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this customer's own order"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-orders"
+            ]
+          },
+          {
+            "id": "order-progress",
+            "title": "Progress",
+            "intent": "Follow the order from received through baking and ready to collected.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "bakingAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "this order"
+            }
+          },
+          {
+            "id": "order-cakes",
+            "title": "Your cakes",
+            "intent": "Check each cake, its quantity, message on the cake and price.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "cake.name",
+                "quantity",
+                "inscription",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "lines of this order"
+            },
+            "links": [
+              "my-cakes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order-new",
+      "surface": "account",
+      "path": "/account/orders/new",
+      "title": "Order a cake",
+      "kind": "form",
+      "entity": "CakeOrder",
+      "about": "Pick cakes, quantity, message on the cake and a pickup date in the future, then place the order",
+      "lead": "Choose your cakes and when you'll collect them",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pick-cakes",
+            "title": "Choose your cakes",
+            "intent": "Pick one or more available cakes, set how many of each and add a message to go on the cake.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "cake.name",
+                "cake.price",
+                "quantity",
+                "inscription"
+              ],
+              "filter": "cakes that are available to order; at least one cake is needed"
+            },
+            "links": [
+              "my-cakes"
+            ]
+          },
+          {
+            "id": "pickup",
+            "title": "Pickup",
+            "intent": "Choose the pickup date and time, which must be in the future, and add any notes for the bakery.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "pickupAt",
+                "notes"
+              ]
+            }
+          },
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Confirm the name and phone the bakery will use for this order.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "customerName",
+                "customerPhone"
+              ],
+              "filter": "prefilled from the signed-in customer's profile"
+            }
+          },
+          {
+            "id": "place-order",
+            "title": "Review and place order",
+            "intent": "Check the cakes and the total, then place the order.",
+            "shows": {
+              "entity": "CakeOrder",
+              "fields": [
+                "total"
+              ]
+            },
+            "links": [
+              "my-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-cakes",
+      "surface": "account",
+      "path": "/account/cakes",
+      "title": "Cake menu",
+      "kind": "list",
+      "entity": "Cake",
+      "about": "Browse available cakes with photo and price and start an order",
+      "lead": "Cakes you can order",
+      "empty": "No cakes are available right now.",
+      "map": {
+        "sections": [
+          {
+            "id": "available-cakes",
+            "title": "Cakes you can order",
+            "intent": "Browse the cakes currently available with photo and price, and pick one to start an order.",
+            "shows": {
+              "entity": "Cake",
+              "fields": [
+                "photo",
+                "name",
+                "description",
+                "price"
+              ],
+              "filter": "only cakes that are available, by name"
+            },
+            "links": [
+              "my-order-new"
+            ]
+          },
+          {
+            "id": "nothing-available",
+            "title": "No cakes right now",
+            "intent": "When no cake is available, tell the customer to check back soon and offer a way back to their orders.",
+            "links": [
+              "my-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Edit your name, email and phone",
+      "lead": "How the bakery reaches you",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Edit your name, email and phone, then save.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in customer's own profile"
+            },
+            "links": [
+              "account-home",
+              "account-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-settings",
+      "surface": "account",
+      "path": "/account/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, sessions and closing your account (accountSettings, sessions)",
+      "lead": "Your sign-in details and security",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-details",
+            "title": "Your sign-in details",
+            "intent": "Change the email and password you use to sign in to order cakes."
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off to keep your account safer."
+          },
+          {
+            "id": "your-sessions",
+            "title": "Where you're signed in",
+            "intent": "See the devices signed in to your account and sign out any you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close your account if you no longer want to order from the bakery.",
+            "links": [
+              "my-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Messages when your order starts baking or is ready"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "our-cakes"
+    },
+    "counter": {
+      "layout": "console",
+      "access": "STAFF",
+      "basePath": "/counter",
+      "home": "counter-home",
+      "menu": "counter"
+    },
+    "bakery": {
+      "layout": "console",
+      "access": "BAKER",
+      "basePath": "/bakery",
+      "home": "bakery-home",
+      "menu": "bakery"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "STAFF|BAKER|CUSTOMER",
+      "page": "my-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Cake"
+        },
+        {
+          "label": "Sign up to order",
+          "page": "sign-up",
+          "icon": "CakeSlice"
+        }
+      ],
+      "byRole": {
+        "STAFF": [
+          {
+            "label": "Your settings",
+            "page": "staff-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "BAKER": [
+          {
+            "label": "Your settings",
+            "page": "baker-settings",
+            "icon": "Settings"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "Contact"
+          },
+          {
+            "label": "Account settings",
+            "page": "account-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Cake Counter",
+    "about": "Made-to-order cakes from our small bakery."
+  },
+  "menus": {
+    "counter": [
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Orders board",
+            "page": "order-board",
+            "icon": "Columns3",
+            "badge": {
+              "entity": "CakeOrder",
+              "states": [
+                "RECEIVED"
+              ]
+            }
+          },
+          {
+            "label": "New order",
+            "page": "order-new",
+            "icon": "ClipboardPen"
+          },
+          {
+            "label": "All orders",
+            "page": "orders",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Pickups by day",
+            "page": "pickup-report",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Bakery",
+        "items": [
+          {
+            "label": "Cake menu",
+            "page": "cakes",
+            "icon": "CakeSlice"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Notifications",
+            "page": "staff-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "bakery": [
+      {
+        "label": "Baking",
+        "items": [
+          {
+            "label": "Bake list",
+            "page": "bake-list",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "CakeOrder",
+              "states": [
+                "RECEIVED",
+                "BAKING"
+              ]
+            }
+          },
+          {
+            "label": "Orders",
+            "page": "bake-orders",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Cakes to bake",
+            "page": "bake-lines",
+            "icon": "CookingPot"
+          },
+          {
+            "label": "Cake menu",
+            "page": "bake-cakes",
+            "icon": "CakeSlice"
+          },
+          {
+            "label": "Notifications",
+            "page": "baker-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "account": [
+      {
+        "label": "Your cakes",
+        "items": [
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Order a cake",
+            "page": "my-order-new",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "Cake menu",
+            "page": "my-cakes",
+            "icon": "CakeSlice"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Cake": {
+        "name": "Cake",
+        "plural": "Cakes",
+        "icon": "CakeSlice"
+      },
+      "CakeOrder": {
+        "name": "Cake order",
+        "plural": "Cake orders",
+        "icon": "ReceiptText"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "cakeOrderFlow": {
+        "RECEIVED": {
+          "text": "Received",
+          "tone": "info",
+          "customerText": "We've got your order",
+          "icon": "Inbox"
+        },
+        "BAKING": {
+          "text": "Baking",
+          "tone": "warning",
+          "customerText": "Being baked",
+          "icon": "CookingPot"
+        },
+        "READY": {
+          "text": "Ready for pickup",
+          "tone": "success",
+          "customerText": "Ready to collect",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "HandHeart"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "enums": {
+      "CakeOrder.channel": {
+        "COUNTER": {
+          "text": "At the counter",
+          "icon": "Store"
+        },
+        "ONLINE": {
+          "text": "Online",
+          "icon": "Globe"
+        }
+      }
+    },
+    "fields": {
+      "CakeOrder.pickupAt": "Pickup",
+      "CakeOrder.channel": "Taken",
+      "OrderLine.inscription": "Message on cake"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "STAFF": "order-board",
+      "BAKER": "bake-list",
+      "CUSTOMER": "my-orders"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "STAFF|BAKER|CUSTOMER",
+        "detail": "STAFF|BAKER|CUSTOMER",
+        "create": "STAFF",
+        "update": "STAFF|CUSTOMER",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "pickupAt",
+            "state",
+            "total"
+          ]
+        }
+      }
+    },
+    "Cake": {
+      "api": {
+        "list": "STAFF|BAKER|CUSTOMER",
+        "detail": "STAFF|BAKER|CUSTOMER",
+        "create": "STAFF|BAKER",
+        "update": "STAFF|BAKER",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "photo",
+          "price",
+          "available"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "name",
+          "description",
+          "photo",
+          "price",
+          "available"
+        ],
+        "filters": {
+          "availableFilter": {
+            "field": "available",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "CakeOrder": {
+      "api": {
+        "list": "STAFF|BAKER|CUSTOMER",
+        "detail": "STAFF|BAKER|CUSTOMER",
+        "create": "STAFF|CUSTOMER",
+        "update": "STAFF|CUSTOMER",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customerName",
+          "pickupAt",
+          "channel",
+          "state",
+          "total"
+        ],
+        "form": [
+          "customer",
+          "customerName",
+          "customerPhone",
+          "pickupAt",
+          "channel",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "customerName",
+          "customerPhone"
+        ],
+        "dateField": "pickupAt",
+        "filters": {
+          "channelFilter": {
+            "field": "channel",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "cake",
+            "quantity",
+            "unitPrice",
+            "inscription",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "STAFF|BAKER|CUSTOMER",
+        "detail": "STAFF|BAKER|CUSTOMER",
+        "create": "STAFF|CUSTOMER",
+        "update": "STAFF|CUSTOMER",
+        "delete": "STAFF|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "order",
+          "cake",
+          "quantity",
+          "inscription",
+          "lineTotal"
+        ],
+        "form": [
+          "order",
+          "cake",
+          "quantity",
+          "unitPrice",
+          "inscription"
+        ],
+        "search": [
+          "reference",
+          "inscription"
+        ],
+        "filters": {}
+      }
+    }
+  },
+  "lead": {
+    "page": "order-board",
+    "because": "because the counter starts every day taking and handing over orders there"
+  }
+}

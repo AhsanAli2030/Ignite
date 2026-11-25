@@ -1,10 +1,9 @@
 /* Home (home.html, home-first.html; home-page.css, home-tiles.css): layout only. The parts are Kiln's (HomeStart,
    ProjectList, ProjectTile, ProjectRow, StatusBadge); a tile's page is the person's own (page-sketch.css), not Kiln. */
 
-/* with projects: the question and the composer span three of the bench's five columns, and beside them from 1024px (under them when narrower) the column that holds "Since you were here" and the piece
+/* with projects: the question and the composer span three of the bench's five columns, and beside them from 1024px (under them when narrower) the column that holds "Since you were here"
    (home-aside.tsx, since.css); the list below. From 1024px the two are one band: the composer is as tall as the column beside it (its words start where they always do: it is its foot that moves
-   when the band grows), so nothing is left empty under it. While the column has nothing (no news, no piece) it is not there: the question and the composer stand in the middle of the band, and
-   move aside when the piece forms (a transform: nothing is laid out again, and the words in the composer keep their lines). */
+   when the band grows), so nothing is left empty under it. While the column has nothing (no news) it is not there: the question and the composer stand in the middle of the band. */
 .s-home { width: 100%; max-width: 1360px; margin: 0 auto; padding: var(--space-12) var(--space-10) var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
 .s-home-new { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 16px; }
 .s-home-new__start { grid-column: span 3; }
@@ -15,48 +14,30 @@
   .s-home-new__start > .s-home-ask { white-space: nowrap; }
   @media (max-width: 1199px) { .s-home-new__start > .s-home-ask { font-size: 26px; letter-spacing: -.015em; } }   /* (smaller in a narrow band, on the same line: the character has its room) */
   .s-home-new > .s-home-aside[data-news] { padding-top: calc(38px + var(--space-5)); }
-  /* (with news only: beside the piece alone the composer keeps its own height, and the glass stands level with the question) */
   .s-home-new:has(> .s-home-aside[data-news]) > .s-home-new__start > .s-home-composer { flex: 1; }
   .s-home-new:has(> .s-home-aside[data-news]) > .s-home-new__start .s-fr-field { flex: 1; display: grid; min-height: 44px; }
   .s-home-new:has(> .s-home-aside[data-news]) > .s-home-new__start .s-fr-input { height: 100%; max-height: none; field-sizing: fixed; }
-  .s-home-new { align-items: start; grid-template-rows: auto 1fr; }   /* (the second row: what a piece needs beyond the first, since.css) */
+  .s-home-new { align-items: start; grid-template-rows: auto 1fr; }
   .s-home-new__start { grid-row: 1; }
   .s-home-new > .s-home-aside[data-news] { align-self: stretch; }
   .s-home-new:has(> .s-home-aside[data-news]) > .s-home-new__start { align-self: stretch; }
   .s-home-new__start { transition: translate var(--s-aside-ms) var(--ease-drawer); }
-  .s-home-new:not(:has(> .s-home-aside:is([data-news], [data-piece]))) > .s-home-new__start { translate: calc(100% / 3 + 16px / 3) 0; }   /* (half of the column's two tracks and of the gaps on either side of them) */
+  .s-home-new:not(:has(> .s-home-aside[data-news])) > .s-home-new__start { translate: calc(100% / 3 + 16px / 3) 0; }   /* (half of the column's two tracks and of the gaps on either side of them) */
 }
-:is(.s-home-new, .s-fr-first) { --s-aside-ms: 520ms; }
-@media (prefers-reduced-motion: reduce) { :is(.s-home-new, .s-fr-first) { --s-aside-ms: 0ms; } }
+.s-home-new { --s-aside-ms: 520ms; }
+@media (prefers-reduced-motion: reduce) { .s-home-new { --s-aside-ms: 0ms; } }
 @media (max-width: 1023px) { .s-home-new__start, .s-home-new > .s-home-aside { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .s-home { padding: var(--space-10) var(--space-4) var(--space-12); gap: var(--space-10); } }
 /* the question leaves the end of its line to the character, which stands on the composer there: it is never under it, nor over the top bar */
 :is(.s-home, .s-home-first) .s-home-ask { padding-right: 96px; }
 
-/* the first visit: the question, the composer and the ideas, in the middle of the page until something is understood. Then, from 1024px, they move aside (a transform, as above) and the piece
-   forms beside them: it hangs off their block's right edge, six parts to their five. Under 1024px one column: the piece grows from nothing under the composer, above the ideas (forming.css) */
+/* the first visit: the question, the composer and the ideas, in the middle of the page (Home no longer reads the words as they are typed: nothing forms beside them, and no room is kept for it) */
 .s-home-first { min-height: calc(100dvh - var(--topbar-height)); display: grid; place-items: start center; padding: var(--space-12) var(--space-10) var(--space-16);
-  /* the block stands a little above the middle of the page, held by its top: a composer that takes another line, or a piece that grows under it, moves nothing above it */
+  /* the block stands a little above the middle of the page, held by its top: a composer that takes another line moves nothing above it */
   padding-top: max(var(--space-12), calc((100dvh - var(--topbar-height)) / 2 - 170px)); }
 .s-home-first__start { width: 100%; max-width: 1240px; }
-.s-fr-first__piece { transition: opacity var(--dur-enter) ease; }
-.s-fr-first:not([data-open]) .s-fr-first__piece { opacity: 0; visibility: hidden; transition: opacity var(--dur-exit) ease, visibility 0s linear var(--dur-exit); }
-@media (min-width: 1024px) {
-  .s-fr-first > .s-home-block { position: relative; width: calc((100% - var(--space-12)) * 5 / 11); transition: translate var(--s-aside-ms) var(--ease-drawer); }
-  .s-fr-first:not([data-open]) > .s-home-block { translate: calc(60% + var(--space-12) / 2) 0; }   /* (to the middle: half of the piece's six parts and of the gap) */
-  .s-fr-first__piece { position: absolute; left: calc(100% + var(--space-12)); top: 150px; width: 120%; height: clamp(320px, 62dvh, 580px); min-height: 0; translate: 0 -50%; }   /* (about the middle of the block as it rests: the composer's growing does not move it) */
-}
-@media (max-width: 1023px) {
-  .s-fr-first { max-width: 640px; margin: 0 auto; }
-  /* (it takes no room until it has something: its stage grows from nothing, and goes the same way: piece.tsx `--s-grow`) */
-  .s-fr-first__piece { height: auto; min-height: 0; gap: 0; --s-grow: 1; --s-rest-h: 0px; transition: opacity var(--dur-enter) ease, margin-top var(--dur-enter) var(--ease-out); }
-  .s-fr-first[data-open] .s-fr-first__piece { margin-top: var(--space-6); }
-  .s-fr-first__piece .s-fr-note { max-height: 0; overflow: hidden; transition: max-height var(--dur-enter) var(--ease-out), margin-top var(--dur-enter) var(--ease-out); }
-  .s-fr-first[data-open] .s-fr-first__piece .s-fr-note { max-height: 40px; margin-top: var(--space-3); }
-}
-@media (prefers-reduced-motion: reduce) { .s-fr-first__piece, .s-fr-first__piece .s-fr-note { transition: none; } }
-/* the first read gave nothing and there is no piece to say so under: one quiet line under the composer */
-.s-fr-fail { margin: var(--space-3) 0 0; font: 400 12px/16px var(--font-sans); color: var(--text-muted); text-wrap: balance; }
+@media (min-width: 1024px) { .s-fr-first > .s-home-block { width: calc((100% - var(--space-12)) * 5 / 11); margin-inline: auto; } }
+@media (max-width: 1023px) { .s-fr-first { max-width: 640px; margin: 0 auto; } }
 @media (max-width: 760px) { .s-home-first { place-items: start stretch; padding: var(--space-6) var(--space-4) var(--space-12); } }
 
 /* a project's page in its tile (fitMini scales it). Its look (--a-*, the app's colours and faces) is set on it inline; Kiln's

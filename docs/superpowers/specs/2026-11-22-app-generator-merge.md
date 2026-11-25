@@ -110,6 +110,7 @@ data model; `ScreenPage.map.sections` for the plan zoom; websites in one run.
 ### 4.3 The person's rulings (2026-11-23)
 
 1. The interview is ours: one question a turn. His form is not wired.
+   *Superseded by `2026-11-24-plan-mode-interview-and-film-design.md` (for apps: one read of the description, then at most one round of at most four questions; websites keep one question a turn).*
 2. There is no plan step: the brief goes to the build, and what the plan stage put on the map is made while the brief
    is made (`2026-11-23-brief-to-build-design.md`).
 3. The characters are Gather and Bisque only. His drawn agent avatar is not used.

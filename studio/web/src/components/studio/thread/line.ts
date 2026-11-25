@@ -183,10 +183,13 @@ function flowPiece(patch: BriefPatch, before: unknown): Piece | null {
 
 /**
  * What the thread says while Studio is writing the piece `w` (an `interview.writing` event, which comes before the patch it is about): "Choosing the next question"
- * for the question, else what `taskOf` says of a patch with that path and name. The name goes in as both title and label, as `taskOf` reads whichever its path calls for.
+ * for a website's question, "Writing the questions" for an app's round (`ask_batch`) and "Finishing the brief" for its end (`finish`), else what `taskOf` says of a
+ * patch with that path and name. The name goes in as both title and label, as `taskOf` reads whichever its path calls for.
  */
 export function writingTask(w: { path: string; name?: string; remove?: boolean }): string {
   if (w.path === 'ask') return 'Choosing the next question';
+  if (w.path === 'ask_batch') return 'Writing the questions';
+  if (w.path === 'finish') return 'Finishing the brief';
   return taskOf(w.remove ? { op: 'remove', path: w.path } : { path: w.path, value: w.name ? { title: w.name, label: w.name } : {} });
 }
 

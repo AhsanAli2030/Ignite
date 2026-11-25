@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { AskControl, PickOf } from 'studio-shared';
 import type { Line } from '../line';
-import type { Sent } from './index';
+import type { Sent, Take } from './index';
 
 /** What every control is given: the open question, its control (the kind it is registered for), and the page's side of the turn. Indexes are into `line.options`. */
 export type Ctl = {
@@ -19,7 +19,21 @@ export type Ctl = {
   root: RefObject<HTMLElement | null>;
   /** An answer has been sent from this question (true from the moment it is, a commit before the host locks the control). */
   answered: RefObject<boolean>;
+  /** Embedded in a form that sends it (index.tsx `Props.take`): no send button of its own, and what it shows is taken through this (`useTake`). */
+  take?: RefObject<Take | null>;
 };
+
+/**
+ * Keeps an embedded control's `take` reading what it shows as of its latest render: `read`, or null while there is nothing to take (it is locked). A control that
+ * goes takes its read with it, unless another has set its own since: a tab's control gives way to the next tab's in one commit. Not embedded (no `take`): nothing.
+ */
+export function useTake(take: RefObject<Take | null> | undefined, read: Take | null) {
+  useLayoutEffect(() => {
+    if (!take) return;
+    take.current = read;
+    return () => { if (take.current === read) take.current = null; };
+  });
+}
 
 /**
  * What the person had set on a question's control when they sent it (the ticks, the stop, the number), by the question's id. While Studio reads, the wait takes the

@@ -1,0 +1,1450 @@
+{
+  "version": 2,
+  "app": {"name": "campusfinders", "title": "Campus Finders", "description": "Students and staff report lost and found items on campus, and a lost-property desk matches and returns them to their owners.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5830, "apiPort": 5831}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Student or staff", "staff": false, "description": "Reports lost or found items and claims their own belongings."},
+      {"name": "DESK_STAFF", "label": "Desk staff", "staff": true, "description": "Checks found items, matches them to reports and hands them back."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "LostReport", "via": "member"},
+        {"entity": "Claim", "via": "member"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?", "campusId": "string?"},
+        "api": {"list": "DESK_STAFF|MEMBER", "detail": "DESK_STAFF|MEMBER", "create": "DESK_STAFF", "update": "DESK_STAFF|MEMBER", "delete": "DESK_STAFF"},
+        "ui": {"list": ["fullName", "email", "phone", "campusId"], "form": ["fullName", "phone", "campusId", "user", "email"], "search": ["fullName", "email", "campusId"]},
+        "detail": {"include": {
+          "lostReports": ["reference", "title", "state"],
+          "claims": ["reference", "item", "state"],
+          "foundItems": ["reference", "title", "state"]
+        }}
+      },
+      {
+        "model": "Location",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "kind": {"values": ["BUILDING", "LIBRARY", "LOST_PROPERTY_DESK", "OUTDOOR", "TRANSPORT"]},
+          "notes": "string?"
+        },
+        "api": {"list": "MEMBER|DESK_STAFF", "detail": "MEMBER|DESK_STAFF", "create": "DESK_STAFF", "update": "DESK_STAFF", "delete": "DESK_STAFF"},
+        "ui": {"list": ["name", "kind", "notes"], "form": ["name", "kind", "notes"], "search": ["name"], "filters": {"kindFilter": {"field": "kind", "op": "in"}}}
+      },
+      {
+        "model": "LostReport",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "lostReports"},
+          "title": "string",
+          "description": "text",
+          "category": {"values": [
+            "PHONE_OR_ELECTRONICS",
+            "WALLET_OR_CARDS",
+            "KEYS",
+            "BAG",
+            "CLOTHING",
+            "BOOKS_AND_NOTES",
+            "OTHER"
+          ]},
+          "lostOn": "date",
+          "lastSeen": {"relation": "Location", "onDelete": "SetNull", "optional": true, "inverse": "lostReports"},
+          "photo": "image?",
+          "matchedItem": {"relation": "FoundItem", "onDelete": "SetNull", "optional": true, "inverse": "lostReports"},
+          "matchedAt": "datetime?",
+          "openAt": "datetime?",
+          "resolvedAt": "datetime?",
+          "closedAt": "datetime?"
+        },
+        "system": ["reference", "matchedAt", "openAt", "resolvedAt", "closedAt"],
+        "numbering": {"field": "reference", "prefix": "LOST-", "pad": 5, "start": 1},
+        "api": {"list": "DESK_STAFF|MEMBER", "detail": "DESK_STAFF|MEMBER", "create": "MEMBER", "update": "MEMBER|DESK_STAFF", "delete": "MEMBER"},
+        "attachments": true,
+        "ui": {"list": ["reference", "title", "category", "lostOn", "member", "state"], "form": ["title", "description", "category", "lostOn", "lastSeen", "photo"], "search": ["title", "description", "reference"], "filters": {"categoryFilter": {"field": "category", "op": "in"}}}
+      },
+      {
+        "model": "FoundItem",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "description": "text",
+          "category": {"values": [
+            "PHONE_OR_ELECTRONICS",
+            "WALLET_OR_CARDS",
+            "KEYS",
+            "BAG",
+            "CLOTHING",
+            "BOOKS_AND_NOTES",
+            "OTHER"
+          ]},
+          "foundOn": "date",
+          "foundAt": {"relation": "Location", "onDelete": "SetNull", "optional": true, "inverse": "foundItems"},
+          "keptAt": {"relation": "Location", "onDelete": "SetNull", "optional": true, "inverse": "keptItems"},
+          "finder": {"relation": "MemberProfile", "onDelete": "SetNull", "optional": true, "inverse": "foundItems"},
+          "photo": "image?",
+          "storedAt": "datetime?",
+          "reservedAt": "datetime?",
+          "returnedAt": "datetime?",
+          "expiredAt": "datetime?"
+        },
+        "system": ["reference", "storedAt", "reservedAt", "returnedAt", "expiredAt"],
+        "numbering": {"field": "reference", "prefix": "FND-", "pad": 5, "start": 1},
+        "api": {"list": "DESK_STAFF|MEMBER", "detail": "DESK_STAFF|MEMBER", "create": "DESK_STAFF|MEMBER", "update": "DESK_STAFF", "delete": "DESK_STAFF"},
+        "attachments": true,
+        "ui": {"list": ["reference", "photo", "title", "category", "foundAt", "keptAt", "state"], "form": ["title", "description", "category", "foundOn", "foundAt", "keptAt", "photo"], "search": ["title", "description", "reference"], "filters": {"categoryFilter": {"field": "category", "op": "in"}}},
+        "detail": {"include": {"claims": ["reference", "member", "state"]}}
+      },
+      {
+        "model": "Claim",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "claims"},
+          "item": {"relation": "FoundItem", "onDelete": "Restrict", "inverse": "claims"},
+          "lostReport": {"relation": "LostReport", "onDelete": "SetNull", "optional": true, "inverse": "claims"},
+          "proof": "text",
+          "proofPhoto": "image?",
+          "decisionNote": "text?",
+          "collectedAt": "datetime?",
+          "approvedAt": "datetime?",
+          "rejectedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "collectedAt", "approvedAt", "rejectedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "CLM-", "pad": 5, "start": 1},
+        "api": {"list": "DESK_STAFF|MEMBER", "detail": "DESK_STAFF|MEMBER", "create": "MEMBER", "update": "MEMBER|DESK_STAFF", "delete": "MEMBER"},
+        "attachments": true,
+        "ui": {"list": ["reference", "item", "member", "state"], "form": ["item", "lostReport", "proof", "proofPhoto"], "search": ["reference", "proof"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "DESK_STAFF"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "nunito", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Campus Finders", "tagline": "Lost it? Found it? Get it back.", "logoIcon": "PackageSearch"},
+    "design": {
+      "colors": {"background": "#FBF9F2", "foreground": "#0B1215", "primary": "#006478", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#EFEBDD", "mutedForeground": "#4D5557", "accent": "#00829A", "border": "#D8D2BF", "dark": {
+        "background": "#05090C",
+        "foreground": "#F0F8FC",
+        "primary": "#2EC8FF",
+        "primaryForeground": "#021018",
+        "card": "#0C151A",
+        "muted": "#13222B",
+        "mutedForeground": "#A3BCC8",
+        "accent": "#22B8F0",
+        "border": "#233843"
+      }},
+      "typography": {"heading": "figtree", "body": "nunito", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "deep", "radius": "xl"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pillAction": "rounded-full bg-primary text-primary-foreground px-6 py-3 font-medium hover:opacity-90", "pillOutline": "rounded-full border border-primary text-primary bg-transparent px-6 py-3 font-medium", "darkBand": "bg-foreground text-background", "paleBand": "bg-background text-foreground", "mutedBand": "bg-muted text-foreground", "hairlineCard": "rounded-2xl border border-border bg-card p-6", "figureLine": "text-4xl font-semibold tracking-tight leading-none text-foreground", "labelPlate": "text-xs font-medium text-muted-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-4", "tightHeadline": "text-display font-semibold tracking-tight leading-none", "statusWords": "text-sm font-medium text-muted-foreground", "sideNote": "rounded-2xl bg-muted p-5 text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight leading-none text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "border border-border bg-card rounded-2xl",
+          "title": "font-semibold text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "text-xs font-medium"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs font-medium text-muted-foreground",
+          "row": "border-b border-border"
+        }},
+        "calendar": {"variant": "year", "parts": {
+          "day": "text-foreground rounded-md",
+          "header": "font-bold text-foreground",
+          "mini": "rounded-2xl bg-card shadow-md"
+        }},
+        "gallery": {"variant": "carousel", "parts": {
+          "image": "rounded-2xl shadow-lg",
+          "dots": "text-primary",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "rounded-2xl bg-card shadow-lg",
+          "title": "font-semibold text-muted-foreground",
+          "total": "font-bold tracking-tight text-foreground",
+          "delta": "text-primary font-semibold"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "text-sm text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "text", "face": "circle", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "lane": "rounded-2xl bg-muted",
+          "card": "rounded-2xl bg-card shadow-md border border-border",
+          "columnTitle": "font-bold text-foreground",
+          "count": "text-primary font-semibold"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary rounded-full",
+          "group": "font-bold text-foreground",
+          "milestone": "text-primary"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "rounded-2xl hover:bg-muted",
+          "itemTitle": "font-semibold text-foreground",
+          "unreadDot": "bg-primary",
+          "detail": "rounded-2xl bg-card shadow-lg"
+        }},
+        "attachments": {"variant": "inline"},
+        "schedule": {"variant": "cards"},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 sm:px-8 py-12", "narrow": "max-w-2xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"MEMBER": "my-dashboard", "DESK_STAFF": "desk-board"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-4", "children": [
+              {"el": "brand", "variant": "name", "tagline": true},
+              {"el": "navLinks", "variant": "plain", "phone": "hide", "label": "Entry", "links": [
+                {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                {"label": "Create account", "to": "sign-up", "when": "signedOut"}
+              ]},
+              {"el": "div", "class": "md:hidden", "children": [
+                {"el": "mobileNav", "variant": "sheet", "label": "Menu", "side": "right", "theme": false, "links": [
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Create account", "to": "sign-up", "when": "signedOut"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl flex-col items-start gap-3 px-6 py-6 sm:flex-row sm:items-center sm:gap-6", "children": [
+              {"el": "span", "class": "rounded-full border border-dashed border-border px-3 py-1 text-sm font-medium tabular-nums", "text": "7 days"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Handed-in items are kept at the lost-property desk for a week. Claim yours with proof."}
+            ]}
+          ]}
+        ]
+      }},
+      "member": {"layout": "account", "access": "MEMBER", "basePath": "/my", "home": "my-dashboard", "menu": "member", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-4 px-6 py-3 sm:px-8", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "menu": "member", "variant": "plain", "label": "Lost and found", "class": "hidden md:flex flex-1 justify-center"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "div", "class": "hidden md:block", "children": [
+                  {"el": "accountMenu", "variant": "text", "label": "Your account", "panel": "sheet", "side": "right", "theme": true}
+                ]},
+                {"el": "div", "class": "md:hidden", "children": [
+                  {"el": "mobileNav", "menu": "member", "label": "Menu", "side": "right", "theme": true}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-6 py-4 text-sm text-muted-foreground sm:px-8", "children": [
+              {"el": "p", "text": "Unclaimed items are kept for 7 days after the desk receives them."},
+              {"el": "smallPrint"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "DESK_STAFF", "basePath": "/desk", "home": "desk-board", "menu": "desk", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3 border-b border-border bg-background", "children": [
+              {"el": "brand", "variant": "inline", "label": "Lost property desk"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "text", "label": "Desk account", "panel": "sheet", "side": "right", "theme": true}
+              ]}
+            ]},
+            {"el": "div", "class": "px-6 bg-background border-b border-border", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "desk", "phone": "scroll", "label": "Desk sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-4 border-t border-dashed border-border text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Unclaimed items are kept 7 days after the desk receives them."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"MEMBER": [{"label": "Your details", "page": "my-profile", "icon": "IdCard"}], "DESK_STAFF": [
+        {"label": "Your settings", "page": "desk-profile", "icon": "SlidersHorizontal"}
+      ]}
+    }},
+    "footer": {"note": "© Campus Finders"},
+    "menus": {
+      "member": [
+        {"label": "Lost and found", "items": [
+          {"label": "My lost and found", "page": "my-dashboard", "icon": "House"},
+          {"label": "Found items", "page": "found-items", "icon": "PackageSearch"},
+          {"label": "My lost reports", "page": "my-lost-reports", "icon": "SearchX"},
+          {"label": "My claims", "page": "my-claims", "icon": "HandHeart", "badge": {"entity": "Claim", "states": ["APPROVED"]}},
+          {"label": "Campus places", "page": "member-places", "icon": "MapPinned"},
+          {"label": "Notifications", "page": "my-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Desk", "items": [
+          {"label": "Desk today", "page": "desk-board", "icon": "ClipboardList"},
+          {"label": "Claims", "page": "desk-claims", "icon": "HandHeart", "badge": {"entity": "Claim", "states": ["SUBMITTED"]}},
+          {"label": "Found items", "page": "desk-found-items", "icon": "PackageCheck", "badge": {"entity": "FoundItem", "states": ["REPORTED"]}},
+          {"label": "Lost reports", "page": "desk-lost-reports", "icon": "SearchX"},
+          {"label": "Campus places", "page": "desk-places", "icon": "MapPinned"},
+          {"label": "People", "page": "desk-people", "icon": "Users"},
+          {"label": "Return rate", "page": "desk-returns", "icon": "ChartNoAxesCombined"},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"MemberProfile": {"name": "Person", "plural": "People", "icon": "GraduationCap"}, "Location": {"name": "Campus place", "plural": "Campus places", "icon": "MapPin"}, "LostReport": {"name": "Lost report", "plural": "Lost reports", "icon": "SearchX"}, "FoundItem": {"name": "Found item", "plural": "Found items", "icon": "PackageSearch"}, "Claim": {"name": "Claim", "plural": "Claims", "icon": "HandHeart"}},
+      "states": {
+        "lostReportFlow": {"OPEN": {"text": "Open", "tone": "info", "icon": "Search"}, "MATCHED": {"text": "Possible match", "tone": "warning", "icon": "Link"}, "RESOLVED": {"text": "Resolved", "tone": "success", "icon": "CircleCheck"}, "CLOSED": {"text": "Closed", "tone": "muted", "icon": "CircleX"}},
+        "foundItemFlow": {"REPORTED": {"text": "Awaiting hand-in", "tone": "warning", "icon": "Hourglass"}, "STORED": {"text": "In storage", "tone": "info", "icon": "Archive"}, "RESERVED": {"text": "Claim pending", "tone": "primary", "icon": "Lock"}, "RETURNED": {"text": "Returned", "tone": "success", "icon": "PackageCheck"}, "EXPIRED": {"text": "Not claimed", "tone": "muted", "icon": "Clock"}},
+        "claimFlow": {"SUBMITTED": {"text": "Waiting for the desk", "tone": "warning", "icon": "Hourglass"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "Ban"}, "COLLECTED": {"text": "Handed over", "tone": "success", "icon": "PackageCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}}
+      },
+      "enums": {"Location.kind": {
+        "BUILDING": {"text": "Building", "icon": "Building"},
+        "LIBRARY": {"text": "Library", "icon": "Library"},
+        "LOST_PROPERTY_DESK": {"text": "Lost property desk", "icon": "Archive"},
+        "OUTDOOR": {"text": "Outdoor", "icon": "Trees"},
+        "TRANSPORT": {"text": "Transport", "icon": "Bus"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "section", "class": "@darkBand relative flex flex-col justify-between gap-12 overflow-hidden p-8 sm:p-12", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "p", "class": "text-sm tabular-nums text-background/70", "text": "LOST-0000 · FND-0000 · CLM-0000"},
+              {"el": "h1", "class": "@tightHeadline", "text": "Lost it? Found it? Get it back."},
+              {"el": "p", "class": "text-lede max-w-md text-background/80", "text": "Tell the lost-property desk what went missing or what you picked up. The desk matches the two halves and hands it back."}
+            ]},
+            {"el": "drawing", "viewBox": "0 0 220 80", "height": 72, "label": "Two halves of a torn property tag joined by a string", "shapes": [
+              {"kind": "path", "d": "M10 12 H100 L108 40 L100 68 H10 Z", "fill": "none", "stroke": "background", "strokeWidth": 2},
+              {"kind": "circle", "cx": 24, "cy": 40, "r": 5, "fill": "none", "stroke": "background", "strokeWidth": 2},
+              {"kind": "path", "d": "M112 12 H200 V68 H112 L120 40 Z", "fill": "mark", "stroke": "mark", "strokeWidth": 2},
+              {"kind": "circle", "cx": 186, "cy": 40, "r": 5, "fill": "none", "stroke": "background", "strokeWidth": 2}
+            ]}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center bg-background p-8 sm:p-12", "children": [
+            {"el": "div", "class": "flex w-full max-w-sm flex-col gap-8", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Sign in"},
+                {"el": "p", "class": "@statusWords", "text": "Use your campus email and password. You will land on your own page."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-5", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@pillAction", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "div", "class": "border-t border-dashed border-border pt-6 flex flex-col gap-2", "children": [
+                {"el": "p", "class": "font-medium", "text": "New to Campus Finders?"},
+                {"el": "p", "class": "@statusWords", "text": "Students and staff can make an account in a minute."},
+                {"el": "a", "to": "sign-up", "class": "font-medium text-primary underline underline-offset-4", "text": "Create your account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "section", "class": "@darkBand flex flex-col justify-between gap-10 p-8 md:p-14", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "use", "view": "propertyTag"},
+              {"el": "p", "class": "text-sm text-background/70 tabular-nums", "text": "CLM-0001 · your tag starts here"},
+              {"el": "h1", "class": "@tightHeadline", "text": "Lost it? Found it? Get it back."},
+              {"el": "p", "class": "text-lede text-background/80 max-w-md", "text": "Register once with your campus details and the lost-property desk can match what you lose to what turns up."}
+            ]},
+            {"el": "p", "class": "text-sm text-background/60", "text": "For students and staff of the campus."}
+          ]},
+          {"el": "section", "class": "flex items-center px-6 py-12 md:px-14", "children": [
+            {"el": "div", "class": "w-full max-w-md mx-auto space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Create your account"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Name and email are needed. Phone and campus ID help the desk reach you and check a claim."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "my-dashboard", "toast": "Welcome. Your account is ready."}},
+              {"el": "p", "class": "@sideNote", "text": "After you register you go straight to your own page, where you can report something lost or found."},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "font-medium text-primary underline", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-dashboard", "surface": "member", "path": "/my", "title": "My lost and found", "layout": "wide", "view": [
+        {"el": "section", "class": "flex items-end justify-between gap-6 flex-wrap", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Your tags"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Hello {$user.firstName}, here is where your things stand"}
+          ]},
+          {"el": "use", "view": "propertyTag"}
+        ]},
+        {"el": "figures", "class": "mt-10", "variant": "ruled", "items": [
+          {"label": "Lost reports still open", "entity": "LostReport", "state": ["OPEN", "MATCHED"], "to": {"page": "my-lost-reports"}},
+          {"label": "Claims waiting for the desk", "entity": "Claim", "state": ["SUBMITTED"], "to": {"page": "my-claims"}},
+          {"label": "Approved, ready to collect", "entity": "Claim", "state": ["APPROVED"], "to": {"page": "my-claims"}}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-4 sm:grid-cols-2", "children": [
+          {"el": "a", "to": "report-lost", "class": "@pillAction text-center text-lg py-6 flex items-center justify-center gap-3", "children": [{"el": "icon", "icon": "SearchX"}, "I lost something"]},
+          {"el": "a", "to": "report-found", "class": "@pillOutline text-center text-lg py-6 flex items-center justify-center gap-3", "children": [{"el": "icon", "icon": "PackageSearch"}, "I found something"]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "My open lost reports"},
+            {"el": "a", "to": "my-lost-reports", "class": "text-sm font-medium text-primary", "text": "All my reports"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "LostReport", "filter": {"state": ["OPEN", "MATCHED"]}, "sort": "lostOn:desc", "limit": 8},
+            "as": "r",
+            "tag": "div",
+            "children": [
+              {"el": "div", "class": "@ruledRow gap-4 hover:bg-muted", "children": [
+                {"el": "a", "to": {"page": "lost-report", "params": {"id": "$r.id"}}, "class": "flex flex-col grow", "children": [
+                  {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "{$r.reference} · lost {date:$r.lostOn}"},
+                  {"el": "strong", "class": "text-lg", "text": "{$r.title}"},
+                  {"el": "span", "class": "text-sm text-primary", "when": {"$r.state": "MATCHED"}, "text": "Possible match: {$r.matchedItem}"}
+                ]},
+                {"el": "status", "value": "$r.state"}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "@sideNote mt-4", "children": [
+                {"el": "p", "text": "Nothing lost right now. If something goes missing, tell the desk and they will watch for it."},
+                {"el": "a", "to": "report-lost", "class": "font-medium text-primary", "text": "Report something lost"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "My claims"},
+              {"el": "a", "to": "my-claims", "class": "text-sm font-medium text-primary", "text": "All my claims"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Claim", "sort": "createdAt:desc", "limit": 6},
+              "as": "c",
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "@ruledRow gap-4 hover:bg-muted", "children": [
+                  {"el": "a", "to": {"page": "claim", "params": {"id": "$c.id"}}, "class": "flex flex-col grow", "children": [
+                    {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "{$c.reference}"},
+                    {"el": "strong", "class": "text-lg", "text": "{$c.item}"}
+                  ]},
+                  {"el": "status", "value": "$c.state", "audience": "customer"}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "@sideNote mt-4", "children": [
+                  {"el": "p", "text": "No claims yet. Browse what has been handed in and claim anything that is yours."},
+                  {"el": "a", "to": "found-items", "class": "font-medium text-primary", "text": "Browse found items"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "children": [
+            {"el": "chart", "type": "donut", "source": {"entity": "Claim", "limit": 100}, "group": "state", "field": "count", "title": "My claims by stage"}
+          ]}
+        ]}
+      ]},
+      {"id": "found-items", "surface": "member", "path": "/my/found", "title": "Found items", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 pb-8", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Handed in to the desk"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Is yours already here?"},
+            {"el": "p", "class": "mt-3 max-w-xl text-lede text-muted-foreground", "text": "Search by words, narrow by category, then open an item to claim it."}
+          ]},
+          {"el": "a", "to": "report-found", "class": "@pillAction", "text": "I found something"}
+        ]},
+        {"el": "section", "class": "border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Find your item"},
+          {"el": "p", "class": "@labelPlate mt-1 mb-4", "text": "Search by title or description. Use the category menu to narrow the list."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "FoundItem", "filter": {"state": ["STORED", "RESERVED"]}, "sort": "foundOn:desc", "limit": 100},
+            "as": "f",
+            "columns": [
+              {"label": "Tag", "value": "{$f.reference}", "sort": "reference"},
+              {"label": "Item", "value": "{$f.title}", "sort": "title"},
+              {"label": "Category", "value": "{$f.category}", "hide": "sm"},
+              {"label": "Found at", "value": "{$f.foundAt}", "hide": "md"},
+              {"label": "Kept at", "value": "{$f.keptAt}", "hide": "md"},
+              {"label": "Found on", "value": "{date:$f.foundOn}", "hide": "lg", "sort": "foundOn"},
+              {"label": "Status", "status": "$f.state"}
+            ],
+            "to": {"page": "found-item", "params": {"id": "$f.id"}},
+            "search": true,
+            "filters": ["category", "state"],
+            "pageSize": 15,
+            "caption": "Items handed in, in storage or held",
+            "empty": "No items are in storage right now."
+          }
+        ]},
+        {"el": "section", "class": "mt-12 @sideNote flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Nothing matches yet?"},
+            {"el": "p", "text": "Tell the desk what you lost, or hand in something you found. We will link them if they match."}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "report-lost", "class": "@pillAction", "text": "Report something lost"},
+            {"el": "a", "to": "report-found", "class": "@pillOutline", "text": "Report something found"}
+          ]}
+        ]}
+      ]},
+      {"id": "found-item", "surface": "member", "path": "/my/found/[id]", "title": "{$page.item.title}", "roles": "MEMBER", "layout": "wide", "load": {"item": {"entity": "FoundItem", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "a", "to": "found-items", "class": "text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All found items"]},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-start justify-between gap-6", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "text-sm font-medium tabular-nums text-muted-foreground", "text": "{$page.item.reference}"},
+              {"el": "h1", "class": "@tightHeadline", "text": "{$page.item.title}"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.item.state"}]},
+              {"el": "p", "class": "text-muted-foreground", "text": "Found at {$page.item.foundAt} on {date:$page.item.foundOn}. Kept at {$page.item.keptAt}."}
+            ]},
+            {"el": "use", "view": "propertyTag"}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto max-w-5xl px-6 py-12 grid gap-12 md:grid-cols-2", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "This item"},
+            {"el": "img", "src": "{$page.item.photo.url}", "alt": "{$page.item.title}", "width": 640, "class": "w-full rounded-2xl", "when": {"$page.item.photo": {"isNull": false}}},
+            {"el": "p", "text": "{$page.item.description}"},
+            {"el": "facts", "record": "$page.item", "fields": ["category", "foundOn", "foundAt", "storedAt"], "variant": "list"}
+          ]},
+          {"el": "div", "class": "space-y-12", "children": [
+            {"el": "div", "class": "space-y-4", "when": {"$page.item.state": ["STORED", "RESERVED"]}, "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Is this yours?"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Describe how you can prove it is yours. The desk checks it before anything is handed over."},
+              {"el": "form", "action": {"procedure": "claimItem", "record": "$page.item"}, "fields": ["proof"], "submit": "This is mine", "onDone": {"to": "my-claims"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The desk will see your claim and tell you here once it is decided."}
+            ]},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Where to find it"},
+              {"el": "p", "class": "@hairlineCard", "text": "Kept at {$page.item.keptAt}. Bring your campus ID when you collect it."},
+              {"el": "a", "to": "member-places", "class": "@pillOutline inline-block", "text": "See campus places and opening hours"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "report-found", "surface": "member", "path": "/my/found/new", "title": "Report a found item", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "propertyTag"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "New tag: FND-"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Report a found item"}
+          ]}
+        ]},
+        {"el": "p", "class": "pb-6 text-muted-foreground", "text": "Describe what you found and add a photo, then say when and where you found it and which desk you are taking it to."},
+        {"el": "form", "create": "FoundItem", "fields": ["photo", "title", "description", "category", "foundOn", "foundAt", "keptAt"], "submit": "Send report", "onDone": {
+          "to": "found-items",
+          "toast": "Thank you. The desk will look out for your item."
+        }},
+        {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "The desk will receive the item and keep it for 7 days so its owner can claim it."},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-6 text-sm", "children": [
+          {"el": "a", "to": "member-places", "class": "underline", "text": "See campus places and desks"},
+          {"el": "a", "to": "found-items", "class": "underline", "text": "Back to found items"},
+          {"el": "a", "to": "my-dashboard", "class": "underline", "text": "Back to my page"}
+        ]}
+      ]},
+      {"id": "my-lost-reports", "surface": "member", "path": "/my/lost", "title": "My lost reports", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your tags", "title": "My lost reports", "lead": "Everything you have reported lost, and where the desk has got to with each one.", "actions": [{"label": "Report something lost", "to": "report-lost", "icon": "Plus"}]},
+        {"el": "each", "source": {"entity": "LostReport", "limit": 1}, "as": "any", "children": [{"el": "span", "class": "hidden", "text": "."}], "empty": [
+          {"el": "div", "class": "flex flex-col items-start gap-4 border-t border-dashed border-border py-12", "children": [
+            {"el": "use", "view": "propertyTag"},
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Nothing reported yet"},
+            {"el": "p", "class": "text-muted-foreground max-w-md", "text": "If you have lost something on campus, tell the desk what it is and where you last had it. We will tell you if a found item looks like yours."},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "report-lost", "class": "@pillAction", "text": "Report something lost"},
+              {"el": "a", "to": "found-items", "class": "@pillOutline", "text": "Browse found items"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-10", "children": [
+          {"el": "div", "when": {"$user.id": {"isNull": false}}, "children": [
+            {"el": "div", "class": "flex items-baseline gap-3 border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Possible match"},
+              {"el": "stat", "class": "text-sm text-muted-foreground tabular-nums", "source": {"entity": "LostReport", "filter": {"state": ["MATCHED"]}}}
+            ]},
+            {"el": "each", "tag": "div", "source": {"entity": "LostReport", "filter": {"state": ["MATCHED"]}, "sort": "lostOn:desc", "limit": 50}, "as": "r", "children": [
+              {"el": "use", "view": "memberLostRow", "with": {"r": "$r"}}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline gap-3 border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Open"},
+              {"el": "stat", "class": "text-sm text-muted-foreground tabular-nums", "source": {"entity": "LostReport", "filter": {"state": ["OPEN"]}}}
+            ]},
+            {"el": "each", "tag": "div", "source": {"entity": "LostReport", "filter": {"state": ["OPEN"]}, "sort": "lostOn:desc", "limit": 50}, "as": "r", "children": [
+              {"el": "use", "view": "memberLostRow", "with": {"r": "$r"}}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline gap-3 border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Resolved"},
+              {"el": "stat", "class": "text-sm text-muted-foreground tabular-nums", "source": {"entity": "LostReport", "filter": {"state": ["RESOLVED"]}}}
+            ]},
+            {"el": "each", "tag": "div", "source": {"entity": "LostReport", "filter": {"state": ["RESOLVED"]}, "sort": "lostOn:desc", "limit": 50}, "as": "r", "children": [
+              {"el": "use", "view": "memberLostRow", "with": {"r": "$r"}}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline gap-3 border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Closed"},
+              {"el": "stat", "class": "text-sm text-muted-foreground tabular-nums", "source": {"entity": "LostReport", "filter": {"state": ["CLOSED"]}}}
+            ]},
+            {"el": "each", "tag": "div", "source": {"entity": "LostReport", "filter": {"state": ["CLOSED"]}, "sort": "lostOn:desc", "limit": 50}, "as": "r", "children": [
+              {"el": "use", "view": "memberLostRow", "with": {"r": "$r"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "lost-report",
+        "surface": "member",
+        "path": "/my/lost/[id]",
+        "title": "Lost report {$page.lr.reference}",
+        "roles": "MEMBER",
+        "layout": "wide",
+        "load": {"lr": {"entity": "LostReport", "by": {"id": "$params.id"}}, "fi": {"entity": "FoundItem", "by": {"id": "$page.lr.matchedItem"}}},
+        "view": [
+          {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+            {"el": "a", "to": "my-lost-reports", "class": "labelPlate inline-flex items-center gap-2 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My lost reports"]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-6 justify-between", "children": [
+              {"el": "div", "class": "flex items-center gap-5", "children": [
+                {"el": "use", "view": "propertyTag"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-sm font-medium text-muted-foreground tabular-nums", "text": "{$page.lr.reference}"},
+                  {"el": "h1", "class": "tightHeadline", "text": "{$page.lr.title}"},
+                  {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-4", "children": [
+                    {"el": "status", "value": "$page.lr.state"},
+                    {"el": "span", "class": "statusWords", "text": "Lost on {date:$page.lr.lostOn}"},
+                    {"el": "span", "class": "statusWords", "text": "Last seen at {$page.lr.lastSeen.name}", "when": {"$page.lr.lastSeen": {"isNull": false}}}
+                  ]}
+                ]}
+              ]},
+              {"el": "button", "class": "pillOutline", "action": {"transition": "lostReportFlow.close", "record": "$page.lr"}, "text": "Withdraw report", "pendingText": "Withdrawing…", "onDone": {"to": "my-lost-reports", "toast": "Report withdrawn"}}
+            ]}
+          ]},
+          {"el": "section", "class": "max-w-7xl mx-auto px-6 sm:px-8 py-12 grid gap-12 lg:grid-cols-5", "children": [
+            {"el": "div", "class": "lg:col-span-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight mb-6", "text": "My lost report"},
+              {"el": "img", "when": {"$page.lr.photo": {"isNull": false}}, "src": "{$page.lr.photo.url}", "alt": "{$page.lr.title}", "width": 640, "class": "rounded-2xl mb-6 max-h-80 object-cover"},
+              {"el": "p", "class": "text-lede mb-8", "text": "{$page.lr.description}"},
+              {"el": "facts", "record": "$page.lr", "fields": [
+                "category",
+                "lostOn",
+                "lastSeen",
+                "openAt",
+                "matchedAt",
+                "resolvedAt",
+                "closedAt"
+              ]}
+            ]},
+            {"el": "div", "class": "lg:col-span-2", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight mb-6", "text": "Possible match"},
+              {"el": "div", "when": {"$page.lr.matchedItem": {"isNull": false}}, "class": "hairlineCard space-y-4", "children": [
+                {"el": "use", "view": "matchedHalves"},
+                {"el": "img", "when": {"$page.fi.photo": {"isNull": false}}, "src": "{$page.fi.photo.url}", "alt": "{$page.fi.title}", "width": 480, "class": "rounded-xl max-h-56 w-full object-cover"},
+                {"el": "p", "class": "labelPlate tabular-nums", "text": "{$page.fi.reference}"},
+                {"el": "h3", "class": "text-xl font-semibold", "text": "{$page.fi.title}"},
+                {"el": "p", "class": "statusWords", "text": "Found on {date:$page.fi.foundOn} · {$page.fi.foundAt.name}"},
+                {"el": "p", "class": "statusWords", "text": "Kept at {$page.fi.keptAt.name}"},
+                {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+                  {"el": "a", "class": "pillAction", "to": {"page": "found-item", "params": {"id": "$page.fi.id"}}, "text": "Open and claim it"},
+                  {"el": "a", "class": "pillOutline", "to": "my-claims", "text": "My claims"}
+                ]}
+              ]},
+              {"el": "div", "when": {"$page.lr.matchedItem": {"isNull": true}}, "class": "sideNote", "children": [
+                {"el": "p", "text": "No match yet. When the desk links a found item to this report, it appears here and you will be notified."}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "report-lost", "surface": "member", "path": "/my/lost/new", "title": "Report something lost", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+          {"el": "use", "view": "propertyTag"},
+          {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Your report gets a LOST- number when you send it"}
+        ]},
+        {"el": "h1", "class": "@tightHeadline mb-2", "text": "Report something lost"},
+        {"el": "p", "class": "text-lede text-muted-foreground mb-8", "text": "Tell the desk what it looks like and where you last had it. They check every new found item against open reports."},
+        {"el": "form", "create": "LostReport", "fields": ["photo", "title", "category", "description", "lostOn", "lastSeen"], "onDone": {
+          "to": {"page": "lost-report", "params": {"id": "$result.id"}},
+          "toast": "Report sent to the desk"
+        }},
+        {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Once you send it, the desk looks for a match and you get a notification if one turns up."},
+        {"el": "div", "class": "mt-8 border-t border-dashed border-border pt-4 flex flex-wrap gap-4 text-sm", "children": [
+          {"el": "a", "to": "member-places", "class": "text-primary underline", "text": "Not sure of the place? Browse campus places"},
+          {"el": "a", "to": "my-lost-reports", "class": "text-muted-foreground underline", "text": "Back to my lost reports"},
+          {"el": "a", "to": "my-dashboard", "class": "text-muted-foreground underline", "text": "Back to my lost and found"}
+        ]}
+      ]},
+      {"id": "my-claims", "surface": "member", "path": "/my/claims", "title": "My claims", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "CLM-", "title": "My claims", "lead": "Every claim you have sent to the desk, and what happened to it."},
+        {"el": "each", "source": {"entity": "Claim", "limit": 1}, "as": "any", "children": [], "empty": [
+          {"el": "emptyState", "variant": "dashed", "icon": "HandHeart", "title": "No claims yet", "text": "If you spot something that is yours among the found items, open it and say how you can prove it. The desk will take it from there.", "action": {"label": "Browse found items", "to": "found-items"}}
+        ]},
+        {"el": "section", "class": "mt-8 space-y-10", "children": [
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Approved: ready to collect"},
+              {"el": "stat", "source": {"entity": "Claim", "filter": {"state": ["APPROVED"]}}, "hideZero": true, "class": "@labelPlate tabular-nums"}
+            ]},
+            {"el": "each", "source": {"entity": "Claim", "filter": {"state": ["APPROVED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "c", "children": [
+              {"el": "a", "class": "@ruledRow gap-4", "to": {"page": "claim", "params": {"id": "$c.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "small", "class": "@labelPlate tabular-nums block", "text": "{$c.reference}"},
+                  {"el": "strong", "text": "{$c.item}"}
+                ]},
+                {"el": "span", "class": "@statusWords text-right", "text": "Approved {date:$c.approvedAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Waiting for the desk"},
+              {"el": "stat", "source": {"entity": "Claim", "filter": {"state": ["SUBMITTED"]}}, "hideZero": true, "class": "@labelPlate tabular-nums"}
+            ]},
+            {"el": "each", "source": {"entity": "Claim", "filter": {"state": ["SUBMITTED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "c", "children": [
+              {"el": "a", "class": "@ruledRow gap-4", "to": {"page": "claim", "params": {"id": "$c.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "small", "class": "@labelPlate tabular-nums block", "text": "{$c.reference}"},
+                  {"el": "strong", "text": "{$c.item}"}
+                ]},
+                {"el": "span", "class": "@statusWords text-right", "text": "Sent"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Handed over"},
+              {"el": "stat", "source": {"entity": "Claim", "filter": {"state": ["COLLECTED"]}}, "hideZero": true, "class": "@labelPlate tabular-nums"}
+            ]},
+            {"el": "each", "source": {"entity": "Claim", "filter": {"state": ["COLLECTED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "c", "children": [
+              {"el": "a", "class": "@ruledRow gap-4", "to": {"page": "claim", "params": {"id": "$c.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "small", "class": "@labelPlate tabular-nums block", "text": "{$c.reference}"},
+                  {"el": "strong", "text": "{$c.item}"}
+                ]},
+                {"el": "span", "class": "@statusWords text-right", "text": "Collected {date:$c.collectedAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Rejected"},
+              {"el": "stat", "source": {"entity": "Claim", "filter": {"state": ["REJECTED"]}}, "hideZero": true, "class": "@labelPlate tabular-nums"}
+            ]},
+            {"el": "each", "source": {"entity": "Claim", "filter": {"state": ["REJECTED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "c", "children": [
+              {"el": "a", "class": "@ruledRow gap-4", "to": {"page": "claim", "params": {"id": "$c.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "small", "class": "@labelPlate tabular-nums block", "text": "{$c.reference}"},
+                  {"el": "strong", "text": "{$c.item}"}
+                ]},
+                {"el": "span", "class": "@statusWords text-right", "text": "Rejected {date:$c.rejectedAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Cancelled"},
+              {"el": "stat", "source": {"entity": "Claim", "filter": {"state": ["CANCELLED"]}}, "hideZero": true, "class": "@labelPlate tabular-nums"}
+            ]},
+            {"el": "each", "source": {"entity": "Claim", "filter": {"state": ["CANCELLED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "c", "children": [
+              {"el": "a", "class": "@ruledRow gap-4", "to": {"page": "claim", "params": {"id": "$c.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "small", "class": "@labelPlate tabular-nums block", "text": "{$c.reference}"},
+                  {"el": "strong", "text": "{$c.item}"}
+                ]},
+                {"el": "span", "class": "@statusWords text-right", "text": "Cancelled {date:$c.cancelledAt}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "claim",
+        "surface": "member",
+        "path": "/my/claims/[id]",
+        "title": "Claim {$page.claim.reference}",
+        "roles": "MEMBER",
+        "layout": "wide",
+        "load": {"claim": {"entity": "Claim", "by": {"id": "$param.id"}}, "item": {"entity": "FoundItem", "by": {"id": "$page.claim.item"}}},
+        "view": [
+          {"el": "band", "tone": "surface", "pad": "lg", "label": "My claim", "children": [
+            {"el": "a", "to": "my-claims", "class": "labelPlate text-sm text-muted-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my claims"]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-6 mt-4", "children": [
+              {"el": "use", "view": "propertyTag"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "{$page.claim.reference}"},
+                {"el": "h1", "class": "@tightHeadline", "text": "{$page.claim.item.title}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.claim.state"}]}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-4 text-lede text-muted-foreground", "when": {"$page.claim.decisionNote": {"isNull": false}}, "text": "Desk note: {$page.claim.decisionNote}"},
+            {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4", "children": [
+              {"el": "button", "class": "@pillOutline", "action": {"transition": "claimFlow.cancel", "record": "$page.claim"}, "text": "Cancel this claim", "pendingText": "Cancelling…", "when": {"$page.claim.state": ["SUBMITTED", "APPROVED"]}, "onDone": {"to": "my-claims", "toast": "Claim cancelled"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.claim.state": "SUBMITTED"}, "text": "The desk checks your proof, usually within a day."},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.claim.state": "APPROVED"}, "text": "Approved: collect the item from where it is kept, with your campus ID."}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-12 grid gap-12 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "My claim"},
+              {"el": "facts", "record": "$page.claim", "fields": [
+                "reference",
+                "approvedAt",
+                "rejectedAt",
+                "collectedAt",
+                "cancelledAt",
+                "stateNote"
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "My proof of ownership"},
+              {"el": "prose", "value": "{$page.claim.proof}"},
+              {"el": "img", "src": "{$page.claim.proofPhoto.url}", "alt": "Proof photo I sent", "width": 480, "class": "rounded-2xl max-h-72 object-cover", "when": {"$page.claim.proofPhoto": {"isNull": false}}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.claim.lostReport": {"isNull": false}}, "children": [
+                "Tied to lost report ",
+                {"el": "a", "class": "text-primary underline", "to": {"page": "lost-report", "params": {"id": "$page.claim.lostReport"}}, "text": "{$page.claim.lostReport.title}"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-10", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight mb-6", "text": "The item I claimed"},
+            {"el": "div", "class": "grid gap-8 md:grid-cols-[16rem_1fr]", "children": [
+              {"el": "img", "src": "{$page.item.photo.url}", "alt": "{$page.item.title}", "width": 400, "class": "rounded-2xl w-full object-cover", "when": {"$page.item.photo": {"isNull": false}}},
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "p", "class": "text-muted-foreground", "text": "{$page.item.description}"},
+                {"el": "facts", "variant": "inline", "items": [
+                  {"label": "Category", "value": "{$page.item.category}"},
+                  {"label": "Found on", "value": "{date:$page.item.foundOn}"},
+                  {"label": "Found at", "value": "{$page.item.foundAt.name}"},
+                  {"label": "Collect from", "value": "{$page.item.keptAt.name}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+                  {"el": "a", "class": "@pillOutline", "to": {"page": "found-item", "params": {"id": "$page.item.id"}}, "text": "See the found item"},
+                  {"el": "a", "class": "text-primary underline self-center", "to": "member-places", "text": "Campus places and opening hours"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "member-places", "surface": "member", "path": "/my/places", "title": "Campus places", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Places on campus", "lead": "Where things are lost, found and kept, with opening hours where the desk has them."},
+        {"el": "each", "source": {"entity": "Location", "filter": {"where": {"kind": ["LOST_PROPERTY_DESK"]}}, "sort": "name:asc", "limit": 20}, "as": "p", "class": "mt-6", "children": [
+          {"el": "div", "class": "@sideNote mb-6", "children": [
+            {"el": "strong", "class": "block text-foreground", "text": "{$p.name}"},
+            {"el": "span", "text": "{$p.kind}"},
+            {"el": "p", "class": "mt-1", "text": "{$p.notes}", "when": {"$p.notes": {"isNull": false}}}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Location", "sort": "name:asc", "limit": 100},
+          "as": "p",
+          "children": [
+            {"el": "div", "class": "@ruledRow gap-4 items-start", "when": {"$p.kind": {"ne": "LOST_PROPERTY_DESK"}}, "children": [
+              {"el": "span", "children": [
+                {"el": "strong", "class": "block", "text": "{$p.name}"},
+                {"el": "small", "class": "@labelPlate", "text": "{$p.notes}", "when": {"$p.notes": {"isNull": false}}}
+              ]},
+              {"el": "span", "class": "@statusWords", "text": "{$p.kind}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "MapPinned", "title": "No other places listed", "text": "The desk has not added any more places yet."}
+          ]
+        }
+      ]},
+      {"id": "my-inbox", "surface": "member", "path": "/my/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-profile", "surface": "member", "path": "/my/profile", "title": "Your details", "roles": "MEMBER", "layout": "narrow", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your name, contact details and sign-in security"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone", "campusId", "email"]
+        }}
+      ]},
+      {"id": "desk-board", "surface": "desk", "path": "/desk", "title": "Desk today", "roles": "DESK_STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-sm font-medium text-muted-foreground tabular-nums", "text": "Desk · {date:$now}"},
+            {"el": "h1", "class": "@tightHeadline mt-2", "text": "Desk today"},
+            {"el": "p", "class": "mt-3 max-w-xl text-lede text-muted-foreground", "text": "Claims to decide, items to receive and hand over, and stored things nearing the seven-day limit."}
+          ]},
+          {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "matchedHalves"}]}
+        ]},
+        {"el": "figures", "class": "mt-10", "variant": "ruled", "items": [
+          {"label": "Claims waiting", "entity": "Claim", "state": ["SUBMITTED"], "hint": "to approve or reject"},
+          {"label": "Ready for handover", "entity": "Claim", "state": ["APPROVED"], "hint": "owner coming to collect"},
+          {"label": "Awaiting hand-in", "entity": "FoundItem", "state": ["REPORTED"], "hint": "to receive at the desk"},
+          {"label": "In storage", "entity": "FoundItem", "state": ["STORED"], "to": {"page": "desk-found-items"}, "hint": "held for 7 days"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Claims waiting for approval"},
+              {"el": "a", "to": "desk-claims", "class": "text-sm font-medium text-primary", "text": "All claims"}
+            ]},
+            {"el": "p", "class": "@labelPlate mt-2", "text": "Oldest first. Open one to check the proof and decide."},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Claim", "filter": {"state": ["SUBMITTED"]}, "sort": "createdAt:asc", "limit": 8},
+              "as": "c",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "CircleCheck", "title": "No claims waiting", "text": "New claims appear here as soon as a member sends one."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "desk-claim", "params": {"id": "$c.id"}}, "class": "@ruledRow gap-4 hover:bg-muted", "children": [
+                  {"el": "span", "class": "flex-1 min-w-0", "children": [
+                    {"el": "span", "class": "block text-sm font-medium tabular-nums text-muted-foreground", "text": "{$c.reference}"},
+                    {"el": "strong", "class": "block truncate", "text": "{$c.item.title}"},
+                    {"el": "span", "class": "block truncate text-sm text-muted-foreground", "text": "{$c.member.fullName} · “{$c.proof}”"}
+                  ]},
+                  {"el": "span", "class": "rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground", "text": "Decide"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-2 rounded-2xl bg-muted p-6", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Approved, ready for handover"},
+            {"el": "p", "class": "@labelPlate mt-2", "text": "Record the handover once the owner has collected."},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Claim", "filter": {"state": ["APPROVED"]}, "sort": "approvedAt:asc", "limit": 8},
+              "as": "c",
+              "empty": [
+                {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "text": "Nothing approved is waiting to be collected."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex items-center gap-3 border-b border-dashed border-border py-4", "children": [
+                  {"el": "a", "to": {"page": "desk-claim", "params": {"id": "$c.id"}}, "class": "flex-1 min-w-0", "children": [
+                    {"el": "span", "class": "block text-sm font-medium tabular-nums text-muted-foreground", "text": "{$c.reference}"},
+                    {"el": "strong", "class": "block truncate", "text": "{$c.item.title}"},
+                    {"el": "span", "class": "block truncate text-sm text-muted-foreground", "text": "{$c.member.fullName} · approved {date:$c.approvedAt}"}
+                  ]},
+                  {"el": "button", "action": {"transition": "claimFlow.collect", "record": "$c"}, "unavailable": "disable", "class": "@pillOutline !px-4 !py-2 text-sm", "text": "Handed over", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "chart", "variant": "card", "type": "bars", "source": {"entity": "FoundItem", "limit": 100}, "group": "state", "field": "count", "title": "Found items by stage"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Items awaiting hand-in"},
+              {"el": "a", "to": "desk-found-new", "class": "text-sm font-medium text-primary", "text": "Log a found item"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "FoundItem", "filter": {"state": ["REPORTED"]}, "sort": "foundOn:asc", "limit": 8},
+              "as": "f",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "PackageCheck", "title": "Nothing on its way in", "text": "Items members report will show here until you receive them."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex items-center gap-3 border-b border-dashed border-border py-4", "children": [
+                  {"el": "a", "to": {"page": "desk-found-item", "params": {"id": "$f.id"}}, "class": "flex-1 min-w-0", "children": [
+                    {"el": "span", "class": "block text-sm font-medium tabular-nums text-muted-foreground", "text": "{$f.reference}"},
+                    {"el": "strong", "class": "block truncate", "text": "{$f.title}"},
+                    {"el": "span", "class": "block truncate text-sm text-muted-foreground", "text": "{$f.category} · found {date:$f.foundOn} at {$f.foundAt.name} · by {$f.finder.fullName}"}
+                  ]},
+                  {"el": "button", "action": {"transition": "foundItemFlow.receive", "record": "$f"}, "unavailable": "disable", "class": "@pillAction !px-4 !py-2 text-sm", "text": "Receive", "pendingText": "Receiving…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-dashed border-border pb-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Stored items close to the 7-day limit"},
+              {"el": "a", "to": "desk-found-items", "class": "text-sm font-medium text-primary", "text": "All found items"}
+            ]},
+            {"el": "p", "class": "@labelPlate mt-2", "text": "Oldest in storage first. Items received five or more days ago are nearly due to be marked unclaimed."},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "FoundItem", "filter": {"state": ["STORED"]}, "sort": "storedAt:asc", "limit": 8},
+              "as": "f",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "Archive", "title": "Nothing in storage", "text": "Received items are listed here with how long they have been kept."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "desk-found-item", "params": {"id": "$f.id"}}, "class": "@ruledRow gap-4 hover:bg-muted", "children": [
+                  {"el": "span", "class": "flex-1 min-w-0", "children": [
+                    {"el": "span", "class": "block text-sm font-medium tabular-nums text-muted-foreground", "text": "{$f.reference}"},
+                    {"el": "strong", "class": "block truncate", "text": "{$f.title}"},
+                    {"el": "span", "class": "block truncate text-sm text-muted-foreground", "text": "{$f.category} · kept at {$f.keptAt.name}"}
+                  ]},
+                  {"el": "span", "class": "@statusWords tabular-nums", "text": "Received {relative:$f.storedAt}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-claims", "surface": "desk", "path": "/desk/claims", "title": "Claims", "roles": "DESK_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every claim, with the ones waiting for the desk first"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Waiting for the desk"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Claim", "limit": 20, "filter": {"state": ["SUBMITTED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Item", "value": "{$r.item}"},
+                {"label": "Member", "value": "{$r.member}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "desk-claim", "params": {"id": "$r.id"}},
+              "caption": "Waiting for the desk",
+              "empty": "No claims yet. They appear here when someone says 'This is mine'."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Approved"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Claim", "limit": 20, "filter": {"state": ["APPROVED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Item", "value": "{$r.item}"},
+                {"label": "Member", "value": "{$r.member}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "desk-claim", "params": {"id": "$r.id"}},
+              "caption": "Approved",
+              "empty": "No claims yet. They appear here when someone says 'This is mine'."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-claim", "surface": "desk", "path": "/desk/claims/[id]", "title": "Claim", "roles": "DESK_STAFF", "layout": "wide", "load": {"r": {"entity": "Claim", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-claims", "label": "Claims"}, "title": "{$page.r.reference}", "lead": "Check the proof, then approve, reject with a note, or record the handover", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "claimFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "claimFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-found-items", "surface": "desk", "path": "/desk/found", "title": "Found items", "roles": "DESK_STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "labelPlate tabular-nums", "text": "FND- register"},
+            {"el": "h1", "class": "tightHeadline", "text": "Found items"},
+            {"el": "p", "class": "text-muted-foreground mt-2", "text": "Everything handed in, grouped by where it is in the desk's hands."}
+          ]},
+          {"el": "a", "to": "desk-found-new", "class": "pillAction", "text": "Log a found item"}
+        ]},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "section", "class": "mb-10", "children": [
+            {"el": "div", "class": "ruledRow", "children": [
+              {"el": "h2", "class": "text-xl font-semibold", "text": "Awaiting hand-in"},
+              {"el": "span", "class": "statusWords tabular-nums", "children": [
+                {"el": "stat", "source": {"entity": "FoundItem", "filter": {"state": ["REPORTED"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "FoundItem", "filter": {"state": ["REPORTED"]}, "sort": "foundOn:desc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "Nothing is waiting to be handed in."}
+              ],
+              "children": [
+                {"el": "div", "class": "ruledRow gap-4 hover:bg-muted", "children": [
+                  {"el": "a", "to": {"page": "desk-found-item", "params": {"id": "$r.id"}}, "class": "flex flex-1 items-center gap-4", "children": [
+                    {"el": "span", "class": "w-24 shrink-0 text-sm tabular-nums text-muted-foreground", "text": "{$r.reference}"},
+                    {"el": "strong", "class": "flex-1", "text": "{$r.title}"},
+                    {"el": "span", "class": "hidden sm:inline statusWords", "text": "{$r.foundAt} · {date:$r.foundOn}"}
+                  ]},
+                  {"el": "status", "value": "$r.state"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "mb-10", "children": [
+            {"el": "div", "class": "ruledRow", "children": [
+              {"el": "h2", "class": "text-xl font-semibold", "text": "In storage"},
+              {"el": "span", "class": "statusWords tabular-nums", "children": [
+                {"el": "stat", "source": {"entity": "FoundItem", "filter": {"state": ["STORED"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "FoundItem", "filter": {"state": ["STORED"]}, "sort": "storedAt:asc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No items in storage. Log one when it arrives at the desk."}
+              ],
+              "children": [
+                {"el": "div", "class": "ruledRow gap-4 hover:bg-muted", "children": [
+                  {"el": "a", "to": {"page": "desk-found-item", "params": {"id": "$r.id"}}, "class": "flex flex-1 items-center gap-4", "children": [
+                    {"el": "span", "class": "w-24 shrink-0 text-sm tabular-nums text-muted-foreground", "text": "{$r.reference}"},
+                    {"el": "strong", "class": "flex-1", "text": "{$r.title}"},
+                    {"el": "span", "class": "hidden sm:inline statusWords", "text": "Kept at {$r.keptAt} · {date:$r.foundOn}"}
+                  ]},
+                  {"el": "status", "value": "$r.state"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "mb-12", "children": [
+            {"el": "div", "class": "ruledRow", "children": [
+              {"el": "h2", "class": "text-xl font-semibold", "text": "Claim pending"},
+              {"el": "span", "class": "statusWords tabular-nums", "children": [
+                {"el": "stat", "source": {"entity": "FoundItem", "filter": {"state": ["RESERVED"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "FoundItem", "filter": {"state": ["RESERVED"]}, "sort": "foundOn:desc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No items are being held for a claim."}
+              ],
+              "children": [
+                {"el": "div", "class": "ruledRow gap-4 hover:bg-muted", "children": [
+                  {"el": "a", "to": {"page": "desk-found-item", "params": {"id": "$r.id"}}, "class": "flex flex-1 items-center gap-4", "children": [
+                    {"el": "span", "class": "w-24 shrink-0 text-sm tabular-nums text-muted-foreground", "text": "{$r.reference}"},
+                    {"el": "strong", "class": "flex-1", "text": "{$r.title}"},
+                    {"el": "span", "class": "hidden sm:inline statusWords", "text": "Kept at {$r.keptAt} · {date:$r.foundOn}"}
+                  ]},
+                  {"el": "status", "value": "$r.state"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "sideNote", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground mb-4", "text": "Search the whole register"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "FoundItem", "sort": "foundOn:desc"},
+            "as": "r",
+            "search": true,
+            "filters": ["state", "category"],
+            "pageSize": 15,
+            "caption": "All found items",
+            "empty": "No found items match. Clear the filters or log a new one.",
+            "columns": [
+              {"label": "Tag", "value": "{$r.reference}", "sort": "reference"},
+              {"label": "Item", "value": "{$r.title}", "sort": "title"},
+              {"label": "Category", "value": "{$r.category}", "hide": "md"},
+              {"label": "Kept at", "value": "{$r.keptAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "to": {"page": "desk-found-item", "params": {"id": "$r.id"}}
+          }
+        ]}
+      ]},
+      {"id": "desk-found-item", "surface": "desk", "path": "/desk/found/[id]", "title": "Found item", "roles": "DESK_STAFF", "layout": "wide", "load": {"r": {"entity": "FoundItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-found-items", "label": "Found items"}, "title": "{$page.r.title}", "lead": "Receive, hold, release or hand over this item", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "foundItemFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "claims",
+            "columns": ["reference", "member", "state"],
+            "title": "Claims"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "foundItemFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-found-new", "surface": "desk", "path": "/desk/found/new", "title": "Log a found item", "roles": "DESK_STAFF", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-found-items", "label": "Found items"}, "lead": "Record something handed in at the desk and where it is kept"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "FoundItem",
+          "mode": "create",
+          "fields": ["title", "description", "category", "foundOn", "foundAt", "keptAt", "photo"],
+          "onSuccess": {"page": "desk-found-items"}
+        }}
+      ]},
+      {"id": "desk-lost-reports", "surface": "desk", "path": "/desk/lost", "title": "Lost reports", "roles": "DESK_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Open reports to match against what has been handed in"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Open"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "LostReport", "limit": 20, "filter": {"state": ["OPEN"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+                {"label": "Lost on", "value": "{date:$r.lostOn}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "desk-lost-report", "params": {"id": "$r.id"}},
+              "caption": "Open",
+              "empty": "No lost reports yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Possible match"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "LostReport", "limit": 20, "filter": {"state": ["MATCHED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+                {"label": "Lost on", "value": "{date:$r.lostOn}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "desk-lost-report", "params": {"id": "$r.id"}},
+              "caption": "Possible match",
+              "empty": "No lost reports yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-lost-report", "surface": "desk", "path": "/desk/lost/[id]", "title": "Lost report", "roles": "DESK_STAFF", "layout": "wide", "load": {"r": {"entity": "LostReport", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-lost-reports", "label": "Lost reports"}, "title": "{$page.r.title}", "lead": "Link a found item that fits, or mark the report returned or closed", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "lostReportFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "lostReportFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "desk-places", "surface": "desk", "path": "/desk/places", "title": "Campus places", "roles": "DESK_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The buildings and desks where items are found or kept", "actions": [{"label": "New location", "to": "desk-place-edit", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Location",
+          "search": true,
+          "empty": "No places yet. Add the lost property desk first.",
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "desk-place-edit", "surface": "desk", "path": "/desk/places/new", "title": "Add a campus place", "roles": "DESK_STAFF", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-places", "label": "Campus places"}, "lead": "A building, desk or spot where items can be found or kept"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Location",
+          "mode": "create",
+          "fields": ["name", "kind", "notes"],
+          "onSuccess": {"page": "desk-places"}
+        }}
+      ]},
+      {"id": "desk-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "DESK_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Students and staff with accounts, and desk accounts"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MemberProfile",
+          "search": true,
+          "rowLink": {"page": "desk-person"},
+          "empty": "No one has signed up yet."
+        }}
+      ]},
+      {"id": "desk-person", "surface": "desk", "path": "/desk/people/[id]", "title": "Person", "roles": "DESK_STAFF", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-people", "label": "People"}, "title": "{$page.r.fullName}", "lead": "Contact details and everything this person has reported or claimed"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lostReports",
+            "columns": ["reference", "title", "state"],
+            "title": "Lost reports"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "claims",
+            "columns": ["reference", "item", "state"],
+            "title": "Claims"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "foundItems",
+            "columns": ["reference", "title", "state"],
+            "title": "Found items"
+          }}
+        ]}
+      ]},
+      {"id": "desk-returns", "surface": "desk", "path": "/desk/returns", "title": "Return rate", "roles": "DESK_STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "propertyTag"},
+          {"el": "pageHeader", "eyebrow": "Return rate", "title": "How many things get back to their owners", "lead": "Items found against items returned, and what went unclaimed after the 7-day keeping period."}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Items found", "entity": "FoundItem", "metric": "total", "to": {"page": "desk-found-items"}},
+          {"label": "Returned to owners", "entity": "FoundItem", "state": ["RETURNED"], "to": {"page": "desk-found-items"}},
+          {"label": "Went unclaimed", "entity": "FoundItem", "state": ["EXPIRED"], "to": {"page": "desk-found-items"}},
+          {"label": "In storage now", "entity": "FoundItem", "state": ["STORED", "RESERVED"], "to": {"page": "desk-found-items"}}
+        ]},
+        {"el": "section", "class": "mt-14 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Found, month by month"},
+            {"el": "p", "class": "@statusWords mt-1", "text": "Every item handed in, counted by the month it was found."},
+            {"el": "chart", "class": "mt-4", "source": {"entity": "FoundItem", "limit": 100}, "field": "count", "date": "foundOn", "by": "month", "periods": 6, "title": "Items found"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Where items end up"},
+            {"el": "p", "class": "@statusWords mt-1", "text": "All found items by their state."},
+            {"el": "chart", "class": "mt-4", "type": "bars", "source": {"entity": "FoundItem", "limit": 100}, "group": "state", "field": "count", "title": "By state"},
+            {"el": "a", "class": "@pillOutline mt-6 inline-block", "to": "desk-found-items", "text": "See all found items"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-end justify-between border-b border-dashed border-border pb-3", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Went unclaimed"},
+              {"el": "p", "class": "@statusWords mt-1", "text": "Items marked unclaimed after 7 days in storage, latest first."}
+            ]},
+            {"el": "a", "class": "@pillOutline", "to": "desk-found-items", "text": "All found items"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "FoundItem", "filter": {"state": ["EXPIRED"]}, "sort": "expiredAt:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Tag", "value": "{$r.reference}"},
+              {"label": "Item", "value": "{$r.title}"},
+              {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+              {"label": "Kept at", "value": "{$r.keptAt}", "hide": "md"},
+              {"label": "Received", "value": "{date:$r.storedAt}", "hide": "md"},
+              {"label": "Unclaimed on", "value": "{date:$r.expiredAt}", "align": "end"}
+            ],
+            "to": {"page": "desk-found-item", "params": {"id": "$r.id"}},
+            "empty": "Nothing has gone unclaimed yet. Items stay in storage for 7 days before they appear here.",
+            "caption": "Unclaimed items"
+          }
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "DESK_STAFF", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your settings", "roles": "DESK_STAFF", "layout": "narrow", "view": [
+        {"el": "div", "class": "space-y-2 pb-8", "children": [
+          {"el": "p", "class": "text-sm tabular-nums text-muted-foreground", "text": "Desk account"},
+          {"el": "h1", "class": "@tightHeadline text-title", "text": "Your settings"},
+          {"el": "p", "class": "text-lede text-muted-foreground", "text": "Change how you sign in to the lost-property desk."}
+        ]},
+        {"el": "section", "class": "space-y-4 pb-10", "children": [
+          {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Password, email and two-step sign-in"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "border-t border-dashed border-border pt-8 space-y-4", "children": [
+          {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Where you are signed in"},
+          {"el": "p", "class": "@labelPlate", "text": "Sign out any device you no longer use."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "propertyTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "34,10 62,10 74,26 74,88 22,88 22,26", "fill": "card", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 48, "cy": 26, "r": 4, "fill": "background", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "path", "d": "M48 26 Q 20 4 10 18", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 32, "y1": 52, "x2": 64, "y2": 52, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 32, "y1": 64, "x2": 64, "y2": 64, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 32, "y1": 76, "x2": 50, "y2": 76, "stroke": "muted", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "matchedHalves": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 6, "y": 28, "width": 40, "height": 40, "rx": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "rect", "x": 50, "y": 28, "width": 40, "height": 40, "rx": 8, "fill": "primary", "stroke": "none"},
+          {"kind": "line", "x1": 48, "y1": 22, "x2": 48, "y2": 74, "stroke": "foreground", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "circle", "cx": 70, "cy": 48, "r": 5, "fill": "primary-foreground", "stroke": "none"}
+        ]}
+      ],
+      "memberLostRow": {"params": {"r": {}}, "children": [
+        {"el": "div", "class": "@ruledRow gap-4", "children": [
+          {"el": "a", "to": {"page": "lost-report", "params": {"id": "$r.id"}}, "class": "flex flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-6", "children": [
+            {"el": "span", "class": "text-sm tabular-nums text-muted-foreground w-24", "text": "{$r.reference}"},
+            {"el": "span", "class": "font-semibold text-foreground", "text": "{$r.title}"},
+            {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$r.category} · {$r.lastSeen} · lost {date:$r.lostOn}"}
+          ]},
+          {"el": "span", "class": "hidden text-sm text-muted-foreground md:inline", "when": {"$r.matchedItem": {"isNull": false}}, "text": "Match: {$r.matchedItem}"},
+          {"el": "status", "value": "$r.state"},
+          {"el": "button", "action": {"transition": "lostReportFlow.close", "record": "$r"}, "class": "@pillOutline py-1.5 text-sm", "text": "Withdraw", "pendingText": "Withdrawing…"}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-2xl px-6 py-24", "children": [
+        {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Tag not found"},
+        {"el": "h1", "class": "@tightHeadline mt-3", "text": "This page has gone missing"},
+        {"el": "p", "class": "mt-4 text-lede text-muted-foreground", "text": "The address may be wrong, or the page was moved. Head back to sign in and we will take it from there."},
+        {"el": "a", "to": "sign-in", "class": "@pillAction mt-8 inline-block", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

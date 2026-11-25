@@ -1,0 +1,1135 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form with a collage of tally gates and interval rings beside it; members get a link to create an account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Members and trainers enter their email and password to sign in and land on their home.",
+            "links": [
+              "timetable",
+              "today-classes"
+            ]
+          },
+          {
+            "id": "new-member",
+            "title": "New to ClassBook Gym?",
+            "intent": "Members without an account follow a link to create one.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "tally-collage",
+            "title": "Tally gates and interval rings",
+            "intent": "A decorative collage of tally gates and interval rings beside the form that sets the gym mood; it shows no records."
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the gym",
+      "kind": "auth",
+      "about": "Members create their own account with name, email and phone, then land on the timetable",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Join the gym",
+            "intent": "A new member enters their name, email and phone to create an account, then lands on the timetable.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "timetable",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "timetable",
+      "surface": "member",
+      "path": "/member",
+      "title": "Timetable",
+      "kind": "home",
+      "about": "The eventCalendar timetable of upcoming classes: each class shows time, room and place pips; a member books with one button or joins the waiting list when full, and opens a class for detail",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-classes",
+            "title": "Upcoming classes",
+            "intent": "Browse the timetable of upcoming classes, see time, room and places left, and book or join the waiting list in one move.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "classType.name",
+                "startsAt",
+                "room",
+                "trainerName",
+                "spotsTaken",
+                "capacity"
+              ],
+              "filter": "upcoming scheduled classes, not cancelled, by start time"
+            },
+            "actions": [
+              "bookClass",
+              "joinWaitlist"
+            ],
+            "links": [
+              "member-class"
+            ]
+          },
+          {
+            "id": "my-next-bookings",
+            "title": "My bookings",
+            "intent": "Glance at the member's coming bookings and waiting-list places, and open one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "session.classType.name",
+                "session.startsAt",
+                "reference"
+              ],
+              "filter": "this member's booked or waitlisted bookings for upcoming classes, by class start"
+            },
+            "links": [
+              "my-booking",
+              "my-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-class",
+      "surface": "member",
+      "path": "/member/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One class: type, trainer, start, room, places taken; Book a class, or Join waiting list when full",
+      "lead": "Everything about this class and whether there is a place for you",
+      "map": {
+        "sections": [
+          {
+            "id": "class-summary",
+            "title": "Class details",
+            "intent": "See what the class is, who teaches it, when and where, and how many places are taken.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "classType.name",
+                "classType.level",
+                "classType.description",
+                "trainerName",
+                "startsAt",
+                "endsAt",
+                "room",
+                "spotsTaken",
+                "capacity",
+                "stateNote"
+              ],
+              "filter": "the class opened from the timetable"
+            },
+            "links": [
+              "timetable"
+            ]
+          },
+          {
+            "id": "book-this-class",
+            "title": "Book your place",
+            "intent": "Book a place with one button, or join the waiting list when the class is full.",
+            "actions": [
+              "bookClass",
+              "joinWaitlist"
+            ],
+            "links": [
+              "my-bookings"
+            ]
+          },
+          {
+            "id": "your-booking",
+            "title": "Your booking for this class",
+            "intent": "Show whether this member already has a booking or waiting-list place here, and open it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "bookedAt",
+                "waitlistedAt",
+                "cancelledAt",
+                "note"
+              ],
+              "filter": "this member's booking for this class"
+            },
+            "links": [
+              "my-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-bookings",
+      "surface": "member",
+      "path": "/member/bookings",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own bookings with class, start, and state; filter by state, open one or cancel",
+      "lead": "Your places and waiting-list spots, upcoming and past",
+      "empty": "You have not booked anything yet. Open the timetable to pick a class.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-filters",
+            "title": "Show bookings",
+            "intent": "Narrow the list by booking state: booked, waiting list, attended, no-show or cancelled.",
+            "links": []
+          },
+          {
+            "id": "my-bookings-list",
+            "title": "My bookings",
+            "intent": "See my own bookings by class start, open one for detail or cancel one that is still booked or waiting.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "session.classType.name",
+                "session.startsAt",
+                "session.room",
+                "session.trainerName",
+                "state",
+                "bookedAt",
+                "waitlistedAt"
+              ],
+              "filter": "only the signed-in member's bookings, soonest class first, narrowed by the chosen state"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-booking",
+              "member-class"
+            ]
+          },
+          {
+            "id": "my-bookings-empty",
+            "title": "Nothing booked yet",
+            "intent": "When there are no bookings, invite the member to browse the timetable and book a class.",
+            "links": [
+              "timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-booking",
+      "surface": "member",
+      "path": "/member/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with its class, state and history; cancel up to 2 hours before the start",
+      "lead": "Your place in this class and what you can do with it",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "See the booking's reference, state and the class it is for, and cancel it while the class is more than 2 hours away.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "state",
+                "session.classType.name",
+                "session.startsAt",
+                "session.room",
+                "session.trainerName",
+                "note"
+              ],
+              "filter": "this booking, only if it belongs to the signed-in member"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "member-class",
+              "my-bookings"
+            ]
+          },
+          {
+            "id": "booking-history",
+            "title": "History",
+            "intent": "Follow the booking over time: when it was booked, waitlisted, cancelled, attended or marked a no-show.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "bookedAt",
+                "waitlistedAt",
+                "cancelledAt",
+                "attendedAt",
+                "noShowAt"
+              ],
+              "filter": "this booking's dated steps, in time order, only those that happened"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-inbox",
+      "surface": "member",
+      "path": "/member/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts such as a place opening on the waiting list or a class being cancelled"
+    },
+    {
+      "id": "member-settings",
+      "surface": "member",
+      "path": "/member/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit own name and phone, see classes attended; accountSettings and sessions for password, email, two-step sign-in and closing the account",
+      "lead": "Your name, contact details and sign-in security"
+    },
+    {
+      "id": "today-classes",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's classes",
+      "kind": "home",
+      "about": "A queue of today's classes in start order: time, class name, room, places taken as pips, and one button to open the class and mark attendance; a count of classes left above",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "classes-left",
+            "title": "Classes left today",
+            "intent": "See at a glance how many of today's classes are still to run.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "reference"
+              ],
+              "filter": "today's scheduled classes not yet completed or cancelled, counted"
+            }
+          },
+          {
+            "id": "todays-queue",
+            "title": "Today's classes",
+            "intent": "Work through today's classes in start order and open one to mark attendance.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "startsAt",
+                "classType.name",
+                "room",
+                "spotsTaken",
+                "capacity"
+              ],
+              "filter": "today's classes, not cancelled, by start time"
+            },
+            "actions": [
+              "complete"
+            ],
+            "links": [
+              "class-detail",
+              "classes",
+              "trainer-timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "trainer-timetable",
+      "surface": "desk",
+      "path": "/desk/timetable",
+      "title": "Timetable",
+      "kind": "home",
+      "about": "The eventCalendar timetable of all upcoming classes for trainers; open a class or schedule a new one",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-classes",
+            "title": "Upcoming classes",
+            "intent": "Trainers see every upcoming class on the calendar, check how full each one is, and open one.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "classType.name",
+                "startsAt",
+                "endsAt",
+                "room",
+                "trainerName",
+                "spotsTaken",
+                "capacity"
+              ],
+              "filter": "all upcoming scheduled classes, by start time"
+            },
+            "links": [
+              "class-detail",
+              "classes"
+            ]
+          },
+          {
+            "id": "schedule-class",
+            "title": "Schedule a class",
+            "intent": "Start a new class from the timetable.",
+            "links": [
+              "class-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "classes",
+      "surface": "desk",
+      "path": "/desk/classes",
+      "title": "Classes",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "All classes by start time: filter by state and class type, search by trainer or room, open or schedule one",
+      "lead": "Every class on the timetable, scheduled, finished or cancelled",
+      "empty": "No classes scheduled yet. Schedule the first one."
+    },
+    {
+      "id": "class-new",
+      "surface": "desk",
+      "path": "/desk/classes/new",
+      "title": "Schedule a class",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Create a class; the room cannot be double-booked",
+      "lead": "Pick the class type, trainer, time, room and places"
+    },
+    {
+      "id": "class-detail",
+      "surface": "desk",
+      "path": "/desk/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "Class facts, roster with tally of attendance, mark each booked member attended or no-show, give places to the waiting list, Finish class and Cancel class with a note",
+      "lead": "The roster for this class and the moves you can make",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "class-facts",
+            "title": "Class",
+            "intent": "See the class at a glance and finish or cancel it.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "reference",
+                "classType.name",
+                "trainerName",
+                "startsAt",
+                "endsAt",
+                "room",
+                "spotsTaken",
+                "capacity",
+                "stateNote",
+                "completedAt",
+                "cancelledAt"
+              ]
+            },
+            "actions": [
+              "classSessionFlow.complete",
+              "classSessionFlow.cancel"
+            ],
+            "links": [
+              "class-edit",
+              "classes"
+            ]
+          },
+          {
+            "id": "roster",
+            "title": "Roster",
+            "intent": "Mark each booked member attended or no-show, with a tally of attendance, and cancel a booking if needed.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "member.fullName",
+                "reference",
+                "bookedAt",
+                "note",
+                "attendedAt",
+                "noShowAt"
+              ],
+              "filter": "bookings for this class that are booked, attended or no-show, by member name"
+            },
+            "actions": [
+              "bookingFlow.attend",
+              "bookingFlow.noShow",
+              "bookingFlow.cancel"
+            ],
+            "links": [
+              "class-booking",
+              "member-detail"
+            ]
+          },
+          {
+            "id": "waiting-list",
+            "title": "Waiting list",
+            "intent": "Give a freed place to the next person waiting.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "member.fullName",
+                "waitlistedAt",
+                "note"
+              ],
+              "filter": "waitlisted bookings for this class, earliest first"
+            },
+            "actions": [
+              "bookingFlow.promote",
+              "bookingFlow.cancel"
+            ],
+            "links": [
+              "class-booking",
+              "member-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "class-edit",
+      "surface": "desk",
+      "path": "/desk/classes/[id]/edit",
+      "title": "Edit class",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Edit a scheduled class",
+      "lead": "Change the time, room, trainer or places"
+    },
+    {
+      "id": "class-types",
+      "surface": "desk",
+      "path": "/desk/class-types",
+      "title": "Class types",
+      "kind": "list",
+      "entity": "ClassType",
+      "about": "All class types with level and length; search and open one",
+      "lead": "The kinds of class the gym offers",
+      "empty": "No class types yet. Add spin, yoga or whatever you teach."
+    },
+    {
+      "id": "class-type-new",
+      "surface": "desk",
+      "path": "/desk/class-types/new",
+      "title": "New class type",
+      "kind": "form",
+      "entity": "ClassType",
+      "about": "Create a class type",
+      "lead": "Name, level and usual length of a kind of class"
+    },
+    {
+      "id": "class-type",
+      "surface": "desk",
+      "path": "/desk/class-types/[id]",
+      "title": "Class type",
+      "kind": "record",
+      "entity": "ClassType",
+      "about": "Class type details, edit, and the classes scheduled of this type",
+      "lead": "This kind of class and when it is scheduled"
+    },
+    {
+      "id": "class-bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "Class bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings with member, class and state; waiting-list rows are grouped with a Give a place button; filter by state",
+      "lead": "Bookings and waiting lists across all classes",
+      "empty": "No bookings yet. They appear when members book classes."
+    },
+    {
+      "id": "class-booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking details with moves: give a place, mark attended, mark no-show, cancel",
+      "lead": "One member's place in a class"
+    },
+    {
+      "id": "members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Members with email, joined date and classes attended; search by name or email",
+      "lead": "Everyone who has joined, and how often they come",
+      "empty": "No members yet. They appear when people sign up."
+    },
+    {
+      "id": "member-detail",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "Member contact details, the tally of classes attended and their bookings",
+      "lead": "A member's details and booking history"
+    },
+    {
+      "id": "attendance-report",
+      "surface": "desk",
+      "path": "/desk/attendance",
+      "title": "Attendance",
+      "roles": "TRAINER",
+      "kind": "dashboard",
+      "about": "Booked, attended and no-shows per class as a chart, with the latest classes beside it",
+      "map": {
+        "sections": [
+          {
+            "id": "attendance-by-class",
+            "title": "Attendance by class",
+            "intent": "Compare booked, attended and no-shows for each class in a chart so a trainer sees how classes are filling and turning up.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "reference",
+                "classType.name",
+                "startsAt",
+                "capacity",
+                "spotsTaken"
+              ],
+              "filter": "recent completed and scheduled classes, by start time, latest first"
+            },
+            "links": [
+              "class-detail"
+            ]
+          },
+          {
+            "id": "latest-classes",
+            "title": "Latest classes",
+            "intent": "List the most recent classes beside the chart; the trainer opens one to check its roster and attendance.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "startsAt",
+                "classType.name",
+                "trainerName",
+                "room",
+                "spotsTaken",
+                "capacity",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "most recent classes by start time, latest first"
+            },
+            "links": [
+              "class-detail",
+              "classes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "userAdmin: manage accounts and invite new trainers",
+      "lead": "Accounts and invitations for trainers and members",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Trainers see everyone with an account, review who they are and manage their access.",
+            "links": []
+          },
+          {
+            "id": "invite-trainer",
+            "title": "Invite a new trainer",
+            "intent": "A trainer invites a colleague by email so they can sign in and run classes.",
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts for trainers, such as new waiting-list spots"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings and sessions: password, email, two-step sign-in, closing the account",
+      "lead": "Your sign-in security and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "A trainer changes their password and email and sets up two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "A trainer reviews devices signed in and signs out any they don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "A trainer permanently closes their own account after confirming."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/member",
+      "home": "timetable",
+      "menu": "member"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "TRAINER",
+      "basePath": "/desk",
+      "home": "today-classes",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Dumbbell"
+        },
+        {
+          "label": "Join the gym",
+          "page": "sign-up",
+          "icon": "Ticket"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [],
+        "TRAINER": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© ClassBook Gym"
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Train",
+        "items": [
+          {
+            "label": "Timetable",
+            "page": "timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Alerts",
+            "page": "member-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Me",
+            "page": "member-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-classes",
+            "icon": "Timer"
+          },
+          {
+            "label": "Timetable",
+            "page": "trainer-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Gym",
+        "items": [
+          {
+            "label": "Classes",
+            "page": "classes",
+            "icon": "Dumbbell"
+          },
+          {
+            "label": "Bookings",
+            "page": "class-bookings",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "WAITLISTED"
+              ]
+            }
+          },
+          {
+            "label": "Members",
+            "page": "members",
+            "icon": "Users"
+          },
+          {
+            "label": "Class types",
+            "page": "class-types",
+            "icon": "Tags"
+          },
+          {
+            "label": "Attendance",
+            "page": "attendance-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Me",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ClassType": {
+        "name": "Class type",
+        "plural": "Class types",
+        "icon": "Tags"
+      },
+      "ClassSession": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "Dumbbell"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "classSessionFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "primary",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "primary",
+          "icon": "Ticket"
+        },
+        "WAITLISTED": {
+          "text": "On waiting list",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "ClassType.level": {
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        },
+        "ALL_LEVELS": {
+          "text": "All levels"
+        }
+      }
+    },
+    "fields": {
+      "ClassSession.durationMinutes": "Length (minutes)",
+      "ClassSession.capacity": "Places",
+      "ClassSession.spotsTaken": "Places taken",
+      "ClassType.durationMinutes": "Length (minutes)"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MEMBER": "timetable",
+      "TRAINER": "today-classes"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "ClassType": {
+      "api": {
+        "list": "TRAINER",
+        "detail": "TRAINER",
+        "create": "TRAINER",
+        "update": "TRAINER",
+        "delete": "TRAINER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "level",
+          "durationMinutes"
+        ],
+        "form": [
+          "name",
+          "description",
+          "level",
+          "durationMinutes"
+        ],
+        "search": [
+          "name"
+        ],
+        "filters": {
+          "levelFilter": {
+            "field": "level",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "sessions": [
+            "reference",
+            "startsAt",
+            "trainerName",
+            "room",
+            "state"
+          ]
+        }
+      }
+    },
+    "ClassSession": {
+      "api": {
+        "list": "TRAINER|MEMBER",
+        "detail": "TRAINER|MEMBER",
+        "create": "TRAINER",
+        "update": "TRAINER",
+        "delete": "TRAINER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "classType",
+          "startsAt",
+          "trainerName",
+          "room",
+          "spotsTaken",
+          "capacity",
+          "state"
+        ],
+        "form": [
+          "classType",
+          "trainerName",
+          "startsAt",
+          "durationMinutes",
+          "room",
+          "capacity"
+        ],
+        "search": [
+          "trainerName",
+          "room",
+          "reference"
+        ],
+        "dateField": "startsAt",
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "member",
+            "state",
+            "note"
+          ]
+        }
+      }
+    },
+    "MemberProfile": {
+      "api": {
+        "list": "TRAINER|MEMBER",
+        "detail": "TRAINER|MEMBER",
+        "create": "TRAINER",
+        "update": "TRAINER|MEMBER",
+        "delete": "TRAINER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "joinedOn",
+          "classesAttended"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "user",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "session",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "TRAINER|MEMBER",
+        "detail": "TRAINER|MEMBER",
+        "update": "TRAINER|MEMBER",
+        "delete": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "session",
+          "state",
+          "bookedAt"
+        ],
+        "form": [
+          "note"
+        ],
+        "search": [
+          "reference"
+        ],
+        "filters": {
+          "stateFilter": {
+            "field": "note",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "today-classes",
+    "because": "because trainers start every shift with the day's classes"
+  }
+}

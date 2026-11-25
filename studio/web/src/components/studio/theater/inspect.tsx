@@ -19,9 +19,11 @@ import { useStage } from './store';
 const sel = (k: string) => `[data-key="${CSS.escape(k)}"]`;
 /**
  * A piece's mark: a step of the neutral surface under it (its name's ground too: `--station-bg`), and a line a little wider; `soft` for what it is
- * joined to. Never a coloured edge: Kiln's focus ring is the only ring on the canvas.
+ * joined to. Never a coloured edge: Kiln's focus ring is the only ring on the canvas. None for the film's backdrops, the app's scene and a part's lane
+ * (theater/film-nodes.tsx): the pointer anywhere on them would step their whole ground, as it would a region's.
  */
 const mark = (k: string, soft: boolean) => {
+  if (k === 'intro' || k.startsWith('lane:')) return '';
   const ground = soft ? 'color-mix(in oklab, var(--surface-hover) 60%, var(--card))' : 'var(--surface-hover)';
   // (a workflow's card keeps its ground, the ground its stations' names are set on: its hairline steps and it lifts a little)
   if (k.startsWith('flow:')) return `.theater ${sel(k)}{border-color:var(--line-strong);box-shadow:${soft ? 'none' : 'var(--shadow-md)'}}`;
@@ -42,7 +44,7 @@ export function Lights({ world, spec }: { world: World; spec: SpecState }) {
   const css = useMemo(() => {
     const strong = [...new Set([hover, open])].filter((k): k is string => !!k);
     const soft = hover ? linksOf(world, spec, hover).filter((k) => !strong.includes(k)) : [];
-    return [...strong.map((k) => mark(k, false)), ...soft.map((k) => mark(k, true))].join('\n');
+    return [...strong.map((k) => mark(k, false)), ...soft.map((k) => mark(k, true))].filter(Boolean).join('\n');
   }, [hover, open, world, spec]);
   return <style>{css}</style>;
 }

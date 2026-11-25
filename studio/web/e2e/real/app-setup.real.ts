@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { OUT, frames, signedIn } from './common';
+import { OUT, answerRounds, frames, signedIn } from './common';
 import { REAL_API } from './playwright.config';
 
 /**
- * Task 16R: one small app (`STUDIO_REAL_KIND=SITE`: a website), from its one-liner to an approved brief, through the API (the same calls the screens make): the opening
- * question, answers by pick (the previewed effects apply) and by typed words, until the brief is ready. Writes `out/real-app.json`
- * with the slug for the specs that follow. A Claude run per answer.
+ * Task 16R: one small app (`STUDIO_REAL_KIND=SITE`: a website), from its one-liner to a brief ready to approve, through the API (the same calls the screens make).
+ * An app's interview is plan mode: Studio reads the line, asks at most two rounds of questions (each answered as the card sends it: the first question's first
+ * answer picked, Studio's picks kept on the rest) and ends with the brief written. A website's is one question a turn: answers by pick (the previewed effects
+ * apply) and by typed words, until the brief is ready. Writes `out/real-app.json` with the slug for the specs that follow. A Claude run per read (a website: per answer).
  */
 const KIND = process.env.STUDIO_REAL_KIND === 'SITE' ? 'SITE' : 'APP';
 const LINE = KIND === 'SITE'
@@ -16,7 +17,7 @@ const LINE = KIND === 'SITE'
 type Msg = { id: string; role: string; text: string; suggestions: string[]; effects: ({ path: string }[] | null)[] | null };
 type Brief = { left: number | null; coverage: number; approvedAt: string | null; lint: { level: string }[] };
 
-test('an app from one line to an approved brief', async ({ request }) => {
+test('an app from one line to a brief ready to approve', async ({ request }) => {
   test.setTimeout(20 * 60_000);
   await signedIn(request);
   const api = `${REAL_API}/apis/v1/studio/projects`;
@@ -31,6 +32,16 @@ test('an app from one line to an approved brief', async ({ request }) => {
   const msgs = async () => (await (await request.get(`${api}/${p.slug}/messages`)).json()) as Msg[];
   const brief = async () => (await (await request.get(`${api}/${p.slug}/brief`)).json()) as Brief;
   writeFileSync(path.join(OUT, KIND === 'SITE' ? 'real-site.json' : 'real-app.json'), JSON.stringify({ slug: p.slug }));
+  if (KIND === 'APP') {
+    // plan mode: the read, then each round answered (no question at all when the line said everything), and the interview done with the brief ready
+    const { rounds, end } = await answerRounds(request, api, p.slug, 'first');
+    const b = await brief();
+    console.log(`done after ${rounds.length} round(s), ${rounds.reduce((n, r) => n + r.questions.length, 0)} question(s): coverage ${b.coverage}, blocking ${b.lint.filter((l) => l.level === 'blocking').length}`);
+    expect(end.interview).toBe('done');
+    expect(end.briefReady).toBe(true);
+    expect(b.lint.filter((l) => l.level === 'blocking')).toEqual([]);
+    return;
+  }
   let usedPick = false;
   for (let turn = 0; turn < 8; turn++) {
     const b = await brief();

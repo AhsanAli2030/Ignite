@@ -1,0 +1,75 @@
+{
+  "kind": "stateMachine",
+  "name": "loanFlow",
+  "label": "Loan lifecycle",
+  "subject": "Loan",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "ACTIVE", "OVERDUE", "RETURNED", "CANCELLED"],
+  "final": ["RETURNED", "CANCELLED"],
+  "transitions": [
+    {"action": "checkOut", "label": "Check out", "from": ["REQUESTED"], "to": "ACTIVE", "roles": "LIBRARIAN", "effects": [
+      {"set": {"checkedOutAt": "$now"}},
+      {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Your book is ready to collect", "kind": "loans"}}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel request",
+      "from": ["REQUESTED"],
+      "to": "CANCELLED",
+      "roles": "STUDENT|LIBRARIAN",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.student.user": "$actor.id"}, {"$actor.role": {"in": ["LIBRARIAN"]}}]},
+          "message": "Only the student on this loan can do this."
+        }
+      ]},
+      "effects": [{"set": {"cancelledAt": "$now"}}]
+    },
+    {
+      "action": "markOverdue",
+      "label": "Mark overdue",
+      "from": ["ACTIVE"],
+      "to": "OVERDUE",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdueAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["STUDENT"]},
+          "title": "Your book is overdue: fines apply each day",
+          "kind": "loans"
+        }}
+      ],
+      "timeout": {"after": "P0D", "since": "dueAt"}
+    },
+    {"action": "return", "label": "Take return", "from": ["ACTIVE", "OVERDUE"], "to": "RETURNED", "roles": "LIBRARIAN", "input": {"daysLate": {"type": "int", "required": true, "label": "Days late (0 if on time)"}}, "effects": [
+      {"set": {"returnedAt": "$now"}},
+      {"if": {"$input.daysLate": {"gt": 0}}, "then": [
+        {
+          "create": "Fine",
+          "data": {"loan": "$row.id", "student": "$row.student", "daysLate": "$input.daysLate", "dailyRate": 50},
+          "as": "f"
+        },
+        {"notify": {"to": "$row.student.user", "title": "A fine was added for a late return"}}
+      ]}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "renewLoan",
+      "label": "Renew",
+      "subject": "Loan",
+      "roles": "STUDENT|LIBRARIAN",
+      "when": ["ACTIVE"],
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.student.user": "$actor.id"}, {"$actor.role": {"in": ["LIBRARIAN"]}}]},
+          "message": "Only the student on this loan can do this."
+        }
+      ]},
+      "steps": [
+        {"assert": {"$row.renewals": 0}, "message": "A loan can be renewed once."},
+        {"set": {"loanDays": {"mulDiv": ["$row.loanDays", 2, 1]}, "renewals": 1}}
+      ]
+    }
+  ]
+}

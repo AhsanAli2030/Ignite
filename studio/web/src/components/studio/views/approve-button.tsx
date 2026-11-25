@@ -1,0 +1,59 @@
+'use client';
+
+/**
+ * An app's Approve and build, in the canvas head beside the Brief button (the conversation keeps to one line that the plan is ready). Shown once the brief can
+ * be built (`p.briefReady`, while it is drafted); held (`batch-host.ts` `approveHold`: dimmed, in the tab order, its tooltip saying why, ⌘↵ too) while a round
+ * waits for its answers, Studio writes, a change asked for is being made, or a new look is being made: the server would refuse it then. Pressed (or ⌘↵ from
+ * anywhere on the page) it approves the brief and the build takes the screen (`enterBuild`: the Build view at once, the conversation sliding away as the canvas
+ * widens); its words turn to a check and "Approved" meanwhile. A refusal says why in a toast (`approveFailed`: a 409 says the brief moved on, or that Studio is
+ * reading) and the button is the person's again.
+ */
+import { useEffect, useRef } from 'react';
+import { Icon } from '@/components/kiln/icon';
+import { Kbds } from '@/components/kiln/kbd';
+import { toast } from '@/components/kiln/toast';
+import { tip } from '@/components/kiln/tooltip-attrs';
+import { useWorkspace } from '@/components/studio/frame/workspace-frame';
+import { useInterview } from '@/components/studio/thread/interview';
+import { approveHold } from '@/components/studio/thread/batch-host';
+import { useApproveBrief, useJobs } from '@/lib/studio/api';
+import { lookAgainOf } from '@/lib/studio/brief-prep';
+import { approveFailed } from '@/lib/studio/failure';
+
+export function ApproveButton({ slug }: { slug: string }) {
+  const { project: p, enterBuild } = useWorkspace();
+  const { batch } = useInterview();
+  const approve = useApproveBrief(slug);
+  const { data: jobs } = useJobs(slug, !!p?.briefReady);
+  const busy = approve.isPending || approve.isSuccess;
+  // (approved, it says so until the Build view takes its place: the project is seeded as approved a moment before the view changes)
+  const shown = !!p && p.kind === 'APP' && (busy || (p.status === 'DRAFTING' && p.briefReady && !p.briefApproved));
+  const held = approveHold(batch, lookAgainOf(jobs));
+  const go = () => {
+    if (!shown || held || busy) return;
+    approve.mutate(undefined, { onSuccess: (r) => enterBuild({ job: r.job, project: { briefApproved: true, status: 'SPECCING' } }), onError: (e) => toast.error(approveFailed(e)) });
+  };
+  // ⌘↵ approves from anywhere on the page while the button can be pressed (a round that waits has the chord for Send answers: the button is held then)
+  const latest = useRef(go);
+  useEffect(() => { latest.current = go; });
+  const live = shown && !held && !busy;
+  useEffect(() => {
+    if (!live) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.repeat && !e.defaultPrevented && !e.isComposing) { e.preventDefault(); latest.current(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [live]);
+  if (!shown) return null;
+  return (
+    <button
+      type="button" className="k-btn k-btn--primary k-btn--sm s-brief-approve" aria-disabled={held || busy ? true : undefined} aria-busy={approve.isPending || undefined}
+      data-held={held ? '' : undefined} {...tip(held)} onClick={go}
+    >
+      <span className="k-btn__label">
+        {busy ? <><Icon name="check" size="sm" />Approved</> : <>Approve and build{!held && <> <Kbds keys={['⌘', '↵']} hint /></>}</>}
+      </span>
+    </button>
+  );
+}

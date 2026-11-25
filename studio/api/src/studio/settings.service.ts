@@ -21,6 +21,11 @@ export class SettingsService {
     return { turns: r.turns, costUsd: Number(r.costUsd), minutes: r.minutes, gateRounds: clampLimit(r.gateRounds, LIMIT_RANGES.gateRounds) ?? 3, review: r.review, concurrency: r.concurrency };
   }
 
+  /** What a look's run is told (a LOOK and a SPEC): with "saved looks only" on, it must use the best-rated saved look. Read at spawn time. */
+  async lookEnv(): Promise<NodeJS.ProcessEnv> {
+    return (await this.row()).savedLooksOnly ? { STUDIO_LOOK_SAVED_ONLY: '1' } : {};
+  }
+
   apiKeyPresent() {
     return !!anthropicKey();
   }
@@ -46,6 +51,7 @@ export class SettingsService {
 
   async view() {
     const l = await this.limits();
+    const r = await this.row();
     let builtAt = new Date().toISOString();
     try { builtAt = statSync(BUILDER_ENTRY).mtime.toISOString(); } catch { /* builder not there yet */ }
     return {
@@ -54,13 +60,14 @@ export class SettingsService {
       limits: { turns: l.turns, costUsd: l.costUsd, minutes: l.minutes, gateRounds: l.gateRounds },
       concurrency: l.concurrency,
       review: l.review,
+      savedLooksOnly: r.savedLooksOnly ?? false,
       interview: await this.interview(),
       // The runner is a local process for now (spec §11); the "image" is the builder source it runs.
       image: { tag: 'local · studio/builder', builtAt },
     };
   }
 
-  async update(body: { limits?: Partial<Limits>; concurrency?: number; review?: boolean; interview?: InterviewPatch }) {
+  async update(body: { limits?: Partial<Limits>; concurrency?: number; review?: boolean; savedLooksOnly?: boolean; interview?: InterviewPatch }) {
     const chosen = readInterviewPatch(body.interview);
     if (chosen.error !== undefined) throw new BadRequestException(chosen.error);   // before anything is saved: a refused change changes nothing
     const data: Record<string, number | boolean | string | null> = {};
@@ -77,6 +84,7 @@ export class SettingsService {
     if (concurrency !== undefined) data.concurrency = concurrency;
     if (typeof l.costUsd === 'number' && l.costUsd > 0) data.costUsd = Math.min(LIMIT_RANGES.costUsd.max, l.costUsd);
     if (typeof body.review === 'boolean') data.review = body.review;
+    if (typeof body.savedLooksOnly === 'boolean') data.savedLooksOnly = body.savedLooksOnly;
     await this.row();
     await this.prisma.studioSetting.update({ where: { id: 1 }, data });
     return this.view();

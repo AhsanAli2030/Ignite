@@ -1,0 +1,24 @@
+{"kind": "stateMachine", "name": "membershipFlow", "label": "Membership lifecycle", "subject": "Membership", "initial": "ACTIVE", "states": ["ACTIVE", "PAUSED", "EXPIRED", "CANCELLED"], "final": ["EXPIRED", "CANCELLED"], "transitions": [
+  {"action": "pause", "label": "Pause", "from": ["ACTIVE"], "to": "PAUSED", "roles": "OWNER", "effects": [
+    {"set": {"pausedAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your membership is paused", "kind": "memberships"}}
+  ]},
+  {"action": "resume", "label": "Resume", "from": ["PAUSED"], "to": "ACTIVE", "roles": "OWNER", "effects": [
+    {"set": {"activeAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your membership is active again", "kind": "memberships"}}
+  ]},
+  {"action": "expire", "label": "Mark expired", "from": ["ACTIVE", "PAUSED"], "to": "EXPIRED", "roles": "OWNER", "effects": [{"set": {"expiredAt": "$now"}}]},
+  {
+    "action": "cancelMembership",
+    "label": "Cancel",
+    "from": ["ACTIVE", "PAUSED"],
+    "to": "CANCELLED",
+    "roles": "OWNER",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your membership was cancelled", "kind": "memberships"}}
+    ],
+    "ui": {"confirm": "Cancel this membership?", "danger": true}
+  }
+]}

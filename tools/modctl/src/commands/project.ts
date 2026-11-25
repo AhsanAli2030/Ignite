@@ -43,6 +43,22 @@ export async function ensureWebPackages(root: string): Promise<void> {
 }
 
 /**
+ * A generated app hides Next's dev indicator (the "N" badge): Studio shows the app live in its frames (the Build's live window, the App view),
+ * where the badge is not the app's. Build and runtime errors still show. The base project's config is copied at create; a project made before
+ * this gets it when it is next generated. Returns true when the config changed (the dev server restarts itself on it).
+ */
+export function ensureWebConfig(root: string): boolean {
+  const file = join(root, 'web', 'next.config.ts');
+  if (!existsSync(file)) return false;
+  const src = readFileSync(file, 'utf8');
+  const anchor = /(const nextConfig: NextConfig = \{\n)/;
+  if (/\bdevIndicators\s*:/.test(src) || !anchor.test(src)) return false;
+  writeFileSync(file, src.replace(anchor, `$1  // Studio shows the app in its own frames, where Next's dev badge is not the app's (errors still show).\n  devIndicators: false,\n`), 'utf8');
+  console.log('  config:  web/next.config.ts: devIndicators off');
+  return true;
+}
+
+/**
  * The API packages the app's engines need (rich text's sanitiser, markdown …: src/app/engines.ts). Packages modctl
  * added are listed under `codecraft.kitPackages`, so one the spec no longer needs is removed, and nothing else is.
  * Returns true when package.json changed (an install ran).

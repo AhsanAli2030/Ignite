@@ -1,0 +1,35 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Booking lifecycle", "subject": "Booking", "initial": "REQUESTED", "states": ["REQUESTED", "ASSIGNED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "assign", "label": "Assign walker", "from": ["REQUESTED", "ASSIGNED"], "to": "ASSIGNED", "roles": "MANAGER", "pre": {"requireFields": ["walker"]}, "effects": [
+    {"set": {"assignedAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Walker assigned to {dog}", "kind": "bookings"}}
+  ]},
+  {
+    "action": "complete",
+    "label": "Finish and log walk",
+    "from": ["ASSIGNED"],
+    "to": "COMPLETED",
+    "roles": "WALKER|MANAGER",
+    "input": {"startedAt": {"type": "datetime", "required": true, "label": "Started"}, "endedAt": {"type": "datetime", "required": true, "label": "Finished"}, "notes": {"type": "text", "required": true, "label": "Walk notes"}},
+    "effects": [
+      {"set": {"completedAt": "$now"}},
+      {
+        "create": "Walk",
+        "data": {"notes": "$input.notes", "booking": "$row.id", "endedAt": "$input.endedAt", "startedAt": "$input.startedAt"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "Walk finished: see the notes", "kind": "bookings"}}
+    ]
+  },
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "ASSIGNED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|MANAGER",
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Booking cancelled", "kind": "bookings"}}
+    ],
+    "ui": {"confirm": "Cancel this booking?", "danger": true}
+  }
+]}

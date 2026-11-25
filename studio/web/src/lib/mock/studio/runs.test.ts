@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
-import type { InterviewEvent } from 'studio-shared';
-import { begin, follow, live } from './runs';
+import { roundsOf, type InterviewEvent } from 'studio-shared';
+import { answersRun, batchScenario, openRun } from './batch-runs';
+import { begin, follow, live, reading } from './runs';
+import { addAnswers, db, interviewOf, latestBrief, setScenario } from './store';
 
 const e = (text: string): InterviewEvent => ({ type: 'interview.thinking', text });
 const listener = () => {
@@ -60,3 +62,56 @@ test('a run settles when its question is said: it is no longer live and is still
   expect(fresh.got).toEqual([]);   // nothing of the old run is in the new one
   next.end();
 });
+
+test('an app’s read settles when its round of questions is saved, and an answers run when the interview’s end is: each is still followed to its end, and Studio is reading only before', () => {
+  const read = begin('t-plan', 'opening');
+  expect(reading(live('t-plan'))).toBe(true);
+  read.emit({ type: 'say', text: 'Six clinics. ' });
+  read.emit({ type: 'questions', id: 'msg_q', batch: 1, recap: 'Six clinics.', questions: [] });
+  expect(live('t-plan')).toBeNull();   // the round is shown: the person may answer at once
+  read.emit(e('the process ends'));
+  const late = listener();
+  follow('t-plan', late.on, late.onEnd);
+  expect(late.got).toEqual(['say', 'questions', 'the process ends']);
+  const answers = begin('t-plan', 'answers');   // the settled read makes way
+  expect(late.got.at(-1)).toBe('end');
+  expect(live('t-plan')).toBe('answers');
+  expect(reading(live('t-plan'))).toBe(true);
+  answers.emit({ type: 'interview.done', id: 'msg_done', summary: 'Done.', decided: [], ready: true });
+  expect(live('t-plan')).toBeNull();
+  answers.end();
+  const edit = begin('t-plan', 'edit');
+  expect(reading(live('t-plan'))).toBe(false);   // a change is read quietly: the project does not say Studio is thinking
+  edit.emit({ type: 'edit.done', applied: 1 });
+  expect(live('t-plan')).toBeNull();
+  edit.end();
+});
+
+test('an app’s interview asks first, then plans: the read writes only what it understood and asks; the first round’s answers write the plan and (followUp) ask a follow-up round; its answers end it', async () => {
+  setScenario('harbour', 'DRAFTING', false, 0, false, undefined, false, undefined, false, false, undefined, 'reading');
+  batchScenario('harbour', null, { followUp: true });
+  const got: InterviewEvent[] = [];
+  await openRun('harbour', { emit: (e) => got.push(e) });
+  const understood = latestBrief('harbour')!.data;
+  expect(got.flatMap((e) => (e.type === 'questions' ? [e.batch] : []))).toEqual([1]);
+  expect([understood.modules.length > 0, understood.roles.length > 0, understood.records.length, understood.lifecycles.length]).toEqual([true, true, 0, 0]);
+  let at = interviewOf('harbour');
+  expect([at.state, at.round?.batch]).toEqual(['asking', 1]);
+
+  addAnswers('harbour', { questionsId: at.round!.id, answers: [], note: '' }, at.round!.questions, at.round!.batch);
+  got.length = 0;
+  await answersRun('harbour', { emit: (e) => got.push(e) });
+  at = interviewOf('harbour');
+  expect([at.state, at.round?.batch]).toEqual(['asking', 2]);
+  expect(got.filter((e) => e.type === 'question').length).toBe(2);   // the follow-up's questions arrive while the answers are read
+  expect(got.find((e) => e.type === 'questions')).toMatchObject({ batch: 2 });
+  expect(latestBrief('harbour')!.data.lifecycles.length).toBeGreaterThan(0);   // the plan is written before the follow-up is asked
+
+  addAnswers('harbour', { questionsId: at.round!.id, answers: [{ id: 'look', selected: ['Bold and modern'], other: '' }], note: '' }, at.round!.questions, at.round!.batch);
+  await answersRun('harbour', {});
+  expect(interviewOf('harbour').state).toBe('done');
+  expect(latestBrief('harbour')!.data.design.direction).toStartWith('Bold and modern');
+  expect(roundsOf(db().messages.harbour).map((r) => [r.batch, !!r.answers])).toEqual([[1, true], [2, true]]);
+  setScenario('harbour', 'DRAFTING');   // put back as the seed has it, with no follow-up
+  batchScenario('harbour', 'asking');
+}, 30000);

@@ -22,10 +22,12 @@ const WORDS: Record<ApprovalKind, { approve?: string; keep?: string; done: strin
  * `done` folds the card to one line that opens what was approved. ⌘↵ approves an open brief or plan card, never a `risk` one.
  * `held`: the primary waits for something the card says is under way (a look being made again), and `held` says what for (its tooltip): it is dimmed, stays in the tab
  * order (`aria-disabled`) and does nothing, ⌘↵ too.
+ * `chord` false: ⌘↵ is left to the page, for a card drawn as a specimen beside cards that take it (the gallery's): the first open card to listen takes the chord,
+ * and a specimen mounted before them would take it from them. Its key hint still shows, as it does on the card it stands for.
  * The words keep their names in both Simple and Technical; `detail` is Technical's mono gate line. A `risk` card must bring its
  * own verbs (`approveLabel`, `keepLabel`, `approvedLabel`, `done`): "Remove phone numbers", never "Confirm".
  */
-export function ApprovalCard({ kind, state, title, facts, detail, approveLabel, keepLabel, approvedLabel = 'Approved', done, held, onApprove, onSecondary, onOpen, enter }: {
+export function ApprovalCard({ kind, state, title, facts, detail, approveLabel, keepLabel, approvedLabel = 'Approved', done, held, chord = true, onApprove, onSecondary, onOpen, enter, children }: {
   kind: ApprovalKind;
   state: 'open' | 'busy' | 'done';
   title: string;
@@ -40,6 +42,8 @@ export function ApprovalCard({ kind, state, title, facts, detail, approveLabel, 
   done?: { text?: string; rest?: ReactNode };
   /** The primary waits (see above). */
   held?: string;
+  /** ⌘↵ approves this card while it is open (the default); false leaves the chord to the page (see above). */
+  chord?: boolean;
   onApprove: () => void;
   /** Keep refining, Try another look, or the risk card's "Keep …". */
   onSecondary?: () => void;
@@ -47,6 +51,11 @@ export function ApprovalCard({ kind, state, title, facts, detail, approveLabel, 
   onOpen?: () => void;
   /** The card has just arrived: it rises in. */
   enter?: boolean;
+  /**
+   * An app's body (plan mode), between the facts and the actions (`.k-approval__body`): what will be built (`.k-approval__summary`), what Studio decided
+   * (`.k-approval__decided`) and what is ready for the build (`.k-approval__ready`). It folds away with the card.
+   */
+  children?: ReactNode;
 }) {
   const titleId = useId();
   const words = WORDS[kind];
@@ -55,13 +64,13 @@ export function ApprovalCard({ kind, state, title, facts, detail, approveLabel, 
   useEffect(() => { latest.current = onApprove; });
 
   useEffect(() => {
-    if (state !== 'open' || kind === 'risk' || held) return;
+    if (state !== 'open' || kind === 'risk' || held || !chord) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.repeat && !e.defaultPrevented) { e.preventDefault(); latest.current(); }   // the first open card takes the chord
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [state, kind, held]);
+  }, [state, kind, held, chord]);
 
   const line = done?.text ?? words.done;
   return (
@@ -76,6 +85,7 @@ export function ApprovalCard({ kind, state, title, facts, detail, approveLabel, 
             </p>
             {detail && <p className="k-approval__detail">{detail}</p>}
           </div>
+          {children && <div className="k-approval__body">{children}</div>}
           <div className="k-approval__acts">
             <button type="button" className={cn('k-btn', kind === 'risk' ? 'k-btn--danger' : 'k-btn--primary')} data-swapping={swapping ? '' : undefined} aria-disabled={held ? true : undefined} {...tip(held)} onClick={() => { if (state === 'open' && !held) onApprove(); }}>
               <span className="k-btn__label">

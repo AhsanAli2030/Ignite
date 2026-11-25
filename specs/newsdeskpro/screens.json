@@ -1,0 +1,938 @@
+{
+  "pages": [
+    {
+      "id": "latest-news",
+      "surface": "entry",
+      "path": "/",
+      "title": "Latest news",
+      "kind": "list",
+      "entity": "Article",
+      "about": "Public feed of published stories newest first with category navigation across the top; search by headline; open a story to read it; sign-in link for staff and readers",
+      "lead": "Published stories, newest first, with a row of sections to browse by.",
+      "empty": "No stories are published yet. Check back soon.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "category-navigation",
+            "title": "Browse by category",
+            "intent": "Readers pick a news section to narrow the feed, or go back to all stories.",
+            "shows": {
+              "entity": "Category",
+              "fields": [
+                "name",
+                "description"
+              ],
+              "filter": "all categories, alphabetical"
+            },
+            "links": [
+              "latest-news"
+            ]
+          },
+          {
+            "id": "find-a-story",
+            "title": "Search the news",
+            "intent": "Readers search published stories by headline.",
+            "links": [
+              "latest-news"
+            ]
+          },
+          {
+            "id": "latest-stories",
+            "title": "Latest news",
+            "intent": "Readers scan published stories, newest first, and open one to read it.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "coverImage",
+                "headline",
+                "summary",
+                "category.name",
+                "publishedAt"
+              ],
+              "filter": "published stories only, newest publication first, narrowed by chosen category and headline search"
+            },
+            "links": [
+              "story-public"
+            ]
+          },
+          {
+            "id": "staff-and-reader-sign-in",
+            "title": "Sign in",
+            "intent": "Staff and readers sign in to their account, and new readers can sign up.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "story-public",
+      "surface": "entry",
+      "path": "/story/[slug]",
+      "title": "Story",
+      "kind": "record",
+      "entity": "Article",
+      "about": "One published story: headline, cover image, summary, body, category, tags and publication time",
+      "lead": "A published story, as readers see it.",
+      "map": {
+        "sections": [
+          {
+            "id": "story",
+            "title": "Story",
+            "intent": "Visitor reads one published story in full.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "headline",
+                "coverImage",
+                "summary",
+                "body",
+                "category.name",
+                "tags",
+                "publishedAt"
+              ],
+              "filter": "the story with this slug, only if published"
+            },
+            "links": [
+              "latest-news"
+            ]
+          },
+          {
+            "id": "more-in-category",
+            "title": "More from this category",
+            "intent": "Visitor continues reading other published stories in the same category.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "headline",
+                "summary",
+                "publishedAt"
+              ],
+              "filter": "other published stories in the same category, newest first"
+            },
+            "links": [
+              "story-public",
+              "latest-news"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for reporters, editors and readers, with a link to reader sign-up",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Reporters, editors and readers enter their email and password to reach their own home.",
+            "actions": [],
+            "links": [
+              "latest-news"
+            ]
+          },
+          {
+            "id": "new-reader",
+            "title": "New here?",
+            "intent": "Readers without an account are pointed to sign-up to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create a reader account",
+      "kind": "auth",
+      "about": "Readers create their own account to follow the news",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-up-form",
+            "title": "Create your reader account",
+            "intent": "A reader fills in their name, email and password to create an account and follow the news.",
+            "links": [
+              "latest-news"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Returning people go to sign-in instead of registering again.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-home",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Newsroom",
+      "kind": "home",
+      "about": "Launcher of section tiles for the newsroom: My stories, Review queue (editors), All stories, New story, Categories (editors), Messages, People (editors), with live counts of stories in review",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "desk-sections",
+            "title": "Newsroom desk",
+            "intent": "Staff pick a section tile to start work; editor-only tiles (Review queue, Categories, People) show only to editors.",
+            "links": [
+              "my-stories",
+              "review-queue",
+              "articles",
+              "article-new",
+              "categories",
+              "desk-messages",
+              "people"
+            ]
+          },
+          {
+            "id": "stories-in-review",
+            "title": "Waiting for review",
+            "intent": "Editors see the live count and latest stories in review and open one to act on it.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "reference",
+                "headline",
+                "category.name",
+                "inReviewAt"
+              ],
+              "filter": "stories in review, oldest submitted first"
+            },
+            "links": [
+              "review-queue",
+              "article"
+            ]
+          },
+          {
+            "id": "desk-updates",
+            "title": "Updates",
+            "intent": "Staff check notifications about stories submitted, sent back or published.",
+            "links": [
+              "desk-inbox",
+              "desk-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-stories",
+      "surface": "desk",
+      "path": "/desk/my-stories",
+      "title": "My stories",
+      "roles": "REPORTER",
+      "kind": "list",
+      "entity": "Article",
+      "about": "The reporter's own stories in three groups: draft, in review, published; the stories element shows each card with its state and editor's note; submit a draft for review or open it to edit",
+      "lead": "Your own stories grouped by draft, in review and published.",
+      "empty": "You have not written a story yet. Start a new one.",
+      "custom": true,
+      "components": [
+        "stories"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "drafts",
+            "title": "Drafts",
+            "intent": "Reporter sees their unfinished stories and submits a complete draft for review or opens one to edit.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "headline",
+                "category.name",
+                "reviewNote",
+                "draftAt"
+              ],
+              "filter": "this reporter's own stories in DRAFT, most recently changed first"
+            },
+            "actions": [
+              "submit"
+            ],
+            "links": [
+              "article",
+              "article-edit",
+              "article-new"
+            ]
+          },
+          {
+            "id": "in-review",
+            "title": "In review",
+            "intent": "Reporter tracks stories waiting for an editor and opens one to read it.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "headline",
+                "category.name",
+                "inReviewAt"
+              ],
+              "filter": "this reporter's own stories in IN_REVIEW, by submission time"
+            },
+            "links": [
+              "article"
+            ]
+          },
+          {
+            "id": "published",
+            "title": "Published",
+            "intent": "Reporter sees which of their stories are live and opens one.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "headline",
+                "category.name",
+                "publishedAt"
+              ],
+              "filter": "this reporter's own stories in PUBLISHED, newest first"
+            },
+            "links": [
+              "article"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "review-queue",
+      "surface": "desk",
+      "path": "/desk/review",
+      "title": "Review queue",
+      "roles": "EDITOR",
+      "kind": "list",
+      "entity": "Article",
+      "about": "Kanban board of stories across draft, in review and published; editors open a card to send back with a note, publish, unpublish or archive",
+      "lead": "Stories waiting on an editor, from draft to published.",
+      "empty": "Nothing is waiting for review.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "story-board",
+            "title": "Story board",
+            "intent": "Editor scans stories across draft, in review and published columns, and opens a card to act on it.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "headline",
+                "category.name",
+                "reference",
+                "inReviewAt",
+                "publishedAt"
+              ],
+              "filter": "all stories in DRAFT, IN_REVIEW or PUBLISHED, grouped by state, newest first"
+            },
+            "actions": [
+              "sendBack",
+              "publish",
+              "unpublish",
+              "archive"
+            ],
+            "links": [
+              "article",
+              "article-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "articles",
+      "surface": "desk",
+      "path": "/desk/stories",
+      "title": "All stories",
+      "roles": "REPORTER|EDITOR",
+      "kind": "list",
+      "entity": "Article",
+      "about": "Every story with state, category and author; filter by state and category, search by headline or number, open one",
+      "lead": "Every story with its state, category and author.",
+      "empty": "No stories yet. Write the first one."
+    },
+    {
+      "id": "article",
+      "surface": "desk",
+      "path": "/desk/stories/[id]",
+      "title": "Story",
+      "roles": "REPORTER|EDITOR",
+      "kind": "record",
+      "entity": "Article",
+      "about": "One story with its body, category, tags, editor's note and history; submit, send back with a note, publish, unpublish or archive as the role allows; discussion thread and files",
+      "lead": "Read one story and move it along its way to publication."
+    },
+    {
+      "id": "article-new",
+      "surface": "desk",
+      "path": "/desk/stories/new",
+      "title": "New story",
+      "roles": "REPORTER|EDITOR",
+      "kind": "form",
+      "entity": "Article",
+      "about": "Create a story as a draft with headline, summary, body, category, cover image and tags",
+      "lead": "Write a story: headline, summary, body and category."
+    },
+    {
+      "id": "article-edit",
+      "surface": "desk",
+      "path": "/desk/stories/[id]/edit",
+      "title": "Edit story",
+      "roles": "REPORTER|EDITOR",
+      "kind": "form",
+      "entity": "Article",
+      "about": "Edit headline, summary, body, category, cover image and tags of one story",
+      "lead": "Change a story before it is published."
+    },
+    {
+      "id": "categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "EDITOR",
+      "kind": "list",
+      "entity": "Category",
+      "about": "All news sections with description; add, open or remove one",
+      "lead": "The sections of the news that stories are filed under.",
+      "empty": "No sections yet. Add Politics, Sport or any section you cover."
+    },
+    {
+      "id": "category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "New category",
+      "roles": "EDITOR",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Create a category with name and description",
+      "lead": "Add a section of the news."
+    },
+    {
+      "id": "category-edit",
+      "surface": "desk",
+      "path": "/desk/categories/[id]",
+      "title": "Category",
+      "roles": "EDITOR",
+      "kind": "record",
+      "entity": "Category",
+      "about": "One category with its description, its stories, and edit or delete",
+      "lead": "One section and the stories filed under it."
+    },
+    {
+      "id": "desk-messages",
+      "surface": "desk",
+      "path": "/desk/messages",
+      "title": "Story discussions",
+      "roles": "REPORTER|EDITOR",
+      "kind": "messages",
+      "about": "Conversations about stories between reporters and editors"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "REPORTER|EDITOR",
+      "kind": "inbox",
+      "about": "Stories submitted, sent back or published"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "EDITOR",
+      "kind": "settings",
+      "about": "Accounts and invitations for reporters, editors and readers (userAdmin)",
+      "lead": "Who has an account in the newsroom, and who is invited.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts-and-invitations",
+            "title": "People and invitations",
+            "intent": "Editors manage newsroom and reader accounts: invite reporters, editors and readers, and review who has access."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your account",
+      "roles": "REPORTER|EDITOR",
+      "kind": "settings",
+      "about": "Profile, password, email, two-step sign-in, sessions and closing the account",
+      "lead": "Your password, email, two-step sign-in and devices.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Update your profile, password, email and two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Signed-in devices",
+            "intent": "Review where you are signed in and end sessions you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "reader-news",
+      "surface": "reader",
+      "path": "/read",
+      "title": "Latest news",
+      "kind": "home",
+      "entity": "Article",
+      "about": "Reader's feed of published stories newest first with category tiles to browse; launcher to your account",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "browse-categories",
+            "title": "Browse by category",
+            "intent": "Reader picks a news section to narrow the feed.",
+            "shows": {
+              "entity": "Category",
+              "fields": [
+                "name",
+                "description"
+              ],
+              "filter": "all categories, by name"
+            }
+          },
+          {
+            "id": "latest-stories",
+            "title": "Latest news",
+            "intent": "Reader scans published stories, newest first, and opens one to read.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "coverImage",
+                "headline",
+                "summary",
+                "category.name",
+                "publishedAt"
+              ],
+              "filter": "published stories only, newest published first; narrowed to the chosen category"
+            },
+            "links": [
+              "reader-story"
+            ]
+          },
+          {
+            "id": "your-account",
+            "title": "Your account",
+            "intent": "Reader goes to their settings or conversations.",
+            "links": [
+              "reader-settings",
+              "reader-messages"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reader-story",
+      "surface": "reader",
+      "path": "/read/stories/[id]",
+      "title": "Story",
+      "roles": "READER",
+      "kind": "record",
+      "entity": "Article",
+      "about": "One published story: headline, cover, summary, body, category, tags",
+      "lead": "A published story.",
+      "map": {
+        "sections": [
+          {
+            "id": "story",
+            "title": "Story",
+            "intent": "Read one published story: headline, cover, summary and body.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "headline",
+                "coverImage",
+                "summary",
+                "body",
+                "publishedAt"
+              ],
+              "filter": "this story, only if published"
+            }
+          },
+          {
+            "id": "story-details",
+            "title": "Filed under",
+            "intent": "See the story's category and tags, and go back to browse more news.",
+            "shows": {
+              "entity": "Article",
+              "fields": [
+                "category.name",
+                "category.description",
+                "tags"
+              ],
+              "filter": "this story"
+            },
+            "links": [
+              "reader-news"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reader-settings",
+      "surface": "reader",
+      "path": "/read/settings",
+      "title": "Your account",
+      "roles": "READER",
+      "kind": "settings",
+      "about": "Profile, password, email, two-step sign-in, sessions and closing the account",
+      "lead": "Your details, password and sign-in options.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Update your profile, password, email and two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of any of them."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close your reader account.",
+            "links": [
+              "reader-news"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reader-messages",
+      "surface": "reader",
+      "path": "/read/messages",
+      "title": "Messages",
+      "roles": "READER",
+      "kind": "messages",
+      "about": "Conversations a reader has about stories"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "latest-news"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "REPORTER|EDITOR",
+      "basePath": "/desk",
+      "home": "desk-home",
+      "menu": "desk"
+    },
+    "reader": {
+      "layout": "account",
+      "access": "READER",
+      "basePath": "/read",
+      "home": "reader-news",
+      "menu": "reader"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Newspaper"
+        }
+      ],
+      "byRole": {
+        "REPORTER": [
+          {
+            "label": "Your account",
+            "page": "desk-settings",
+            "icon": "PenLine"
+          }
+        ],
+        "EDITOR": [
+          {
+            "label": "Your account",
+            "page": "desk-settings",
+            "icon": "Stamp"
+          }
+        ],
+        "READER": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© NewsDesk Pro",
+    "about": "News from our newsroom, by section."
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Stories",
+        "items": [
+          {
+            "label": "My stories",
+            "page": "my-stories",
+            "icon": "PenLine",
+            "roles": "REPORTER"
+          },
+          {
+            "label": "Review queue",
+            "page": "review-queue",
+            "icon": "ClipboardCheck",
+            "roles": "EDITOR",
+            "badge": {
+              "entity": "Article",
+              "states": [
+                "IN_REVIEW"
+              ]
+            }
+          },
+          {
+            "label": "All stories",
+            "page": "articles",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "New story",
+            "page": "article-new",
+            "icon": "FilePlus"
+          },
+          {
+            "label": "Discussions",
+            "page": "desk-messages",
+            "icon": "MessagesSquare"
+          }
+        ]
+      },
+      {
+        "label": "Newsroom",
+        "items": [
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Tags",
+            "roles": "EDITOR"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users",
+            "roles": "EDITOR"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "reader": [
+      {
+        "label": "Read",
+        "items": [
+          {
+            "label": "Latest news",
+            "page": "reader-news",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "Messages",
+            "page": "reader-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Your account",
+            "page": "reader-settings",
+            "icon": "BookOpen"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Article": {
+        "name": "Story",
+        "plural": "Stories",
+        "icon": "Newspaper"
+      },
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "Tags"
+      }
+    },
+    "states": {
+      "articleFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PenLine"
+        },
+        "IN_REVIEW": {
+          "text": "In review",
+          "tone": "warning",
+          "icon": "Eye"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Globe"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "neutral",
+          "icon": "Archive"
+        }
+      }
+    },
+    "fields": {
+      "Article.reviewNote": "Editor's note",
+      "Article.publishedAt": "Published"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "REPORTER": "my-stories",
+      "EDITOR": "review-queue",
+      "READER": "reader-news"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Category": {
+      "api": {
+        "list": "REPORTER|EDITOR|READER",
+        "detail": "REPORTER|EDITOR|READER",
+        "create": "EDITOR",
+        "update": "EDITOR",
+        "delete": "EDITOR"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description"
+        ],
+        "form": [
+          "name",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "description"
+        ],
+        "publicKey": "slug"
+      },
+      "detail": {
+        "include": {
+          "articles": [
+            "headline",
+            "state",
+            "publishedAt"
+          ]
+        }
+      }
+    },
+    "Article": {
+      "api": {
+        "list": "REPORTER|EDITOR|READER",
+        "detail": "REPORTER|EDITOR|READER",
+        "create": "REPORTER|EDITOR",
+        "update": "REPORTER|EDITOR",
+        "delete": "EDITOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "headline",
+          "category",
+          "state",
+          "publishedAt"
+        ],
+        "form": [
+          "headline",
+          "summary",
+          "body",
+          "category",
+          "coverImage",
+          "tags"
+        ],
+        "search": [
+          "headline",
+          "summary",
+          "reference"
+        ],
+        "dateField": "publishedAt",
+        "public": [
+          "headline",
+          "slug",
+          "summary",
+          "body",
+          "category",
+          "coverImage",
+          "tags",
+          "publishedAt"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "review-queue",
+    "because": "because editors start every shift with stories waiting for review"
+  }
+}

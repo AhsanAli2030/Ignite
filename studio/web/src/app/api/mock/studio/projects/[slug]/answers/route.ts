@@ -1,27 +1,35 @@
-import { answersBodySchema, applyPatch } from 'studio-shared';
-import { bad, mockRoute, notFound, ok } from '../../../_lib';
-import { addMessage, db, getProject, latestBrief, patchBrief } from '@/lib/mock/studio/store';
-import { answersTurn } from '@/lib/mock/studio/interviewer';
+import { answersBodySchema } from 'studio-shared';
+import { bad, conflict, mockRoute, notFound, ok } from '../../../_lib';
+import { addAnswers, getProject, interviewOf, latestBrief } from '@/lib/mock/studio/store';
+import { isSite } from '@/lib/mock/studio/site/store';
+import { answersRun } from '@/lib/mock/studio/batch-runs';
+import { paceOf } from '@/lib/mock/studio/real-shape';
+import { live } from '@/lib/mock/studio/runs';
+import { STUDIO_BUSY } from '@/lib/studio/failure';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
-/** The answers to an app interview's round: recorded, and the interview ends. */
+/** What the route says to answers for a round that is not the one waiting (the API's, word for word). */
+const ANSWERED = 'These questions were already answered. Reload the page.';
+
+/**
+ * The answers to an app interview's round, all at once (`AnswersBody`; a question left out is blank, which keeps Studio's pick), as the API takes them: kept as the
+ * person's message (`addAnswers`, with the round's number), then read in the background (batch-runs.ts `answersRun`: the first round's answers write the plan and
+ * end the interview or ask a follow-up round; the follow-up's always end it). Only the latest round's answers are taken. It answers at
+ * once with the project (`thinking`, interview `working`); the page follows the read at :slug/interview/events. 400 for answers that don't fit; 409 while Studio is
+ * busy, and when these questions are not the round waiting for its answers; 404 for a website.
+ */
 export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
-  const brief = latestBrief(slug);
-  if (!brief) return notFound('No such project');
+  if (isSite(slug)) return notFound('This project isn’t an app');
+  if (!latestBrief(slug)) return notFound('No such project');
   const parsed = answersBodySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return bad('Those answers don’t fit the questions');
-  const messages = db().messages[slug] ?? [];
-  const asked = messages[messages.length - 1];
-  if (asked?.id !== parsed.data.questionsId || asked.form?.kind !== 'questions') return bad('These questions were already answered. Reload the page.');
-  const { questions, batch } = asked.form;
-  addMessage(slug, { role: 'PERSON', text: 'Answers', dimension: null, suggestions: [], label: null, about: null, form: { kind: 'answers', batch, questionsId: asked.id, answers: parsed.data.answers, note: parsed.data.note } });
-  const turn = answersTurn(brief.data, questions, parsed.data, applyPatch);
-
-  // the mock records the answers at once; the real API does it in the background, followed live
-  if (turn.patches.length) patchBrief(slug, turn.patches);
-  const summary = latestBrief(slug)!.data.app.oneLiner;
-  addMessage(slug, { role: 'STUDIO', text: summary, dimension: null, suggestions: [], label: null, about: null, form: { kind: 'done', summary, decided: [] } });
+  const waiting = interviewOf(slug);
+  if (waiting.round?.id !== parsed.data.questionsId) return conflict(waiting.state === 'reading' || waiting.state === 'working' ? STUDIO_BUSY : ANSWERED);
+  if (live(slug)) return conflict(STUDIO_BUSY);   // (a change written into the brief is being read)
+  // kept, then read: nothing is awaited between the checks and the run's start, so two sends of one round never both keep their answers
+  addAnswers(slug, parsed.data, waiting.round.questions, waiting.round.batch);
+  void answersRun(slug, { pace: paceOf(slug) });
   return ok(getProject(slug));
 });

@@ -13,6 +13,9 @@ import type { Project } from '@/lib/mock/studio/schemas';
 import { useDetail, type Detail } from '@/lib/studio/detail';
 import { useAuthStore } from '@/lib/stores';
 import { homeHref, statusWords, viewLocks, VIEWS, type View } from '@/lib/studio/views';
+import { approveHold } from '@/components/studio/thread/batch-host';
+import { lookAgainOf } from '@/lib/studio/brief-prep';
+import { useInterview } from '@/components/studio/thread/interview';
 import { usePlan } from '@/components/studio/thread/plan';
 import { useWorkspace } from './workspace-frame';
 
@@ -112,8 +115,8 @@ function PageMenu({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * ⌘K (Kiln CommandMenu over cmdk): views, approve and stop when there is something to approve or stop, point at something while the
- * composer is on, Simple/Technical, the theme, swap sides, other projects. Opens and closes with no motion; Esc closes and gives focus back.
+ * ⌘K (Kiln CommandMenu over cmdk): views, approve and stop when there is something to approve or stop, an app's brief to read (or close), point at
+ * something while the composer is on, Simple/Technical, the theme, swap sides, other projects. Opens and closes with no motion; Esc closes and gives focus back.
  */
 export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open) return null;
@@ -121,7 +124,8 @@ export function CommandMenu({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 function Menu({ onClose }: { onClose: () => void }) {
-  const { project: p, slug, setView, toggleSwap, startPointing } = useWorkspace();
+  const { project: p, slug, view, setView, sheet, setSheet, openBrief, toggleSwap, startPointing, enterBuild } = useWorkspace();
+  const reading = view === 'brief' && sheet === 'brief';   // an app's brief is open in its drawer
   const [detail, setDetail] = useDetail();
   const { resolvedTheme, setTheme } = useTheme();
   const { data: projects } = useProjects();
@@ -130,6 +134,7 @@ function Menu({ onClose }: { onClose: () => void }) {
   const approveSpec = useApproveSpec(slug);
   const jobAction = useJobAction(slug);
   const plan = usePlan();
+  const { batch } = useInterview();
   const router = useRouter();
   const close = useClose(onClose);
   /** The menu closes (and unmounts) as it runs, and a mutation's per-call callbacks do not run once its component is gone: the follow-ups ride on the promise. */
@@ -137,13 +142,18 @@ function Menu({ onClose }: { onClose: () => void }) {
   const locks = p ? viewLocks(p) : {};
   const running = jobs?.find((j) => j.status === 'RUNNING' || j.status === 'QUEUED');
   const fail = (what: string, gone?: string) => (e: Error) => toast.error(actionFailed(e, what, gone));
+  // an app's approval opens its build on the stage (`enterBuild`: the conversation slides away, the canvas takes the screen); a website's opens its Build view
+  const app = p?.kind === 'APP';
   const actions = [
-    p?.status === 'DRAFTING' && p.briefReady && (
-      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutateAsync().then(() => setView('build'), fail('The brief wasn’t approved.')))} />
+    // not while an app's Approve is held (batch-host.ts `approveHold`: a round waits, Studio writes, a change or a new look is being made), as the canvas head's is
+    p?.status === 'DRAFTING' && p.briefReady && !approveHold(batch, lookAgainOf(jobs)) && (
+      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutateAsync().then((r) => (app ? enterBuild({ job: r.job, project: { briefApproved: true, status: 'SPECCING' } }) : setView('build')), fail('The brief wasn’t approved.')))} />
     ),
     p?.status === 'SPEC_READY' && (
-      <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutateAsync().then(() => setView('build'), fail('The plan wasn’t approved.')))} />
+      <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutateAsync().then((r) => (app ? enterBuild({ job: r.job, project: { specApproved: true, status: 'BUILDING' } }) : setView('build')), fail('The plan wasn’t approved.')))} />
     ),
+    // an app's brief, to read: the Brief view with its drawer open over the canvas (a website's brief is beside its map: "Open the brief" below)
+    p?.kind === 'APP' && <Row key="read" icon="file-text" label={reading ? 'Close the brief' : 'Read the brief'} onSelect={run(() => (reading ? setSheet(null) : openBrief()))} />,
     // the plan's other look, which the plan's approval offered: a running app is planned again in it, and built
     (p?.status === 'LIVE' || p?.status === 'STOPPED') && p.kind !== 'SITE' && <Row key="look" icon="palette" label="Try another look" onSelect={run(plan.anotherLook)} />,   // an app: a website that is built is changed in words
     running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutateAsync({ id: running.id, action: 'cancel' }).catch(fail('Studio couldn’t stop.', running.kind === 'CHANGE' ? 'This change isn’t here any more.' : 'This run isn’t here any more.')))} />,

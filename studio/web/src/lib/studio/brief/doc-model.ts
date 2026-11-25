@@ -34,7 +34,8 @@ export const APP_DOC: DocModel = {
   sentences: (b, d) => briefSentences(b as Brief, d),
   things: (b) => briefThings(b as Brief),
   lint: (b) => lint(b as Brief),
-  lintGroup: { Roles: 'people', Records: 'people', Lifecycles: 'how', Screens: 'screens', 'Demo data': 'people' },
+  // `Modules`: the areas the app is told in (studio-shared `moduleProblems`), advice under How it works
+  lintGroup: { Roles: 'people', Records: 'people', Lifecycles: 'how', Modules: 'how', Screens: 'screens', 'Demo data': 'people' },
   apply: (b, p) => applyPatch(b as Brief, p),
   items: /^(rules|notifications|openQuestions)\.(\d+)/,
 };

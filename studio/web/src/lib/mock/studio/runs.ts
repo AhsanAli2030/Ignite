@@ -1,19 +1,27 @@
 /**
- * A run's events, kept while it runs: the mock of the API's interview runs (spec 2026-11-12-interview-turn-design, "The API"). One record per project while its opening,
- * a turn or an edit goes on: the events it has sent so far and who is following. A page that arrives in the middle of a run reads it from its start, then live, and the
- * stream ends with the run (`follow`). A run is kept `KEEP_MS` after it ends, so a page that was a moment late still gets it. In memory, like the mock store.
+ * A run's events, kept while it runs: the mock of the API's interview runs (spec 2026-11-12-interview-turn-design, "The API"; interview-runs.ts there). One record per project
+ * while its opening, a turn, an app's answers or an edit goes on: the events it has sent so far and who is following. A page that arrives in the middle of a run reads it from
+ * its start, then live, and the stream ends with the run (`follow`). A run is kept `KEEP_MS` after it ends, so a page that was a moment late still gets it. In memory, like the mock store.
  *
- * A run stops counting as under way once its question has been said (`question.done`, or `edit.done`): it is settled. Nothing is refused for it and the project is no longer
- * `thinking`, but it keeps sending what it still writes (the previews) to whoever follows, until it ends. The next run replaces it.
+ * A run stops counting as under way once what it came for has been said: a website's question (`question.done`), an app's round of questions (`questions`) or its end
+ * (`interview.done`), or an edit's end (`edit.done`). It is settled. Nothing is refused for it and the project is no longer `thinking`, but it keeps sending what it still
+ * writes (a website's previews) to whoever follows, until it ends. The next run replaces it.
+ *
+ * The kinds, as the API names them: `opening`, Studio's first read (an app reads the description and writes its brief, a website asks its opening question), and an app's
+ * read run again (Try again, or words sent while its interview is stalled); `turn`, a website's answer; `answers`, an app's answers to its round; `edit`, words written into
+ * the brief, or a change asked for once an app's interview is done.
  */
 import type { InterviewEvent } from 'studio-shared';
 
-export type RunKind = 'opening' | 'turn' | 'edit';
+export type RunKind = 'opening' | 'turn' | 'answers' | 'edit';
 type Follower = { on: (e: InterviewEvent) => void; onEnd: () => void };
 type Run = { kind: RunKind; events: InterviewEvent[]; settled: boolean; ended: boolean; dropped: boolean; followers: Set<Follower>; timer?: ReturnType<typeof setTimeout> };
 
 /** How long a run is kept once it has ended. */
 const KEEP_MS = 5000;
+
+/** The events that settle a run: what it came for is said and saved. */
+const SETTLES = new Set<InterviewEvent['type']>(['question.done', 'edit.done', 'questions', 'interview.done']);
 
 const g = globalThis as unknown as { __studioRuns?: Map<string, Run> };
 const runs = () => (g.__studioRuns ??= new Map<string, Run>());
@@ -23,6 +31,9 @@ export function live(slug: string): RunKind | null {
   const r = runs().get(slug);
   return r && !r.ended && !r.settled ? r.kind : null;
 }
+
+/** Whether Studio is reading for the interview (the project's `thinking`): a run that writes the brief and then asks or ends. An edit is read quietly: it asks nothing. */
+export const reading = (kind: RunKind | null) => kind === 'opening' || kind === 'turn' || kind === 'answers';
 
 const finish = (slug: string, run: Run) => {
   if (run.ended) return;
@@ -51,7 +62,7 @@ export function begin(slug: string, kind: RunKind) {
       if (run.ended) return;
       run.events.push(e);
       for (const f of [...run.followers]) f.on(e);
-      if (e.type === 'question.done' || e.type === 'edit.done') run.settled = true;
+      if (SETTLES.has(e.type)) run.settled = true;
     },
     end: () => finish(slug, run),
     over: () => run.dropped,

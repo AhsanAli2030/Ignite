@@ -1,0 +1,17 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "checkOut",
+    "label": "Check out a tool",
+    "roles": "VOLUNTEER|COORDINATOR",
+    "input": {"member": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Member"}, "tool": {"type": "ref", "entity": "Tool", "required": true, "label": "Tool"}, "loanDays": {"type": "int", "required": true, "label": "Days"}},
+    "steps": [
+      {
+        "create": "Loan",
+        "data": {"tool": "$input.tool", "member": "$input.member", "loanDays": "$input.loanDays"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Tool checked out"}
+  }
+]}

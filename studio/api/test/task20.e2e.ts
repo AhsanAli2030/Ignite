@@ -31,6 +31,14 @@ async function frames(res: Response): Promise<{ type: string; [k: string]: unkno
 type Brief = { version: number; left: number | null; approvedAt: string | null; data: { rules: unknown[] } };
 type Message = { id: string; role: string; text: string };
 
+/** Waits until Studio has stopped reading for the project's interview (`thinking`), for at most `seconds`. */
+async function settled(project: string, seconds: number) {
+  for (let i = 0; i < seconds; i++) {
+    if ((await get<{ thinking: boolean }>(`/studio/projects/${project}`)).thinking === false) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 let slug = '';
 beforeAll(async () => {
   const login = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_EMAIL ?? 'admin@studio.dev', password: process.env.ADMIN_PASSWORD ?? 'admin123' }) });
@@ -39,33 +47,31 @@ beforeAll(async () => {
   const made = await call('/studio/projects', { method: 'POST', json: { line: 'A booking tool for a climbing gym', depth: 'standard' } });
   expect(made.ok).toBe(true);
   slug = ((await made.json()) as { slug: string }).slug;
-  // the opening question is written in the background: wait until the project has it
-  for (let i = 0; i < 120; i++) {
-    if ((await get<{ thinking: boolean }>(`/studio/projects/${slug}`)).thinking === false) break;
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-}, 150_000);   // the wait above is up to 120 s, and bun's own limit for a hook is 5
+  // the app's description is read in the background (plan mode: the whole brief, then its round or its end): wait until it is. A read is
+  // tried twice when the first try stops, each try up to 300 s, then its round or its end is saved
+  await settled(slug, 620);
+}, 650_000);   // bun's own limit for a hook is 5 s
 
-describe('item 1: the brief view says how many questions are left', () => {
-  test('an unapproved brief carries `left`, a whole number of at least one while it is not ready', async () => {
+describe('item 1: an app’s brief view has no count of questions left (plan mode)', () => {
+  test('an unapproved app brief carries `left` as null: its interview reads the description and asks at most one round', async () => {
     const b = await get<Brief>(`/studio/projects/${slug}/brief`);
     expect(b.approvedAt).toBeNull();
-    expect(Number.isInteger(b.left)).toBe(true);
-    expect(b.left).toBeGreaterThanOrEqual(1);
-    expect(b.left).toBeLessThanOrEqual(12);   // a standard interview's most
+    expect(b).toHaveProperty('left');
+    expect(b.left).toBeNull();
   });
 
   test('PATCH /brief answers with the same view, `left` included', async () => {
     const res = await call(`/studio/projects/${slug}/brief`, { method: 'PATCH', json: { patches: [{ path: 'context.industry', value: 'Sport and leisure' }] } });
     expect(res.status).toBe(200);
-    expect(Number.isInteger(((await res.json()) as Brief).left)).toBe(true);
+    expect(((await res.json()) as Brief).left).toBeNull();
   });
 
-  test('it is read from the answers given: a project that has just begun counts the interview’s whole least', async () => {
-    const b = await get<Brief>(`/studio/projects/${slug}/brief`);
+  test('the person has said one thing, the description; the project says where its interview stands', async () => {
     const people = (await get<Message[]>(`/studio/projects/${slug}/messages`)).filter((m) => m.role === 'PERSON').length;
-    expect(people).toBe(1);   // the one-liner is the only thing the person has said: it is not an answer
-    expect(b.left).toBeGreaterThanOrEqual(7);
+    expect(people).toBe(1);   // the one-liner is the only thing the person has said: no answers yet
+    const p = await get<{ interview: string | null; interviewError: string | null }>(`/studio/projects/${slug}`);
+    expect(['asking', 'done', 'stalled']).toContain(p.interview);   // its round waits, it is done, or the read stalled (Claude not signed in here)
+    if (p.interview !== 'stalled') expect(p.interviewError).toBeNull();
   });
 });
 
@@ -152,11 +158,19 @@ describe('item 6: open questions are objects, and a question carries what the ma
   });
 });
 
-describe('item 5: a question carries what each of its answers would do, and a pick applies it', () => {
+// a website's interview asks one question a turn, with answer previews; an app's reads the description and asks at most one round, with none
+describe('item 5: a website’s question carries what each of its answers would do, and a pick applies it', () => {
   type Effects = ({ path: string; value?: unknown; op?: string; match?: string }[] | null)[];
   type Msg = { id: string; role: string; text: string; suggestions: string[]; effects: Effects | null };
-  const send = (body: unknown) => call(`/studio/projects/${slug}/messages`, { method: 'POST', json: body });
-  const messages = () => get<Msg[]>(`/studio/projects/${slug}/messages`);
+  let site = '';
+  beforeAll(async () => {
+    const made = await call('/studio/projects', { method: 'POST', json: { line: 'A website for a climbing gym', kind: 'SITE' } });
+    expect(made.ok).toBe(true);
+    site = ((await made.json()) as { slug: string }).slug;
+    await settled(site, 120);   // its opening question is written in the background
+  }, 150_000);
+  const send = (body: unknown) => call(`/studio/projects/${site}/messages`, { method: 'POST', json: body });
+  const messages = () => get<Msg[]>(`/studio/projects/${site}/messages`);
   const lastQuestion = async () => [...(await messages())].reverse().find((m) => m.role === 'STUDIO')!;
 
   test('every message carries `effects`: null or a list with one entry (patches or null) per suggestion', async () => {
@@ -184,12 +198,12 @@ describe('item 5: a question carries what each of its answers would do, and a pi
       expect(events[fx].id).toBe(asked.id);
       expect(asked.effects).toEqual(events[fx].effects as Effects);   // stored as sent
       const at = asked.effects!.findIndex(Boolean);
-      const brief = await get<Brief>(`/studio/projects/${slug}/brief`);
+      const brief = await get<Brief>(`/studio/projects/${site}/brief`);
       const pick = await frames(await send({ text: asked.suggestions[at], pick: { message: asked.id, option: at } }));
       // the effects came first, one event per patch, before any question word
       const patches = asked.effects![at]!;
       expect(pick.slice(0, patches.length).every((e) => e.type === 'brief.patch')).toBe(true);
-      expect((await get<Brief>(`/studio/projects/${slug}/brief`)).version).toBeGreaterThanOrEqual(brief.version);
+      expect((await get<Brief>(`/studio/projects/${site}/brief`)).version).toBeGreaterThanOrEqual(brief.version);
       expect(pick.some((e) => e.type === 'question.done')).toBe(true);
     }
   }, 300_000);

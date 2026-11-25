@@ -7,19 +7,23 @@
  * with nothing shortened, to see the live path again.
  * `run`: the run's jobs as the caller has them (the Build view's turn: its plan and its builds, made in one run or in two
  * steps); else the newest Spec and the Builds that follow it (`runJobsOf`). `fromBrief`: the world the run starts from (the
- * Brief's, from-brief.ts `briefSpec`; live only): what the Brief made (the workflows, the data model, and the look and the demo
- * rows when it has them) was made before Approve, so it is not performed again, and the plan's picture is drawn over it
- * (`overBrief`): the stage goes straight to what is new.
+ * Brief's, from-brief.ts `briefSpec`; live only), with the plan's picture drawn over it (`overBrief`). `oneRun`: the run is the
+ * one Approve started with its Brief (lib/studio/one-run.ts `oneRunOf`): the Build film (2026-11-24 plan-mode design §6.5). The
+ * interview's film drew its workflows, so they and the plan are made at Approve; everything else is performed as it really
+ * happens: the database as it is created, the demo data as it loads, the look (ready from the start when the Brief has one made
+ * for it), the site map, the pages; cut only by Skip or a stop. Any other run over the Brief's world (a change to the plan, a plan
+ * not approved yet or approved after it passed) performs nothing: all of it was made before, the stage goes straight to what is new.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Brief } from 'studio-shared';
 import type { BuildState } from '@/components/studio/build/build-state';
 import { buildsSeen, foldBuilds } from './fold';
-import { useBrief, useJobs, useProject, useSpecModel } from '@/lib/studio/api';
+import { keys, useBrief, useJobs, useProject, useSpecModel } from '@/lib/studio/api';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { overBrief } from './from-brief';
 import { agentTracks, type Track } from './agents';
-import { direct, sizesOf } from './director';
+import { direct, hzAt, liveTimes, shownBuild, shownKey, sizesOf } from './director';
 import { asOf, milestonesOf, runEnd } from './milestones';
 import { schedule } from './schedule';
 import { SAME, compressTimeline, costAt, pictureTimes, visibleCount, type Compressed } from './timeline';
@@ -52,13 +56,16 @@ export type Theater = {
   skip(): void;
 };
 
+/** How long (ms) the demo data waits, once the database has its rows, for them to be known on the page before it plays its summary alone. */
+const ROWS_WAIT = 20_000;
+
 const skipKey = (id: string) => `studio:theater-skip:${id}`;
 const readSkip = (id: string): number | null => {
   if (!id || typeof window === 'undefined') return null;
   try { const v = window.sessionStorage.getItem(skipKey(id)); return v ? Number(v) : null; } catch { return null; }
 };
 
-export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrief }: { slug: string; watch?: string | null; sim?: boolean; from?: number; speed?: number; run?: RunJobs | null; fromBrief?: SpecState | null }): Theater | null {
+export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrief, oneRun }: { slug: string; watch?: string | null; sim?: boolean; from?: number; speed?: number; run?: RunJobs | null; fromBrief?: SpecState | null; oneRun?: boolean }): Theater | null {
   const { data: jobs } = useJobs(slug);
   const { data: project } = useProject(slug);
   const listed = useMemo(() => (given === undefined ? runJobsOf(jobs, watch) : null), [given, jobs, watch]);
@@ -79,17 +86,26 @@ export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrie
     const whole = schedule(sizesOf(finalSpec, brief, null), full, { skipAt: null, reduced: false });
     const keep: [number, number][] = whole.beats.filter((b) => b.mode === 'performed' || b.mode === 'cut-in').map((b) => [b.start, b.end]);
     for (const at of [full.frame, full.firstWriter, full.allPagesReady, full.done ?? full.stopped]) if (at !== null) keep.push([at - 1000, at + 9000]);
+    // and the Pages Studio's part as the film plays it (the board revealed, the burst, the pages finished meanwhile shown one after another; the launch and
+    // the end card): never shortened, so a replay plays the same film
+    const x = whole.intro, last = Math.max(x.pages ?? 0, ...Object.values(x.released));
+    if (Number.isFinite(x.sitemap)) keep.push([x.sitemap - 500, Math.max(x.sitemap, last) + 2000]);
+    if (x.launch !== null) keep.push([x.launch - 1000, (x.end ?? x.launch) + 5000]);
     return compressTimeline(pictureTimes(ev), keep);
   }, [ev, full, finalSpec, brief, mode]);
 
-  // fast while something is performed (until shortly after the site map lands), slow while live, still once over
+  // fast while something is performed (the canvas's film, the board's reveal and the burst, the pages finished meanwhile shown, the launch), slow while the
+  // pages are only being written, still once the end has been seen: from the newest schedule (`paced`, set as it is made)
+  const paced = useRef<Schedule | null>(null);
   const hzOf = useCallback((at: number) => {
     if (!full) return 2;
     const over = full.done ?? full.stopped;
-    if (over !== null && at > over + 4000) return 0;
-    return at < (full.frame ?? Number.POSITIVE_INFINITY) + 14000 ? 10 : 2;
+    const sc = paced.current;
+    if (!sc) return over !== null && at > over + 4000 ? 0 : 10;
+    return hzAt(sc, at, over);
   }, [full]);
-  const clock = useTheaterClock({ mode, t0: ev?.t0 ?? 0, skew: ev?.skew ?? 0, hzOf, map, startAt: from ?? 0, speed: speed === 2 || speed === 4 ? speed : 1 });
+  // (a replay's clock waits for its events: it starts from the beginning of the run, never part-way through)
+  const clock = useTheaterClock({ mode, t0: mode === 'live' || ev?.spec.events.length ? ev?.t0 ?? 0 : 0, skew: ev?.skew ?? 0, hzOf, map, startAt: from ?? 0, speed: speed === 2 || speed === 4 ? speed : 1 });
   const t = clock.t;
   const cut = (ev?.t0 ?? 0) + t;
 
@@ -135,28 +151,72 @@ export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrie
 
   // the spec's own first rows, for a Brief that doesn't carry its demo rows (read once they are made)
   const seeded = !!full && (full.seedMade !== null || full.done !== null || full.stopped !== null);
-  const sample = useSpecModel(slug, seeded && !brief?.demo.seed).data?.seed.sample ?? null;
+  const model = useSpecModel(slug, seeded && !brief?.demo.seed);
+  const sample = model.data?.seed.sample && Object.keys(model.data.seed.sample).length ? model.data.seed.sample : null;
+  // (a Brief approved while its look job was still at work gets its demo rows only when that job ends, after the database has them: the spec's own rows are read
+  // again as the run moves on, until they are there, so each table's rows type in on the schema live as they do in a replay)
+  const { refetch } = model;
+  const moment = full ? [full.seedMade, full.dbPushed, full.seedLoaded, full.done].join(',') : '';
+  useEffect(() => { if (seeded && !brief?.demo.seed && !sample) void refetch(); }, [moment]); // eslint-disable-line react-hooks/exhaustive-deps -- `moment` says when to read again
+  // (and the Brief, by the version the run was approved with, once that look job has ended: it then carries the rows and the look)
+  const qc = useQueryClient();
+  const lookEnded = !!ev?.look?.ended;
+  useEffect(() => { if (lookEnded) void qc.invalidateQueries({ queryKey: keys.brief(slug).slice(0, 3) }); }, [lookEnded, qc, slug]);
+
+  // when this page first knew the demo rows (live: the Brief's, or the spec's first rows), so the demo data is never played before them: 0 for rows known
+  // when the run was first seen (a reload, a replay), else the moment they came (`ROWS_WAIT` at most after the database had them: then its summary plays)
+  const expectRows = (spec.seed?.rows ?? 0) > 0 || (brief?.demo.seed?.rows ?? 0) > 0;
+  const rowsKnown = !expectRows || [...Object.values(brief?.demo.seed?.catalog ?? {}), ...Object.values(sample ?? {})].some((x) => Array.isArray(x) && x.length > 0);
+  const [known, setKnown] = useState<{ id: string; at: number | null } | null>(null);
+  const runId = run?.spec.id ?? null;
+  if (runId && known?.id !== runId) setKnown({ id: runId, at: rowsKnown ? 0 : null });
+  else if (runId && known && known.at === null && rowsKnown) setKnown({ id: runId, at: t });
+  const knownAt = known?.id === runId ? known.at : null;
 
   const result = useMemo(() => {
     if (!run || !ev || !full) return null;
     const seen = asOf(full, t);
-    // from the Brief's world: what the Brief made was there at Approve, and nothing of it is performed
-    const made = fromBrief && mode === 'live';
-    const m: Milestones = made ? { ...seen, plan: seen.plan ?? 0, workflowsDone: seen.workflowsDone ?? 0, schemaDone: seen.schemaDone ?? 0, look: seen.look ?? (fromBrief.look ? 0 : null), seedMade: seen.seedMade ?? (fromBrief.seed ? 0 : null) } : seen;
+    // from the Brief's world: what the Brief made was there at Approve. The Approve run (`oneRun`) has its plan and its workflows made (the
+    // interview's film drew them) and the look the Brief has, and performs the rest as it happens; any other run performs none of it
+    const made = !!fromBrief && mode === 'live';
+    const film = made && !!oneRun;
+    // (made at Approve is made at 0, whenever the run tells it: a scene ready only after a Skip or a stop would play then, as one that lands late)
+    const m: Milestones = film
+      ? { ...seen, plan: seen.plan ?? 0, workflowsDone: seen.workflowsDone ?? 0, compiled: true, look: fromBrief.look ? 0 : seen.look, seedMade: seen.seedMade ?? (fromBrief.seed ? 0 : null) }
+      : made ? {
+        ...seen, plan: 0, workflowsDone: 0, schemaDone: 0, look: fromBrief.look || seen.look !== null ? 0 : null, seedMade: seen.seedMade ?? (fromBrief.seed ? 0 : null),
+        // (its database is there too, with the demo rows in it)
+        dbStart: 0, dbPushed: 0, seedLoaded: 0, dbTold: true,
+      } : seen;
+    // (live, the demo data waits for its rows to be known on this page: until then the stage holds on the schema while they load, for `ROWS_WAIT` at most)
+    if (film && expectRows && m.seedLoaded !== null) {
+      const loaded = m.seedLoaded;
+      if (knownAt === null) { if (t < loaded + ROWS_WAIT) m.seedLoaded = null; }
+      else if (knownAt <= loaded + ROWS_WAIT) m.seedLoaded = Math.max(loaded, knownAt);
+    }
     const end = runEnd(m);
     const sizes = sizesOf(spec, brief, sample);
     // a stop ends the performance where it is, as a Skip would: what was made is shown, nothing waits for the rest
-    const cutAt = made ? 0 : end.kind === 'stopped' && end.at !== null ? Math.min(skipAt ?? Number.POSITIVE_INFINITY, end.at) : skipAt;
+    const cutAt = made && !film ? 0 : end.kind === 'stopped' && end.at !== null ? Math.min(skipAt ?? Number.POSITIVE_INFINITY, end.at) : skipAt;
     const sc = schedule(sizes, m, { skipAt: cutAt, reduced });
-    const frame = direct({ t, spec, build, drafts: drafts ?? ev.drafts, m, name: project?.name ?? 'Your app', end }, sc);
-    return { m, end, sizes, sc, frame };
-  }, [run, ev, full, t, spec, build, brief, sample, skipAt, reduced, project?.name, drafts, fromBrief, mode]);
+    // the end as the film shows it: once its end card's moment comes (the film may lag the build, which goes on meanwhile)
+    const at = liveTimes(sc, m).end;
+    const shownEnd: RunEnd = end.kind === 'running' || at === null || t < at ? { kind: 'running', at: null } : { kind: end.kind, at };
+    return { m, end: shownEnd, sizes, sc };
+  }, [run, ev, full, t, spec, brief, sample, skipAt, reduced, fromBrief, mode, oneRun, expectRows, knownAt]);
+  useEffect(() => { paced.current = result?.sc ?? null; });
+  // the Build as the film shows it: the same object while what it shows is the same (`shownKey`)
+  const key = result ? shownKey(result.sc, t) : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` says when what it shows changes, not `t` or the schedule (new on every tick)
+  const shown = useMemo(() => (result ? shownBuild(build, result.sc, t) : build), [build, key]);
+  const frame = useMemo(() => (result && ev ? direct({ t, spec, build: shown, drafts: drafts ?? ev.drafts, m: result.m, name: project?.name ?? 'Your app', end: result.end }, result.sc) : null),
+    [result, ev, t, spec, shown, drafts, project?.name]);
 
   const stopped = result?.end.kind === 'stopped';
   const tracks = useMemo(() => (ev && full ? agentTracks(ev, cut, full.lookMode, stopped) : []), [ev, full, cut, stopped]);
   const cost = useMemo(() => (ev ? costAt(ev, cut) : 0), [ev, cut]);
 
-  if (!run || !ev || !result) return null;
+  if (!run || !ev || !result || !frame) return null;
   const shownEv = drafts ? { ...ev, drafts } : ev;
-  return { run, ev: shownEv, mode, clock, map, t, spec, build, brief, m: result.m, sizes: result.sizes, schedule: result.sc, frame: result.frame, end: result.end, sample, tracks, cost, reduced, skip };
+  return { run, ev: shownEv, mode, clock, map, t, spec, build: shown, brief, m: result.m, sizes: result.sizes, schedule: result.sc, frame, end: result.end, sample, tracks, cost, reduced, skip };
 }

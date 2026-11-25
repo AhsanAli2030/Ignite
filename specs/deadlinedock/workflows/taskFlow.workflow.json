@@ -1,0 +1,29 @@
+{
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task lifecycle",
+  "subject": "Task",
+  "initial": "TODO",
+  "states": ["TODO", "IN_PROGRESS", "DONE"],
+  "final": [],
+  "transitions": [
+    {"action": "startTask", "label": "Start", "from": ["TODO"], "to": "IN_PROGRESS", "roles": "MEMBER|ADMIN", "effects": [
+      {"set": {"inProgressAt": "$now"}},
+      {"notify": {"to": "$row.assignee.user", "title": "{title} was started", "kind": "tasks"}}
+    ]},
+    {"action": "completeTask", "label": "Mark done", "from": ["TODO", "IN_PROGRESS"], "to": "DONE", "roles": "MEMBER|ADMIN", "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"notify": {"to": ["$row.assignee.user", {"roles": ["ADMIN"]}], "title": "{title} is done", "kind": "tasks"}}
+    ]},
+    {"action": "reopenTask", "label": "Reopen", "from": ["DONE"], "to": "IN_PROGRESS", "roles": "MEMBER|ADMIN", "effects": [
+      {"set": {"inProgressAt": "$now"}},
+      {"notify": {"to": "$row.assignee.user", "title": "{title} was reopened", "kind": "tasks"}}
+    ]}
+  ],
+  "procedures": [
+    {"name": "assignTask", "label": "Assign to someone", "subject": "Task", "roles": "MEMBER|ADMIN", "when": ["TODO", "IN_PROGRESS"], "input": {"assignee": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Assign to"}}, "steps": [
+      {"set": {"assignee": "$input.assignee"}},
+      {"notify": {"to": "$row.assignee.user", "title": "{title} was assigned to you", "kind": "tasks"}}
+    ]}
+  ]
+}

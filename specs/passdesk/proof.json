@@ -1,0 +1,25 @@
+{
+  "gaps": [],
+  "unproven": [
+    {
+      "where": "passdesk.manifest.json#/backend/entities/2/fields/classesUsed",
+      "rule": "dead-field",
+      "message": "MemberPass.classesUsed is a number nothing ever writes: no workflow, procedure, hook or form sets it, so it stays at its seeded value in the running app"
+    },
+    {
+      "where": "passdesk.manifest.json#/backend/entities/2/ui/form",
+      "rule": "customer-writes-money",
+      "message": "MEMBER can type MemberPass.classesTotal directly: a payment figure has to be worked out by the server (a system field set in a procedure), not entered by the person it charges"
+    }
+  ],
+  "at": "2026-11-25T20:49:52.431Z",
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "passdesk",
+    "database": "passdesk_proof_mwwlob66jg",
+    "passed": 0,
+    "failed": 0,
+    "results": []
+  }
+}

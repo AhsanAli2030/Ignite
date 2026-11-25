@@ -1,7 +1,9 @@
 /**
- * Studio end to end, the way a person uses it: a human prompt, the live interview (every round answered by a simulated
- * client with a persona), the brief approved, the Spec, the Build, the checks — then a rater compares what was asked
- * (the prompt and every answer) with what was delivered (the spec, the pages, the checks, screenshots) and scores it.
+ * Studio end to end, the way a person uses it: a human prompt, the live interview (plan mode, ask first, then plan: Studio reads
+ * the prompt and asks a round of at most four questions, and at most one short follow-up, which a simulated client with a persona
+ * answers), the brief approved,
+ * the Spec, the Build, the checks — then a rater compares what was asked (the prompt and every answer) with what was
+ * delivered (the spec, the pages, the checks, screenshots) and scores it.
  *
  *   bun studio/builder/src/studio-e2e.ts [--only=a,b] [--jobs=3] [--out=studio-data/e2e/<date>] [--api=http://localhost:3201/apis/v1]
  *
@@ -15,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { InterviewAnswer, InterviewQuestion } from 'studio-shared';
+import { answerWords, studioPick, type BatchAnswer, type BatchQuestion } from 'studio-shared';
 import { def, reply, run, type Agent } from './agent.ts';
 import { claudeEnv } from './auth.ts';
 import { model } from './models.ts';
@@ -130,18 +132,26 @@ async function eventsOf(jobId: string): Promise<any[]> {
 
 /* ---------- the simulated client ---------- */
 
-async function answer(c: Case, history: string, questions: InterviewQuestion[]): Promise<{ answers: InterviewAnswer[]; note: string }> {
+/** A question of the round as the simulated client reads it: its words, how it is answered, the answers to pick from (or a number's range), and the consultant's own pick. */
+const asked = (q: BatchQuestion) => ({
+  id: q.id, question: q.question, kind: q.control.kind,
+  ...(q.control.kind === 'number' ? { range: `${q.control.min} to ${q.control.max} ${q.control.unit}, in steps of ${q.control.step}` } : { answers: q.suggestions.map((s) => s.label) }),
+  consultantsPick: studioPick(q),
+});
+
+async function answer(c: Case, history: string, questions: BatchQuestion[]): Promise<{ answers: BatchAnswer[]; note: string }> {
   const system = `You play a client being interviewed by a software consultant about an app they want. Persona: ${c.persona}
 Your original request was: "${c.prompt}"
-Answer the form like that real person would: mostly pick options (by their exact label), sometimes type your own words instead ("other"), occasionally leave one blank (empty selected and other) when you don't care, sometimes say "you decide", stay consistent with what you said before. Keep typed answers short and natural for the persona (typos are fine if the persona has them). Return ONLY JSON: {"answers":[{"id":"<question id>","selected":["<exact option label>"],"other":"<free text or empty>"}],"note":"<optional extra remark or empty>"}`;
-  const prompt = `${history}\n\nThe consultant now asks:\n${JSON.stringify(questions.map((q) => ({ id: q.id, question: q.question, multiSelect: q.multiSelect, options: q.options.map((o) => o.label) })))}`;
+Answer the form like that real person would: mostly pick answers (by their exact label; several only where the kind is "multi"), give a number where the kind is "number", sometimes type your own words instead ("other"), occasionally leave a question out of your answers when you don't care (the consultant keeps their pick), stay consistent with what you said before. Keep typed answers short and natural for the persona (typos are fine if the persona has them). Return ONLY JSON: {"answers":[{"id":"<question id>","selected":["<exact answer label>"],"value":<a number, only for a number question>,"other":"<free text or empty>"}],"note":"<optional extra remark or empty>"}`;
+  const prompt = `${history}\n\nThe consultant now asks:\n${JSON.stringify(questions.map(asked))}`;
   let text = '';
   for await (const m of query({ prompt, options: { model: model('PLAN'), systemPrompt: system, tools: [], settingSources: [], maxTurns: 1, env: claudeEnv() } })) {
     if (m.type === 'result' && m.subtype === 'success') text = (m as { result?: string }).result ?? '';
   }
   try {
-    const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { answers?: InterviewAnswer[]; note?: string };
-    return { answers: (j.answers ?? []).map((a) => ({ id: a.id, selected: a.selected ?? [], other: a.other ?? '' })), note: j.note ?? '' };
+    const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { answers?: Partial<BatchAnswer>[]; note?: string };
+    const answers = (j.answers ?? []).flatMap((a) => (typeof a.id === 'string' ? [{ id: a.id, selected: Array.isArray(a.selected) ? a.selected : [], ...(typeof a.value === 'number' ? { value: a.value } : {}), other: a.other ?? '' }] : []));
+    return { answers, note: j.note ?? '' };
   } catch {
     return { answers: [], note: '' };
   }
@@ -149,7 +159,8 @@ Answer the form like that real person would: mostly pick options (by their exact
 
 /* ---------- one app ---------- */
 
-type Round = { recap: string; questions: InterviewQuestion[]; answers: InterviewAnswer[]; note: string };
+/** A round an app interview asks (at most two; none when the prompt says everything): Studio's read-back, its questions, the client's answers and note. */
+type Round = { recap: string; questions: BatchQuestion[]; answers: BatchAnswer[]; note: string };
 
 async function interview(c: Case, slug: string): Promise<{ rounds: Round[]; done: { summary: string; decided: string[] } | null; seconds: number }> {
   const t0 = Date.now();
@@ -173,10 +184,10 @@ async function interview(c: Case, slug: string): Promise<{ rounds: Round[]; done
     if (p.interview === 'asking') {
       const msgs = await api<any[]>(`/studio/projects/${slug}/messages`);
       const form = [...msgs].reverse().find((m) => m.form?.kind === 'questions');
-      const questions = form.form.questions as InterviewQuestion[];
+      const questions = form.form.questions as BatchQuestion[];
       const got = await answer(c, history, questions);
       log(`  ${c.id}: round ${rounds.length + 1} — ${questions.length} question(s): ${questions.map((q) => q.header).join(', ')}`);
-      rounds.push({ recap: form.form.recap || form.form.intro, questions, answers: got.answers, note: got.note });
+      rounds.push({ recap: form.form.recap ?? '', questions, answers: got.answers, note: got.note });
       history += `\n\nRound ${rounds.length}: ${questions.map((q) => `${q.question} → ${JSON.stringify(got.answers.find((a) => a.id === q.id) ?? {})}`).join(' | ')}${got.note ? ` | note: ${got.note}` : ''}`;
       await api(`/studio/projects/${slug}/answers`, { method: 'POST', body: { questionsId: form.id, answers: got.answers, note: got.note } });
       await sleep(2000);
@@ -321,7 +332,7 @@ async function one(c: Case) {
     const qaIssues = (result.qa?.issues ?? []) as { level: string; who: string; page: string; what: string }[];
     const evidence = [
       `# Client request\n${c.prompt}`,
-      `# Interview\n${iv.rounds.map((r, i) => `Round ${i + 1} — Studio's read-back: ${r.recap}\n${r.questions.map((q) => { const a = r.answers.find((x) => x.id === q.id); return `- ${q.question} (options: ${q.options.map((o) => o.label).join(' | ')})\n  answer: ${[...(a?.selected ?? []), ...(a?.other ? [`"${a.other}"`] : [])].join('; ') || '(blank — Studio decides)'}`; }).join('\n')}${r.note ? `\n- extra note: "${r.note}"` : ''}`).join('\n\n') || '(no questions were asked)'}\nStudio's summary: ${iv.done?.summary ?? '?'}\nDecided for the client: ${(iv.done?.decided ?? []).join(' · ')}`,
+      `# Interview\n${iv.rounds.map((r, i) => `Round ${i + 1} — Studio's read-back: ${r.recap}\n${r.questions.map((q) => { const a = answerWords(q, r.answers.find((x) => x.id === q.id)); return `- ${q.question} (${q.control.kind === 'number' ? `a number, ${q.control.min} to ${q.control.max} ${q.control.unit}` : `answers: ${q.suggestions.map((s) => s.label).join(' | ')}`}; Studio's pick: ${studioPick(q)})\n  answer: ${a.studio ? `(blank — Studio keeps its pick: ${a.words})` : a.words}`; }).join('\n')}${r.note ? `\n- extra note: "${r.note}"` : ''}`).join('\n\n') || '(no questions were asked)'}\nStudio's summary: ${iv.done?.summary ?? '?'}\nDecided for the client: ${(iv.done?.decided ?? []).join(' · ')}`,
       `# Brief (what Studio understood)\n${short({ app: brief.app, access: brief.access, roles: brief.roles.map((r: any) => `${r.label}: ${r.description}`), records: brief.records.map((r: any) => `${r.label}: ${r.fields.map((f: any) => f.label).join(', ')}`), lifecycles: brief.lifecycles.map((l: any) => `${l.record}: ${l.states.map((s: any) => s.label).join('→')}`), rules: brief.rules.map((r: any) => r.text), notifications: brief.notifications, reports: brief.reports, notNeeded: brief.notNeeded }, 6000)}`,
       `# Delivered\nSpec: ${result.spec?.status}${result.spec?.error ? ` (${result.spec.error})` : ''} · Build: ${result.build?.status ?? 'not run'}${result.build?.error ? ` (${result.build.error})` : ''}\nQuality note: ${result.build?.quality ?? '-'}\n${short(result.delivered, 9000)}`,
       `# Checks on the running app (every page, every role, desktop/phone/dark)\n${result.qa ? `${result.qa.visits ?? '?'} page visits, ${qaIssues.filter((x) => x.level === 'error').length} errors, ${qaIssues.filter((x) => x.level !== 'error').length} warnings\n${qaIssues.slice(0, 25).map((x) => `- [${x.level}] ${x.who} ${x.page}: ${x.what}`).join('\n')}` : 'not run'}\nNot built / gaps reported by Studio: ${short(result.build?.gaps ?? [], 1500)}`,

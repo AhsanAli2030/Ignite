@@ -4,7 +4,7 @@ import { JobsController } from '../src/studio/jobs/jobs.controller';
 import { doneFromRow } from '../src/studio/jobs/jobs.service';
 
 /** A job that finished with no stored `done` (older data): its stream ends with a `done` made from its row, so a page closes on it instead of asking again for ever. */
-function stream(job: object, stored: { seq: number; type: string }[] = []) {
+function stream(job: object, stored: { seq: number; type: string; late?: boolean }[] = [], late = false) {
   const chunks: string[] = [];
   const res = { status() {}, setHeader() {}, flushHeaders() {}, write: (c: string) => { chunks.push(c); }, end: () => { ended = true; res.closed = true; }, on() {}, closed: false };
   let ended = false;
@@ -14,7 +14,8 @@ function stream(job: object, stored: { seq: number; type: string }[] = []) {
     eventsAfter: async (_id: string, after: number) => stored.filter((e) => e.seq > after),
   };
   const run = async (after?: string) => {
-    await new JobsController(jobs as never, {} as never).events({ id: 'u1', role: 'USER' } as never, 'j1', after, { headers: {} } as never, res as never);
+    Object.assign(run, { bus: jobs.bus, now: () => ({ ended, types: chunks.filter((c) => c.startsWith('id:')).map((c) => JSON.parse(/data: (.*)\n/.exec(c)![1]).type) }) });
+    await new JobsController(jobs as never, { lateRunning: () => late } as never).events({ id: 'u1', role: 'USER' } as never, 'j1', after, { headers: {} } as never, res as never);
     const frames = chunks.filter((c) => c.startsWith('id:') || c.startsWith('data:')).map((c) => ({ id: /^id: (\d+)/.exec(c)?.[1], data: JSON.parse(/data: (.*)\n/.exec(c)![1]) }));
     return { frames, ended };
   };
@@ -42,4 +43,22 @@ test('a job that is still running is not ended, and one that stored its own done
   const own = await stream({ status: 'PASSED', error: null, webPort: 1, apiPort: 2 }, [{ seq: 1, type: 'phase' }, { seq: 2, type: 'done' }])();
   expect(own.frames.map((f) => f.data.type)).toEqual(['phase', 'done']);
   expect(own.ended).toBe(true);
+});
+
+test('a late done keeps the stream open while the worker still works after it, and late.done ends it', async () => {
+  const run = stream({ status: 'PASSED', error: null }, [{ seq: 1, type: 'phase' }, { seq: 2, type: 'done', late: true }], true);
+  const first = await run();
+  expect(first.frames.map((f) => f.data.type)).toEqual(['phase', 'done']);
+  expect(first.ended).toBe(false);
+  const { bus, now } = run as unknown as { bus: EventEmitter; now: () => { ended: boolean; types: string[] } };
+  bus.emit('j1', { seq: 3, type: 'build.shot' });
+  expect(now()).toEqual({ ended: false, types: ['phase', 'done', 'build.shot'] });
+  bus.emit('j1', { seq: 4, type: 'late.done' });
+  expect(now()).toEqual({ ended: true, types: ['phase', 'done', 'build.shot', 'late.done'] });
+});
+
+test('a late done whose work is over (the API restarted since) ends the stream as a plain done does', async () => {
+  const { frames, ended } = await stream({ status: 'PASSED', error: null }, [{ seq: 1, type: 'done', late: true }], false)();
+  expect(frames.map((f) => f.data.type)).toEqual(['done']);
+  expect(ended).toBe(true);
 });

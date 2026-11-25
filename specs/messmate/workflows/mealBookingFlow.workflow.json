@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "mealBookingFlow", "label": "Meal lifecycle", "subject": "MealBooking", "initial": "PLANNED", "states": ["PLANNED", "SKIPPED", "ATTENDED", "ABSENT"], "final": ["SKIPPED", "ATTENDED", "ABSENT"], "transitions": [
+  {"action": "skip", "label": "Skip this meal", "from": ["PLANNED"], "to": "SKIPPED", "roles": "MEMBER", "pre": {"where": [{"test": {"$row.member.user": "$actor.id"}, "message": "Only the member on this meal can do this."}]}, "effects": [
+    {"set": {"skippedAt": "$now"}}
+  ]},
+  {"action": "markAttended", "label": "Mark ate", "from": ["PLANNED"], "to": "ATTENDED", "roles": "MANAGER", "effects": [{"set": {"attendedAt": "$now"}}]},
+  {"action": "markAbsent", "label": "Mark did not show", "from": ["PLANNED"], "to": "ABSENT", "roles": "MANAGER", "effects": [{"set": {"absentAt": "$now"}}]}
+]}

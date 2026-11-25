@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, caretToEnd } from '../fixtures';
 
 /**
  * The brief, written in place (src/components/studio/brief/brief-doc.tsx on Kiln.write), on the gallery's `?brief=harbour`: the
@@ -76,7 +76,7 @@ const log = (page: Page, name: string) => page.locator(`[data-log="${name}"]`);
 /** Click into a sentence and put the caret at its end, as a person who wants to add to it. */
 async function writeIn(page: Page, id: string) {
   await words(page, id).focus();
-  await page.keyboard.press('ControlOrMeta+End');
+  await caretToEnd(page);
 }
 const pieces = (page: Page, key: string) => group(page, key).locator('.k-briefpiece');
 
@@ -149,7 +149,7 @@ test.describe('the brief is written in place', () => {
     expect(calls.patch[0].patches).toEqual([{ path: 'app.oneLiner', value: 'Bookings, check-in and billing for six physiotherapy clinics. Six sites.' }]);
     await expect(doc(page).locator('.k-briefpanel__lede .k-briefpiece__text br')).toHaveCount(0);
     await words(page, 'name').focus();
-    await page.keyboard.press('ControlOrMeta+End');
+    await caretToEnd(page);
     await page.keyboard.type(' (Edinburgh)');
     await page.keyboard.press('Escape');
     await expect.poll(() => calls.patch.length).toBe(2);
@@ -300,7 +300,7 @@ test.describe('the brief is written in place', () => {
   test('↑ ↓ cross between sentences', async ({ page }) => {
     await open(page);
     await words(page, 'rule-0').focus();
-    await page.keyboard.press('ControlOrMeta+End');
+    await caretToEnd(page);
     await page.keyboard.press('ArrowDown');
     await expect(words(page, 'rule-1')).toBeFocused();
     await page.keyboard.press('ArrowUp');

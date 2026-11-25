@@ -229,15 +229,24 @@ export type AppMatchResult = {
   considered: number;
 };
 
-/** Looks for a saved look worth reusing. Never throws except for a stopped run. */
-export async function matchAppLook(slug: string, brief: Brief, opts: { at?: number; skipRecent?: boolean } = {}): Promise<AppMatchResult> {
+/** Settings' "saved looks only" (STUDIO_LOOK_SAVED_ONLY=1, passed by the worker): an app's look must be a saved one, the best rated, whatever its score. */
+export const savedLooksOnly = () => process.env.STUDIO_LOOK_SAVED_ONLY === '1';
+
+/**
+ * Looks for a saved look worth reusing. Never throws except for a stopped run.
+ * `savedOnly`: every saved look may be offered (its own app's only when nothing else is saved; `exclude`d ids never), a look used lately
+ * included: lately-used only breaks a tie between equal scores. With `at: 0` the best-rated one is then chosen whatever it scored.
+ */
+export async function matchAppLook(slug: string, brief: Brief, opts: { at?: number; skipRecent?: boolean; savedOnly?: boolean; exclude?: string[] } = {}): Promise<AppMatchResult> {
   const none: AppMatchResult = { chosen: null, closest: -1, rated: [], considered: 0 };
   try {
     if (!libraryOn()) return none;
     const { looks, skipped } = loadLooks();
     for (const s of skipped) log(`app design library: skipped ${s.dir}: ${s.problems.join('; ')}`);
     const recent = opts.skipRecent ? [] : recentApps(ROOT, slug);
-    const list = offerable(looks, recent, originOf(slug));
+    const open = looks.filter((l) => !opts.exclude?.includes(l.id));
+    const others = open.filter((l) => l.origin !== originOf(slug));
+    const list = opts.savedOnly ? (others.length ? others : open) : offerable(open, recent, originOf(slug));
     if (!list.length) return none;
     const short = shortlist(list, brief);
     const scores = await rate(short, brief);
@@ -407,10 +416,11 @@ export function settleAppLook(slug: string, brief: Brief, prepared: StoredLook |
 }
 
 /** Why this app's design is reused or new, for the Studio pages. */
-export function designSource(match: AppMatchResult | null, mode: 'build' | 'edit' | 'look'): DesignSource {
+export function designSource(match: AppMatchResult | null, mode: 'build' | 'edit' | 'look', savedOnly = false): DesignSource {
   const chosen = match?.chosen;
-  if (chosen) return { kind: 'reused', text: `Reusing the saved design “${chosen.look.card.name}” (${chosen.score}/10 for this business). Its finish stays (character, shape, spacing); the colours, fonts, main idea and the whole layout of the app (its frame, first screens, lists and forms) are made new.` };
-  const text = mode === 'look' ? 'you asked for another look'
+  if (chosen) return { kind: 'reused', text: `Reusing the saved design “${chosen.look.card.name}” (${chosen.score}/10 for this business${savedOnly ? ', the best of the saved designs: Settings allow saved looks only' : ''}). Its finish stays (character, shape, spacing); the colours, fonts, main idea and the whole layout of the app (its frame, first screens, lists and forms) are made new.` };
+  const text = savedOnly ? `Settings allow saved looks only, but ${!libraryOn() ? 'the shared library is switched off' : !match?.considered ? 'no saved design is available for this app' : 'the saved designs could not be rated'}`
+    : mode === 'look' ? 'you asked for another look'
     : !libraryOn() ? 'the shared library is switched off'
     : !match?.considered ? 'no saved design is available for this app yet'
     : match.closest < 0 ? 'the saved designs could not be rated'

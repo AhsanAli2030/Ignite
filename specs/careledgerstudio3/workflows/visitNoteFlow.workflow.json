@@ -1,0 +1,3 @@
+{"kind": "stateMachine", "name": "visitNoteFlow", "label": "Visit note lifecycle", "subject": "VisitNote", "initial": "DRAFT", "states": ["DRAFT", "SIGNED"], "final": ["SIGNED"], "transitions": [
+  {"action": "sign", "label": "Sign note", "from": ["DRAFT"], "to": "SIGNED", "roles": "CLINICIAN", "pre": {"requireFields": ["diagnosis"]}, "effects": [{"set": {"signedAt": "$now"}}], "ui": {"confirm": "Sign this note? It cannot be edited after."}}
+]}

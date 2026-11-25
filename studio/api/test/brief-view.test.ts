@@ -3,13 +3,13 @@ import { AssetsService } from '../src/studio/assets.service';
 import { InterviewRuns } from '../src/studio/interview-runs';
 import { ProjectsService } from '../src/studio/projects.service';
 import { SiteService } from '../src/studio/site/site.service';
-import { DEPTH_QUESTIONS, SITE_DEPTH_QUESTIONS, emptyBrief, emptySiteBrief } from '../src/studio/shared';
+import { SITE_DEPTH_QUESTIONS, batchQuestionSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 
 /**
- * The brief view's `left`: the questions the interview has left (studio-shared `questionsLeft`), measured against the answers the
- * person has given: their messages less the first, which is the one-liner. null once the version is approved. Plain inputs:
- * a hand-made prisma whose message count is a number.
+ * The brief view's `left`: the questions a website's interview has left (studio-shared `questionsLeft`), measured against the answers the
+ * person has given: their messages less the first, which is the one-liner. null once the version is approved. An app's is always null:
+ * its interview reads the description and asks at most one round. Plain inputs: a hand-made prisma whose message count is a number.
  */
 const now = new Date('2026-11-07T10:00:00Z');
 const project = (kind: 'APP' | 'SITE') => ({ id: 'p1', slug: `left${kind.toLowerCase()}`, name: 'P', oneLiner: null, kind, archived: false, ownerId: 'u1', createdAt: now, updatedAt: now });
@@ -33,44 +33,21 @@ function fake(kind: 'APP' | 'SITE', briefs: ReturnType<typeof row>[], rows: { ro
 }
 
 describe('GET brief: left (an app)', () => {
-  test('a drafting brief says how many questions are left, from the answers given less the one-liner', async () => {
+  test('null, drafting or approved, ready or not: an app’s interview asks at most one round, and its conversation is not read for a count', async () => {
     const thorough = { ...emptyBrief(), context: { ...emptyBrief().context, depth: 'thorough' as const } };
-    const f = fake('APP', [row(thorough)], people(1));   // the one-liner only
-    expect((await f.app()).left).toBe(DEPTH_QUESTIONS.thorough[0]);
-    expect(f.asked).toEqual([{ where: { projectId: 'p1' }, orderBy: { createdAt: 'asc' }, select: { role: true, dimension: true } }]);   // one read of the conversation, in order
-    const g = fake('APP', [row(thorough)], people(4));   // three answers
-    expect((await g.app()).left).toBe(DEPTH_QUESTIONS.thorough[0] - 3);
-  });
-
-  test('null once the latest version is approved, with no question asked of the database', async () => {
-    const f = fake('APP', [row(BRIEFS.harbour, { approvedAt: now })], people(9));
-    expect((await f.app()).left).toBeNull();
-    expect(f.asked).toEqual([]);
-  });
-
-  test('a ready brief that is not approved yet is 0, not null', async () => {
-    expect((await fake('APP', [row(BRIEFS.harbour)], people(9)).app()).left).toBe(0);
-  });
-
-  test('a new version after an approval is being interviewed again', async () => {
-    const f = fake('APP', [row(BRIEFS.harbour, { approvedAt: now }), row(emptyBrief(), { version: 2 })], people(9));
-    expect((await f.app()).left).toBeGreaterThanOrEqual(1);
-  });
-
-  test('a project with no answers at all (or none counted) never goes below zero', async () => {
-    expect((await fake('APP', [row(emptyBrief())], people(0)).app()).left).toBe(DEPTH_QUESTIONS.standard[0]);
+    for (const briefs of [[row(thorough)], [row(BRIEFS.harbour)], [row(BRIEFS.harbour, { approvedAt: now })], [row(BRIEFS.harbour, { approvedAt: now }), row(emptyBrief(), { version: 2 })]]) {
+      const f = fake('APP', briefs, people(4));
+      expect((await f.app()).left).toBeNull();
+      expect(f.asked).toEqual([]);
+    }
   });
 });
 
-describe('GET brief: an app’s left counts its open questions, a website’s does not (item 6)', () => {
-  test('an app brief that is not ready counts each, and a stored string and an object count alike', async () => {
+describe('GET brief: an app’s open questions wait in its brief, a website’s are not counted (item 6)', () => {
+  test('an app’s left is null with questions open or none', async () => {
     const b = { ...emptyBrief(), openQuestions: ['Who pays?', { text: 'Who hears about changes?', label: 'Who hears?', about: 'rec:appointment' }] } as never;
-    const without = (await fake('APP', [row(emptyBrief())], people(40)).app()).left!;
-    expect((await fake('APP', [row(b)], people(40)).app()).left).toBe(without + 2);
-  });
-
-  test('a ready brief is 0 with questions open: they wait in the brief', async () => {
-    expect((await fake('APP', [row({ ...BRIEFS.harbour, openQuestions: [{ text: 'Who pays?', label: '', about: '' }] })], people(9)).app()).left).toBe(0);
+    expect((await fake('APP', [row(b)], people(40)).app()).left).toBeNull();
+    expect((await fake('APP', [row({ ...BRIEFS.harbour, openQuestions: [{ text: 'Who pays?', label: '', about: '' }] })], people(9)).app()).left).toBeNull();
   });
 
   test('a website’s do not: they are facts the person settles on the Brief page', async () => {
@@ -111,6 +88,56 @@ describe('GET messages: the label and what it is about', () => {
   });
 });
 
+/** An app interview's round, as its message keeps it: one question, Studio's pick its second answer. */
+const ROUND = { kind: 'questions', batch: 1, recap: 'Six clinics.', questions: [{ id: 'cancel', header: 'Cancellations', question: 'What happens when a patient cancels late?', lead: '', dimension: 'rules', about: '', control: { kind: 'choice' }, suggestions: [{ label: 'Charge a fee', detail: '' }, { label: 'Ask them to rebook', detail: '' }], pick: 1 }] };
+const DONE = { kind: 'done', summary: 'Bookings for six clinics.', decided: ['Staff are invited by the owner'], ready: true };
+
+describe('GET messages: an app interview’s form', () => {
+  const at = (i: number, role: string, form: unknown) => ({ id: `m${i}`, projectId: 'p1', role, text: 'words', dimension: null, suggestions: [], label: null, about: null, form, createdAt: now });
+  const projects = new ProjectsService({} as never, {} as never, {} as never, new InterviewRuns());
+
+  test('a message carries its form as it reads: null without one, and null for one that does not read (an older interview’s)', () => {
+    expect(projects.messageView(at(1, 'STUDIO', null) as never).form).toBeNull();
+    expect(projects.messageView(at(1, 'STUDIO', ROUND) as never).form).toEqual(ROUND);
+    expect(projects.messageView(at(2, 'STUDIO', DONE) as never).form).toEqual(DONE);
+    const before = { kind: 'questions', batch: 1, intro: 'A few things only you can decide.', recap: '', questions: [{ id: 'pay', header: 'Payments', question: 'How?', dimension: 'rules', options: [{ label: 'Card' }, { label: 'Cash' }] }] };
+    expect(projects.messageView(at(3, 'STUDIO', before) as never).form).toBeNull();
+  });
+
+  test('the answers are kept to what the card could send: the round’s questions, its answers’ labels, one pick of a single choice, a number only on a number', async () => {
+    const made: { text: string; form: unknown }[] = [];
+    const p = new ProjectsService({ message: { create: async (a: { data: { text: string; form: unknown } }) => { made.push(a.data); return a.data; } }, project: { update: async () => ({}) } } as never, {} as never, {} as never, new InterviewRuns());
+    const multi = { ...ROUND.questions[0], id: 'alerts', header: 'Alerts', question: 'Who hears about a cancellation?', control: { kind: 'multi', on: [0] }, suggestions: [{ label: 'The patient', detail: '' }, { label: 'The physio', detail: '' }], pick: null };
+    const questions = [batchQuestionSchema.parse(ROUND.questions[0]), batchQuestionSchema.parse(multi)];
+    await p.addAnswers('p1', {
+      questionsId: 'm1',
+      answers: [
+        { id: 'cancel', selected: ['Charge a fee', 'Ask them to rebook', 'A stale label'], value: 3, other: '  ' },
+        { id: 'alerts', selected: ['The physio', 'The physio'], other: ' Text them ' },
+        { id: 'nowhere', selected: ['x'], other: '' },
+      ],
+      note: '  Keep it simple ',
+    }, questions);
+    expect(made[0].form).toEqual({ kind: 'answers', batch: 1, questionsId: 'm1', answers: [{ id: 'cancel', selected: ['Charge a fee'], other: '' }, { id: 'alerts', selected: ['The physio'], other: 'Text them' }], note: 'Keep it simple' });
+    expect(made[0].text).toBe('Cancellations: Charge a fee\nAlerts: The physio; Text them\nAlso: Keep it simple');
+    // a follow-up round's answers carry its batch, and their words say it is one
+    await p.addAnswers('p1', { questionsId: 'm3', answers: [], note: '' }, questions, 2);
+    expect(made[1].form).toMatchObject({ kind: 'answers', batch: 2, questionsId: 'm3' });
+    expect(made[1].text.split('\n')[0]).toBe('Follow-up:');
+  });
+
+  test('an answer that names nothing on the card is blank, Studio’s pick; a multi with nothing ticked is the person’s own “None”', async () => {
+    const made: { form: { answers: unknown[] } }[] = [];
+    const p = new ProjectsService({ message: { create: async (a: { data: { form: { answers: unknown[] } } }) => { made.push(a.data); return a.data; } }, project: { update: async () => ({}) } } as never, {} as never, {} as never, new InterviewRuns());
+    const multi = { ...ROUND.questions[0], id: 'alerts', header: 'Alerts', control: { kind: 'multi', on: [0] }, suggestions: [{ label: 'The patient', detail: '' }, { label: 'The physio', detail: '' }], pick: null };
+    const questions = [batchQuestionSchema.parse(ROUND.questions[0]), batchQuestionSchema.parse(multi)];
+    await p.addAnswers('p1', { questionsId: 'm1', answers: [{ id: 'cancel', selected: ['A stale label'], other: '' }, { id: 'alerts', selected: [], other: '' }], note: '' }, questions);
+    expect(made[0].form.answers).toEqual([{ id: 'alerts', selected: [], other: '' }]);
+    await p.addAnswers('p1', { questionsId: 'm1', answers: [{ id: 'alerts', selected: ['Gone'], other: '' }], note: '' }, questions);
+    expect(made[1].form.answers).toEqual([]);
+  });
+});
+
 describe('GET brief: left (a website)', () => {
   test('a drafting site says how many are left, and null once approved', async () => {
     const b = emptySiteBrief();
@@ -143,20 +170,65 @@ describe('GET brief: left (a website)', () => {
 
 /* ---------------- the project's approval: the latest version's ---------------- */
 describe('a project’s briefApproved and status', () => {
-  /** The project as the list and the page read it, from its briefs (newest last) and its plan jobs. */
-  const viewOf = async (briefs: ReturnType<typeof row>[], jobs: unknown[]) => {
-    const projects = new ProjectsService({ brief: { count: async () => briefs.filter((b) => b.approvedAt).length } } as never, { isRunning: () => false, reachable: async () => false, hasSnap: () => true, thumb: () => null } as never, {} as never, new InterviewRuns());
-    return projects.view(project('APP') as never, { jobs: jobs as never, brief: briefs[briefs.length - 1] as never, costUsd: 0 });
+  /** The project as the list and the page read it, from its briefs (newest last), its plan jobs and its messages (`said`: role and form). */
+  const viewOf = async (briefs: ReturnType<typeof row>[], jobs: unknown[], said: { role: string; form?: unknown }[] = [{ role: 'PERSON' }, { role: 'STUDIO', form: DONE }], runs = new InterviewRuns(), kind: 'APP' | 'SITE' = 'APP') => {
+    const asked: unknown[] = [];
+    const prisma = { brief: { count: async () => briefs.filter((b) => b.approvedAt).length }, message: { findMany: async (q: unknown) => { asked.push(q); return said.map((m, i) => ({ id: `m${i}`, form: null, ...m })); } } };
+    const projects = new ProjectsService(prisma as never, { isRunning: () => false, reachable: async () => false, hasSnap: () => true, thumb: () => null } as never, {} as never, runs);
+    const v = await projects.view(project(kind) as never, { jobs: jobs as never, brief: briefs[briefs.length - 1] as never, costUsd: 0 });
+    return Object.assign(v, { asked, projects });
   };
   const plan = (briefVersion: number) => ({ id: 'j1', number: 1, kind: 'SPEC', status: 'PASSED', briefVersion, approvedAt: null, prompt: null, startedAt: now, endedAt: now });
 
-  test('the brief approved and planned: the plan waits for its approval', async () => {
+  test('the brief approved and planned: the plan waits for its approval; the interview is over, and its conversation is not read for it', async () => {
     const v = await viewOf([row(BRIEFS.harbour, { approvedAt: now })], [plan(1)]);
-    expect([v.status, v.briefApproved, v.briefReady]).toEqual(['SPEC_READY', true, true]);
+    expect([v.status, v.briefApproved, v.briefReady, v.interview]).toEqual(['SPEC_READY', true, true, 'done']);
+    expect(v.asked).toEqual([]);
   });
 
   test('the brief changed after its approval (version 2, as an answer read while it was approved made it): not approved, so the page offers to approve version 2', async () => {
     const v = await viewOf([row(BRIEFS.harbour, { approvedAt: now }), row(BRIEFS.harbour, { version: 2 })], [plan(1)]);
-    expect([v.status, v.briefApproved, v.briefReady, v.briefVersion]).toEqual(['DRAFTING', false, true, 2]);
+    expect([v.status, v.briefApproved, v.briefReady, v.briefVersion, v.interview]).toEqual(['DRAFTING', false, true, 2, 'done']);
+    expect(v.asked).toEqual([{ where: { projectId: 'p1' }, orderBy: { createdAt: 'asc' }, select: { id: true, role: true, form: true } }]);   // one read of the forms
+  });
+
+  test('an app’s brief opens once its interview is done, or is an older one: never while its round waits, while Studio reads, or after a read stalled', async () => {
+    const ready = [row(BRIEFS.harbour)];
+    const at = async (said: { role: string; form?: unknown }[], runs?: InterviewRuns) => {
+      const v = await viewOf(ready, [], said, runs);
+      return [v.interview, v.briefReady, v.thinking];
+    };
+    expect(await at([{ role: 'PERSON' }, { role: 'STUDIO', form: DONE }])).toEqual(['done', true, false]);
+    expect(await at([{ role: 'PERSON' }, { role: 'STUDIO' }, { role: 'PERSON' }])).toEqual(['legacy', true, false]);   // an older interview, one question a turn
+    expect(await at([{ role: 'PERSON' }, { role: 'STUDIO', form: ROUND }])).toEqual(['asking', false, false]);
+    expect(await at([{ role: 'PERSON' }])).toEqual(['stalled', false, false]);
+    const reading = new InterviewRuns();
+    reading.begin('p1', 'opening');
+    expect(await at([{ role: 'PERSON' }], reading)).toEqual(['reading', false, true]);
+    const answering = new InterviewRuns();
+    answering.begin('p1', 'answers');
+    expect(await at([{ role: 'PERSON' }, { role: 'STUDIO', form: ROUND }, { role: 'PERSON', form: { kind: 'answers', batch: 1, questionsId: 'm1', answers: [], note: '' } }], answering)).toEqual(['working', false, true]);
+    const changing = new InterviewRuns();
+    changing.begin('p1', 'edit');   // a change is read quietly: Studio is not thinking
+    expect(await at([{ role: 'PERSON' }, { role: 'STUDIO', form: DONE }], changing)).toEqual(['done', true, false]);
+    // a brief that can't be approved stays closed, whatever the interview says
+    expect((await viewOf([row(emptyBrief())], [])).briefReady).toBe(false);
+  });
+
+  test('why a read stopped is on the project while its interview is stalled (or is an older one a read could not finish), and only then', async () => {
+    const stalled = await viewOf([row(emptyBrief())], [], [{ role: 'PERSON' }]);
+    expect(stalled.interviewError).toBeNull();   // none kept: after a restart a stalled interview says no reason
+    stalled.projects.interviewErrors.set('p1', 'Studio took too long writing the brief. Try again.');
+    const again = await stalled.projects.view(project('APP') as never, { jobs: [], brief: row(emptyBrief()) as never, costUsd: 0 });
+    expect([again.interview, again.interviewError]).toEqual(['stalled', 'Studio took too long writing the brief. Try again.']);
+    const done = await viewOf([row(BRIEFS.harbour)], []);
+    done.projects.interviewErrors.set('p1', 'An old failure');
+    expect((await done.projects.view(project('APP') as never, { jobs: [], brief: row(BRIEFS.harbour) as never, costUsd: 0 })).interviewError).toBeNull();
+  });
+
+  test('a website’s interview is not an app’s: no interview state, and its messages are not read for one', async () => {
+    const v = await viewOf([row(emptySiteBrief())], [], [], new InterviewRuns(), 'SITE');
+    expect([v.interview, v.interviewError]).toEqual([null, null]);
+    expect(v.asked).toEqual([]);
   });
 });

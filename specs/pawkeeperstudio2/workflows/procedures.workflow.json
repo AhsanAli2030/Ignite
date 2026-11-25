@@ -1,0 +1,5 @@
+{"kind": "procedures", "procedures": [
+  {"name": "tickOff", "label": "Tick off", "subject": "CareTask", "roles": "OWNER", "input": {"note": {"type": "string", "label": "Note"}}, "pre": {"where": [{"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this care task can do this."}]}, "steps": [{"create": "CareCheck", "data": {"note": "$input.note", "task": "$row.id", "owner": "$row.owner"}, "as": "made"}], "returns": {
+    "id": "$made.id"
+  }}
+]}

@@ -1,0 +1,1267 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to ShelfLine with email and password; students can create an account from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to ShelfLine",
+            "intent": "Enter email and password to sign in; students land on their loans, librarians on the returns desk."
+          },
+          {
+            "id": "create-account",
+            "title": "New student? Create an account",
+            "intent": "Students without an account go to registration.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "A student registers with name, email, student number and class; their student record is created.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Create your student account",
+            "intent": "A new student enters their name, email, student number and course, and sets a password to register.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "studentNumber",
+                "course"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-loans",
+      "surface": "student",
+      "path": "/my",
+      "title": "My books",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "The loan due soonest drawn large as a date-due slip with its due date and Renew button, other loans in a narrow list beside it, and one quiet line of fines owed.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "next-due",
+            "title": "Due back next",
+            "intent": "The student sees the loan due soonest as a large date-due slip and renews it from here.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "book.title",
+                "book.author",
+                "state",
+                "dueAt",
+                "renewals"
+              ],
+              "filter": "my active or overdue loan with the earliest due date"
+            },
+            "actions": [
+              "renewLoan"
+            ],
+            "links": [
+              "my-loan"
+            ]
+          },
+          {
+            "id": "other-loans",
+            "title": "My other loans",
+            "intent": "The student scans their remaining loans in a narrow list and opens one.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "book.title",
+                "state",
+                "dueAt"
+              ],
+              "filter": "my other requested, active or overdue loans, by due date, excluding the one drawn large"
+            },
+            "links": [
+              "my-loan",
+              "my-loan-list",
+              "catalogue"
+            ]
+          },
+          {
+            "id": "fines-owed",
+            "title": "Fines owed",
+            "intent": "One quiet line telling the student what fines they currently owe.",
+            "shows": {
+              "entity": "Fine",
+              "fields": [
+                "amount",
+                "state"
+              ],
+              "filter": "my unpaid fines"
+            },
+            "links": [
+              "my-fines"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "catalogue",
+      "surface": "student",
+      "path": "/my/catalogue",
+      "title": "Catalogue",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Search and browse books as cards with title, author, shelf and copies; filter by subject; open one to borrow.",
+      "lead": "Every book in the library you can borrow",
+      "empty": "No books match yet. Try another search word or subject.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-book",
+            "title": "Find a book",
+            "intent": "Search by title or author and filter by subject to narrow the books.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "title",
+                "author",
+                "category"
+              ],
+              "filter": "books matching the search text and chosen subject"
+            }
+          },
+          {
+            "id": "books",
+            "title": "Books",
+            "intent": "Browse books as cards and open one to borrow it; when nothing matches, say so and invite clearing the filters.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "cover",
+                "title",
+                "author",
+                "shelf",
+                "copiesTotal"
+              ],
+              "filter": "all books matching the search and subject, by title"
+            },
+            "links": [
+              "book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book",
+      "surface": "student",
+      "path": "/my/catalogue/[id]",
+      "title": "Book",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Book",
+      "about": "One book with cover and details, shelf and copies owned, and a Borrow button that requests the loan (requestBook).",
+      "lead": "Details, shelf and copies for this book",
+      "map": {
+        "sections": [
+          {
+            "id": "book-details",
+            "title": "About this book",
+            "intent": "See the cover, title, author, subject, shelf and how many copies the library owns before deciding to borrow.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "cover",
+                "title",
+                "author",
+                "category",
+                "shelf",
+                "copiesTotal",
+                "isbn"
+              ]
+            },
+            "links": [
+              "catalogue"
+            ]
+          },
+          {
+            "id": "borrow",
+            "title": "Borrow this book",
+            "intent": "Request a loan for this book; a librarian checks it out at the desk once a copy is on the shelf.",
+            "actions": [
+              "requestBook"
+            ],
+            "links": [
+              "my-loan-list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-loan-list",
+      "surface": "student",
+      "path": "/my/loans",
+      "title": "My loans",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "My loans with book, state and due date; overdue ones stand out; open one.",
+      "lead": "Every book you have asked for or borrowed, with its due date",
+      "empty": "You have not borrowed anything yet. Find a book in the catalogue.",
+      "map": {
+        "sections": [
+          {
+            "id": "loan-filters",
+            "title": "Filter my loans",
+            "intent": "Narrow my loans by state (requested, on loan, overdue, returned, cancelled) to find the one I want.",
+            "links": []
+          },
+          {
+            "id": "my-loans-list",
+            "title": "My loans",
+            "intent": "Read each loan's book, state and due date, with overdue ones standing out, and open one.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "book.title",
+                "book.author",
+                "state",
+                "dueAt",
+                "checkedOutAt",
+                "returnedAt"
+              ],
+              "filter": "this student's own loans, overdue first, then by due date soonest"
+            },
+            "links": [
+              "my-loan"
+            ]
+          },
+          {
+            "id": "no-loans",
+            "title": "No loans yet",
+            "intent": "When there are no loans, invite the student to browse the catalogue and borrow a book.",
+            "links": [
+              "catalogue"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-loan",
+      "surface": "student",
+      "path": "/my/loans/[id]",
+      "title": "Loan",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "One loan with book, state, checked out and due dates, a Renew action when on loan, Cancel request while requested, and fines raised on it.",
+      "lead": "This loan, its due date and any fine",
+      "map": {
+        "sections": [
+          {
+            "id": "loan-summary",
+            "title": "Your loan",
+            "intent": "See which book this loan is for, its state, and when it was checked out and is due.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "book.title",
+                "book.author",
+                "book.shelf",
+                "state",
+                "checkedOutAt",
+                "dueAt",
+                "renewals",
+                "returnedAt"
+              ],
+              "filter": "the one loan being opened, belonging to this student"
+            },
+            "actions": [
+              "renewLoan",
+              "cancel"
+            ],
+            "links": [
+              "book",
+              "my-loan-list"
+            ]
+          },
+          {
+            "id": "loan-fines",
+            "title": "Fines on this loan",
+            "intent": "Check any fines raised because this loan came back late, and open one.",
+            "shows": {
+              "entity": "Fine",
+              "fields": [
+                "reference",
+                "daysLate",
+                "amount",
+                "state",
+                "settledAt"
+              ],
+              "filter": "fines raised on this loan, newest first"
+            },
+            "links": [
+              "my-fine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-fines",
+      "surface": "student",
+      "path": "/my/fines",
+      "title": "My fines",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Fine",
+      "about": "My fines with loan, days late, amount and state (unpaid, paid, waived).",
+      "lead": "Charges for books returned late",
+      "empty": "You owe nothing. Fines appear here if a book comes back late.",
+      "map": {
+        "sections": [
+          {
+            "id": "fines-list",
+            "title": "My fines",
+            "intent": "Review every fine on my loans, see what is still unpaid, and open one for detail.",
+            "shows": {
+              "entity": "Fine",
+              "fields": [
+                "loan.reference",
+                "loan.book.title",
+                "daysLate",
+                "amount",
+                "state"
+              ],
+              "filter": "this student's fines, unpaid first, then newest"
+            },
+            "links": [
+              "my-fine",
+              "my-loan"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-fine",
+      "surface": "student",
+      "path": "/my/fines/[id]",
+      "title": "Fine",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Fine",
+      "about": "One fine with its loan, days late, rate per day, amount, state and when settled; payment is taken at the desk.",
+      "lead": "How this fine was worked out",
+      "map": {
+        "sections": [
+          {
+            "id": "fine-summary",
+            "title": "Your fine",
+            "intent": "See what this fine is for, how much it is and whether it is still owed, paid or waived.",
+            "shows": {
+              "entity": "Fine",
+              "fields": [
+                "reference",
+                "loan.book.title",
+                "loan.reference",
+                "daysLate",
+                "dailyRate",
+                "amount",
+                "settledAt",
+                "stateNote"
+              ],
+              "filter": "this fine, which belongs to the signed-in student"
+            },
+            "links": [
+              "my-loan",
+              "my-fines"
+            ]
+          },
+          {
+            "id": "paying-at-the-desk",
+            "title": "Paying at the desk",
+            "intent": "Tell the student that payment is taken at the library desk, so an unpaid fine is settled by visiting a librarian.",
+            "links": [
+              "my-fines"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inbox",
+      "surface": "student",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "Notices about books ready to collect, overdue loans and fines added or settled."
+    },
+    {
+      "id": "my-profile",
+      "surface": "student",
+      "path": "/my/profile",
+      "title": "Your details",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "about": "Edit name, phone and class; account settings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your account and student details",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "Your details",
+            "intent": "Edit your name, phone and class so the library can reach you.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "fullName",
+                "phone",
+                "course",
+                "email",
+                "studentNumber"
+              ],
+              "filter": "the signed-in student's own profile"
+            }
+          },
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change your password, email, two-step sign-in or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review the devices and sessions signed in to your account and sign out any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "returns-desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Returns desk",
+      "roles": "LIBRARIAN",
+      "kind": "dashboard",
+      "about": "One queue: requests waiting to be checked out, loans due back soon and overdue loans, with the next one drawn large and Check out, Take return (days late) and Mark overdue actions.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "next-up",
+            "title": "Next at the desk",
+            "intent": "The librarian sees the next loan in the queue drawn large and acts on it.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "student.fullName",
+                "book.title",
+                "state",
+                "dueAt"
+              ],
+              "filter": "first item of the queue: requests waiting, then overdue, then due back soonest"
+            },
+            "actions": [
+              "checkOut",
+              "return",
+              "markOverdue"
+            ],
+            "links": [
+              "desk-loan"
+            ]
+          },
+          {
+            "id": "requests-waiting",
+            "title": "Requests waiting to be checked out",
+            "intent": "The librarian checks out requested loans after confirming the copy is on the shelf.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "student.fullName",
+                "book.title",
+                "book.shelf"
+              ],
+              "filter": "loans in requested state, oldest first"
+            },
+            "actions": [
+              "checkOut",
+              "cancel"
+            ],
+            "links": [
+              "desk-loan"
+            ]
+          },
+          {
+            "id": "due-soon",
+            "title": "Due back soon",
+            "intent": "The librarian sees active loans nearing their due date and takes returns, entering days late.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "student.fullName",
+                "book.title",
+                "dueAt",
+                "renewals"
+              ],
+              "filter": "active loans due within the next 3 days, by due date"
+            },
+            "actions": [
+              "return",
+              "markOverdue"
+            ],
+            "links": [
+              "desk-loan",
+              "desk-loans"
+            ]
+          },
+          {
+            "id": "overdue",
+            "title": "Overdue loans",
+            "intent": "The librarian takes back overdue books and records the days late so a fine is raised.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "student.fullName",
+                "book.title",
+                "dueAt",
+                "overdueAt"
+              ],
+              "filter": "loans in overdue state, longest overdue first"
+            },
+            "actions": [
+              "return"
+            ],
+            "links": [
+              "desk-loan",
+              "desk-student"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-loans",
+      "surface": "desk",
+      "path": "/desk/loans",
+      "title": "Loans",
+      "roles": "LIBRARIAN",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "All loans with student, book, state and due date; filter by state, search by loan number; open one.",
+      "lead": "Every loan in the library, newest first",
+      "empty": "No loans yet. Requests appear when students borrow."
+    },
+    {
+      "id": "desk-loan",
+      "surface": "desk",
+      "path": "/desk/loans/[id]",
+      "title": "Loan",
+      "roles": "LIBRARIAN",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "One loan with student, book, dates, renewals, fines raised, and Check out, Cancel, Renew, Take return actions by state.",
+      "lead": "This loan and what can be done with it"
+    },
+    {
+      "id": "desk-books",
+      "surface": "desk",
+      "path": "/desk/books",
+      "title": "Catalogue",
+      "roles": "LIBRARIAN",
+      "kind": "list",
+      "entity": "Book",
+      "about": "All books with author, subject, shelf and copies; search, filter by subject, add a book.",
+      "lead": "The books and copies the library owns",
+      "empty": "No books yet. Add the first title."
+    },
+    {
+      "id": "desk-book-new",
+      "surface": "desk",
+      "path": "/desk/books/new",
+      "title": "Add a book",
+      "roles": "LIBRARIAN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Form for title, author, ISBN, subject, shelf, cover and copies owned.",
+      "lead": "Add a title and how many copies you own"
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/books/[id]",
+      "title": "Book",
+      "roles": "LIBRARIAN",
+      "kind": "record",
+      "entity": "Book",
+      "about": "One book with details, copies owned, its loans, and edit and delete.",
+      "lead": "This title, its shelf and who has borrowed it"
+    },
+    {
+      "id": "desk-book-edit",
+      "surface": "desk",
+      "path": "/desk/books/[id]/edit",
+      "title": "Edit book",
+      "roles": "LIBRARIAN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Edit form for one book with the same fields as adding.",
+      "lead": "Correct a title, shelf or number of copies"
+    },
+    {
+      "id": "desk-fines",
+      "surface": "desk",
+      "path": "/desk/fines",
+      "title": "Fines",
+      "roles": "LIBRARIAN",
+      "kind": "list",
+      "entity": "Fine",
+      "about": "All fines with student, loan, days late, amount and state; filter by state; open one to mark paid or waive.",
+      "lead": "Fines to collect or waive",
+      "empty": "No fines. They appear when a book is returned late."
+    },
+    {
+      "id": "desk-fine",
+      "surface": "desk",
+      "path": "/desk/fines/[id]",
+      "title": "Fine",
+      "roles": "LIBRARIAN",
+      "kind": "record",
+      "entity": "Fine",
+      "about": "One fine with student, loan, days late, rate, amount, and Mark paid and Waive fine (needs a note) actions.",
+      "lead": "Collect this fine or waive it with a reason"
+    },
+    {
+      "id": "desk-students",
+      "surface": "desk",
+      "path": "/desk/students",
+      "title": "Students",
+      "roles": "LIBRARIAN",
+      "kind": "list",
+      "entity": "StudentProfile",
+      "about": "Students with student number, class and email; search by name or number; open one.",
+      "lead": "Everyone who can borrow",
+      "empty": "No students yet. They appear when they sign up."
+    },
+    {
+      "id": "desk-student",
+      "surface": "desk",
+      "path": "/desk/students/[id]",
+      "title": "Student",
+      "roles": "LIBRARIAN",
+      "kind": "record",
+      "entity": "StudentProfile",
+      "about": "A student's details with their loans and fines listed, and edit.",
+      "lead": "One student with their loans and fines"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Overdue and fines",
+      "roles": "LIBRARIAN",
+      "kind": "dashboard",
+      "about": "Overdue loans now, and fines raised and collected each month, as a chart with the latest months beside it.",
+      "map": {
+        "sections": [
+          {
+            "id": "overdue-now",
+            "title": "Overdue now",
+            "intent": "See which loans are overdue right now and open one to act on it.",
+            "shows": {
+              "entity": "Loan",
+              "fields": [
+                "reference",
+                "student.fullName",
+                "book.title",
+                "dueAt",
+                "overdueAt"
+              ],
+              "filter": "loans in the overdue state, oldest due date first"
+            },
+            "links": [
+              "desk-loan"
+            ]
+          },
+          {
+            "id": "fines-by-month",
+            "title": "Fines raised and collected by month",
+            "intent": "Compare the fines raised with the fines collected each month in a chart.",
+            "shows": {
+              "entity": "Fine",
+              "fields": [
+                "reference",
+                "amount",
+                "settledAt",
+                "stateNote"
+              ],
+              "filter": "all fines grouped by month raised and by month settled"
+            }
+          },
+          {
+            "id": "latest-months",
+            "title": "Latest months",
+            "intent": "Read the figures for the most recent months beside the chart.",
+            "shows": {
+              "entity": "Fine",
+              "fields": [
+                "reference",
+                "student.fullName",
+                "daysLate",
+                "amount",
+                "settledAt"
+              ],
+              "filter": "fines from the latest months, newest first"
+            },
+            "links": [
+              "desk-fines",
+              "desk-fine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "LIBRARIAN",
+      "kind": "settings",
+      "about": "Manage accounts and invite colleagues.",
+      "lead": "Accounts and invitations for librarians and students",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "See everyone with an account and manage their access."
+          },
+          {
+            "id": "invite-colleagues",
+            "title": "Invite a colleague",
+            "intent": "Invite a fellow librarian to ShelfLine by email."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "LIBRARIAN",
+      "kind": "inbox",
+      "about": "Notices for the librarian."
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your details",
+      "roles": "LIBRARIAN",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your account",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change your password, email, two-step sign-in or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of any you don't recognise."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "student": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/my",
+      "home": "my-loans",
+      "menu": "student"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "LIBRARIAN",
+      "basePath": "/desk",
+      "home": "returns-desk",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "STUDENT",
+      "page": "my-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Create account",
+          "page": "sign-up",
+          "icon": "BookPlus"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "LIBRARIAN": [
+          {
+            "label": "Your details",
+            "page": "desk-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© ShelfLine"
+  },
+  "menus": {
+    "student": [
+      {
+        "label": "Borrowing",
+        "items": [
+          {
+            "label": "My books",
+            "page": "my-loans",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "Catalogue",
+            "page": "catalogue",
+            "icon": "Library"
+          },
+          {
+            "label": "My loans",
+            "page": "my-loan-list",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "My fines",
+            "page": "my-fines",
+            "icon": "Coins",
+            "badge": {
+              "entity": "Fine",
+              "states": [
+                "UNPAID"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Returns desk",
+            "page": "returns-desk",
+            "icon": "ScanBarcode",
+            "badge": {
+              "entity": "Loan",
+              "states": [
+                "REQUESTED",
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Loans",
+            "page": "desk-loans",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Fines",
+            "page": "desk-fines",
+            "icon": "Coins",
+            "badge": {
+              "entity": "Fine",
+              "states": [
+                "UNPAID"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Library",
+        "items": [
+          {
+            "label": "Catalogue",
+            "page": "desk-books",
+            "icon": "Library"
+          },
+          {
+            "label": "Students",
+            "page": "desk-students",
+            "icon": "GraduationCap"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Overdue and fines",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UsersRound"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Book": {
+        "name": "Book",
+        "plural": "Books",
+        "icon": "BookOpen"
+      },
+      "StudentProfile": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "Loan": {
+        "name": "Loan",
+        "plural": "Loans",
+        "icon": "CalendarClock"
+      },
+      "Fine": {
+        "name": "Fine",
+        "plural": "Fines",
+        "icon": "Coins"
+      }
+    },
+    "states": {
+      "loanFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "icon": "Hand"
+        },
+        "ACTIVE": {
+          "text": "On loan",
+          "tone": "primary",
+          "icon": "BookMarked"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "icon": "AlarmClock"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "muted",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "fineFlow": {
+        "UNPAID": {
+          "text": "Unpaid",
+          "tone": "danger",
+          "icon": "Coins"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "muted",
+          "icon": "BadgeCheck"
+        },
+        "WAIVED": {
+          "text": "Waived",
+          "tone": "muted",
+          "icon": "HandHeart"
+        }
+      }
+    },
+    "enums": {
+      "Book.category": {
+        "FICTION": {
+          "text": "Fiction"
+        },
+        "SCIENCE": {
+          "text": "Science"
+        },
+        "HISTORY": {
+          "text": "History"
+        },
+        "MATHEMATICS": {
+          "text": "Mathematics"
+        },
+        "LANGUAGES": {
+          "text": "Languages"
+        },
+        "ARTS": {
+          "text": "Arts"
+        },
+        "REFERENCE": {
+          "text": "Reference"
+        }
+      }
+    },
+    "fields": {
+      "Loan.dueAt": "Due",
+      "Fine.dailyRate": "Rate per day",
+      "Fine.amount": "Amount",
+      "Book.copiesTotal": "Copies owned",
+      "Book.cover": "Cover"
+    },
+    "formats": {
+      "Book.cover": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "STUDENT": "my-loans",
+      "LIBRARIAN": "returns-desk"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Book": {
+      "api": {
+        "list": "LIBRARIAN|STUDENT",
+        "detail": "LIBRARIAN|STUDENT",
+        "create": "LIBRARIAN",
+        "update": "LIBRARIAN",
+        "delete": "LIBRARIAN"
+      },
+      "ui": {
+        "list": [
+          "cover",
+          "title",
+          "author",
+          "category",
+          "shelf",
+          "copiesTotal"
+        ],
+        "form": [
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "shelf",
+          "cover",
+          "copiesTotal"
+        ],
+        "search": [
+          "title",
+          "author",
+          "isbn"
+        ],
+        "filters": {
+          "categoryFilter": {
+            "field": "category",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "loans": [
+            "reference",
+            "student",
+            "state",
+            "dueAt"
+          ]
+        }
+      }
+    },
+    "StudentProfile": {
+      "api": {
+        "list": "LIBRARIAN|STUDENT",
+        "detail": "LIBRARIAN|STUDENT",
+        "create": "LIBRARIAN",
+        "update": "LIBRARIAN|STUDENT",
+        "delete": "LIBRARIAN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "studentNumber",
+          "course",
+          "email"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "studentNumber",
+          "course",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "studentNumber",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "loans": [
+            "reference",
+            "book",
+            "state",
+            "dueAt"
+          ],
+          "fines": [
+            "reference",
+            "loan",
+            "daysLate",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Loan": {
+      "api": {
+        "list": "LIBRARIAN|STUDENT",
+        "detail": "LIBRARIAN|STUDENT",
+        "create": "STUDENT",
+        "update": "LIBRARIAN|STUDENT",
+        "delete": "LIBRARIAN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "book",
+          "student",
+          "state",
+          "dueAt"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "fines": [
+            "reference",
+            "daysLate",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Fine": {
+      "api": {
+        "list": "LIBRARIAN|STUDENT",
+        "detail": "LIBRARIAN|STUDENT",
+        "create": "LIBRARIAN",
+        "update": "LIBRARIAN",
+        "delete": "LIBRARIAN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "loan",
+          "daysLate",
+          "amount",
+          "state"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "returns-desk",
+    "because": "because librarians start every shift handling requests and returns there"
+  }
+}

@@ -2,9 +2,9 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 
 /**
- * The one canvas can be read (theater/canvas.tsx `FLOOR`): at rest its camera frames what matters now at a zoom where a 15 px word is 12 px on screen or
- * more, on the Brief view and on the Build view, at 1440, 1100 and 390 wide. The world is the same wide one in every pane (row one the workflows, the data
- * model, ...; the site map under it): a narrow pane frames a region of it, never a column of regions. Overview is the whole, small on purpose, and a region
+ * The one canvas can be read (theater/canvas.tsx `FLOOR`): at rest its camera frames what matters now at a zoom where its smallest words are 12 px on screen or
+ * more, on the Brief view (the interview's film, its scenes' floor) and on the Build view, at 1440, 1100 and 390 wide. The Build's world is the same wide one in every
+ * pane (row one the workflows, the database, ...; the site map under it): a narrow pane frames a region of it, never a column of regions. Overview is the whole, small on purpose, and a region
  * or a scene flies back to a frame that can be read. The person's own pan holds the camera until they press a region. The Build view's head and foot fit:
  * the scenes never run past the head, and none of the controls covers another.
  */
@@ -65,38 +65,56 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-test.describe('the Brief view’s canvas can be read', () => {
+/**
+ * An app's Brief view is the interview's film (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md §5): its scenes (the app, what it covers, who
+ * uses it, the workflows) are framed at `SCENE_FLOOR` or closer, where its smallest words (22 px) are 12 px on screen. Wide, the scenes sit side by side in one row;
+ * on a phone they are stacked.
+ */
+const SCENE_FLOOR = 0.55;
+/** Whether one of the cards `prefix` names (`module:`, `role:`) is framed: its middle inside the pane `root`. */
+const cardIn = (page: Page, root: string, prefix: string) => page.evaluate(([r, k]) => {
+  const pane = document.querySelector(r)!.getBoundingClientRect();
+  return [...document.querySelectorAll(`${r} [data-key^="${k}"]:not(g)`)].some((e) => {
+    const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    return x > pane.left && x < pane.right && y > pane.top && y < pane.bottom;
+  });
+}, [root, prefix] as const);
+
+test.describe('the Brief view’s film can be read', () => {
   for (const [w, h] of SIZES) {
-    test(`${w} wide: one wide world; at rest the camera frames the workflows at the floor or closer; it flies along the row and back; Overview is the whole; a pan holds until a region is pressed`, async ({ page, request }) => {
+    test(`${w} wide: one world of scenes; at rest the camera frames a scene at the scenes’ floor or closer; each scene flies there and can be read; Overview is the whole; a pan holds until a scene is pressed`, async ({ page, request }) => {
       test.setTimeout(90_000);
       await harbour(request, 'DRAFTING');
       await page.setViewportSize({ width: w, height: h });
       await page.goto('/p/harbour');
-      if (w < 761) {
-        await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
-        await page.locator('.k-briefpanel__head').getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Map' }).click();
-      } else if (w < 1200) await page.locator('.s-brief-split > .k-rail[aria-label="Map"]').click();   // a narrower window opens with the map folded
+      if (w < 761) await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
       const root = '.s-brief-canvas', pane = page.locator(root);
       await expect(pane.locator('.theater[data-fitted]')).toBeVisible({ timeout: 15_000 });
-      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
-      // what matters now is in the frame: the workflows' heading is inside the pane
-      expect(await headingIn(page, root, 'workflows'), 'the workflows’ heading is in the frame').toBe(true);
-      const regions = pane.getByRole('group', { name: 'Show on the canvas' });
-      // along the row: the data model, at the floor or closer, one of the app's own tables in the frame (its busiest, where the whole cannot be read)
-      await regions.getByRole('button', { name: 'Data model' }).click();
-      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
-      expect(await tableIn(page, root), 'a table of the app’s own is in the frame').toBe(true);
-      // the whole: one wide world, small on purpose (row one side by side, the site map under it), never regions stacked to the pane's width
-      await regions.getByRole('button', { name: 'Overview' }).click();
-      expect(await restZoom(page, root), 'the whole world, small on purpose').toBeLessThan(FLOOR);
+      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(SCENE_FLOOR - 0.001);
+      const scenes = pane.getByRole('group', { name: 'Show on the canvas' });
+      // each scene, at the floor or closer, with what it shows in the frame
+      for (const [name, region, prefix] of [['Modules', 'modules', 'module:'], ['Roles', 'roles', 'role:'], ['Workflows', 'workflows', 'flow:']] as const) {
+        await scenes.getByRole('button', { name, exact: true }).click();
+        expect(await restZoom(page, root), name).toBeGreaterThanOrEqual(SCENE_FLOOR - 0.001);
+        expect(await headingIn(page, root, region), `${name}: its heading is in the frame`).toBe(true);
+        expect(await cardIn(page, root, prefix), `${name}: one of its pieces is in the frame`).toBe(true);
+      }
+      // the whole: one world, small on purpose; wide, the scenes side by side in one row; on a phone, stacked
+      await scenes.getByRole('button', { name: 'Overview' }).click();
+      const whole = await restZoom(page, root);
       const r = await regionBoxes(page, root);
-      expect(Math.abs(r.workflows.top - r.data.top), 'the workflows and the data model in one row').toBeLessThan(1);
-      expect(r.data.left).toBeGreaterThan(r.workflows.right);
-      expect(r.pages.top).toBeGreaterThan(Math.max(r.workflows.bottom, r.data.bottom));
-      await regions.getByRole('button', { name: 'Workflows' }).click();
-      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
-      expect(await headingIn(page, root, 'workflows')).toBe(true);
-      // the person's own drag holds the camera where they put it; the region's button takes it back
+      if (w >= 761) {
+        expect(whole, 'the whole world, small on purpose').toBeLessThan(SCENE_FLOOR);
+        for (const k of ['modules', 'roles', 'workflows']) expect(Math.abs(r[k].top - r.intro.top), `${k} in the row`).toBeLessThan(1);
+        expect(r.modules.left).toBeGreaterThan(r.intro.right);
+        expect(r.roles.left).toBeGreaterThan(r.modules.right);
+      } else {
+        expect(r.modules.top).toBeGreaterThan(r.intro.bottom - 1);
+        expect(r.roles.top).toBeGreaterThan(r.modules.bottom - 1);
+      }
+      await scenes.getByRole('button', { name: 'Roles', exact: true }).click();
+      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(SCENE_FLOOR - 0.001);
+      // the person's own drag holds the camera where they put it; the scene's button takes it back
       const b = (await pane.boundingBox())!;
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
       await page.mouse.down();
@@ -105,13 +123,13 @@ test.describe('the Brief view’s canvas can be read', () => {
       const held = await restZoom(page, root), moved = await page.locator(`${root} .react-flow__viewport`).evaluate((el) => (el as HTMLElement).style.transform);
       await page.waitForTimeout(1500);
       expect(await page.locator(`${root} .react-flow__viewport`).evaluate((el) => (el as HTMLElement).style.transform), 'the camera stays where the person put it').toBe(moved);
-      expect(held).toBeGreaterThanOrEqual(FLOOR - 0.001);
-      await regions.getByRole('button', { name: 'Workflows' }).click();
+      expect(held).toBeGreaterThanOrEqual(SCENE_FLOOR - 0.001);
+      await scenes.getByRole('button', { name: 'Roles', exact: true }).click();
       await restZoom(page, root);
-      expect(await headingIn(page, root, 'workflows'), 'Workflows flies back').toBe(true);
+      expect(await headingIn(page, root, 'roles'), 'Roles flies back').toBe(true);
       // the buttons never cover one another, and they sit inside the pane (scrolled sideways where they do not all fit)
-      expect(await crowded(page, `${root} .s-brief-canvas__regions`, root), 'the regions’ buttons inside the pane').toEqual([]);
-      expect(await crowded(page, `${root} [role="group"][aria-label="Show on the canvas"] button`, `${root} .s-brief-canvas__regions`).then((x) => x.filter((m) => !m.endsWith('outside'))), 'the regions’ buttons apart').toEqual([]);
+      expect(await crowded(page, `${root} .s-brief-canvas__regions`, root), 'the scenes’ buttons inside the pane').toEqual([]);
+      expect(await crowded(page, `${root} [role="group"][aria-label="Show on the canvas"] button`, `${root} .s-brief-canvas__regions`).then((x) => x.filter((m) => !m.endsWith('outside'))), 'the scenes’ buttons apart').toEqual([]);
     });
   }
 
@@ -121,13 +139,31 @@ test.describe('the Brief view’s canvas can be read', () => {
     await page.goto('/p/harbour');
     const root = '.s-brief-canvas';
     await expect(page.locator(`${root} .theater[data-fitted]`)).toBeVisible({ timeout: 15_000 });
-    await page.locator(root).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: 'Data model' }).click();
+    await page.locator(root).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: 'Roles', exact: true }).click();
     await restZoom(page, root);
     for (const [w, h] of [[1300, 820], [1600, 900]] as const) {
       await page.setViewportSize({ width: w, height: h });
-      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(FLOOR - 0.001);
-      expect(await tableIn(page, root), `at ${w}, the data model still framed`).toBe(true);
+      expect(await restZoom(page, root)).toBeGreaterThanOrEqual(SCENE_FLOOR - 0.001);
+      expect(await cardIn(page, root, 'role:'), `at ${w}, the people still framed`).toBe(true);
     }
+  });
+
+  test('the brief’s drawer open: the camera frames beside it, and nothing at the canvas’s foot sits under it', async ({ page, request }) => {
+    await harbour(request, 'DRAFTING');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/p/harbour?sheet=brief');
+    const root = '.s-brief-canvas';
+    await expect(page.locator('#s-brief-drawer')).toBeVisible();
+    await expect(page.locator(`${root} .theater[data-fitted]`)).toBeVisible({ timeout: 15_000 });
+    await page.locator(root).getByRole('group', { name: 'Show on the canvas' }).getByRole('button', { name: 'Roles', exact: true }).click();
+    await restZoom(page, root);
+    const drawer = (await page.locator('#s-brief-drawer').boundingBox())!, foot = (await page.locator(`${root} .s-brief-canvas__foot`).boundingBox())!;
+    expect(foot.x + foot.width, 'the foot ends before the drawer').toBeLessThanOrEqual(drawer.x + 1);
+    const framed = await page.evaluate(([r]) => {
+      const d = document.querySelector('#s-brief-drawer')!.getBoundingClientRect();
+      return [...document.querySelectorAll(`${r} [data-key^="role:"]:not(g)`)].some((e) => { const b = e.getBoundingClientRect(); return b.left + b.width / 2 < d.left; });
+    }, [root] as const);
+    expect(framed, 'a person’s card is framed beside the drawer, not under it').toBe(true);
   });
 });
 

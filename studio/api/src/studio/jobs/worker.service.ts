@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createWriteStream, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Prisma } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -7,7 +7,7 @@ import { AssetsService, assetKeys } from '../assets.service';
 import { writeBriefRow } from '../brief-write';
 import { seededLogins } from '../logins';
 import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEnv, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
-import { PreviewService } from '../preview.service';
+import { PreviewService, previewHost } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import { snapshotSpec, versionAtEnd } from '../spec-versions';
@@ -27,11 +27,37 @@ import { fromExit, readStop, resumeInfo, stopInfo, stopReason, stopSummary, type
  */
 export const crawlEnv = (playwright?: string): NodeJS.ProcessEnv => ({ ...process.env, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', ...(playwright ? { EDGE_PLAYWRIGHT: playwright } : {}) });
 
+/** The pictures a build launched before taking (build-shots.ts `--owed`), taken after its `done`. */
+const SHOTS_ENTRY = path.join(path.dirname(PAGES_ENTRY), 'build-shots.ts');
+const OWED_SHOTS = 'shots-owed.json';
+/** A launch that didn't wait for the compiler (pages-run COMPILE_AFTER): the parts compiled after its `done`, by GENERATOR_ENTRY. */
+const COMPILE_AFTER = 'compile-after.json';
+const GENERATOR_ENTRY = path.join(path.dirname(PAGES_ENTRY), 'generator.ts');
+
+/**
+ * A log file whose every line starts with the time it came (`HH:MM:SS.mmm `): when a builder said what it said, beside the
+ * time its events were stored.
+ */
+function stampedLog(file: string) {
+  const out = createWriteStream(file, { flags: 'a' });
+  out.on('error', () => undefined);
+  const two = (n: number, w = 2) => String(n).padStart(w, '0');
+  return {
+    line(l: string) {
+      const d = new Date();
+      out.write(`${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${two(d.getMilliseconds(), 3)} ${l}\n`);
+    },
+    end: () => out.end(),
+  };
+}
+
 /** One build in flight. */
 class Run {
   cancelled = false;
   /** The app was started while the pages were still written (build.live): it needn't be started again. */
   live = false;
+  /** That start (build.live), while it runs and once it has answered (or not). */
+  starting?: Promise<{ ok: boolean; logTail: string }>;
   reason = '';
   /** Why it was stopped from outside: the person, a limit, a stall. */
   stopKind: StopKind | null = null;
@@ -90,6 +116,8 @@ const FORWARD = new Set([
   'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.lead', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
   'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
   'spec.screens', 'spec.direction', 'spec.title', 'spec.say',
+  // the app's database, step by step, as the Spec loads it (the Build plays "Database is being created" from it)
+  'spec.db',
   // a change from the Preview: the agent's steps and words, the app catching up, the pictures before and after
   'step', 'say', 'live', 'change.shot',
 ]);
@@ -128,7 +156,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   async onModuleInit() {
     // a website's one-run Build is started by its Plan, beside the queue: it is a run like any other here
     this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void done.finally(() => this.runs.delete(run.id)); };
-    this.jobs.onCancel = (id) => this.cancel(id);
+    this.jobs.onCancel = (id, reason) => this.cancel(id, reason);
     // A build can't survive the API that drove it: close any left RUNNING.
     const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' }, include: { project: { select: { kind: true } } } });
     for (const j of stale) {
@@ -178,25 +206,27 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         if (!next) break;
         const claimed = await this.prisma.buildJob.updateMany({ where: { id: next.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } });
         if (claimed.count !== 1) continue;
-        // a website runs its own pipeline: nothing below (an app's Brief, its Spec) applies to it
-        if (next.project.kind === 'SITE') {
-          await this.startSite(next);
-          continue;
-        }
-        const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
-        const limits = await this.settings.limits();
-        const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
-        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind as Exclude<typeof next.kind, 'EXPLORE'>, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets), next.target as Target | null, storedNotes(next.notes));
-        this.runs.set(next.id, run);
-        void this.execute(run).finally(() => this.runs.delete(next.id));
+        // a website runs its own pipeline: nothing of an app's (its Brief, its Spec) applies to it
+        if (next.project.kind === 'SITE') await this.startSite(next);
+        else await this.startApp(next);
       }
-      // a website's Plan never waits behind its own design: it starts beside the LOOK it follows, even at concurrency 1
-      const designing = [...this.runs.values()].filter((r): r is SiteRun => r instanceof SiteRun && r.kind === 'LOOK').map((r) => r.projectId);
+      // a Plan or a Spec never waits behind the look being made for its own Brief (a LOOK job, a website's or an app's): it
+      // starts beside it and follows it (an app's Spec through briefAndPrep), even at concurrency 1, so Approve never waits for
+      // the look. A LOOK being stopped lends nothing: it is gone in a moment, and its slot with it. An app's change to its plan
+      // (a Spec with a prompt) follows no look: it waits its turn, and is left out of the search itself, so one waiting there
+      // never keeps the slot from a Plan or a Spec queued after it
+      const designing = [...this.runs.values()].filter((r) => r.kind === 'LOOK' && !r.cancelled).map((r) => r.projectId);
       if (designing.length && this.runs.size >= concurrency) {
-        const lent = await this.prisma.buildJob.findFirst({ where: { status: 'QUEUED', kind: 'SPEC', projectId: { in: designing } }, orderBy: { createdAt: 'asc' }, include: { project: true } });
-        if (lent?.project.kind === 'SITE') {
+        const lent = await this.prisma.buildJob.findFirst({
+          where: { status: 'QUEUED', kind: 'SPEC', projectId: { in: designing }, OR: [{ project: { kind: 'SITE' } }, { prompt: null }] },
+          orderBy: { createdAt: 'asc' }, include: { project: true },
+        });
+        if (lent) {
           const claimed = await this.prisma.buildJob.updateMany({ where: { id: lent.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } });
-          if (claimed.count === 1) await this.startSite(lent);
+          if (claimed.count === 1) {
+            if (lent.project.kind === 'SITE') await this.startSite(lent);
+            else await this.startApp(lent);
+          }
         }
       }
     } catch (e) {
@@ -212,18 +242,34 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     void this.sites.execute(run).finally(() => this.runs.delete(next.id));
   }
 
-  /** Cancels a running build (kills what it started) or a queued one. */
-  async cancel(jobId: string) {
+  /**
+   * An app's job, once it is claimed: its run, made from the Brief version it was queued for (a Build from an approved spec keeps
+   * the data model, workflows and seed as approved), started. From the queue, or beside the look its Spec follows (poll).
+   */
+  private async startApp(next: Prisma.BuildJobGetPayload<{ include: { project: true } }>) {
+    const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
+    const limits = await this.settings.limits();
+    const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
+    const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind as Exclude<typeof next.kind, 'EXPLORE'>, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets), next.target as Target | null, storedNotes(next.notes));
+    this.runs.set(next.id, run);
+    void this.execute(run).finally(() => this.runs.delete(next.id));
+  }
+
+  /**
+   * Cancels a running build (kills what it started) or a queued one. `reason`: when Studio stops it, not the person (Approve stopping
+   * a look made for an earlier Brief), what its log says instead of "Cancelled by you".
+   */
+  async cancel(jobId: string, reason = 'Cancelled by you') {
     const run = this.runs.get(jobId);
     if (run) {
-      this.stop(run, 'Cancelled by you', 'user');
+      this.stop(run, reason, 'user');
       return;
     }
     const j = await this.prisma.buildJob.findUnique({ where: { id: jobId } });
     if (j?.status === 'QUEUED') {
-      await this.jobs.emit(jobId, { type: 'error', message: 'Cancelled by you', phase: 'queued' });
+      await this.jobs.emit(jobId, { type: 'error', message: reason, phase: 'queued' });
       await this.jobs.emit(jobId, { type: 'done', ok: false, summary: 'Cancelled before it started.', gaps: [] });
-      await this.jobs.finish(jobId, 'CANCELLED', 'Cancelled by you');
+      await this.jobs.finish(jobId, 'CANCELLED', reason);
     }
   }
 
@@ -263,21 +309,46 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const pages = !!run.follow || this.writesPages(run);
       const extra = pages ? [...(run.follow ? ['--follow', run.follow] : []), ...(await this.continueArgs(run))] : [];
       await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, extra);
+      // the version this job makes, looked up beside the app's check (it is told on `done`)
+      const versionAt = this.versionOf(run);
       // app:create may have laid the project down again: the person's images go back into it before the app starts
       this.assets.syncAppMedia(run.slug);
-      await this.verify(run);
+      // the app the build started while its pages were written (build.live) and that is still starting: `done` doesn't wait for
+      // its first answer (the live window waits for build.app); it is told after done (afterStart), a failure as a QA issue
+      const starting = pages && run.live && !!run.starting && this.preview.isRunning(run.slug) ? run.starting : undefined;
+      const answered = starting ? await Promise.race([starting.then((r) => r.ok), new Promise<null>((r) => setTimeout(() => r(null), 300))]) : null;
+      const later = !!starting && answered === null;
+      if (later || answered === true) {
+        await this.phase(run, 'start', 'Starting the app');
+        // answering already (it answered its start): told at once, without asking it again
+        if (answered === true) {
+          await this.emit(run, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `Web on :${run.webPort} · API on :${run.apiPort}` });
+          await this.emit(run, { type: 'note', text: `Running — web on :${run.webPort}, API on :${run.apiPort}` });
+        }
+      } else await this.verify(run);
       // a complex app's main journeys are played through its screens after Ready, in the background check below
       // (they still run, and what they find is shown on the Build page; they no longer hold the app back)
 
       // the spec as built is this build's version, kept before `done` so a page that reads the versions on `done` finds it
       snapshotSpec(run.slug, jobDir(run.id));
-      const version = await this.versionOf(run);
+      const version = await versionAt;
       await this.phase(run, 'done', 'Done');
-      await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug), ...(version ? { version } : {}) });
+      // a build of pages: its last pictures, its compile check and (if it is still starting) its app's first answer follow
+      // `done`, told on the same stream until `late.done`
+      if (pages) this.late.add(run.id);
+      await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug), ...(version ? { version } : {}), ...(pages ? { late: true } : {}) });
       await this.jobs.finish(run.id, 'PASSED');
       this.preview.touch(run.slug);
-      // ready now; the main journeys played and every page opened as every role in the background, for the Build page to show
-      if (pages) void this.qa(run);
+      // ready now; the app's first answer, the pages the launch didn't wait to photograph and the compile check, then the main
+      // journeys played and every page opened as every role, in the background, for the Build page to show
+      if (pages) {
+        void Promise.all([(later ? this.afterStart(run) : Promise.resolve(true)).then((up) => (up ? this.lateShots(run) : undefined)), this.lateCompile(run)])
+          .catch((e: Error) => this.log.warn(`after done ${run.id}: ${e.message}`))
+          .then(() => this.jobs.emit(run.id, { type: 'late.done' }))
+          .catch(() => undefined)
+          .finally(() => this.late.delete(run.id))
+          .then(() => this.qa(run));
+      }
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
@@ -370,7 +441,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       run.current = spawnGroup('bun', args, {
         cwd: REPO,
         log: path.join(dir, 'spec.log'),
-        env: claudeChildEnv(),
+        env: { ...claudeChildEnv(), ...(await this.settings.lookEnv()) },   // "saved looks only" (Settings) reaches the look half
         onLine: (line) => void this.builderLine(run, line),
         onErrLine: (line) => { run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
       });
@@ -448,15 +519,18 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * The Brief this spec is written from, with its look and demo rows when they are ready, and the job still preparing
-   * them (a running LOOK job), which the Spec follows lane by lane instead of waiting for it.
+   * them (a running LOOK job), which the Spec follows lane by lane instead of waiting for it. The newest such job: one
+   * queued after another (the Brief changed while the first was made) is the one made for the Brief as it is.
    */
   private async briefAndPrep(run: Run): Promise<{ brief: Brief; prep: string | null }> {
     const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: run.projectId, version: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } } });
     const brief = row ? briefSchema.parse(row.data) : run.brief;
-    const prep = await this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } } });
+    const prep = await this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } }, orderBy: { createdAt: 'desc' } });
     if (!prep) return { brief, prep: null };
     // one that hasn't started does nothing the Spec can't do itself, at once
     if (prep.status === 'QUEUED') { await this.cancel(prep.id); return { brief, prep: null }; }
+    // one being stopped (Approve stops a look made for another look than the Brief's) makes nothing more: the Spec makes it all itself
+    if (this.runs.get(prep.id)?.cancelled) return { brief, prep: null };
     return { brief, prep: jobDir(prep.id) };
   }
 
@@ -484,7 +558,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       ], {
         cwd: REPO,
         log: path.join(dir, 'look.log'),
-        env: claudeChildEnv(),
+        env: { ...claudeChildEnv(), ...(await this.settings.lookEnv()) },
         onLine: (line) => void this.builderLine(run, line),
         onErrLine: (line) => { run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
       });
@@ -492,7 +566,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const code = await run.current.done;
       run.current = undefined;
       if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
-      // the look and the demo rows, whichever were made: each goes into the Brief it was made for (and any later draft)
+      // the look and the demo rows, whichever were made: each goes into the Brief it was made for (and any later draft). The rows
+      // carry the generator's data check of the data model they were made for (`checked`), when it could run
       const read = (name: string) => (existsSync(path.join(dir, name)) ? (JSON.parse(readFileSync(path.join(dir, name), 'utf8')) as Record<string, unknown>) : null);
       const look = read('look.out.json');
       const seed = read('demo.out.json');
@@ -523,7 +598,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await this.emit(run, { type: 'error', message, phase: run.phase });
       await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : another ? 'No other look was made: the brief keeps the look it has.' : 'No look yet: the Spec stage will design it.', gaps: [] });
-      await this.jobs.finish(run.id, run.cancelled && run.reason === 'Cancelled by you' ? 'CANCELLED' : 'FAILED', message);
+      // stopped on purpose (by the person, or by Approve for an earlier Brief: `cancel` with its own words) is cancelled; a limit is a failure
+      await this.jobs.finish(run.id, run.cancelled && run.stopKind === 'user' ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);
@@ -714,10 +790,121 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         .map((l) => /^\s+([✗!])\s+(\S+)\s+(\S+)\s+(.+)$/.exec(l))
         .filter((m): m is RegExpExecArray => !!m)
         .map((m) => ({ level: m[1] === '✗' ? 'error' : 'warn', who: m[2], page: m[3], what: m[4].trim() }));
+      // the compile after a launch that didn't wait for it (lateCompile), and an app that didn't start after it (afterStart)
+      issues.unshift(...this.compileIssues(run), ...this.startIssues(run));
       const visits = lines.filter((l) => / page visits, /.test(l)).reduce((n, l) => n + Number(/(\d+) page visits/.exec(l)?.[1] ?? 0), 0);
       writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000), ...(journeys ? { journeys } : {}) }));
     } catch (e) {
       writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300), ...(journeys ? { journeys } : {}) }));
+    }
+  }
+
+  /** Jobs whose `done` said `late`: what follows it is still being done (their stream stays open). */
+  private readonly late = new Set<string>();
+  lateRunning(jobId: string): boolean {
+    return this.late.has(jobId);
+  }
+
+  /**
+   * The app a build launched while it was still starting (build.live): its first answer, told after `done` as the run gate is
+   * told before it; one that doesn't start is said, and is a QA issue (start.json, read by qa()). True when it answers.
+   */
+  private async afterStart(run: Run): Promise<boolean> {
+    const r = (await run.starting) ?? { ok: false, logTail: '' };
+    await this.jobs.emit(run.id, r.ok
+      ? { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `Web on :${run.webPort} · API on :${run.apiPort}` }
+      : { type: 'gate', gate: 'run', ok: false, errors: 1, warnings: 0, detail: `The app didn’t answer on :${run.webPort} / :${run.apiPort}` });
+    await this.jobs.emit(run.id, { type: 'note', text: r.ok ? `Running — web on :${run.webPort}, API on :${run.apiPort}` : 'The app didn’t start after the build: open it again from the project to try once more' });
+    if (!r.ok) writeFileSync(path.join(jobDir(run.id), 'start.json'), JSON.stringify({ ok: false, logTail: r.logTail.slice(-2000) }));
+    return r.ok;
+  }
+
+  /**
+   * The pages a build launched before it had photographed them (pages-run hands them on in shots-owed.json): taken now, in
+   * the running app, each told as a build.shot like those taken while the pages were written. Never holds anything up.
+   */
+  private async lateShots(run: Run) {
+    const file = path.join(jobDir(run.id), OWED_SHOTS);
+    if (!existsSync(file) || !existsSync(SHOTS_ENTRY)) return;
+    try {
+      if (!(JSON.parse(readFileSync(file, 'utf8')) as { pages?: unknown[] }).pages?.length) return;
+      const log = stampedLog(path.join(jobDir(run.id), 'builder.log'));
+      log.line(`late shots: started after done`);
+      const proc = spawnGroup('bun', [SHOTS_ENTRY, '--owed', file], {
+        cwd: REPO,
+        onLine: (line) => {
+          log.line(line);
+          try {
+            const e = JSON.parse(line) as JobEvent;
+            if (e?.type === 'build.shot') void this.jobs.emit(run.id, e).catch(() => undefined);
+          } catch { /* plain output */ }
+        },
+        onErrLine: (line) => log.line(line),
+      });
+      const timer = setTimeout(() => void killGroup(proc.child.pid, 2000), 180_000);
+      await proc.done;
+      clearTimeout(timer);
+      log.end();
+    } catch (e) {
+      this.log.warn(`late shots for ${run.id}: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * The web code as the build wrote it last, compiled after a launch that didn't wait for the compiler (COMPILE_AFTER): its
+   * errors go into the job's QA (compile.json, read by qa()), as a problem a person would trip over. Never holds anything up.
+   */
+  private async lateCompile(run: Run) {
+    const dir = jobDir(run.id);
+    const file = path.join(dir, COMPILE_AFTER);
+    if (!existsSync(file) || !existsSync(GENERATOR_ENTRY)) return;
+    const log = stampedLog(path.join(dir, 'builder.log'));
+    try {
+      const { slug, parts } = JSON.parse(readFileSync(file, 'utf8')) as { slug: string; parts: string[] };
+      let result: { errors: string[]; timedOut: string[]; seconds: number } | null = null;
+      const proc = spawnGroup('bun', [GENERATOR_ENTRY, '--typecheck', slug, '--parts', parts.join(',')], {
+        cwd: REPO,
+        onLine: (line) => {
+          try {
+            const e = JSON.parse(line) as { type?: string; errors: string[]; timedOut: string[]; seconds: number };
+            if (e?.type === 'compile') result = e;
+          } catch { /* plain output */ }
+        },
+        onErrLine: (line) => log.line(line),
+      });
+      await proc.done;
+      const r = result as { errors: string[]; timedOut: string[]; seconds: number } | null;
+      log.line(`type check after the launch: ${r ? `${r.errors.length} error${r.errors.length === 1 ? '' : 's'} in ${r.seconds} s${r.timedOut.length ? ` (${r.timedOut.join(', ')} timed out)` : ''}` : 'it gave no verdict'}`);
+      for (const e of r?.errors.slice(0, 40) ?? []) log.line(`type error: ${e}`);
+      writeFileSync(path.join(dir, 'compile.json'), JSON.stringify(r ?? { errors: [], timedOut: parts, seconds: 0 }));
+    } catch (e) {
+      log.line(`type check after the launch: ${(e as Error).message}`);
+    } finally {
+      log.end();
+    }
+  }
+
+  /** The app that didn't start after the launch (afterStart), as a QA issue. */
+  private startIssues(run: Run): { level: string; who: string; page: string; what: string }[] {
+    try {
+      const r = JSON.parse(readFileSync(path.join(jobDir(run.id), 'start.json'), 'utf8')) as { ok: boolean; logTail?: string };
+      const tail = (r.logTail ?? '').split('\n').filter(Boolean).slice(-2).join(' · ');
+      return r.ok ? [] : [{ level: 'error', who: 'app', page: '/', what: `the app didn't start after the build${tail ? `: ${tail.slice(0, 300)}` : ''}` }];
+    } catch {
+      return [];
+    }
+  }
+
+  /** The errors of the compile after the launch (lateCompile), as QA issues: by the page whose generated code holds each. */
+  private compileIssues(run: Run): { level: string; who: string; page: string; what: string }[] {
+    try {
+      const r = JSON.parse(readFileSync(path.join(jobDir(run.id), 'compile.json'), 'utf8')) as { errors?: string[] };
+      return (r.errors ?? []).map((e) => {
+        const page = /views\/pages\/([^/(]+)\.tsx\(/.exec(e)?.[1] ?? e.split('(')[0];
+        return { level: 'error', who: 'compiler', page, what: `its generated code doesn't compile: ${e.replace(/^.*?error (TS\d+): /, '$1 ').slice(0, 300)}` };
+      });
+    } catch {
+      return [];
     }
   }
 
@@ -764,13 +951,17 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     if (mode === 'change' || (mode === 'build' && entry === PAGES_ENTRY)) args.push(...context);
     run.stderr = [];
     let lastOutput = Date.now();
+    // a picture list left by an earlier run of this job is not this run's
+    if (entry === PAGES_ENTRY && mode === 'build') rmSync(path.join(dir, OWED_SHOTS), { force: true });
+    // every line with the time it came (stdout's events and stderr's lines alike)
+    const log = stampedLog(path.join(dir, 'builder.log'));
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
-      log: path.join(dir, 'builder.log'),
       env: { ...claudeChildEnv(), ...buildSkipEnv() }, // the subscription by default: no API key reaches the Builder; STUDIO_LIVE / STUDIO_QUALITY pass on
-      onLine: (line) => { lastOutput = Date.now(); void this.builderLine(run, line); },
-      onErrLine: (line) => { lastOutput = Date.now(); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
+      onLine: (line) => { lastOutput = Date.now(); log.line(line); void this.builderLine(run, line); },
+      onErrLine: (line) => { lastOutput = Date.now(); log.line(line); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
     });
+    void run.current.done.finally(() => log.end());
     await this.prisma.buildJob.update({ where: { id: run.id }, data: { pid: run.current.child.pid ?? null } });
     // The Builder prints a heartbeat while Claude streams; total silence means the model stopped
     // answering — on a Claude plan, usually because its usage limit was reached.
@@ -817,14 +1008,16 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // the page writers want the app running while the rest of the pages are written (each ready page photographed)
       if (!run.live) {
         run.live = true;
-        void this.preview
+        run.starting = this.preview
           .start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled })
           .then(async (r) => {
             run.live = r.ok;
-            // the Build page links each ready page to the running app
-            if (r.ok) await this.emit(run, { type: 'build.app', webUrl: `http://localhost:${run.webPort}` });
+            // the Build page shows each ready page in the running app, by the name Studio is opened by (a frame of another name keeps no
+            // session cookie), signed in as one of its demo people
+            if (r.ok) await this.emit(run, { type: 'build.app', webUrl: `http://${previewHost()}:${run.webPort}`, logins: seededLogins(run.slug) });
+            return r;
           })
-          .catch(() => { run.live = false; });
+          .catch((e: Error) => { run.live = false; return { ok: false, logTail: e.message }; });
       }
       return;
     }

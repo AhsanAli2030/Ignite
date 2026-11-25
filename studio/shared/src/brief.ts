@@ -195,7 +195,10 @@ export const componentSchema = z.object({
 });
 
 export const PERSONAS = ['owner', 'manager', 'technical', 'agency', 'unknown'] as const;
-/** Interview depth: the Website interview's choice. App interviews ignore it (they read the description once). */
+/**
+ * Interview depth: the Website interview's choice. App interviews ignore it: they read the description, ask at most two
+ * rounds of questions, then plan (interview.ts).
+ */
 export const DEPTHS = ['quick', 'standard', 'thorough'] as const;
 /** The optional parts of an app the interview may decide it doesn't need (so they don't count as missing). */
 export const OPTIONAL_PARTS = ['notifications', 'reports'] as const;
@@ -219,6 +222,25 @@ export const contextSchema = z.object({
   /** True when the person picked the depth on the home page: the Interviewer keeps it. */
   depthLocked: z.boolean().default(false),
 });
+
+/**
+ * A part of the app, named the way the business talks ("Bookings", "Check-in", "Billing"): what the interview's film shows
+ * after the app's name and before its people and workflows. The interviewer writes 2 to 6 of them (`MODULES`) right after the
+ * context. `roles`: the kinds of people who work in it; `records`: what it keeps. A workflow belongs to the module that keeps
+ * its record (its lifecycle's `record`), so every record with a lifecycle sits in exactly one module (`moduleProblems` in
+ * lint.ts says when one does not). Optional: an older Brief has none, and the film works them out from its records.
+ * Modules shape nothing that is made before Approve: `lookKey` and `demoKey` leave them out.
+ */
+export const moduleSchema = z.object({
+  key,
+  label: z.string().min(1).max(40),
+  /** One sentence: what happens in this part of the app. */
+  summary: z.string().max(240).default(''),
+  roles: z.array(key).default([]),
+  records: z.array(key).default([]),
+});
+/** How many modules an app is told in: fewer is one list with no parts, more is a menu nobody reads. */
+export const MODULES = { min: 2, max: 6 } as const;
 
 /**
  * How each kind of person gets an account. self: they sign up themselves (customers, members, patients); invite:
@@ -277,6 +299,8 @@ export const briefSchema = z.object({
     timezone: z.string().default('UTC'),
   }),
   context: contextSchema.default({ persona: 'unknown', industry: '', scale: '', today: '', goals: '', depth: 'standard', depthLocked: false }),
+  /** The parts of the app (`moduleSchema`), in the order the film tells them. None on an older Brief. */
+  modules: z.array(moduleSchema).default([]),
   roles: z.array(roleSchema).default([]),
   /** Sign-in and accounts. An older brief has none (no sign-up entries): its app keeps plain sign-in. */
   access: accessSchema.default(ACCESS_DEFAULT),
@@ -330,6 +354,12 @@ export const briefSchema = z.object({
       people: z.number().default(0),
       logins: z.array(z.object({ email: z.string(), password: z.string(), role: z.string(), firstName: z.string().default(''), lastName: z.string().default('') })).default([]),
       skipped: z.record(z.string(), z.string()).default({}),
+      /**
+       * The generator's check of the data model these rows were made for (the LOOK job's `app:check --scope=data`, run on the
+       * job's own copy of the spec, never on a database): whether it passed, and how many errors and warnings it found. Absent
+       * when it was not run (an older Brief, or a check that could not run).
+       */
+      checked: z.object({ ok: z.boolean(), errors: z.number().default(0), warnings: z.number().default(0) }).optional(),
     }).optional(),
   }),
   openQuestions: z.array(openQuestionSchema).default([]),
@@ -372,6 +402,7 @@ export type BriefField = z.infer<typeof fieldSchema>;
 export type BriefRole = z.infer<typeof roleSchema>;
 export type BriefLifecycle = z.infer<typeof lifecycleSchema>;
 export type BriefContext = z.infer<typeof contextSchema>;
+export type BriefModule = z.infer<typeof moduleSchema>;
 export type BriefComponent = z.infer<typeof componentSchema>;
 export type BriefMove = BriefLifecycle['moves'][number];
 export type BriefAction = z.infer<typeof actionSchema>;
@@ -383,6 +414,8 @@ export type BriefLook = NonNullable<Brief['look']>;
  * wishes. Not the screens, the components or the one-liner: the interview's answers change those, and the palette,
  * fonts and direction don't depend on them (the element variants a screen needs are pinned from the draw when the
  * manifest is written). A stable short hash: the Brief's look is reused while this is unchanged.
+ * The Brief's `modules` stay out of it, as they stay out of `demoKey` (skeleton/seed-key.ts): naming or renaming a part of
+ * the app never makes a new look or new demo rows.
  */
 export function lookKey(b: Brief): string {
   const parts = JSON.stringify([b.app.name, b.app.publicSite ?? null, b.context.industry, b.design]);

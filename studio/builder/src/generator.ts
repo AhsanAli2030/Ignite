@@ -3,15 +3,41 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-/** Runs `tools/modctl` with these arguments from the repo root (`env`: added to its environment); resolves with its exit code and output. */
-export function cli(args: string[], env?: Record<string, string>): Promise<{ code: number; out: string; err: string }> {
+/**
+ * Runs `tools/modctl` with these arguments from the repo root (`env`: added to its environment); resolves with its exit code and output.
+ * `onLine` hears each line of its output as it is printed (the last one, if it has no line end, when the command closes), for a caller
+ * that tells a step while the command is still at work: app:data's tables in the database, before its demo rows go in. The whole
+ * output still comes back at the end, as it does without one.
+ */
+export function cli(args: string[], env?: Record<string, string>, onLine?: (line: string) => void): Promise<{ code: number; out: string; err: string }> {
   return new Promise((resolve) => {
     const child = spawn('bun', ['tools/modctl/src/cli.ts', ...args], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) });
     let out = '';
     let err = '';
-    child.stdout.on('data', (b) => (out += b));
+    // what was printed after the last line end: the start of a line still being written
+    let tail = '';
+    const hear = (line: string) => {
+      try {
+        onLine?.(line.replace(/\r$/, ''));
+      } catch {
+        /* the listener's own trouble isn't the command's */
+      }
+    };
+    child.stdout.on('data', (b) => {
+      out += b;
+      if (!onLine) return;
+      tail += b;
+      for (let i = tail.indexOf('\n'); i >= 0; i = tail.indexOf('\n')) {
+        hear(tail.slice(0, i));
+        tail = tail.slice(i + 1);
+      }
+    });
     child.stderr.on('data', (b) => (err += b));
-    child.on('close', (code) => resolve({ code: code ?? 1, out, err }));
+    child.on('close', (code) => {
+      if (onLine && tail) hear(tail);
+      tail = '';
+      resolve({ code: code ?? 1, out, err });
+    });
     child.on('error', () => resolve({ code: 127, out, err }));
   });
 }
@@ -95,7 +121,8 @@ export function sourceStamp(root: string, slug: string, part: 'web' | 'api'): st
  * The generated web app's compiler, kept running while a build writes it: `tsc --watch` over the app's own code
  * (CHECK_CONFIG). Each pass ends with its summary ("Found 2 errors. Watching for file changes."), so a page's code is
  * checked a second or two after it is written, and the end's verdict is the last pass instead of a cold compile. It
- * writes nothing (no emit, no incremental file). `onPass` hears every finished pass's errors.
+ * writes nothing (no emit, no incremental file). `onPass` hears every finished pass's errors; `say`, each pass's start
+ * and end (for the build's log).
  */
 export class TypeWatch {
   private child: ChildProcess | null = null;
@@ -105,7 +132,7 @@ export class TypeWatch {
   last: { startedAt: number; endedAt: number; errors: string[] } | null = null;
   private listeners = new Set<() => void>();
 
-  constructor(private readonly root: string, private readonly slug: string, private readonly onPass: (errors: string[]) => void) {}
+  constructor(private readonly root: string, private readonly slug: string, private readonly onPass: (errors: string[]) => void, private readonly say?: (line: string) => void) {}
 
   get running(): boolean {
     return !!this.child && this.child.exitCode === null;
@@ -116,8 +143,9 @@ export class TypeWatch {
     const bin = path.join(cwd, 'node_modules', '.bin', 'tsc');
     if (this.child || !existsSync(bin)) return false;
     const config = writeCheckConfig(cwd);
-    // at low priority: it starts beside the app's own dev servers, which should get the machine first
-    const child = spawn('nice', ['-n', '10', bin, '--noEmit', '--watch', '--preserveWatchOutput', '--pretty', 'false', '--incremental', 'false', '-p', config], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    // at the machine's normal priority: niced, a busy machine (Turbopack compiling routes, the API starting) starved it,
+    // and the end waits for its last pass (13–28 s); a niced process can't be given its priority back without root
+    const child = spawn(bin, ['--noEmit', '--watch', '--preserveWatchOutput', '--pretty', 'false', '--incremental', 'false', '-p', config], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     this.child = child;
     const read = (b: Buffer) => {
       this.pending += b.toString('utf8');
@@ -141,6 +169,7 @@ export class TypeWatch {
   private line(l: string) {
     if (/Starting (?:compilation in watch mode|incremental compilation)/.test(l)) {
       this.pass = { startedAt: Date.now(), errors: [] };
+      this.tell('tsc: pass started');
       return;
     }
     const e = errorLine('web', l);
@@ -154,12 +183,21 @@ export class TypeWatch {
       const p = this.pass ?? { startedAt: Date.now(), errors: [] };
       this.pass = null;
       this.last = { startedAt: p.startedAt, endedAt: Date.now(), errors: p.errors };
+      this.tell(`tsc: pass ended in ${((this.last.endedAt - p.startedAt) / 1000).toFixed(1)} s with ${p.errors.length} error${p.errors.length === 1 ? '' : 's'}`);
       try {
         this.onPass(p.errors);
       } catch {
         /* the listener's own trouble isn't the compiler's */
       }
       this.wake();
+    }
+  }
+
+  private tell(line: string) {
+    try {
+      this.say?.(line);
+    } catch {
+      /* the log's trouble isn't the compiler's */
     }
   }
 
@@ -218,3 +256,21 @@ export const lastJson = (text: string) => {
     return null;
   }
 };
+
+/**
+ * `bun generator.ts --typecheck <slug> [--parts web,api]` (from the repo root): the generated app compiled once, one JSON line
+ * out ({ type: 'compile', errors, timedOut, seconds }). The worker runs it after a launch that didn't wait for the compiler.
+ */
+if (import.meta.main) {
+  const arg = (k: string) => {
+    const i = process.argv.indexOf(k);
+    return i > 0 ? process.argv[i + 1] : undefined;
+  };
+  const slug = arg('--typecheck');
+  if (!slug) process.exit(2);
+  const parts = (arg('--parts') ?? 'web,api').split(',').filter((p): p is 'web' | 'api' => p === 'web' || p === 'api');
+  const t0 = Date.now();
+  const r = await typeCheck(process.cwd(), slug, 240_000, parts);
+  process.stdout.write(`${JSON.stringify({ type: 'compile', ...r, seconds: Math.round((Date.now() - t0) / 100) / 10 })}\n`);
+  process.exit(0);
+}

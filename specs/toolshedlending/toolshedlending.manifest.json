@@ -1,0 +1,939 @@
+{
+  "version": 2,
+  "app": {"name": "toolshedlending", "title": "Toolshed Lending", "description": "A community tool library where members borrow tools until a due date, volunteers run the desk, and the coordinator tracks overdue loans and popular tools.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5860, "apiPort": 5861}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Borrows tools and returns them by the due date."},
+      {"name": "VOLUNTEER", "label": "Volunteer", "staff": true, "description": "Checks tools out to members and back in at the desk."},
+      {"name": "COORDINATOR", "label": "Coordinator", "staff": true, "description": "Oversees the library, overdue loans and the most borrowed tools."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [{"entity": "Loan", "via": "member"}]}
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string", "email": "email!unique", "phone": "phone?", "openLoans": {"count": "loans"}},
+        "api": {"list": "VOLUNTEER|COORDINATOR|MEMBER", "detail": "VOLUNTEER|COORDINATOR|MEMBER", "create": "VOLUNTEER|COORDINATOR", "update": "VOLUNTEER|COORDINATOR|MEMBER", "delete": "VOLUNTEER|COORDINATOR"},
+        "ui": {"list": ["displayName", "email", "phone", "openLoans"], "form": ["displayName", "email", "phone", "user"], "search": ["displayName", "email"]},
+        "detail": {"include": {"loans": ["reference", "tool", "checkedOutAt", "dueAt", "state"]}}
+      },
+      {
+        "model": "ToolCategory",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text?", "icon": "color?"},
+        "api": {"list": "VOLUNTEER|COORDINATOR", "detail": "VOLUNTEER|COORDINATOR", "create": "VOLUNTEER|COORDINATOR", "update": "VOLUNTEER|COORDINATOR", "delete": "VOLUNTEER|COORDINATOR"},
+        "ui": {"list": ["name", "description", "icon"], "form": ["name", "description", "icon"], "search": ["name"]},
+        "detail": {"include": {"tools": ["reference", "name", "condition"]}}
+      },
+      {
+        "model": "Tool",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "name": "string", "category": {"relation": "ToolCategory", "onDelete": "Restrict", "inverse": "tools"}, "photo": "image?", "condition": {"values": ["NEW", "GOOD", "WORN"], "default": "GOOD"}, "notes": "text?", "timesBorrowed": {"count": "loans"}, "lastLoanAt": "datetime?"},
+        "system": ["reference", "lastLoanAt"],
+        "numbering": {"field": "reference", "prefix": "TL-", "pad": 5, "start": 1},
+        "api": {"list": "VOLUNTEER|COORDINATOR|MEMBER", "detail": "VOLUNTEER|COORDINATOR|MEMBER", "create": "VOLUNTEER|COORDINATOR", "update": "VOLUNTEER|COORDINATOR", "delete": "VOLUNTEER|COORDINATOR"},
+        "attachments": true,
+        "ui": {"list": ["photo", "reference", "name", "category", "condition", "timesBorrowed"], "form": ["name", "category", "photo", "condition", "notes"], "search": ["name", "reference"], "filters": {"conditionFilter": {"field": "condition", "op": "in"}}},
+        "detail": {"include": {"loans": ["reference", "member", "checkedOutAt", "dueAt", "state"]}}
+      },
+      {
+        "model": "Loan",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "loans"},
+          "tool": {"relation": "Tool", "onDelete": "Restrict", "inverse": "loans"},
+          "checkedOutAt": "datetime=now",
+          "loanDays": "int=7",
+          "dueAt": {"computed": {"shift": ["$row.checkedOutAt", {"days": "$row.loanDays"}]}, "type": "datetime"},
+          "returnedAt": "datetime?",
+          "returnNote": "text?",
+          "overdueAt": "datetime?"
+        },
+        "system": ["reference", "returnedAt", "overdueAt"],
+        "numbering": {"field": "reference", "prefix": "LN-", "pad": 5, "start": 1},
+        "api": {"list": "VOLUNTEER|COORDINATOR|MEMBER", "detail": "VOLUNTEER|COORDINATOR|MEMBER", "create": "VOLUNTEER|COORDINATOR", "update": "VOLUNTEER|COORDINATOR", "delete": "COORDINATOR"},
+        "invariants": [{"test": {"$row.loanDays": {"gte": 1, "lte": 28}}, "message": "A loan is 1 to 28 days."}],
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["ACTIVE", "OVERDUE"]}, "then": [
+              {"update": "Tool", "where": {"id": "$row.tool"}, "set": {"lastLoanAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Loan",
+                "where": {"tool": "$row.tool", "id": {"ne": "$row.id"}, "state": ["ACTIVE", "OVERDUE"], "checkedOutAt": {"lt": "$row.dueAt"}, "dueAt": {"gt": "$row.checkedOutAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That tool is already out.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["ACTIVE", "OVERDUE"]}, "then": [
+              {"update": "Tool", "where": {"id": "$row.tool"}, "set": {"lastLoanAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Loan",
+                "where": {"tool": "$row.tool", "id": {"ne": "$row.id"}, "state": ["ACTIVE", "OVERDUE"], "checkedOutAt": {"lt": "$row.dueAt"}, "dueAt": {"gt": "$row.checkedOutAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That tool is already out.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "tool", "member", "checkedOutAt", "dueAt", "state"], "form": ["member", "tool", "loanDays", "returnNote"], "search": ["reference"], "dateField": "dueAt", "filters": {}}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": {"by": "COORDINATOR", "roles": "VOLUNTEER|COORDINATOR"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "COORDINATOR"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "nunito", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Toolshed Lending", "tagline": "Borrow it, use it, hang it back", "logoIcon": "Hammer"},
+    "design": {
+      "colors": {"background": "#F1F2F7", "foreground": "#1D2230", "primary": "#0B7F5E", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E1E4EC", "mutedForeground": "#515A6B", "accent": "#0E8F6A", "border": "#CDD2DE", "dark": {
+        "background": "#121A1C",
+        "foreground": "#E6EEEC",
+        "primary": "#4FD6C0",
+        "primaryForeground": "#08201C",
+        "card": "#1A2427",
+        "muted": "#25312F",
+        "mutedForeground": "#A8B8B5",
+        "accent": "#3DC4AF",
+        "border": "#33423F"
+      }},
+      "typography": {"heading": "hanken-grotesk", "body": "nunito"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tiltButton": "inline-flex items-center rounded-full px-4 py-2 font-medium border border-border bg-card text-foreground transition-transform hover:-rotate-6 hover:-translate-y-1 hover:bg-primary hover:text-primary-foreground hover:shadow-[-6px_6px_0_0_currentColor]", "dashedPlate": "rounded-3xl border border-dashed border-border bg-card p-6", "solidPlate": "rounded-3xl border border-border bg-card p-6 shadow-sm", "colourRoom": "rounded-[2.5rem] bg-primary text-primary-foreground p-8 sm:p-12", "oatRoom": "rounded-[2.5rem] bg-muted text-foreground p-8 sm:p-12", "labelPlate": "inline-block uppercase tracking-[0.08em] text-xs font-medium text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-dashed border-border", "figureLine": "text-4xl font-semibold tracking-tight text-foreground", "stampedCard": "rounded-3xl border border-border bg-card shadow-[0_1px_1px_rgba(0,0,0,0.1),inset_0_-1px_1px_rgba(0,0,0,0.04)]", "tagChip": "inline-flex rounded-full border border-border bg-muted px-3 py-0.5 text-xs font-medium text-foreground", "billboardTitle": "text-display font-semibold tracking-tight text-foreground", "quietNote": "text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight",
+          "eyebrow": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "bg-card border border-border rounded-lg"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border rounded-3xl",
+          "title": "font-semibold tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-muted text-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "row": "border-b border-dashed border-border",
+          "head": "text-muted-foreground uppercase tracking-wider text-xs"
+        }},
+        "calendar": {"variant": "split", "parts": {"day": "rounded-lg hover:bg-muted", "header": "font-semibold text-foreground"}},
+        "gallery": {"variant": "carousel", "parts": {"tile": "rounded-2xl border border-border", "caption": "text-muted-foreground"}},
+        "filters": {"variant": "rail", "parts": {
+          "section": "border-b border-dashed border-border",
+          "title": "font-semibold text-foreground"
+        }},
+        "chart": {"variant": "card", "parts": {"title": "font-semibold text-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium text-[15px] hover:text-primary"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "text-foreground font-medium",
+          "panel": "bg-background text-foreground"
+        }},
+        "board": {"variant": "lanes", "parts": {
+          "column": "rounded-2xl bg-muted/60 border border-dashed border-border",
+          "card": "rounded-xl bg-card border border-border"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-lg",
+          "lane": "border-b border-dashed border-border"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "rounded-xl border-b border-dashed border-border",
+          "title": "font-semibold text-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border"}},
+        "attachments": {"variant": "list"},
+        "schedule": {"variant": "grid"},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-3xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"MEMBER": "my-loans", "VOLUNTEER": "desk-today", "COORDINATOR": "oversight"}, "registerPage": "join"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4 border-b border-dashed border-border", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "icon", "icon": "Wrench", "panel": "dropdown", "signedOut": "menu"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto max-w-5xl px-5 py-10", "children": [
+            {"el": "use", "view": "pegRow"},
+            {"el": "div", "class": "mt-6 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end", "children": [
+              {"el": "p", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Every tool has its hook."},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "Library", "lines": [
+                  {"label": "Sign in", "to": "sign-in"},
+                  {"label": "Join the library", "to": "join"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "member": {"layout": "account", "access": "MEMBER", "basePath": "/my", "home": "my-loans", "menu": "member", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-3xl mx-auto px-5 sm:px-8 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-5 sm:px-8 pt-6 pb-2 flex flex-col items-center gap-4", "children": [
+              {"el": "div", "class": "w-full flex items-center justify-between gap-3", "children": [
+                {"el": "mobileNav", "show": "phone", "menu": "member", "theme": true},
+                {"el": "brand", "variant": "inline"},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "bell"},
+                  {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu", "theme": true}
+                ]}
+              ]},
+              {"el": "navLinks", "variant": "pill", "menu": "member", "phone": "scroll", "overflow": "none", "label": "Library", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-6 border-t border-dashed border-border text-center", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Borrow it, use it, hang it back", "class": "text-sm text-muted-foreground justify-center"}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "VOLUNTEER|COORDINATOR", "basePath": "/desk", "home": "desk-today", "menu": "desk", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background",
+        "main": "max-w-7xl mx-auto w-full px-5 sm:px-8 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-card border-b border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto flex items-center justify-between gap-4 px-5 sm:px-8 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "Desk"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "desk", "phone": "scroll", "label": "Desk sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-4 text-sm text-muted-foreground flex items-center justify-between gap-4", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Every tool has its peg. Check it in when it comes home."}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "MEMBER", "page": "my-notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Wrench"},
+        {"label": "Join the library", "page": "join", "icon": "Hammer"}
+      ],
+      "byRole": {"MEMBER": [], "VOLUNTEER": [{"label": "Desk settings", "page": "desk-settings", "icon": "KeyRound"}], "COORDINATOR": [{"label": "Your settings", "page": "desk-settings", "icon": "KeyRound"}]}
+    }},
+    "footer": {"note": "© Toolshed Lending"},
+    "menus": {
+      "member": [
+        {"label": "Library", "items": [
+          {"label": "My loans", "page": "my-loans", "icon": "Hammer"},
+          {"label": "Tools", "page": "my-tools", "icon": "Wrench"},
+          {"label": "Notifications", "page": "my-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Your details", "page": "my-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Desk", "items": [
+          {"label": "Overdue and popular", "page": "oversight", "icon": "AlarmClock", "roles": "COORDINATOR", "badge": {"entity": "Loan", "states": ["OVERDUE"]}},
+          {"label": "Desk today", "page": "desk-today", "icon": "ClipboardCheck"},
+          {"label": "Check out", "page": "check-out", "icon": "ArrowRightFromLine", "roles": "VOLUNTEER|COORDINATOR"},
+          {"label": "Loans", "page": "loans", "icon": "Repeat"},
+          {"label": "Tools", "page": "tools", "icon": "Wrench"},
+          {"label": "Categories", "page": "categories", "icon": "Tags", "roles": "COORDINATOR"},
+          {"label": "Members", "page": "members", "icon": "Users"},
+          {"label": "People", "page": "people", "icon": "ShieldCheck", "roles": "COORDINATOR"},
+          {"label": "Notifications", "page": "desk-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"MemberProfile": {"name": "Member", "plural": "Members", "icon": "Users"}, "ToolCategory": {"name": "Tool category", "plural": "Tool categories", "icon": "Tags"}, "Tool": {"name": "Tool", "plural": "Tools", "icon": "Wrench"}, "Loan": {"name": "Loan", "plural": "Loans", "icon": "Repeat"}},
+      "states": {"loanFlow": {
+        "ACTIVE": {"text": "Out", "tone": "info", "customerText": "With you", "icon": "ArrowRightFromLine"},
+        "OVERDUE": {"text": "Overdue", "tone": "danger", "customerText": "Please bring it back", "icon": "AlarmClock"},
+        "RETURNED": {"text": "Returned", "tone": "success", "customerText": "Returned", "icon": "CheckCheck"}
+      }},
+      "enums": {"Tool.condition": {
+        "NEW": {"text": "New", "icon": "Sparkles"},
+        "GOOD": {"text": "Good", "icon": "ThumbsUp"},
+        "WORN": {"text": "Worn", "icon": "Hammer"}
+      }},
+      "fields": {"Loan.dueAt": "Due back", "Loan.checkedOutAt": "Checked out", "Loan.loanDays": "Days", "Loan.returnNote": "Condition on return", "MemberProfile.openLoans": "Loans out", "Tool.timesBorrowed": "Times borrowed"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-2", "children": [
+          {"el": "section", "class": "bg-primary text-primary-foreground p-8 sm:p-14 flex flex-col justify-between gap-10", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "Borrow it, use it, hang it back."},
+              {"el": "p", "class": "text-lede opacity-90 max-w-md", "text": "Every tool has its outline on the board. Solid means it is home, dashed means it is out with a neighbour."}
+            ]},
+            {"el": "div", "class": "text-primary-foreground", "children": [{"el": "use", "view": "pegRow"}]}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center p-6 sm:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "use", "view": "toolOutline"},
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Sign in to the desk"}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "mt-4 w-full inline-flex justify-center rounded-full bg-primary text-primary-foreground px-5 py-3 font-medium", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "div", "class": "@dashedPlate space-y-2", "children": [
+                {"el": "h3", "class": "font-semibold", "text": "New to the tool library?"},
+                {"el": "p", "class": "@quietNote", "text": "Join as a member and borrow what you need for up to four weeks."},
+                {"el": "a", "to": "join", "class": "@tiltButton", "text": "Join the library"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Join the library", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-2 bg-muted text-foreground p-8 sm:p-14 flex flex-col justify-between gap-10", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "space-y-5", "children": [
+              {"el": "use", "view": "toolOutline"},
+              {"el": "h1", "class": "@billboardTitle", "text": "Hang up a spot for yourself."},
+              {"el": "p", "class": "text-lede text-muted-foreground max-w-md", "text": "Members borrow tools for a week at a time, up to four weeks. Volunteers at the desk check them out and back in."}
+            ]},
+            {"el": "div", "class": "text-muted-foreground", "children": [{"el": "use", "view": "pegRow"}]}
+          ]},
+          {"el": "section", "class": "lg:col-span-3 flex items-center justify-center p-6 sm:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-lg space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Join the tool library"},
+                {"el": "p", "class": "@quietNote", "text": "Tell us who you are and choose a password. You will land on your loans."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "my-loans", "toast": "Welcome to the library"}, "children": [
+                {"el": "field", "name": "displayName", "label": "Your name"},
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "phone", "label": "Phone"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "mt-4 w-full inline-flex justify-center rounded-full bg-primary text-primary-foreground px-5 py-3 font-medium", "text": "Join the library", "pendingText": "Joining…"}
+              ]},
+              {"el": "div", "class": "@dashedPlate space-y-2", "children": [
+                {"el": "h3", "class": "font-semibold", "text": "Already a member?"},
+                {"el": "p", "class": "@quietNote", "text": "Your loans and the desk are waiting behind the sign-in."},
+                {"el": "a", "to": "sign-in", "class": "@tiltButton", "text": "Back to sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-loans", "surface": "member", "path": "/my", "title": "My loans", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "toolOutline"},
+          {"el": "h1", "class": "@billboardTitle", "text": "What's hanging in your garage"}
+        ]},
+        {"el": "p", "class": "@quietNote mt-2", "text": "Every tool you've borrowed, the one due soonest first. Open one to see its dates."},
+        {"el": "figures", "class": "mt-8", "variant": "ruled", "items": [
+          {"label": "Out with you", "entity": "Loan", "state": ["ACTIVE"]},
+          {"label": "Overdue", "entity": "Loan", "state": ["OVERDUE"]},
+          {"label": "Returned", "entity": "Loan", "state": ["RETURNED"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Out and due back"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-3",
+            "source": {"entity": "Loan", "filter": {"state": ["OVERDUE", "ACTIVE"]}, "sort": "dueAt:asc", "limit": 100},
+            "as": "l",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "Hammer", "title": "Nothing out right now", "text": "Your pegboard is full. Pick a tool and ask at the desk.", "action": {"label": "Browse the tools", "to": "my-tools"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "a", "class": "flex flex-col", "to": {"page": "my-loan", "params": {"id": "$l.id"}}, "children": [
+                  {"el": "strong", "class": "text-lg", "text": "{$l.tool.name}"},
+                  {"el": "span", "class": "@quietNote", "text": "Out {date:$l.checkedOutAt} · due back {date:$l.dueAt}"}
+                ]},
+                {"el": "status", "value": "$l.state", "audience": "customer"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Back on the board"},
+          {"el": "each", "tag": "div", "class": "mt-3", "source": {"entity": "Loan", "filter": {"state": ["RETURNED"]}, "sort": "returnedAt:desc", "limit": 50}, "as": "r", "empty": [{"el": "p", "class": "@quietNote", "text": "Tools you've returned will show up here."}], "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "a", "class": "flex flex-col", "to": {"page": "my-loan", "params": {"id": "$r.id"}}, "children": [
+                {"el": "strong", "text": "{$r.tool.name}"},
+                {"el": "span", "class": "@quietNote", "text": "Returned {date:$r.returnedAt}"}
+              ]},
+              {"el": "status", "value": "$r.state", "audience": "customer"}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "pegRow"},
+        {"el": "div", "class": "@oatRoom mt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Need another tool?"},
+          {"el": "p", "class": "mt-2", "text": "Look through everything the library owns, from drills to wheelbarrows."},
+          {"el": "a", "class": "@tiltButton mt-5", "to": "my-tools", "text": "Browse the tools"}
+        ]}
+      ]},
+      {"id": "my-loan", "surface": "member", "path": "/my/loans/[id]", "title": "Loan {$page.loan.reference}", "layout": "narrow", "load": {"loan": {"entity": "Loan", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "my-loans", "class": "@quietNote inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my loans"]},
+        {"el": "section", "class": "@oatRoom mt-4 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "toolOutline"},
+            {"el": "h1", "class": "@billboardTitle", "text": "{$page.loan.tool.name}"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+            {"el": "status", "value": "$page.loan.state", "audience": "customer"},
+            {"el": "p", "class": "text-lg font-medium", "text": "Due back {date:$page.loan.dueAt}"}
+          ]}
+        ]},
+        {"el": "section", "class": "@solidPlate mt-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-2", "text": "Your loan"},
+          {"el": "facts", "record": "$page.loan", "fields": ["reference", "checkedOutAt", "loanDays", "dueAt", "state"]},
+          {"el": "p", "class": "@quietNote mt-4", "when": {"$page.loan.state": "OVERDUE"}, "text": "This tool is past its due date. Please bring it back to the desk."},
+          {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": {"page": "my-tool", "params": {"id": "$page.loan.tool.id"}}, "class": "@tiltButton", "text": "See the tool"},
+            {"el": "a", "to": "my-loans", "class": "@tiltButton", "text": "My loans"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [{"el": "use", "view": "pegRow"}]},
+        {"el": "section", "class": "@solidPlate mt-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-3", "text": "Where this loan has been"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "loan",
+            "workflow": "loanFlow",
+            "audience": "customer"
+          }}
+        ]},
+        {"el": "section", "class": "@dashedPlate mt-6", "when": {"$page.loan.state": "RETURNED"}, "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-2", "text": "Handed back"},
+          {"el": "p", "text": "Returned {datetime:$page.loan.returnedAt}"},
+          {"el": "p", "class": "@quietNote mt-2", "when": {"$page.loan.returnNote": {"isNull": false}}, "text": "Condition at check-in: {$page.loan.returnNote}"},
+          {"el": "a", "to": "my-loans", "class": "@tiltButton mt-4", "text": "Back to my loans"}
+        ]}
+      ]},
+      {"id": "my-tools", "surface": "member", "path": "/my/tools", "title": "Tools", "layout": "wide", "query": {"q": "string", "category": "string"}, "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "toolOutline"},
+          {"el": "pageHeader", "title": "What's on the pegboard", "lead": "Every tool the library lends. Search by name or pick a category, then open one to see its condition and history."}
+        ]},
+        {"el": "section", "class": "@dashedPlate mt-8 grid gap-4", "label": "Find a tool", "children": [
+          {"el": "form", "action": {"query": "my-tools"}, "class": "flex flex-wrap items-end gap-3", "children": [
+            {"el": "field", "name": "q", "label": "Search by name", "placeholder": "Drill, ladder, saw…"},
+            {"el": "button", "action": "submit", "class": "@tiltButton", "text": "Search"}
+          ]},
+          {"el": "a", "when": {"$query.category": {"isNull": false}}, "to": {"page": "my-tools", "query": {"q": "$query.q"}}, "class": "@quietNote underline", "text": "Show every category"}
+        ]},
+        {"el": "use", "view": "pegRow"},
+        {"el": "section", "class": "mt-4", "label": "All tools", "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-2", "text": "All tools"},
+          {
+            "el": "each",
+            "when": {"$query.category": {"isNull": true}},
+            "tag": "div",
+            "source": {"entity": "Tool", "query": {"q": "$query.q"}, "sort": "name:asc", "limit": 100},
+            "as": "t",
+            "empty": [
+              {"el": "emptyState", "icon": "Search", "title": "Nothing hanging here", "text": "No tool matches that search. Try a shorter name or another category.", "variant": "dashed"}
+            ],
+            "children": [{"el": "use", "view": "memberToolRow", "with": {"t": "$t"}}]
+          },
+          {
+            "el": "each",
+            "when": {"$query.category": {"isNull": false}},
+            "tag": "div",
+            "source": {"entity": "Tool", "query": {"q": "$query.q"}, "filter": {"where": {"category": "$query.category"}}, "sort": "name:asc", "limit": 100},
+            "as": "t",
+            "empty": [
+              {"el": "emptyState", "icon": "Search", "title": "Nothing hanging here", "text": "No tool in this category matches. Show every category to see them all.", "variant": "dashed"}
+            ],
+            "children": [{"el": "use", "view": "memberToolRow", "with": {"t": "$t"}}]
+          }
+        ]}
+      ]},
+      {"id": "my-tool", "surface": "member", "path": "/my/tools/[id]", "title": "{$page.tool.name}", "layout": "narrow", "load": {"tool": {"entity": "Tool", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "my-tools", "class": "quietNote inline-flex items-center gap-1 mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All tools"]},
+        {"el": "section", "class": "@oatRoom grid gap-6 sm:grid-cols-[1fr_auto] items-center", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "use", "view": "toolOutline"},
+            {"el": "h1", "class": "@billboardTitle", "text": "{$page.tool.name}"},
+            {"el": "p", "class": "@quietNote", "text": "{$page.tool.reference} · {$page.tool.category.name}"},
+            {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+              {"el": "span", "class": "@tagChip", "text": "Condition: {$page.tool.condition}"},
+              {"el": "span", "class": "@tagChip", "text": "{plural:$page.tool.timesBorrowed|# loan|# loans} so far"}
+            ]}
+          ]},
+          {"el": "img", "src": "{$page.tool.photo.url}", "alt": "{$page.tool.name}", "width": 360, "class": "w-full sm:w-64 aspect-square object-cover rounded-3xl border border-border bg-card", "when": {"$page.tool.photo": {"isNull": false}}}
+        ]},
+        {"el": "section", "class": "@dashedPlate mt-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "About this tool"},
+          {"el": "dl", "class": "mt-2", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Category"},
+              {"el": "dd", "text": "{$page.tool.category.name}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Condition"},
+              {"el": "dd", "text": "{$page.tool.condition}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Times borrowed"},
+              {"el": "dd", "class": "@figureLine", "text": "{$page.tool.timesBorrowed}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "when": {"$page.tool.lastLoanAt": {"isNull": false}}, "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Last lent"},
+              {"el": "dd", "text": "{date:$page.tool.lastLoanAt}"}
+            ]}
+          ]},
+          {"el": "p", "class": "mt-4", "text": "{$page.tool.notes}", "when": {"$page.tool.notes": {"isNull": false}}},
+          {"el": "p", "class": "@quietNote mt-4", "text": "To borrow it, ask a volunteer at the desk."}
+        ]},
+        {"el": "div", "class": "mt-8 text-center", "children": [
+          {"el": "a", "to": "my-tools", "class": "@tiltButton", "text": "Keep browsing the tools"}
+        ]}
+      ]},
+      {"id": "my-notifications", "surface": "member", "path": "/my/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-profile", "surface": "member", "path": "/my/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your name, contact details and sign-in security"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["displayName", "email", "phone"]
+        }}
+      ]},
+      {"id": "desk-today", "surface": "desk", "path": "/desk", "title": "Desk today", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-5 items-start", "children": [
+          {"el": "div", "class": "lg:col-span-3 space-y-10", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "toolOutline"},
+              {"el": "p", "class": "text-lede", "children": [
+                {"el": "stat", "source": {"entity": "Loan", "filter": {"state": ["OVERDUE"]}}},
+                " tools are overdue. Check each in as it comes back."
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h1", "class": "text-title font-semibold", "text": "Overdue"},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Loan", "filter": {"state": ["OVERDUE"]}, "sort": "dueAt:asc", "limit": 50},
+                "as": "l",
+                "empty": [
+                  {"el": "emptyState", "icon": "CheckCheck", "title": "Nothing overdue", "text": "Every tool is home or within its dates.", "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "a", "class": "flex-1", "to": {"page": "loan", "params": {"id": "$l.id"}}, "children": [
+                      {"el": "strong", "class": "block text-lg", "text": "{$l.tool.name}"},
+                      {"el": "span", "class": "@quietNote", "text": "{$l.reference} · {$l.member.displayName} · was due {date:$l.dueAt}"}
+                    ]},
+                    {"el": "status", "value": "$l.state"},
+                    {"el": "button", "action": {"transition": "loanFlow.return", "record": "$l"}, "text": "Check in", "pendingText": "Checking in…"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Due today"},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Loan", "filter": {"state": ["ACTIVE"]}, "range": {"days": 1}, "sort": "dueAt:asc", "limit": 50},
+                "as": "l",
+                "empty": [
+                  {"el": "emptyState", "icon": "Hammer", "title": "No more due today", "text": "Browse all loans to see what is out for later.", "action": {"label": "All loans", "to": "loans"}, "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "a", "class": "flex-1", "to": {"page": "loan", "params": {"id": "$l.id"}}, "children": [
+                      {"el": "strong", "class": "block text-lg", "text": "{$l.tool.name}"},
+                      {"el": "span", "class": "@quietNote", "text": "{$l.reference} · {$l.member.displayName} · due {datetime:$l.dueAt}"}
+                    ]},
+                    {"el": "status", "value": "$l.state"},
+                    {"el": "button", "action": {"transition": "loanFlow.return", "record": "$l"}, "text": "Check in", "pendingText": "Checking in…"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-2 space-y-8", "children": [
+            {"el": "div", "class": "@oatRoom space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Check out a tool"},
+              {"el": "p", "class": "@quietNote", "text": "Pick the member and the tool. A loan is 7 days unless you change it."},
+              {"el": "form", "action": {"procedure": "checkOut"}, "initial": {"loanDays": 7}, "onDone": {"to": "loans"}},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "a", "class": "@tagChip", "to": "members", "text": "Find a member"},
+                {"el": "a", "class": "@tagChip", "to": "tools", "text": "Browse tools"},
+                {"el": "a", "class": "@tagChip", "to": "check-out", "text": "Full check-out page"}
+              ]}
+            ]},
+            {"el": "div", "class": "@dashedPlate", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Most borrowed"},
+              {"el": "each", "tag": "div", "source": {"entity": "Tool", "sort": "timesBorrowed:desc", "limit": 5}, "as": "t", "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "tool", "params": {"id": "$t.id"}}, "children": [
+                  {"el": "span", "text": "{$t.name}"},
+                  {"el": "strong", "class": "tabular-nums", "text": "{$t.timesBorrowed}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "check-out", "surface": "desk", "path": "/desk/check-out", "title": "Check out a tool", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+          {"el": "use", "view": "toolOutline"},
+          {"el": "pageHeader", "title": "Check out a tool", "lead": "Pick the member, pick the tool and set the days. A loan is 1 to 28 days."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "label": "Check out form", "children": [
+          {"el": "div", "class": "@solidPlate grid gap-6", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Who is taking what"},
+            {"el": "p", "class": "@quietNote", "text": "A tool that is already out cannot be lent again until it is checked in."},
+            {"el": "form", "action": {"procedure": "checkOut"}, "fields": ["member", "tool", "loanDays"], "initial": {"loanDays": 7}, "submit": "Check out", "onDone": {"to": {"page": "loan", "params": {"id": "$result.id"}}}}
+          ]}
+        ]},
+        {"el": "use", "view": "pegRow"},
+        {"el": "section", "class": "grid gap-4 mt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Just checked out"},
+          {"el": "p", "class": "@quietNote", "text": "The latest loans, so you can tell the member when it is due back."},
+          {
+            "el": "each",
+            "source": {"entity": "Loan", "sort": "checkedOutAt:desc", "limit": 3},
+            "as": "l",
+            "live": 15,
+            "children": [
+              {"el": "a", "to": {"page": "loan", "params": {"id": "$l.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$l.tool}"},
+                  {"el": "span", "class": "@quietNote", "text": " · {$l.member} · {$l.reference}"}
+                ]},
+                {"el": "span", "class": "@tagChip", "text": "Due {date:$l.dueAt}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Hammer", "title": "Nothing checked out yet", "text": "Fill in the form above to lend the first tool."}
+            ]
+          },
+          {"el": "a", "to": "desk-today", "class": "@tiltButton w-fit", "text": "Back to desk today"}
+        ]}
+      ]},
+      {"id": "loans", "surface": "desk", "path": "/desk/loans", "title": "Loans", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every loan with its due date and state", "actions": [{"label": "New loan", "to": "check-out", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Loan",
+          "search": true,
+          "sort": "dueAt:desc",
+          "rowLink": {"page": "loan"},
+          "empty": "No loans yet. Check a tool out to a member to start one.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Out", "state": ["ACTIVE"]},
+            {"label": "Overdue", "state": ["OVERDUE"]},
+            {"label": "Returned", "state": ["RETURNED"]}
+          ]
+        }}
+      ]},
+      {"id": "loan", "surface": "desk", "path": "/desk/loans/[id]", "title": "Loan", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Loan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "loans", "label": "Loans"}, "title": "{$page.r.reference}", "lead": "One loan, with the button to check it in", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "loanFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "loanFlow", "title": "History"}}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "tools", "surface": "desk", "path": "/desk/tools", "title": "Tools", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The library's tools and how often each is borrowed", "actions": [{"label": "New tool", "to": "tool-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Tool",
+          "search": true,
+          "rowLink": {"page": "tool"},
+          "empty": "No tools yet. Add the first tool the library owns.",
+          "facets": ["condition"]
+        }}
+      ]},
+      {"id": "tool", "surface": "desk", "path": "/desk/tools/[id]", "title": "Tool", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Tool", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tools", "label": "Tools"}, "title": "{$page.r.name}", "lead": "One tool with its loan history", "actions": [
+          {"label": "Edit", "to": {"page": "tool-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "loans",
+            "columns": ["reference", "member", "checkedOutAt", "dueAt", "state"],
+            "title": "Loans"
+          }}
+        ]}
+      ]},
+      {"id": "tool-new", "surface": "desk", "path": "/desk/tools/new", "title": "Add a tool", "roles": "VOLUNTEER|COORDINATOR", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tools", "label": "Tools"}, "lead": "Add a tool to the library"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Tool",
+            "mode": "create",
+            "fields": ["name", "category", "photo", "condition", "notes"],
+            "onSuccess": {"page": "tools"}
+          }}
+        ]}
+      ]},
+      {"id": "tool-edit", "surface": "desk", "path": "/desk/tools/[id]/edit", "title": "Edit tool", "roles": "VOLUNTEER|COORDINATOR", "layout": "narrow", "load": {"r": {"entity": "Tool", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tools", "label": "Tools"}, "lead": "Update a tool's details and condition"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Tool",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["name", "category", "photo", "condition", "notes"],
+            "onSuccess": {"page": "tools"}
+          }}
+        ]}
+      ]},
+      {"id": "categories", "surface": "desk", "path": "/desk/categories", "title": "Tool categories", "roles": "COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The groups tools are sorted into", "actions": [{"label": "New tool category", "to": "category-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ToolCategory",
+          "search": true,
+          "empty": "No categories yet. Add groups like Power tools or Garden."
+        }}
+      ]},
+      {"id": "category-new", "surface": "desk", "path": "/desk/categories/new", "title": "Add a category", "roles": "COORDINATOR", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "categories", "label": "Tool categories"}, "lead": "Create a group for tools"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "ToolCategory",
+            "mode": "create",
+            "fields": ["name", "description", "icon"],
+            "onSuccess": {"page": "categories"}
+          }}
+        ]}
+      ]},
+      {"id": "members", "surface": "desk", "path": "/desk/members", "title": "Members", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Find a member and see what they have out"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MemberProfile",
+          "search": true,
+          "rowLink": {"page": "member"},
+          "empty": "No members have joined yet."
+        }}
+      ]},
+      {"id": "member", "surface": "desk", "path": "/desk/members/[id]", "title": "Member", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "members", "label": "Members"}, "title": "{$page.r.displayName}", "lead": "One member and their loans"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "loans",
+            "columns": ["reference", "tool", "checkedOutAt", "dueAt", "state"],
+            "title": "Loans"
+          }}
+        ]}
+      ]},
+      {"id": "oversight", "surface": "desk", "path": "/desk/oversight", "title": "Overdue and popular", "roles": "COORDINATOR", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center gap-5", "children": [
+            {"el": "use", "view": "toolOutline"},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "@billboardTitle", "text": "Overdue and popular"},
+              {"el": "p", "class": "text-lede text-foreground", "children": [
+                {"el": "stat", "source": {"entity": "Loan", "filter": {"state": ["OVERDUE"]}}, "class": "font-semibold tabular-nums"},
+                " tools are out past their date. Longest overdue is at the top."
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-5 mt-8", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Loan", "filter": {"state": ["OVERDUE"]}, "sort": "dueAt:asc", "limit": 50},
+              "as": "l",
+              "live": 30,
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "to": {"page": "loan", "params": {"id": "$l.id"}}, "class": "text-xl font-semibold text-foreground hover:underline", "text": "{$l.tool.name}"},
+                    {"el": "p", "class": "text-sm", "children": [
+                      {"el": "a", "to": {"page": "member", "params": {"id": "$l.member.id"}}, "class": "underline", "text": "{$l.member.displayName}"},
+                      " · due {date:$l.dueAt}, {relative:$l.dueAt}"
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                    {"el": "status", "value": "$l.state"},
+                    {"el": "button", "action": {"transition": "loanFlow.return", "record": "$l"}, "class": "@tiltButton", "text": "Check in", "pendingText": "Checking in…"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "@dashedPlate", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "Every tool is home on time."},
+                  {"el": "p", "class": "@quietNote", "text": "Loans past their due date will be listed here."}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-2 @stampedCard p-6", "children": [
+            {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "Most borrowed tools"},
+            {
+              "el": "each",
+              "source": {"entity": "Tool", "sort": "timesBorrowed:desc", "limit": 8},
+              "as": "t",
+              "children": [
+                {"el": "div", "class": "py-2", "children": [
+                  {"el": "a", "to": {"page": "tool", "params": {"id": "$t.id"}}, "class": "font-medium hover:underline", "text": "{$t.name}"},
+                  {"el": "meter", "value": "$t.timesBorrowed", "max": 20, "label": "{$t.category.name}", "format": "number", "tone": "primary", "size": "sm"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@quietNote", "text": "No tools yet."}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "COORDINATOR", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "toolOutline"},
+          {"el": "pageHeader", "title": "People", "lead": "Accounts of members, volunteers and the coordinator. Invite a new volunteer by email."}
+        ]},
+        {"el": "use", "view": "pegRow"},
+        {"el": "section", "class": "@solidPlate mt-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Accounts"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Change a role, pause an account, send a reset link or invite a volunteer."},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "section", "class": "@dashedPlate mt-8", "children": [
+          {"el": "h2", "class": "text-xl font-semibold text-foreground", "text": "Members by name"},
+          {"el": "p", "class": "@quietNote mb-2", "text": "Open a member to see what they have out."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "MemberProfile", "sort": "displayName:asc", "limit": 100},
+            "as": "m",
+            "columns": [
+              {"label": "Name", "value": "{$m.displayName}", "sort": "displayName"},
+              {"label": "Email", "value": "{$m.email}", "hide": "sm"},
+              {"label": "Phone", "value": "{$m.phone}", "hide": "md"},
+              {"label": "Loans out", "value": "{$m.openLoans}", "align": "end"}
+            ],
+            "to": {"page": "member", "params": {"id": "$m.id"}},
+            "search": true,
+            "pageSize": 25,
+            "empty": "No members have joined yet. Members register themselves from the Join page.",
+            "caption": "Members"
+          }
+        ]}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "VOLUNTEER|COORDINATOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Settings", "roles": "VOLUNTEER|COORDINATOR", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+          {"el": "use", "view": "toolOutline"},
+          {"el": "pageHeader", "eyebrow": "Desk", "title": "Settings", "lead": "Your sign-in, your devices and your account."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "label": "Your account", "children": [
+          {"el": "section", "class": "@solidPlate", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Your account"},
+            {"el": "p", "class": "@quietNote mb-4", "text": "Change your password or email, turn two-step sign-in on or off, or close your account."},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]}
+        ]},
+        {"el": "use", "view": "pegRow"},
+        {"el": "section", "class": "@dashedPlate mt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Review the devices and browsers signed in to your account and sign out any you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "toolOutline": [
+        {"el": "drawing", "viewBox": "0 0 64 64", "label": "A hammer outline hanging on a hook", "height": 56, "shapes": [
+          {"kind": "circle", "cx": 32, "cy": 8, "r": 4, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+          {"kind": "line", "x1": 32, "y1": 12, "x2": 32, "y2": 22, "stroke": "mark", "strokeWidth": 2, "round": true},
+          {"kind": "rect", "x": 14, "y": 22, "width": 36, "height": 14, "rx": 5, "fill": "none", "stroke": "mark", "strokeWidth": 2, "strokeDasharray": "4 3"},
+          {"kind": "rect", "x": 28, "y": 36, "width": 8, "height": 22, "rx": 3, "fill": "none", "stroke": "mark", "strokeWidth": 2, "strokeDasharray": "4 3"}
+        ]}
+      ],
+      "pegRow": [
+        {"el": "drawing", "viewBox": "0 0 240 16", "label": "A row of pegboard holes", "height": 16, "shapes": [
+          {"kind": "circle", "cx": 8, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5},
+          {"kind": "circle", "cx": 40, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5},
+          {"kind": "circle", "cx": 72, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5},
+          {"kind": "circle", "cx": 104, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5},
+          {"kind": "circle", "cx": 136, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5},
+          {"kind": "circle", "cx": 168, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5},
+          {"kind": "circle", "cx": 200, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5},
+          {"kind": "circle", "cx": 232, "cy": 8, "r": 4, "fill": "mark", "opacity": 0.5}
+        ]}
+      ],
+      "memberToolRow": {"params": {"t": {}}, "children": [
+        {"el": "a", "to": {"page": "my-tool", "params": {"id": "$t.id"}}, "class": "@ruledRow", "children": [
+          {"el": "span", "class": "flex items-center gap-4", "children": [
+            {"el": "img", "when": {"$t.photo": {"isNull": false}}, "src": "{$t.photo.url}", "alt": "{$t.name}", "width": 96, "class": "h-16 w-16 rounded-2xl object-cover"},
+            {"el": "span", "class": "grid", "children": [
+              {"el": "strong", "class": "text-lg", "text": "{$t.name}"},
+              {"el": "span", "class": "@quietNote", "text": "{$t.category.name}"}
+            ]}
+          ]},
+          {"el": "span", "class": "@tagChip", "text": "{$t.condition}"}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-xl px-5 py-20 text-center", "children": [
+        {"el": "use", "view": "toolOutline"},
+        {"el": "h1", "class": "@billboardTitle mt-6", "text": "This tool is out on loan"},
+        {"el": "p", "class": "@quietNote mt-3", "text": "The page you wanted isn't on the board. Head back to the desk and try again."},
+        {"el": "a", "class": "@tiltButton mt-8", "to": "sign-in", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

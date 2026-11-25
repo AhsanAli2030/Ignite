@@ -1,6 +1,10 @@
 /* The Brief view (brief-view.tsx): the layout of studio/design/screens/assets/interview-v2-screen.css (.s-iv2-panel,
-   .s-iv2-split, .s-iv2-seg, .s-iv2-ready), renamed s-brief-*. Layout only: the panel, the panes and the rails are Kiln's. */
+   .s-iv2-split, .s-iv2-seg, .s-iv2-ready), renamed s-brief-*. Layout only: the panel, the panes and the rails are Kiln's.
+   The split, the Brief · Map seg and data-tab are a website's (its brief beside its flow map); an app's canvas is the whole panel and its brief a drawer
+   over it (brief-drawer.css). */
 .s-brief-loading { display: flex; flex-direction: column; gap: 8px; }   /* raw pieces in a column, as the brief's sentences stand */
+/* an app's brief while it is read: the canvas's own ground (canvas.tsx: its dots, 26 px apart, on --canvas), with nothing on it */
+.s-brief-ground { background-color: var(--canvas); background-image: radial-gradient(circle at 1px 1px, var(--line-strong) 0.6px, transparent 0.9px); background-size: 26px 26px; }
 .s-brief-split { display: grid; min-height: 0; min-width: 0; }   /* from 761px its columns are the split's (frame.css) */
 .s-brief-split > * { min-height: 0; min-width: 0; }
 .s-brief-map { display: grid; }   /* the map fills its pane */
@@ -11,8 +15,12 @@
 
 /* an app's map: the one canvas (brief-canvas.tsx) fills its pane; the marks on its pieces are rules of its own <style> */
 .s-brief-canvas { position: relative; min-width: 0; min-height: 0; }
-/* the regions at its foot (a press flies there), scrolled sideways where they do not all fit */
-.s-brief-canvas__regions { position: absolute; left: 12px; bottom: 12px; z-index: 5; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none; box-shadow: var(--shadow-sm); }
+/* the regions at its foot (a press flies there), scrolled sideways where they do not all fit; never under the brief's open drawer (brief-canvas.tsx `over`:
+   --s-brief-over is what it covers at the right edge, --s-brief-over-left at the left) */
+.s-brief-canvas__regions {
+  position: absolute; left: calc(12px + var(--s-brief-over-left, 0px)); bottom: 12px; z-index: 5; max-width: calc(100% - 24px - var(--s-brief-over, 0px) - var(--s-brief-over-left, 0px));
+  overflow-x: auto; scrollbar-width: none; box-shadow: var(--shadow-sm);
+}
 /* a piece that opens its sentence presses in, as Kiln's wide controls do */
 .s-brief-canvas :is([data-key^="page:"], [data-key^="table:"], [data-key^="area:"]):not(g):active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { .s-brief-canvas :is([data-key^="page:"], [data-key^="table:"], [data-key^="area:"]):active { transform: none; } }
@@ -37,8 +45,8 @@
   .s-brief-seg { display: none; }
   .s-brief-body { padding: 32px 24px 40px; }
 }
-/* phones: one at a time (Brief · Map) */
+/* phones: a website's brief and map one at a time (Brief · Map); an app's canvas stays, its brief a drawer over it */
 @media (max-width: 760px) {
   .s-brief-split { grid-template-columns: minmax(0, 1fr); }
-  .s-brief-panel[data-tab="map"] .s-brief-body, .s-brief-panel:not([data-tab="map"]) .s-brief-map { display: none; }
+  .s-brief-panel[data-tab="map"] .s-brief-split > .s-brief-body, .s-brief-panel:not([data-tab="map"]) .s-brief-split > .s-brief-map { display: none; }
 }

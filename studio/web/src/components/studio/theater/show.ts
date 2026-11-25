@@ -1,8 +1,8 @@
 /**
  * A change on the canvas is shown where it happens, by the character too (the Brief view's acts and the Build view's, views/brief-canvas.tsx `useDirector`):
  * as the change plays, its spark is thrown at the changed piece (thread/play.ts `throwSpark`: the spark the interview throws at a piece Studio writes), and
- * as it lands the character stands there: a workflow's state or move from the top of its workflow's card, beside what is being read; anything else on the
- * piece. Each view puts it there its own way (`stand`). Under reduced motion nothing is thrown and it is put there at once.
+ * as it lands the character stands there: a workflow's state or move from the top of its workflow's card, beside what is being read; the interview film's
+ * app on its name; anything else on the piece. Each view puts it there its own way (`stand`). Under reduced motion nothing is thrown and it is put there at once.
  */
 import type { CinderApi } from '@/hooks/use-cinder';
 import { readCharacter } from '@/lib/studio/character';
@@ -16,8 +16,12 @@ export const perchEl = (root: Element | null | undefined, key: string) => {
   const el = pieceEl(root, key);
   return el ? (el.matches('[data-cinder-perch]') ? el : el.querySelector<HTMLElement>('[data-cinder-perch]') ?? el) : null;
 };
-/** Where the character stands to show a change to `key`: a workflow's state or move on its workflow's card, anything else on the piece. */
-export const standOf = (key: string) => (/^(state|move):/.test(key) ? `flow:${key.split(':')[1]}` : key);
+/**
+ * Where the character stands to show a change to `key`: a workflow's state or move on its workflow's card; a part of the app's scene of the interview's film
+ * (its name, its line, a chip, its story: `intro:<part>`, no piece of their own) on the app, by its name; anything else on the piece (a part's card, a person's,
+ * a lane's head: each its own perch).
+ */
+export const standOf = (key: string) => (/^(state|move):/.test(key) ? `flow:${key.split(':')[1]}` : /^intro(:|$)/.test(key) ? 'intro' : key);
 /** Whether `el` is in the canvas's pane (`root`): the camera shows it. */
 export const inPane = (el: Element, root: Element) => {
   const r = el.getBoundingClientRect(), p = root.getBoundingClientRect();

@@ -17,10 +17,24 @@
  *
  * Everything the app says is data: it is read here into a `Hit` with every string capped, and anything else is dropped. A part's `rect` is in the
  * frame's own pixels. A Hit with no `element` is the page itself (nothing under the pointer is an element).
+ *
+ * Version 4: the app's `ready` says `v: 4` and who is signed in (`who`: their email, '' when nobody is; `route` says it too, and `who` alone when it changes
+ * on the same page), and the frame can be signed in as one of the app's demo people through the app's own sign-in, or out:
+ *
+ *   Studio → app  signIn { email, password, to?, n } | signOut { to?, n }
+ *   app → Studio  signedIn { n, ok, path?, error? } | signedOut { n, ok, path?, error? } | who { who }
+ *
+ * An answer that is ok is followed at once by the page loading afresh at `path` (then `ready` again, with the new `who`). The password is posted only to
+ * the app's own origin, never to '*'. An app built before version 4 answers neither: `signIn` then says so without asking.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type FromApp = { source?: unknown; type?: unknown; path?: unknown; v?: unknown; n?: unknown };
+type FromApp = { source?: unknown; type?: unknown; path?: unknown; v?: unknown; n?: unknown; who?: unknown };
+
+/** What signing the frame in or out came to: ok (`path`: where the app goes now, before it loads afresh), or why not (`error`, in a few words). */
+export type AccountAnswer = { ok: boolean; error?: string; path?: string };
+/** How long Studio waits for the app to sign in or out before it takes it as not answering (a dev server's first sign-in can take seconds). */
+export const SIGN_IN_MS = 15_000;
 
 export type Rect = [number, number, number, number];
 /** What the app says a part is. `tag`, `role`, `name` and `text` come from the app: capped, never HTML. */
@@ -59,6 +73,10 @@ export type FromAppMsg =
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** An address of a page of the app, as the app can be asked to go to it (the same test studio-bridge.tsx applies); anything else is not one. */
+const pathOf = (v: unknown) => (typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && v.length <= 2048 ? v : undefined);
+/** Who the app says is signed in: an email ('' for nobody), capped; undefined when it did not say (an app built before version 4). */
+const whoOf = (v: unknown) => (typeof v === 'string' ? v.slice(0, 320) : undefined);
 /** The messages that make the app draw a mark (the list is `handle`'s in studio-point.ts). */
 const POINTS = /^(aim|step|widen|pick|box|track|notes|clear|scroll|reveal)$/;
 /**
@@ -100,6 +118,29 @@ const hitOf = (m: Record<string, unknown>): Hit => {
 
 export type Bridge = ReturnType<typeof useBridge>;
 
+/**
+ * Is the app answering? A refused connection never fires a useful iframe error, so a no-cors fetch decides (null while it asks). `probe` asks again
+ * when it changes. With no `url` nothing is asked, and what it last answered stands: the page of an app that fell asleep stays, dimmed, behind its card.
+ * `keep`: while it asks again, the last answer for the same address stands (a window that asks every few seconds never blinks); else it is null until
+ * the new answer.
+ */
+export function useAnswering(url: string, probe: string, keep = false): boolean | null {
+  const key = `${url}|${probe}`;
+  const [result, setResult] = useState<{ key: string; up: boolean } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 8000);
+    fetch(url, { mode: 'no-cors', signal: ctrl.signal, cache: 'no-store' })
+      .then(() => { if (live) setResult({ key, up: true }); }, () => { if (live) setResult({ key, up: false }); })
+      .finally(() => clearTimeout(timer));
+    return () => { live = false; clearTimeout(timer); ctrl.abort(); };
+  }, [url, key]);
+  if (!url) return result?.up ?? null;
+  if (result?.key === key) return result.up;
+  return keep && result?.key.startsWith(`${url}|`) ? result.up : null;
+}
+
 /** How long Studio waits for an answer to `aim` or `pick`: after it the app is taken as one that cannot be pointed into, and the page is the target. */
 export const ANSWER_MS = 400;
 
@@ -115,10 +156,15 @@ export function useBridge(appUrl: string) {
   const [ready, setReady] = useState(false);
   const [version, setVersion] = useState(0);
   const [path, setPath] = useState<string | null>(null);
+  const [who, setWho] = useState<string | null>(null);
   const retries = useRef<ReturnType<typeof setTimeout>[]>([]);
   const heard = useRef(new Set<(m: FromAppMsg | { type: 'ready' }) => void>());
   const loaded = useRef(0);
   const seq = useRef(0);
+  /** The version the app last said, for the calls below (state is for rendering): -1 before it said anything. */
+  const said = useRef(-1);
+  /** Who is waiting for an answer to signIn or signOut, by its `n`. */
+  const waiting = useRef(new Map<number, (a: AccountAnswer) => void>());
 
   useEffect(() => {
     const on = (e: MessageEvent) => {
@@ -127,8 +173,21 @@ export function useBridge(appUrl: string) {
       if (!m || m.source !== 'studio-app' || typeof m.type !== 'string') return;
       if (m.type === 'ready' || m.type === 'route') {
         setReady(true);
-        if (typeof m.path === 'string' && m.path.startsWith('/') && !m.path.startsWith('//') && m.path.length <= 2048) setPath(m.path);   // an address of a page of the app, as the app can be asked to go to it (the same test studio-bridge.tsx applies); anything else is not one
-        if (m.type === 'ready') { setVersion(m.v === 3 ? 3 : 0); heard.current.forEach((f) => f({ type: 'ready' })); }
+        const at = pathOf(m.path);
+        if (at) setPath(at);
+        const w = whoOf(m.who);
+        if (w !== undefined) setWho(w);
+        if (m.type === 'ready') {
+          const v = num(m.v) && m.v >= 3 ? Math.min(Math.floor(m.v), 99) : 0;   // 3: it can be pointed into; 4: signed in, too; a later one does all of that
+          said.current = v;
+          setVersion(v);
+          heard.current.forEach((f) => f({ type: 'ready' }));
+        } else if (said.current < 0) said.current = 0;
+      } else if (m.type === 'who') {
+        const w = whoOf(m.who);
+        if (w !== undefined) setWho(w);
+      } else if (m.type === 'signedIn' || m.type === 'signedOut') {
+        if (num(m.n)) waiting.current.get(m.n)?.(m.ok === true ? { ok: true, path: pathOf(m.path) } : { ok: false, error: str(m.error, 300) ?? 'It did not work' });
       } else if (m.type === 'over' || m.type === 'picked') {
         if (num(m.n)) heard.current.forEach((f) => f({ type: m.type as 'over' | 'picked', n: m.n as number, hit: hitOf(m) }));
       } else if (m.type === 'rect') heard.current.forEach((f) => f({ type: 'rect', rect: rectOf(m.rect), aimed: m.aimed === true, gone: m.gone === true, clear: clearOf(m.clear) }));
@@ -142,7 +201,10 @@ export function useBridge(appUrl: string) {
     return () => window.removeEventListener('message', on);
   }, [origin]);
 
-  useEffect(() => () => retries.current.forEach(clearTimeout), []);
+  useEffect(() => () => {
+    retries.current.forEach(clearTimeout);
+    waiting.current.forEach((done) => done({ ok: false, error: 'The preview closed' }));
+  }, []);
 
   const post = useCallback((msg: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage({ source: 'studio', ...msg, ...(POINTS.test(String(msg.type)) ? ringNow() : {}) }, origin || '*');
@@ -157,7 +219,7 @@ export function useBridge(appUrl: string) {
 
   /** A new frame (another device, a reload): it has to answer again before it can be steered. */
   const setFrame = useCallback((el: HTMLIFrameElement | null) => {
-    if (frame.current !== el) { setReady(false); setVersion(0); loaded.current = 0; }
+    if (frame.current !== el) { setReady(false); setVersion(0); setWho(null); said.current = -1; loaded.current = 0; }
     frame.current = el;
   }, []);
 
@@ -172,18 +234,45 @@ export function useBridge(appUrl: string) {
     post({ ...msg, n });
   }), [listen, post]);
 
+  /**
+   * Signs the frame in or out (version 4) and resolves with the app's answer; ok: the page then loads afresh at `path`. Never sent to an app that has not
+   * said it can (it is answered at once), nor anywhere but the app's own origin (the password is in it).
+   */
+  const account = useCallback((msg: { type: 'signIn' | 'signOut' } & Record<string, unknown>) => new Promise<AccountAnswer>((resolve) => {
+    const win = frame.current?.contentWindow;
+    if (!origin || !win || said.current < 0) return resolve({ ok: false, error: 'The app has not answered yet' });
+    if (said.current < 4) return resolve({ ok: false, error: 'This app was built before Studio could sign it in: build it again to sign in from here' });
+    const n = ++seq.current;
+    const timer = setTimeout(() => done({ ok: false, error: 'The app did not answer' }), SIGN_IN_MS);
+    function done(a: AccountAnswer) { clearTimeout(timer); waiting.current.delete(n); resolve(a); }
+    waiting.current.set(n, done);
+    win.postMessage({ source: 'studio', ...msg, n }, origin);
+  }), [origin]);
+
   return {
     setFrame,
     onLoad,
     ready,
-    /** 3 once the app said it can be pointed into at any element; 0 before, and for an app built before that (the page is all it can be pointed at). */
+    /**
+     * 3 once the app said it can be pointed into at any element, 4 once it can also be signed in from here (`signIn`); 0 before, and for an app built
+     * before that (the page is all it can be pointed at).
+     */
     version,
     /** When the frame last finished loading (ms), 0 until it has. */
     loadedAt: () => loaded.current,
     /** Where the app is now, as it said (path and query), or null before it said. */
     path,
+    /** Who is signed in in the frame, as the app said: their email, '' for nobody; null before it said, and for an app built before version 4. */
+    who,
     navigate: useCallback((to: string) => post({ type: 'navigate', path: to }), [post]),
     refresh: useCallback(() => post({ type: 'refresh' }), [post]),
+    /**
+     * Signs the frame in as this person through the app's own sign-in, then the app loads `to` afresh (else the person's own first page). Resolves with
+     * the app's answer: `{ ok: false, error }` for a wrong password, an app built before version 4 or one that did not answer.
+     */
+    signIn: useCallback((email: string, password: string, to?: string) => account({ type: 'signIn', email, password, ...(to ? { to } : {}) }), [account]),
+    /** Signs the frame out, then the app loads `to` afresh (else its home). */
+    signOut: useCallback((to?: string) => account({ type: 'signOut', ...(to ? { to } : {}) }), [account]),
     post,
     listen,
     ask,

@@ -1,0 +1,1709 @@
+{
+  "version": 2,
+  "app": {"name": "healthcaremanagementsoftwarestudio", "title": "ClinicCare", "description": "Runs a clinic day to day: patient records, appointment booking, consultation notes and billing for patients, doctors, front desk and managers.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5816, "apiPort": 5817}},
+  "backend": {
+    "roles": [
+      {"name": "MANAGER", "label": "Clinic manager", "staff": true, "description": "Runs the clinic: invites staff, oversees appointments and billing."},
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Books and checks in patients, issues invoices and records payments."},
+      {"name": "DOCTOR", "label": "Doctor", "staff": true, "description": "Sees patients and writes consultation notes."},
+      {"name": "PATIENT", "label": "Patient", "staff": false, "description": "Books visits, sees their own appointments, notes summary and invoices."}
+    ],
+    "scopes": [
+      {"role": "PATIENT", "principal": "PatientProfile", "userField": "user", "entities": [
+        {"entity": "Appointment", "via": "patient"},
+        {"entity": "Consultation", "via": "patient"},
+        {"entity": "Invoice", "via": "patient"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "PatientProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "dateOfBirth": "date", "gender": {"values": ["FEMALE", "MALE", "OTHER"], "optional": true}, "allergies": "text?", "emergencyContact": "string?", "insuranceNumber": "string?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PAT-", "pad": 5, "start": 1},
+        "api": {"list": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "detail": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "create": "MANAGER|FRONT_DESK|DOCTOR", "update": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "delete": "MANAGER|FRONT_DESK|DOCTOR"},
+        "attachments": true,
+        "ui": {
+          "list": ["reference", "fullName", "email", "phone", "dateOfBirth"],
+          "form": ["fullName", "email", "phone", "dateOfBirth", "gender", "allergies", "emergencyContact", "insuranceNumber", "user"],
+          "search": ["fullName", "reference", "email"]
+        },
+        "detail": {"include": {
+          "appointments": ["reference", "startsAt", "state"],
+          "consultations": ["reference", "diagnosis", "followUpOn"],
+          "invoices": ["reference", "amount", "state"]
+        }}
+      },
+      {
+        "model": "Practitioner",
+        "label": ["fullName"],
+        "fields": {"fullName": "string!unique", "specialty": "string", "email": "email", "consultationFee": "money=50", "active": "boolean=true", "lastAppointmentAt": "datetime?"},
+        "system": ["lastAppointmentAt"],
+        "api": {"list": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "detail": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["fullName", "specialty", "consultationFee", "active"], "form": ["fullName", "specialty", "email", "consultationFee", "active"], "search": ["fullName", "specialty"]},
+        "detail": {"include": {"appointments": ["reference", "startsAt", "state"]}}
+      },
+      {
+        "model": "Appointment",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "patient": {"relation": "PatientProfile", "onDelete": "Restrict", "inverse": "appointments"},
+          "doctor": {"relation": "Practitioner", "onDelete": "Restrict", "inverse": "appointments"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=30",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "reason": "text",
+          "checkedInAt": "datetime?",
+          "inConsultationAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "noShowAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "checkedInAt", "inConsultationAt", "completedAt", "cancelledAt", "noShowAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "APT-", "pad": 5, "start": 1},
+        "api": {"list": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "detail": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "create": "PATIENT", "update": "PATIENT", "delete": "PATIENT"},
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"]}, "then": [
+              {"update": "Practitioner", "where": {"id": "$row.doctor"}, "set": {"lastAppointmentAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Appointment",
+                "where": {"doctor": "$row.doctor", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "The doctor already has a visit at that time.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"]}, "then": [
+              {"update": "Practitioner", "where": {"id": "$row.doctor"}, "set": {"lastAppointmentAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Appointment",
+                "where": {"doctor": "$row.doctor", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "The doctor already has a visit at that time.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "patient", "doctor", "startsAt", "durationMinutes", "state"], "form": ["patient", "doctor", "startsAt", "durationMinutes", "reason"], "search": ["reference", "reason"], "dateField": "startsAt"},
+        "detail": {"include": {"consultation": ["reference", "diagnosis"], "invoice": ["reference", "amount", "state"]}}
+      },
+      {
+        "model": "Consultation",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "appointment": {"relation": "Appointment", "onDelete": "Restrict", "unique": true, "inverse": "consultation"},
+          "patient": {"relation": "PatientProfile", "onDelete": "Restrict", "inverse": "consultations"},
+          "symptoms": "text?",
+          "diagnosis": "text",
+          "prescription": "text?",
+          "followUpOn": "date?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "CON-", "pad": 5, "start": 1},
+        "api": {"list": "DOCTOR|MANAGER|PATIENT", "detail": "DOCTOR|MANAGER|PATIENT", "create": "DOCTOR", "update": "DOCTOR"},
+        "attachments": true,
+        "ui": {"list": ["reference", "patient", "appointment", "diagnosis", "followUpOn"], "form": ["appointment", "patient", "symptoms", "diagnosis", "prescription", "followUpOn"], "search": [
+          "reference",
+          "diagnosis"
+        ]}
+      },
+      {
+        "model": "Invoice",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "appointment": {"relation": "Appointment", "onDelete": "Restrict", "unique": true, "inverse": "invoice"},
+          "patient": {"relation": "PatientProfile", "onDelete": "Restrict", "inverse": "invoices"},
+          "issuedOn": "datetime=now",
+          "amount": "money=50",
+          "paymentMethod": {"values": ["CARD", "CASH", "INSURANCE"], "optional": true},
+          "paidAt": "datetime?",
+          "voidAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "paidAt", "voidAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "INV-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|MANAGER|PATIENT", "detail": "FRONT_DESK|MANAGER|PATIENT", "create": "FRONT_DESK|MANAGER", "update": "FRONT_DESK|MANAGER"},
+        "invariants": [{"test": {"$row.amount": {"gte": 0}}, "message": "The amount cannot be negative."}],
+        "ui": {"list": ["reference", "patient", "issuedOn", "amount", "paymentMethod", "state"], "form": ["appointment", "patient", "amount", "paymentMethod"], "search": ["reference"], "dateField": "issuedOn"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "PATIENT", "invite": {"by": "MANAGER", "roles": "FRONT_DESK|DOCTOR|MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "MANAGER"}
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "ibm-plex-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "ClinicCare", "tagline": "Every visit, from card to receipt", "logoIcon": "Stethoscope"},
+    "design": {
+      "colors": {"background": "#E2EDE7", "foreground": "#0F1A15", "primary": "#A8300A", "primaryForeground": "#FFFFFF", "card": "#F9FCFA", "muted": "#D2E0D9", "mutedForeground": "#42524B", "accent": "#A8300A", "border": "#BCCEC5", "dark": {
+        "background": "#15171A",
+        "foreground": "#EEF0F1",
+        "primary": "#FF6A45",
+        "primaryForeground": "#1A0A05",
+        "card": "#1E2125",
+        "muted": "#272B30",
+        "mutedForeground": "#A9B0B7",
+        "accent": "#FF6A45",
+        "border": "#353A40"
+      }},
+      "typography": {"heading": "zilla-slab", "body": "ibm-plex-sans", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"whisperBox": "bg-card border border-border rounded-xl shadow-sm", "whisperRule": "border-b border-border", "tightHeadline": "font-bold tracking-tight text-foreground", "warmBand": "bg-muted text-foreground", "quietText": "text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "figureLine": "text-title font-bold tracking-tight text-foreground", "pageSheet": "bg-card border border-border rounded-xl", "actionLink": "text-primary font-medium hover:underline", "softButton": "bg-muted text-foreground rounded-md font-medium", "metricCard": "bg-card border border-border rounded-xl shadow-sm"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-bold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "cards", "parts": {"root": "bg-transparent", "row": "border-b border-dashed border-border"}},
+        "tabs": {"variant": "segmented", "parts": {"list": "bg-muted", "tab": "font-medium"}},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "font-heading font-bold text-foreground",
+          "header": "font-heading text-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-md",
+          "laneHead": "font-heading font-bold text-foreground"
+        }},
+        "chart": {"variant": "split", "parts": {"title": "font-heading font-bold text-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "text", "face": "circle", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted rounded-xl",
+          "card": "bg-card border border-dashed border-border rounded-lg",
+          "columnTitle": "font-heading font-bold"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-md",
+          "lane": "border-b border-dashed border-border"
+        }},
+        "attachments": {"variant": "grid", "parts": {
+          "tile": "bg-card border border-border rounded-lg",
+          "name": "text-foreground font-medium"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border rounded-xl",
+          "itemTitle": "font-heading font-bold text-foreground"
+        }},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"MANAGER": "manager-today", "FRONT_DESK": "desk-schedule", "DOCTOR": "doctor-queue", "PATIENT": "patient-home"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "mobileNav", "show": "always", "side": "right", "label": "Menu", "account": true, "theme": true, "links": [{"label": "Sign in", "to": "sign-in", "when": "signedOut"}]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 py-10 grid gap-6 md:grid-cols-3 items-start", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {
+                "el": "footerLinks",
+                "variant": "list",
+                "columns": [
+                  {"title": "ClinicCare", "lines": [
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                    {"label": "New patient? Create an account", "to": "sign-up", "when": "signedOut"}
+                  ]}
+                ],
+                "class": "text-sm"
+              },
+              {"el": "p", "class": "text-sm text-muted-foreground md:text-right", "text": "Patients, visits, notes and invoices for one clinic."}
+            ]}
+          ]}
+        ]
+      }},
+      "manage": {"layout": "console", "access": "MANAGER", "basePath": "/manage", "home": "manager-today", "menu": "manage", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background",
+        "main": "w-full",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-dashed border-border bg-card", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex-1 min-w-0 overflow-hidden", "children": [{"el": "breadcrumbs", "variant": "slash"}]},
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3 text-xs uppercase tracking-widest text-muted-foreground", "children": [
+              {"el": "span", "text": "ClinicCare · Clinic manager"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "FRONT_DESK", "basePath": "/desk", "home": "desk-schedule", "menu": "desk", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background",
+        "main": "max-w-6xl mx-auto w-full px-6 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-dashed border-border bg-card", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto w-full px-6 py-3 flex items-center justify-between gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-5 min-w-0", "children": [
+                {"el": "brand", "variant": "inline", "label": "Front desk"},
+                {"el": "breadcrumbs", "variant": "chevron", "class": "quietText text-sm min-w-0"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "signedOut": "links", "theme": true}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto w-full px-6 py-4 flex items-center justify-between gap-4 text-xs uppercase tracking-widest quietText", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Front desk · APT, PAT, INV"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "clinic": {"layout": "console", "access": "DOCTOR", "basePath": "/doctor", "home": "doctor-queue", "menu": "clinic", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "whisperRule border-b border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3 max-w-7xl mx-auto w-full", "children": [
+              {"el": "div", "class": "flex items-center gap-5 min-w-0", "children": [
+                {"el": "brand", "variant": "inline", "label": "Consulting room", "home": "doctor-queue"},
+                {"el": "breadcrumbs", "variant": "chevron", "class": "hidden sm:block min-w-0"},
+                {"el": "breadcrumbs", "variant": "back", "class": "sm:hidden"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "theme": true, "label": "Dr. account"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-4", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto flex items-center justify-between gap-4 text-xs quietText", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Consulting room · notes stay with the visit"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "me": {"layout": "account", "access": "PATIENT", "basePath": "/me", "home": "patient-home", "menu": "me", "chrome": {
+        "frame": "tabbar",
+        "class": "bg-background",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "me", "label": "My care", "children": [
+            {"el": "brand", "variant": "stacked", "class": "font-bold tracking-tight"},
+            {"el": "mobileNav", "show": "always", "side": "right", "label": "Account", "account": true, "children": [
+              {"el": "accountMenu", "variant": "text", "panel": "sheet", "signedOut": "links", "side": "right"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t border-dashed border-border px-6 py-3 text-xs uppercase tracking-widest text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Every visit, from card to receipt"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "MANAGER|FRONT_DESK|DOCTOR|PATIENT", "page": "patient-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "Stethoscope"}],
+      "byRole": {"MANAGER": [{"label": "Your settings", "page": "manager-profile", "icon": "ShieldCheck"}], "FRONT_DESK": [{"label": "Your settings", "page": "desk-profile", "icon": "KeyRound"}], "DOCTOR": [{"label": "Your settings", "page": "doctor-profile", "icon": "BadgeCheck"}], "PATIENT": [
+        {"label": "My details", "page": "patient-details", "icon": "HeartPulse"},
+        {"label": "Your settings", "page": "patient-profile", "icon": "Settings"}
+      ]}
+    }},
+    "footer": {"note": "© ClinicCare"},
+    "menus": {
+      "manage": [
+        {"label": "Clinic", "items": [
+          {"label": "Visits", "page": "manager-appointments", "icon": "CalendarDays", "badge": {"entity": "Appointment", "states": ["BOOKED"]}},
+          {"label": "Patients", "page": "manager-patients", "icon": "Users"},
+          {"label": "Doctors", "page": "manager-doctors", "icon": "Stethoscope"},
+          {"label": "Consultation notes", "page": "manager-consultations", "icon": "ClipboardList"}
+        ]},
+        {"label": "Money and people", "items": [
+          {"label": "Invoices", "page": "manager-invoices", "icon": "Receipt", "badge": {"entity": "Invoice", "states": ["ISSUED"]}},
+          {"label": "Reports", "page": "manager-reports", "icon": "ChartColumn"},
+          {"label": "People", "page": "manager-people", "icon": "UserCog"},
+          {"label": "Notifications", "page": "manager-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Front desk", "items": [
+          {"label": "Visits", "page": "desk-appointments", "icon": "CalendarDays", "badge": {"entity": "Appointment", "states": ["BOOKED"]}},
+          {"label": "Book a visit", "page": "desk-book", "icon": "CalendarPlus"},
+          {"label": "Patients", "page": "desk-patients", "icon": "Users"},
+          {"label": "Add a patient", "page": "desk-patient-new", "icon": "UserPlus"},
+          {"label": "Doctors", "page": "desk-doctors", "icon": "Stethoscope"},
+          {"label": "Invoices", "page": "desk-invoices", "icon": "Receipt", "badge": {"entity": "Invoice", "states": ["ISSUED"]}},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "clinic": [
+        {"label": "Consulting room", "items": [
+          {"label": "Visits", "page": "doctor-appointments", "icon": "CalendarDays"},
+          {"label": "Patients", "page": "doctor-patients", "icon": "Users"},
+          {"label": "My notes", "page": "doctor-consultations", "icon": "ClipboardList"},
+          {"label": "Write a note", "page": "doctor-consultation-new", "icon": "PenLine"},
+          {"label": "Doctors", "page": "doctor-doctors", "icon": "Stethoscope"},
+          {"label": "Notifications", "page": "doctor-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "me": [
+        {"label": "My care", "items": [
+          {"label": "My visits", "page": "patient-appointments", "icon": "CalendarDays"},
+          {"label": "Book a visit", "page": "patient-book", "icon": "CalendarPlus"},
+          {"label": "Doctors", "page": "patient-doctors", "icon": "Stethoscope"},
+          {"label": "My notes", "page": "patient-notes", "icon": "ClipboardList"},
+          {"label": "My invoices", "page": "patient-invoices", "icon": "Receipt", "badge": {"entity": "Invoice", "states": ["ISSUED"]}},
+          {"label": "Notifications", "page": "patient-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"PatientProfile": {"name": "Patient", "plural": "Patients", "icon": "User"}, "Practitioner": {"name": "Doctor", "plural": "Doctors", "icon": "Stethoscope"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarDays"}, "Consultation": {"name": "Consultation note", "plural": "Consultation notes", "icon": "ClipboardList"}, "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      }},
+      "states": {
+        "appointmentFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "UserCheck"}, "IN_CONSULTATION": {"text": "In consultation", "tone": "warning", "icon": "Stethoscope"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}},
+        "invoiceFlow": {"ISSUED": {"text": "Unpaid", "tone": "warning", "icon": "Receipt"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "VOID": {"text": "Void", "tone": "muted", "icon": "Ban"}}
+      },
+      "enums": {"Invoice.paymentMethod": {
+        "CARD": {"text": "Card", "icon": "CreditCard"},
+        "CASH": {"text": "Cash", "icon": "Banknote"},
+        "INSURANCE": {"text": "Insurance", "icon": "ShieldPlus"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center justify-center px-6 py-12", "children": [
+          {"el": "section", "class": "w-full max-w-sm", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "mt-10", "children": [{"el": "use", "view": "pulseLine"}]},
+            {"el": "h1", "class": "@tightHeadline text-title mt-3", "text": "Sign in to ClinicCare"},
+            {"el": "p", "class": "@quietText mt-2", "text": "Every visit, from card to receipt. Use the email and password you registered with."},
+            {"el": "div", "class": "@whisperBox mt-8 p-6", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "mt-4 w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "p", "class": "@quietText mt-6 text-sm", "children": [
+              "New patient? ",
+              {"el": "a", "class": "@actionLink", "to": "sign-up", "text": "Create your account"},
+              ". Staff accounts are set up by the clinic manager."
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your patient account", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-muted flex items-center justify-center px-6 py-12", "children": [
+          {"el": "section", "class": "w-full max-w-md", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "mt-8", "children": [{"el": "use", "view": "appointmentSlip"}]},
+            {"el": "h1", "class": "@tightHeadline text-title mt-3", "text": "Create your patient account"},
+            {"el": "div", "class": "@whisperBox mt-6 p-6", "children": [
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "patient-home", "toast": "Welcome to ClinicCare."}}
+            ]},
+            {"el": "p", "class": "@quietText mt-4 text-sm", "text": "This creates your account and your patient file, so you can book visits and see your notes and invoices."},
+            {"el": "p", "class": "@quietText mt-3 text-sm", "children": [
+              "Already registered? ",
+              {"el": "a", "class": "@actionLink", "to": "sign-in", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-today", "surface": "manage", "path": "/manage", "title": "Clinic today", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+          {"el": "pageHeader", "title": "Clinic today", "eyebrow": "{date:$now}", "lead": "Visits, money owed and who is carrying the day."},
+          {"el": "use", "view": "pulseLine"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Visits today", "entity": "Appointment", "period": "today", "to": {"page": "manager-appointments"}},
+          {"label": "Waiting for check-in", "entity": "Appointment", "state": ["BOOKED"], "to": {"page": "manager-appointments"}},
+          {"label": "Unpaid invoices", "entity": "Invoice", "state": ["ISSUED"], "to": {"page": "manager-invoices"}},
+          {"label": "Unpaid total", "entity": "Invoice", "state": ["ISSUED"], "metric": "sum.amount", "format": "money"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "chart", "source": {"entity": "Appointment", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 8, "title": "Visits by week", "compare": true, "variant": "card"}
+          ]},
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Doctor workload"},
+            {"el": "each", "tag": "div", "class": "mt-4", "source": {"entity": "Practitioner", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 30}, "as": "d", "empty": [{"el": "p", "class": "@quietText", "text": "No doctors are accepting patients. Add one from Doctors."}], "children": [
+              {"el": "a", "class": "@ruledRow py-3 border-dashed", "to": {"page": "manager-doctor", "params": {"id": "$d.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$d.fullName}"},
+                  {"el": "span", "class": "block text-sm @quietText", "text": "{$d.specialty}"}
+                ]},
+                {"el": "span", "class": "flex items-baseline gap-1", "children": [
+                  {"el": "stat", "class": "text-title font-bold tabular-nums", "source": {
+                    "entity": "Appointment",
+                    "period": "today",
+                    "filter": {"where": {"doctor": "$d"}}
+                  }},
+                  {"el": "span", "class": "text-sm @quietText", "text": "today"}
+                ]}
+              ]}
+            ]},
+            {"el": "a", "class": "@actionLink mt-4 inline-block", "to": "manager-doctors", "text": "All doctors"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-2", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between @whisperRule pb-3", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Today's visits"},
+              {"el": "a", "class": "@actionLink text-sm", "to": "manager-appointments", "text": "All visits"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Appointment", "range": {"days": 1}, "sort": "startsAt:asc", "limit": 20},
+              "as": "a",
+              "empty": [
+                {"el": "div", "class": "mt-4", "children": [
+                  {"el": "emptyState", "variant": "dashed", "title": "No visits today", "text": "Bookings made by patients and the front desk will show up here.", "action": {"label": "See all visits", "to": "manager-appointments"}}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "flex items-center gap-5 py-4 border-b border-dashed border-border", "children": [
+                  {"el": "a", "class": "flex flex-1 items-center gap-5", "to": {"page": "manager-appointment", "params": {"id": "$a.id"}}, "children": [
+                    {"el": "span", "class": "text-title font-bold tabular-nums w-20 shrink-0", "text": "{time:$a.startsAt}"},
+                    {"el": "span", "class": "flex-1", "children": [
+                      {"el": "strong", "text": "{$a.patient.fullName}"},
+                      {"el": "span", "class": "block text-sm @quietText", "text": "{$a.doctor.fullName} · {$a.reason} · {$a.durationMinutes} min"}
+                    ]}
+                  ]},
+                  {"el": "status", "value": "$a.state", "size": "sm"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between @whisperRule pb-3", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Unpaid invoices"},
+              {"el": "a", "class": "@actionLink text-sm", "to": "manager-invoices", "text": "All invoices"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Invoice", "filter": {"state": ["ISSUED"]}, "sort": "issuedOn:asc", "limit": 20},
+              "as": "i",
+              "empty": [
+                {"el": "div", "class": "mt-4", "children": [
+                  {"el": "emptyState", "variant": "dashed", "title": "Nothing owed", "text": "Every issued invoice has been paid or voided."}
+                ]}
+              ],
+              "children": [
+                {"el": "a", "class": "flex items-center gap-5 py-4 border-b border-dashed border-border", "to": {"page": "manager-invoice", "params": {"id": "$i.id"}}, "children": [
+                  {"el": "span", "class": "text-title font-bold tabular-nums w-28 shrink-0 text-primary", "text": "{money:$i.amount}"},
+                  {"el": "span", "class": "flex-1", "children": [
+                    {"el": "strong", "text": "{$i.patient.fullName}"},
+                    {"el": "span", "class": "block text-sm @quietText", "text": "{$i.reference} · issued {date:$i.issuedOn}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12", "label": "Sections", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground mb-6", "text": "Sections"},
+          {"el": "launcher", "variant": "tiles"}
+        ]}
+      ]},
+      {"id": "manager-appointments", "surface": "manage", "path": "/manage/appointments", "title": "Appointments", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every visit booked at the clinic"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Appointment",
+          "titleField": "reference",
+          "fields": ["patient", "doctor", "startsAt"],
+          "rowLink": {"page": "manager-appointment"},
+          "sort": "startsAt:desc"
+        }}
+      ]},
+      {"id": "manager-appointment", "surface": "manage", "path": "/manage/appointments/[id]", "title": "Appointment", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "manager-appointments", "label": "Appointments"}, "title": "{$page.r.reference}", "lead": "A visit, its note and its bill", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "consultation",
+            "columns": ["reference", "diagnosis"],
+            "title": "Consultation"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoice",
+            "columns": ["reference", "amount", "state"],
+            "title": "Invoice"
+          }},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "manager-patients", "surface": "manage", "path": "/manage/patients", "title": "Patients", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone registered with the clinic"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "PatientProfile",
+          "titleField": "reference",
+          "fields": ["fullName", "email", "phone"],
+          "rowLink": {"page": "manager-patient"}
+        }}
+      ]},
+      {"id": "manager-patient", "surface": "manage", "path": "/manage/patients/[id]", "title": "Patient file", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "PatientProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "manager-patients", "label": "Patients"}, "title": "{$page.r.fullName}", "lead": "Profile, visits, notes and bills of one patient"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Appointments"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "consultations",
+            "columns": ["reference", "diagnosis", "followUpOn"],
+            "title": "Consultations"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoices",
+            "columns": ["reference", "amount", "state"],
+            "title": "Invoices"
+          }}
+        ]}
+      ]},
+      {"id": "manager-doctors", "surface": "manage", "path": "/manage/doctors", "title": "Doctors", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who sees patients here, and at what fee", "actions": [{"label": "New practitioner", "to": "manager-doctor-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Practitioner",
+          "titleField": "fullName",
+          "fields": ["specialty", "consultationFee", "active"],
+          "rowLink": {"page": "manager-doctor"}
+        }}
+      ]},
+      {"id": "manager-doctor", "surface": "manage", "path": "/manage/doctors/[id]", "title": "Doctor", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "Practitioner", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "manager-doctors", "label": "Doctors"}, "title": "{$page.r.fullName}", "lead": "A doctor and their visits"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Appointments"
+          }}
+        ]}
+      ]},
+      {"id": "manager-doctor-new", "surface": "manage", "path": "/manage/doctors/new", "title": "Add a doctor", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "manager-doctors", "label": "Doctors"}, "lead": "Add a doctor to the clinic"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Practitioner",
+            "mode": "create",
+            "fields": ["fullName", "specialty", "email", "consultationFee", "active"],
+            "onSuccess": {"page": "manager-doctors"}
+          }}
+        ]}
+      ]},
+      {"id": "manager-invoices", "surface": "manage", "path": "/manage/invoices", "title": "Invoices", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What the clinic has billed and collected"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Invoice",
+          "titleField": "reference",
+          "fields": ["patient", "issuedOn", "amount"],
+          "rowLink": {"page": "manager-invoice"},
+          "sort": "issuedOn:desc"
+        }}
+      ]},
+      {"id": "manager-invoice", "surface": "manage", "path": "/manage/invoices/[id]", "title": "Invoice", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "manager-invoices", "label": "Invoices"}, "title": "{$page.r.reference}", "lead": "A bill for one visit", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "invoiceFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "invoiceFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "manager-consultations", "surface": "manage", "path": "/manage/notes", "title": "Consultation notes", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What doctors recorded after visits"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Consultation",
+          "titleField": "reference",
+          "fields": ["patient", "appointment", "diagnosis"],
+          "rowLink": {"page": "manager-consultation"}
+        }}
+      ]},
+      {"id": "manager-consultation", "surface": "manage", "path": "/manage/notes/[id]", "title": "Consultation note", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "Consultation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "manager-consultations", "label": "Consultation notes"}, "title": "{$page.r.reference}", "lead": "One doctor's note on one visit"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"}
+        ]}
+      ]},
+      {"id": "manager-reports", "surface": "manage", "path": "/manage/reports", "title": "Reports", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "pulseLine"},
+          {"el": "pageHeader", "eyebrow": "Clinic manager", "title": "Reports", "lead": "How busy the clinic is by week, and what the visits have earned by month."}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Visits this month", "entity": "Appointment", "period": "30d", "compare": true, "to": {"page": "manager-appointments"}},
+          {"label": "No-shows this month", "entity": "Appointment", "state": ["NO_SHOW"], "period": "30d"},
+          {"label": "Cancelled this month", "entity": "Appointment", "state": ["CANCELLED"], "period": "30d"},
+          {"label": "Collected this month", "entity": "Invoice", "state": ["PAID"], "metric": "sum.amount", "period": "30d", "format": "money", "compare": true},
+          {"label": "Unpaid", "entity": "Invoice", "state": ["ISSUED"], "metric": "sum.amount", "format": "money", "to": {"page": "manager-invoices"}}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Clinic activity"},
+            {"el": "p", "class": "quietText", "text": "Visits by week, and how many ended in a no-show or a cancellation."},
+            {"el": "chart", "source": {"entity": "Appointment", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 12, "mark": "column", "title": "Visits per week", "compare": true},
+            {"el": "a", "class": "actionLink", "to": "manager-appointments", "text": "Open all appointments"}
+          ]},
+          {"el": "div", "class": "space-y-4 border-l border-dashed border-border lg:pl-8", "children": [
+            {"el": "h3", "class": "text-lg font-bold text-foreground", "text": "Visits per doctor"},
+            {"el": "chart", "source": {"entity": "Appointment", "limit": 100}, "type": "bars", "group": "doctor", "title": "Visits per doctor"},
+            {"el": "h3", "class": "text-lg font-bold text-foreground pt-4", "text": "No-shows and cancellations"},
+            {"el": "chart", "source": {"entity": "Appointment", "limit": 100}, "type": "bars", "group": "state", "title": "Visits by outcome"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-10 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Revenue"},
+            {"el": "p", "class": "quietText", "text": "Invoiced, collected and still unpaid, month by month."},
+            {"el": "a", "class": "actionLink", "to": "manager-invoices", "text": "Open all invoices"}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 space-y-6", "children": [
+            {"el": "chart", "source": {"entity": "Invoice", "filter": {"state": ["ISSUED", "PAID"]}, "limit": 100}, "field": "amount", "date": "issuedOn", "by": "month", "periods": 12, "mark": "column", "format": "money", "title": "Invoiced by month", "compare": true},
+            {"el": "chart", "source": {"entity": "Invoice", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "amount", "date": "paidAt", "by": "month", "periods": 12, "mark": "area", "format": "money", "title": "Collected by month"},
+            {"el": "chart", "source": {"entity": "Invoice", "filter": {"state": ["ISSUED"]}, "limit": 100}, "field": "amount", "date": "issuedOn", "by": "month", "periods": 12, "mark": "line", "format": "money", "title": "Unpaid, by month of issue"}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-people", "surface": "manage", "path": "/manage/people", "title": "People", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "STAFF", "title": "People", "lead": "Front desk and doctors who can sign in to ClinicCare, and the invitations still waiting."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Staff accounts"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Change a role, pause an account, send a password reset or sign someone out everywhere."},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Invitations"},
+          {"el": "p", "class": "@quietText", "text": "Invite a new front desk colleague or doctor with the Invite button above the account list. They get an emailed link to choose a password; pending invitations are listed with the accounts and can be followed up there."}
+        ]}
+      ]},
+      {"id": "manager-profile", "surface": "manage", "path": "/manage/profile", "title": "Your settings", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "MANAGER", "title": "Your settings", "lead": "Sign-in details and security for your manager account."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Password and email"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Change your password and the email you sign in with. Two-step sign-in is required for managers."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Close account"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Closing your manager account asks you to confirm first."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "manager-inbox", "surface": "manage", "path": "/manage/inbox", "title": "Notifications", "roles": "MANAGER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-schedule", "surface": "desk", "path": "/desk", "title": "Today's schedule", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk", "title": "Today's schedule", "lead": "Every doctor's day in one row. Check patients in as they arrive."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Waiting to arrive", "entity": "Appointment", "state": ["BOOKED"], "period": "today", "to": {"page": "desk-appointments"}},
+          {"label": "In the waiting room", "entity": "Appointment", "state": ["CHECKED_IN"], "period": "today"},
+          {"label": "Unpaid invoices", "entity": "Invoice", "state": ["ISSUED"], "to": {"page": "desk-invoices"}}
+        ]},
+        {"el": "schedule", "variant": "timeline", "view": "day", "source": {"entity": "Appointment", "limit": 100}, "start": "startsAt", "end": "endsAt", "resource": "doctor", "laneSource": {"entity": "Practitioner"}, "laneTitle": "fullName", "laneNote": "specialty", "skip": ["CANCELLED", "NO_SHOW"], "open": 8, "close": 19, "as": "a", "title": "{$a.patient.fullName}", "subtitle": "{$a.reason}", "to": {"page": "desk-appointment", "params": {"id": "$a.id"}}, "live": 30, "class": "mt-8"},
+        {"el": "section", "class": "mt-12 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "Still to check in"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 30},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "Nobody is waiting to arrive", "text": "Book a visit for a patient and it shows up here.", "action": {"label": "Book a visit", "to": "desk-book"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow py-4", "children": [
+                  {"el": "a", "to": {"page": "desk-appointment", "params": {"id": "$a.id"}}, "class": "flex items-baseline gap-4", "children": [
+                    {"el": "span", "class": "text-title font-bold tabular-nums", "text": "{time:$a.startsAt}"},
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$a.patient.fullName}"},
+                      {"el": "span", "class": "@quietText block text-sm", "text": "{$a.doctor.fullName} · {$a.reason}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex gap-2", "children": [
+                    {"el": "button", "action": {"transition": "appointmentFlow.checkIn", "record": "$a"}, "text": "Check in", "pendingText": "Checking in…", "class": "bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-sm font-medium"},
+                    {"el": "button", "action": {"transition": "appointmentFlow.markNoShow", "record": "$a"}, "text": "No-show", "pendingText": "Marking…", "class": "@softButton px-3 py-1.5 text-sm"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "chart", "source": {"entity": "Appointment", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 8, "mark": "column", "title": "Visits per week", "variant": "card"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline mb-4", "text": "Sections"},
+          {"el": "launcher", "menu": "desk", "variant": "tiles"}
+        ]}
+      ]},
+      {"id": "desk-appointments", "surface": "desk", "path": "/desk/appointments", "title": "Appointments", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every visit, past and coming", "actions": [{"label": "New appointment", "to": "desk-book", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Appointment",
+          "titleField": "reference",
+          "fields": ["patient", "doctor", "startsAt"],
+          "rowLink": {"page": "desk-appointment"},
+          "sort": "startsAt:desc"
+        }}
+      ]},
+      {"id": "desk-appointment", "surface": "desk", "path": "/desk/appointments/[id]", "title": "Appointment", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-appointments", "label": "Appointments"}, "title": "{$page.r.reference}", "lead": "A visit and what to do with it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "consultation",
+            "columns": ["reference", "diagnosis"],
+            "title": "Consultation"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoice",
+            "columns": ["reference", "amount", "state"],
+            "title": "Invoice"
+          }},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "desk-book", "surface": "desk", "path": "/desk/appointments/new", "title": "Book an appointment", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-appointments", "label": "Appointments"}, "lead": "Pick patient, doctor and time"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Appointment",
+            "mode": "create",
+            "fields": ["patient", "doctor", "startsAt", "durationMinutes", "reason"],
+            "onSuccess": {"page": "desk-appointments"}
+          }}
+        ]}
+      ]},
+      {"id": "desk-patients", "surface": "desk", "path": "/desk/patients", "title": "Patients", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Find a patient", "actions": [{"label": "New patient profile", "to": "desk-patient-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "PatientProfile",
+          "titleField": "reference",
+          "fields": ["fullName", "email", "phone"],
+          "rowLink": {"page": "desk-patient"}
+        }}
+      ]},
+      {"id": "desk-patient", "surface": "desk", "path": "/desk/patients/[id]", "title": "Patient file", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "PatientProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-patients", "label": "Patients"}, "title": "{$page.r.fullName}", "lead": "Contact details, visits and bills"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Appointments"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "consultations",
+            "columns": ["reference", "diagnosis", "followUpOn"],
+            "title": "Consultations"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoices",
+            "columns": ["reference", "amount", "state"],
+            "title": "Invoices"
+          }}
+        ]}
+      ]},
+      {"id": "desk-patient-new", "surface": "desk", "path": "/desk/patients/new", "title": "Add a patient", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-patients", "label": "Patients"}, "lead": "Register a new patient"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "PatientProfile",
+            "mode": "create",
+            "fields": ["fullName", "email", "phone", "dateOfBirth", "gender", "allergies", "emergencyContact", "insuranceNumber", "user"],
+            "onSuccess": {"page": "desk-patients"}
+          }}
+        ]}
+      ]},
+      {"id": "desk-doctors", "surface": "desk", "path": "/desk/doctors", "title": "Doctors", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is seeing patients"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Practitioner",
+          "titleField": "fullName",
+          "fields": ["specialty", "consultationFee", "active"]
+        }}
+      ]},
+      {"id": "desk-invoices", "surface": "desk", "path": "/desk/invoices", "title": "Invoices", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is waiting to be paid"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Invoice",
+          "titleField": "reference",
+          "fields": ["patient", "issuedOn", "amount"],
+          "rowLink": {"page": "desk-invoice"},
+          "sort": "issuedOn:desc"
+        }}
+      ]},
+      {"id": "desk-invoice", "surface": "desk", "path": "/desk/invoices/[id]", "title": "Invoice", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-invoices", "label": "Invoices"}, "title": "{$page.r.reference}", "lead": "Take payment for one visit", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "invoiceFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "invoiceFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your settings", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk", "title": "Your settings", "lead": "Your sign-in, your devices and your account."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Your account"},
+          {"el": "p", "class": "@quietText mt-1", "text": "Change your email and password, and close your account if needed."},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Two-step sign-in"},
+          {"el": "p", "class": "@quietText mt-1", "text": "Turn two-step sign-in on or off to protect the front desk account. It is set up in the Security section above, with an authenticator app."}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietText mt-1 mb-4", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/inbox", "title": "Notifications", "roles": "FRONT_DESK", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "doctor-queue", "surface": "clinic", "path": "/doctor", "title": "My patients today", "roles": "DOCTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Consulting room", "title": "My patients today", "lead": "Who is waiting, who is with you, and what is left to write up.", "variant": "split"},
+        {"el": "use", "view": "pulseLine"},
+        {"el": "figures", "variant": "lead", "class": "mt-8", "items": [
+          {"label": "Waiting to be seen", "entity": "Appointment", "state": ["CHECKED_IN"], "to": {"page": "doctor-appointments"}},
+          {"label": "In consultation", "entity": "Appointment", "state": ["IN_CONSULTATION"]},
+          {"label": "Completed this week", "entity": "Appointment", "state": ["COMPLETED"], "period": "7d", "compare": true}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-10", "children": [
+          {"el": "chart", "source": {"entity": "Appointment", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 8, "title": "Visits by week", "variant": "split", "mark": "area"}
+        ]},
+        {"el": "h2", "class": "@tightHeadline text-title mt-12 mb-3", "text": "The queue"},
+        {
+          "el": "board",
+          "variant": "list",
+          "source": {"entity": "Appointment", "filter": {"state": ["CHECKED_IN", "IN_CONSULTATION"]}, "limit": 50},
+          "as": "p",
+          "title": "{time:$p.startsAt} · {$p.patient.fullName}",
+          "subtitle": "{$p.reference} · {$p.reason}",
+          "meta": "{$p.durationMinutes} min",
+          "to": {"page": "doctor-appointment", "params": {"id": "$p.id"}},
+          "live": 20
+        },
+        {"el": "launcher", "menu": "clinic", "variant": "list", "class": "mt-12"}
+      ]},
+      {"id": "doctor-appointments", "surface": "clinic", "path": "/doctor/appointments", "title": "Appointments", "roles": "DOCTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Visits past and coming"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Appointment",
+          "titleField": "reference",
+          "fields": ["patient", "doctor", "startsAt"],
+          "rowLink": {"page": "doctor-appointment"},
+          "sort": "startsAt:desc"
+        }}
+      ]},
+      {"id": "doctor-appointment", "surface": "clinic", "path": "/doctor/appointments/[id]", "title": "Appointment", "roles": "DOCTOR", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "doctor-appointments", "label": "Appointments"}, "title": "{$page.r.reference}", "lead": "The visit and its note", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "consultation",
+            "columns": ["reference", "diagnosis"],
+            "title": "Consultation"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoice",
+            "columns": ["reference", "amount", "state"],
+            "title": "Invoice"
+          }},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "doctor-patients", "surface": "clinic", "path": "/doctor/patients", "title": "Patients", "roles": "DOCTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Find a patient"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "PatientProfile",
+          "titleField": "reference",
+          "fields": ["fullName", "email", "phone"],
+          "rowLink": {"page": "doctor-patient"}
+        }}
+      ]},
+      {"id": "doctor-patient", "surface": "clinic", "path": "/doctor/patients/[id]", "title": "Patient file", "roles": "DOCTOR", "layout": "wide", "load": {"r": {"entity": "PatientProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "doctor-patients", "label": "Patients"}, "title": "{$page.r.fullName}", "lead": "History and allergies at a glance"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Appointments"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "consultations",
+            "columns": ["reference", "diagnosis", "followUpOn"],
+            "title": "Consultations"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoices",
+            "columns": ["reference", "amount", "state"],
+            "title": "Invoices"
+          }}
+        ]}
+      ]},
+      {"id": "doctor-consultations", "surface": "clinic", "path": "/doctor/notes", "title": "Consultation notes", "roles": "DOCTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your notes after visits", "actions": [{"label": "New consultation", "to": "doctor-consultation-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Consultation",
+          "titleField": "reference",
+          "fields": ["patient", "appointment", "diagnosis"],
+          "rowLink": {"page": "doctor-consultation"}
+        }}
+      ]},
+      {"id": "doctor-consultation", "surface": "clinic", "path": "/doctor/notes/[id]", "title": "Consultation note", "roles": "DOCTOR", "layout": "wide", "load": {"r": {"entity": "Consultation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "doctor-consultations", "label": "Consultation notes"}, "title": "{$page.r.reference}", "lead": "What was found and prescribed"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"}
+        ]}
+      ]},
+      {"id": "doctor-consultation-new", "surface": "clinic", "path": "/doctor/notes/new", "title": "Write a note", "roles": "DOCTOR", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "doctor-consultations", "label": "Consultation notes"}, "lead": "Record the visit"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Consultation",
+            "mode": "create",
+            "fields": ["appointment", "patient", "symptoms", "diagnosis", "prescription", "followUpOn"],
+            "onSuccess": {"page": "doctor-consultations"}
+          }}
+        ]}
+      ]},
+      {"id": "doctor-doctors", "surface": "clinic", "path": "/doctor/doctors", "title": "Doctors", "roles": "DOCTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Doctors at the clinic"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Practitioner",
+          "titleField": "fullName",
+          "fields": ["specialty", "consultationFee", "active"]
+        }}
+      ]},
+      {"id": "doctor-profile", "surface": "clinic", "path": "/doctor/profile", "title": "Your settings", "roles": "DOCTOR", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "use", "view": "pulseLine"}]},
+          {"el": "pageHeader", "eyebrow": "DOCTOR · ACCOUNT", "title": "Your settings", "lead": "Your sign-in, your devices and the security that protects patient notes."}
+        ]},
+        {"el": "section", "class": "@whisperRule py-8", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-2", "text": "Your account"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Change your email and password, and close your account if needed."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "preferences", "data"]}
+        ]},
+        {"el": "section", "class": "@whisperRule py-8", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-2", "text": "Two-step sign-in (required)"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Doctors must use two-step sign-in because they handle patient notes. Set it up with an authenticator app and keep your recovery codes somewhere safe."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["security"]}
+        ]},
+        {"el": "section", "class": "py-8", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-2", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "doctor-inbox", "surface": "clinic", "path": "/doctor/inbox", "title": "Notifications", "roles": "DOCTOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "patient-home", "surface": "me", "path": "/me", "title": "My health", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[1.4fr_1fr] items-start", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "pulseLine"},
+              {"el": "p", "class": "ds-eyebrow quietText text-xs uppercase tracking-widest", "text": "Hello, {$user.firstName}"}
+            ]},
+            {"el": "h1", "class": "ds-display text-display tightHeadline", "text": "Your next visit"},
+            {
+              "el": "each",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED"]}, "sort": "startsAt:asc", "limit": 1},
+              "as": "a",
+              "children": [
+                {"el": "article", "class": "@pageSheet grid sm:grid-cols-[1fr_auto] overflow-hidden", "children": [
+                  {"el": "div", "class": "p-6 space-y-3", "children": [
+                    {"el": "p", "class": "text-xs uppercase tracking-widest quietText", "text": "{$a.reference}"},
+                    {"el": "p", "class": "ds-display text-display tabular-nums font-bold text-foreground", "text": "{time:$a.startsAt}"},
+                    {"el": "p", "class": "text-lede text-foreground", "text": "{weekday:$a.startsAt}, {date:$a.startsAt}"},
+                    {"el": "p", "class": "quietText", "text": "{$a.doctor.fullName} · {$a.durationMinutes} min"},
+                    {"el": "p", "class": "text-foreground", "text": "{$a.reason}"}
+                  ]},
+                  {"el": "div", "class": "p-6 border-t sm:border-t-0 sm:border-l border-dashed border-border flex sm:flex-col justify-between gap-3 bg-muted", "children": [
+                    {"el": "status", "value": "$a.state"},
+                    {"el": "a", "class": "@actionLink", "to": {"page": "patient-appointment", "params": {"id": "$a.id"}}, "text": "Open or cancel"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "@pageSheet p-6 space-y-3", "children": [
+                  {"el": "use", "view": "appointmentSlip"},
+                  {"el": "h2", "class": "ds-display text-title tightHeadline", "text": "Nothing booked yet"},
+                  {"el": "p", "class": "quietText", "text": "Pick a doctor and a time. The front desk is told as soon as you book."}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "class": "inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground px-5 py-3 font-semibold", "to": "patient-book", "children": [{"el": "icon", "icon": "CalendarPlus"}, "Book a visit"]},
+              {"el": "a", "class": "@actionLink", "to": "patient-appointments", "text": "All my visits"}
+            ]}
+          ]},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "ds-display text-title tightHeadline", "text": "My care"},
+            {"el": "launcher", "variant": "list", "menu": "me"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 pt-8 border-t border-dashed border-border", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-4", "children": [
+            {"el": "h2", "class": "ds-display text-title tightHeadline", "text": "Recent invoices"},
+            {"el": "a", "class": "@actionLink", "to": "patient-invoices", "text": "All invoices"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Invoice", "sort": "issuedOn:desc", "limit": 5},
+            "as": "i",
+            "tag": "div",
+            "children": [
+              {"el": "div", "class": "@ruledRow py-4 hover:bg-muted", "children": [
+                {"el": "a", "class": "flex flex-col", "to": {"page": "patient-invoice", "params": {"id": "$i.id"}}, "children": [
+                  {"el": "span", "class": "text-xs uppercase tracking-widest quietText", "text": "{$i.reference}"},
+                  {"el": "span", "class": "quietText text-sm", "text": "Issued {date:$i.issuedOn}"}
+                ]},
+                {"el": "span", "class": "text-title font-bold tabular-nums text-foreground", "text": "{money:$i.amount}"},
+                {"el": "status", "value": "$i.state"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "quietText", "text": "No invoices yet. One appears after a completed visit."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "patient-appointments", "surface": "me", "path": "/me/appointments", "title": "My appointments", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-6 flex-wrap mb-8", "children": [
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "p", "class": "text-xs font-semibold uppercase tracking-widest quietText", "text": "Your visits"},
+            {"el": "h1", "class": "tightHeadline text-display", "text": "My appointments"},
+            {"el": "use", "view": "pulseLine"}
+          ]},
+          {"el": "a", "to": "patient-book", "class": "bg-primary text-primary-foreground rounded-md font-medium px-4 py-2", "text": "Book a visit"}
+        ]},
+        {"el": "tabs", "variant": "segmented", "param": "tab", "tabs": [
+          {"id": "upcoming", "label": "Upcoming", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-4 mt-6",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"]}, "sort": "startsAt:asc", "limit": 50},
+              "as": "a",
+              "children": [{"el": "use", "view": "patientVisitSlip", "with": {"a": "$a"}}],
+              "empty": [
+                {"el": "div", "class": "flex flex-col items-center gap-3 py-12 text-center", "children": [
+                  {"el": "use", "view": "appointmentSlip"},
+                  {"el": "h2", "class": "tightHeadline text-title", "text": "No visits yet"},
+                  {"el": "p", "class": "quietText", "text": "Nothing is booked. Choose a doctor and a time and it will appear here."},
+                  {"el": "a", "to": "patient-book", "class": "actionLink", "text": "Book a visit"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "completed", "label": "Completed", "children": [
+            {"el": "each", "tag": "div", "class": "flex flex-col gap-4 mt-6", "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED"]}, "sort": "startsAt:desc", "limit": 50}, "as": "a", "children": [{"el": "use", "view": "patientVisitSlip", "with": {"a": "$a"}}], "empty": [
+              {"el": "p", "class": "quietText py-12 text-center", "text": "No completed visits yet. Once a doctor finishes a visit it is listed here."}
+            ]}
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-4 mt-6",
+              "source": {"entity": "Appointment", "filter": {"state": ["CANCELLED", "NO_SHOW"]}, "sort": "startsAt:desc", "limit": 50},
+              "as": "a",
+              "children": [{"el": "use", "view": "patientVisitSlip", "with": {"a": "$a"}}],
+              "empty": [{"el": "p", "class": "quietText py-12 text-center", "text": "No cancelled visits."}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "patient-appointment", "surface": "me", "path": "/me/appointments/[id]", "title": "Appointment {$page.a.reference}", "roles": "PATIENT", "layout": "wide", "load": {"a": {"entity": "Appointment", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "patient-appointments", "class": "@actionLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " My appointments"]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "class": "mt-4 rounded-xl", "label": "My visit", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "{$page.a.reference} · {date:$page.a.startsAt}"},
+              {"el": "h1", "class": "@tightHeadline text-display mt-2", "text": "{time:$page.a.startsAt}"},
+              {"el": "p", "class": "text-lede mt-2", "text": "{$page.a.doctor.fullName}"}
+            ]},
+            {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+              {"el": "status", "value": "$page.a.state", "audience": "customer", "size": "lg"},
+              {"el": "button", "when": {"$page.a.state": "BOOKED"}, "action": {"transition": "appointmentFlow.cancel", "record": "$page.a"}, "class": "@softButton px-4 py-2 text-sm", "text": "Cancel this visit", "pendingText": "Cancelling…"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "h2", "class": "@tightHeadline text-title", "text": "My visit"},
+            {"el": "p", "class": "@quietText mt-1", "text": "When, with whom and why."},
+            {"el": "dl", "class": "mt-6 grid gap-0", "children": [
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "children": [
+                {"el": "dt", "class": "@quietText", "text": "Ends"},
+                {"el": "dd", "class": "font-semibold", "text": "{time:$page.a.endsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "children": [
+                {"el": "dt", "class": "@quietText", "text": "Length"},
+                {"el": "dd", "class": "font-semibold", "text": "{plural:$page.a.durationMinutes|# minute|# minutes}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "children": [
+                {"el": "dt", "class": "@quietText", "text": "Reason for visit"},
+                {"el": "dd", "class": "font-semibold text-right", "text": "{$page.a.reason}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "when": {"$page.a.checkedInAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Checked in"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.a.checkedInAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "when": {"$page.a.inConsultationAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Consultation began"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.a.inConsultationAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "when": {"$page.a.completedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Completed"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.a.completedAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "when": {"$page.a.cancelledAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Cancelled"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.a.cancelledAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "when": {"$page.a.noShowAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Marked as missed"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.a.noShowAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3 border-dashed", "when": {"$page.a.stateNote": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Note"},
+                {"el": "dd", "class": "font-semibold text-right", "text": "{$page.a.stateNote}"}
+              ]}
+            ]},
+            {"el": "a", "to": "patient-book", "class": "@actionLink mt-6 inline-block text-sm", "text": "Book another visit"}
+          ]},
+          {"el": "aside", "class": "@whisperBox p-6 self-start", "children": [
+            {"el": "h2", "class": "font-bold text-lg", "text": "Need to change it?"},
+            {"el": "p", "class": "@quietText mt-2 text-sm", "text": "A booked visit can be cancelled with a short note; the front desk is told. Once you are checked in, speak to the desk."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-10", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title", "text": "Notes from this visit"},
+          {
+            "el": "each",
+            "source": {"entity": "Consultation", "filter": {"where": {"appointment": "$page.a"}}, "limit": 1},
+            "as": "c",
+            "tag": "div",
+            "class": "mt-6",
+            "empty": [
+              {"el": "p", "class": "@quietText", "text": "The doctor hasn't written a note for this visit yet. It will appear here once they do."}
+            ],
+            "children": [
+              {"el": "div", "class": "@pageSheet p-6", "children": [
+                {"el": "p", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "{$c.reference}"},
+                {"el": "p", "class": "mt-3 text-lg font-bold", "text": "{$c.diagnosis}"},
+                {"el": "p", "class": "@quietText mt-3 text-sm", "when": {"$c.symptoms": {"isNull": false}}, "text": "Symptoms: {$c.symptoms}"},
+                {"el": "p", "class": "mt-3", "when": {"$c.prescription": {"isNull": false}}, "text": "Prescription: {$c.prescription}"},
+                {"el": "p", "class": "mt-3 font-semibold", "when": {"$c.followUpOn": {"isNull": false}}, "text": "Follow-up on {date:$c.followUpOn}"},
+                {"el": "a", "to": {"page": "patient-note", "params": {"id": "$c.id"}}, "class": "@actionLink mt-4 inline-block text-sm", "text": "Open the full note"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-dashed border-border pt-10", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title", "text": "Invoice for this visit"},
+          {
+            "el": "each",
+            "source": {"entity": "Invoice", "filter": {"where": {"appointment": "$page.a"}}, "limit": 1},
+            "as": "i",
+            "tag": "div",
+            "class": "mt-6",
+            "empty": [
+              {"el": "p", "class": "@quietText", "text": "No invoice yet. One is issued when the doctor completes your visit."}
+            ],
+            "children": [
+              {"el": "div", "class": "@pageSheet p-6 flex flex-wrap items-center justify-between gap-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "{$i.reference} · issued {date:$i.issuedOn}"},
+                  {"el": "p", "class": "@figureLine text-display mt-2", "text": "{money:$i.amount}"},
+                  {"el": "p", "class": "@quietText mt-2 text-sm", "when": {"$i.paidAt": {"isNull": false}}, "text": "Paid {date:$i.paidAt} · {$i.paymentMethod}"},
+                  {"el": "p", "class": "@quietText mt-2 text-sm", "when": {"$i.voidAt": {"isNull": false}}, "text": "Voided {date:$i.voidAt}"}
+                ]},
+                {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+                  {"el": "status", "value": "$i.state", "audience": "customer"},
+                  {"el": "a", "to": {"page": "patient-invoice", "params": {"id": "$i.id"}}, "class": "@actionLink text-sm", "text": "Open the invoice"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "patient-book", "surface": "me", "path": "/me/appointments/new", "title": "Book a visit", "roles": "PATIENT", "layout": "wide", "load": {"me": {"principal": "PatientProfile"}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "flex flex-col gap-8", "children": [
+            {"el": "div", "class": "flex flex-col gap-3 items-start", "children": [
+              {"el": "use", "view": "appointmentSlip"},
+              {"el": "use", "view": "pulseLine"},
+              {"el": "h1", "class": "tightHeadline text-display", "text": "Book a visit"}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "tightHeadline text-lg", "text": "Choose a doctor"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex flex-col",
+                "source": {"entity": "Practitioner", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 50},
+                "as": "d",
+                "children": [
+                  {"el": "div", "class": "ruledRow py-3 border-dashed", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-semibold", "text": "{$d.fullName}"},
+                      {"el": "p", "class": "quietText text-sm", "text": "{$d.specialty}"}
+                    ]},
+                    {"el": "p", "class": "figureLine", "text": "{money:$d.consultationFee}"}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "quietText", "text": "No doctors are accepting patients right now."}]
+              },
+              {"el": "a", "to": "patient-doctors", "class": "actionLink text-sm", "text": "See all doctors"}
+            ]},
+            {"el": "section", "class": "@pageSheet p-6 flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "tightHeadline text-lg", "text": "When and why"},
+              {"el": "form", "action": {"procedure": "bookAppointment"}, "fields": ["doctor", "startsAt", "reason"], "initial": {"patient": "$page.me.id"}, "submit": "Book visit", "onDone": {"to": "patient-appointments", "toast": "Visit booked"}},
+              {"el": "p", "class": "quietText text-sm", "text": "The front desk is told about your booking as soon as you book it."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "patient-doctors", "surface": "me", "path": "/me/doctors", "title": "Doctors", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "use", "view": "pulseLine"}]},
+        {"el": "pageHeader", "eyebrow": "Our doctors", "title": "Who you can see", "lead": "Pick a doctor, check the fee for a visit, then book a time that suits you."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mt-8",
+          "source": {"entity": "Practitioner", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 100},
+          "as": "p",
+          "empty": [
+            {"el": "emptyState", "icon": "Stethoscope", "title": "No doctors are taking patients right now", "text": "Check back soon, or ring the front desk.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "div", "class": "@pageSheet p-6 flex flex-col gap-4 border-dashed", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "@tightHeadline text-title", "text": "{$p.fullName}"},
+                {"el": "p", "class": "@quietText mt-1", "text": "{$p.specialty}"}
+              ]},
+              {"el": "div", "class": "@ruledRow pt-4 border-t border-dashed border-b-0", "children": [
+                {"el": "span", "class": "@quietText text-xs uppercase tracking-widest", "text": "Visit fee"},
+                {"el": "span", "class": "@figureLine tabular-nums", "text": "{money:$p.consultationFee}"}
+              ]},
+              {"el": "a", "class": "@actionLink", "to": "patient-book", "children": ["Book with this doctor"]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "patient-notes", "surface": "me", "path": "/me/notes", "title": "My notes", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My consultation notes", "title": "What your doctors wrote", "lead": "Notes written after your visits. Open one to read the diagnosis and prescription."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 mt-8",
+          "source": {"entity": "Consultation", "sort": "createdAt:desc", "limit": 100},
+          "as": "c",
+          "empty": [
+            {"el": "div", "class": "@pageSheet p-8 flex flex-col items-start gap-4 border-dashed sm:col-span-2", "children": [
+              {"el": "use", "view": "appointmentSlip"},
+              {"el": "h2", "class": "@tightHeadline text-title", "text": "No notes yet"},
+              {"el": "p", "class": "@quietText", "text": "A note appears here once a doctor finishes one of your visits."},
+              {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+                {"el": "a", "class": "@actionLink", "to": "patient-book", "children": ["Book a visit"]},
+                {"el": "a", "class": "@actionLink", "to": "patient-appointments", "children": ["See my appointments"]}
+              ]}
+            ]}
+          ],
+          "children": [
+            {"el": "a", "class": "@pageSheet p-6 flex flex-col gap-3 border-dashed block", "to": {"page": "patient-note", "params": {"id": "$c.id"}}, "children": [
+              {"el": "span", "class": "@quietText text-xs uppercase tracking-widest block", "text": "{$c.reference}"},
+              {"el": "span", "class": "@figureLine tabular-nums block", "text": "{date:$c.createdAt}"},
+              {"el": "span", "class": "text-foreground block", "text": "{$c.diagnosis}"},
+              {"el": "span", "class": "@quietText text-sm border-t border-dashed border-border pt-3 block", "when": {"$c.followUpOn": {"isNull": false}}, "text": "Follow-up on {date:$c.followUpOn}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "patient-note", "surface": "me", "path": "/me/notes/[id]", "title": "Consultation note {$page.c.reference}", "roles": "PATIENT", "layout": "wide", "load": {"c": {"entity": "Consultation", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "children": [
+          {"el": "a", "to": "patient-notes", "class": "@actionLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my notes"]},
+          {"el": "p", "class": "mt-4 text-xs font-semibold uppercase tracking-widest quietText", "text": "{$page.c.reference} · {$page.c.appointment.reference}"},
+          {"el": "h1", "class": "text-display tightHeadline mt-2", "text": "What the doctor found"},
+          {"el": "p", "class": "mt-3 text-lede quietText", "text": "Visit {$page.c.appointment.reference}"}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-1", "children": [
+            {"el": "h2", "class": "text-title tightHeadline", "text": "About this note"},
+            {"el": "p", "class": "mt-2 quietText", "text": "The visit this note was written after."}
+          ]},
+          {"el": "div", "class": "md:col-span-2 border-t border-dashed border-border pt-6", "children": [
+            {"el": "facts", "record": "$page.c", "fields": ["reference"], "items": [{"label": "Visit", "value": "{$page.c.appointment.reference}"}]},
+            {"el": "a", "class": "@actionLink mt-4 inline-block", "to": {"page": "patient-appointment", "params": {"id": "$page.c.appointment.id"}}, "children": ["Open the visit"]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-1", "children": [
+            {"el": "h2", "class": "text-title tightHeadline", "text": "Diagnosis and prescription"},
+            {"el": "p", "class": "mt-2 quietText", "text": "What was found, what was prescribed and when to come back."}
+          ]},
+          {"el": "div", "class": "md:col-span-2 border-t border-dashed border-border pt-6 space-y-6", "children": [
+            {"el": "div", "when": {"$page.c.symptoms": {"isNull": false}}, "children": [
+              {"el": "h3", "class": "text-xs font-semibold uppercase tracking-widest quietText", "text": "Symptoms"},
+              {"el": "p", "class": "mt-1", "text": "{$page.c.symptoms}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h3", "class": "text-xs font-semibold uppercase tracking-widest quietText", "text": "Diagnosis"},
+              {"el": "p", "class": "mt-1 text-lede", "text": "{$page.c.diagnosis}"}
+            ]},
+            {"el": "div", "when": {"$page.c.prescription": {"isNull": false}}, "children": [
+              {"el": "h3", "class": "text-xs font-semibold uppercase tracking-widest quietText", "text": "Prescription"},
+              {"el": "p", "class": "mt-1", "text": "{$page.c.prescription}"}
+            ]},
+            {"el": "div", "when": {"$page.c.followUpOn": {"isNull": false}}, "class": "border-t border-dashed border-border pt-4", "children": [
+              {"el": "h3", "class": "text-xs font-semibold uppercase tracking-widest quietText", "text": "Come back on"},
+              {"el": "p", "class": "mt-1 text-title tightHeadline", "text": "{date:$page.c.followUpOn}"},
+              {"el": "a", "class": "@actionLink mt-2 inline-block", "to": "patient-book", "children": ["Book a follow-up visit"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "patient-invoices", "surface": "me", "path": "/me/invoices", "title": "My invoices", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "pulseLine"},
+          {"el": "pageHeader", "eyebrow": "Billing", "title": "My invoices", "lead": "What you owe comes first, then everything you have paid."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title tightHeadline", "text": "Waiting for payment"},
+          {"el": "each", "tag": "div", "class": "mt-4 grid gap-4 md:grid-cols-2", "source": {"entity": "Invoice", "filter": {"state": ["ISSUED"]}, "sort": "issuedOn:desc", "limit": 50}, "as": "i", "empty": [{"el": "p", "class": "quietText", "text": "Nothing to pay right now."}], "children": [
+            {"el": "div", "class": "@pageSheet block p-6 border-dashed hover:bg-muted", "children": [
+              {"el": "a", "to": {"page": "patient-invoice", "params": {"id": "$i.id"}}, "class": "block", "children": [
+                {"el": "span", "class": "block text-xs font-semibold uppercase tracking-widest quietText", "text": "{$i.reference}"},
+                {"el": "span", "class": "block figureLine text-4xl mt-2", "text": "{money:$i.amount}"}
+              ]},
+              {"el": "div", "class": "mt-4 pt-3 border-t border-dashed border-border flex items-center justify-between", "children": [
+                {"el": "span", "class": "quietText text-sm", "text": "Issued {date:$i.issuedOn}"},
+                {"el": "status", "value": "$i.state"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title tightHeadline", "text": "Paid and closed"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 grid gap-4 md:grid-cols-2",
+            "source": {"entity": "Invoice", "filter": {"state": ["PAID", "VOID"]}, "sort": "issuedOn:desc", "limit": 50},
+            "as": "i",
+            "empty": [
+              {"el": "emptyState", "icon": "Receipt", "title": "No invoices yet", "text": "An invoice appears here after a visit is finished.", "action": {"label": "See my appointments", "to": "patient-appointments"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@pageSheet block p-6 border-dashed hover:bg-muted", "children": [
+                {"el": "a", "to": {"page": "patient-invoice", "params": {"id": "$i.id"}}, "class": "block", "children": [
+                  {"el": "span", "class": "block text-xs font-semibold uppercase tracking-widest quietText", "text": "{$i.reference}"},
+                  {"el": "span", "class": "block figureLine text-3xl mt-2", "text": "{money:$i.amount}"}
+                ]},
+                {"el": "div", "class": "mt-4 pt-3 border-t border-dashed border-border flex items-center justify-between", "children": [
+                  {"el": "span", "class": "quietText text-sm", "text": "{$i.paymentMethod} · {date:$i.issuedOn}"},
+                  {"el": "status", "value": "$i.state"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "patient-invoice", "surface": "me", "path": "/me/invoices/[id]", "title": "Invoice {$page.inv.reference}", "roles": "PATIENT", "layout": "wide", "load": {"inv": {"entity": "Invoice", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "width": "default", "children": [
+          {"el": "a", "to": "patient-invoices", "class": "@actionLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " My invoices"]},
+          {"el": "div", "class": "mt-4 flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "ds-eyebrow quietText text-xs uppercase tracking-widest", "text": "{$page.inv.reference}"},
+              {"el": "h1", "class": "ds-display text-display @tightHeadline", "text": "{money:$page.inv.amount}"},
+              {"el": "p", "class": "@quietText mt-2", "text": "Issued {date:$page.inv.issuedOn}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.inv.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-10 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "ds-display text-title @tightHeadline pb-3 @whisperRule", "text": "Invoice"},
+            {"el": "facts", "record": "$page.inv", "fields": [
+              "reference",
+              "issuedOn",
+              "amount",
+              "paymentMethod",
+              "paidAt",
+              "voidAt",
+              "stateNote"
+            ]},
+            {"el": "p", "class": "@quietText mt-4 text-sm", "when": {"$page.inv.state": "ISSUED"}, "text": "This invoice is unpaid. Pay at the front desk on your next visit."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "ds-display text-title @tightHeadline pb-3 @whisperRule", "text": "The visit it covers"},
+            {"el": "div", "class": "@whisperBox p-5 mt-4", "children": [
+              {"el": "p", "class": "ds-eyebrow text-xs uppercase tracking-widest @quietText", "text": "{$page.inv.appointment}"},
+              {"el": "a", "class": "@actionLink mt-3 inline-block", "to": {"page": "patient-appointment", "params": {"id": "$page.inv.appointment"}}, "text": "Open this visit"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 pt-6 border-t border-dashed border-border", "children": [
+          {"el": "a", "to": "patient-invoices", "class": "@actionLink", "text": "Back to all my invoices"}
+        ]}
+      ]},
+      {"id": "patient-details", "surface": "me", "path": "/me/details", "title": "My details", "roles": "PATIENT", "layout": "narrow", "load": {"me": {"principal": "PatientProfile"}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "children": [
+          {"el": "use", "view": "pulseLine"},
+          {"el": "div", "class": "@whisperBox p-6 mt-4", "children": [
+            {"el": "h1", "class": "text-title tightHeadline", "text": "My details"},
+            {"el": "p", "class": "quietText mt-1 mb-6", "text": "Contact details first, then your health and emergency details. Saving updates your patient file, which the clinic team can see."},
+            {
+              "el": "form",
+              "edit": "$page.me",
+              "columns": 2,
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth",
+                "gender",
+                {"name": "allergies", "wide": true},
+                {"name": "emergencyContact", "wide": true},
+                {"name": "insuranceNumber", "wide": true}
+              ],
+              "submit": "Save my details",
+              "onDone": {"to": "patient-home", "toast": "Your details are saved"}
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "patient-profile", "surface": "me", "path": "/me/profile", "title": "Your settings", "roles": "PATIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Your settings", "lead": "Sign-in details, devices and closing your account."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Password and email"},
+          {"el": "p", "class": "@quietText mt-1 mb-4", "text": "Change your password or sign-in email, and set up two-step sign-in."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "hr", "class": "my-10 border-t border-dashed border-border"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Where I'm signed in"},
+          {"el": "p", "class": "@quietText mt-1 mb-4", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "hr", "class": "my-10 border-t border-dashed border-border"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Close my account"},
+          {"el": "p", "class": "@quietText mt-1 mb-4", "text": "Closing your account is permanent. You will be asked to confirm first."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "patient-inbox", "surface": "me", "path": "/me/inbox", "title": "Notifications", "roles": "PATIENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "appointmentSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 22, "width": 80, "height": 52, "rx": 8, "fill": "surface", "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 64, "y1": 22, "x2": 64, "y2": 74, "stroke": "border", "strokeWidth": 3, "strokeDasharray": "4 5"},
+          {"kind": "circle", "cx": 64, "cy": 22, "r": 5, "fill": "background", "stroke": "border", "strokeWidth": 3},
+          {"kind": "circle", "cx": 64, "cy": 74, "r": 5, "fill": "background", "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 18, "y1": 40, "x2": 50, "y2": 40, "stroke": "foreground", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 18, "y1": 54, "x2": 40, "y2": 54, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 76, "cy": 48, "r": 5, "fill": "primary"}
+        ]}
+      ],
+      "pulseLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polyline", "points": "6,52 28,52 38,28 50,76 60,42 66,52 90,52", "fill": "none", "stroke": "primary", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 6, "y1": 84, "x2": 90, "y2": 84, "stroke": "border", "strokeWidth": 3, "strokeDasharray": "4 5"}
+        ]}
+      ],
+      "patientVisitSlip": {"params": {"a": {}}, "children": [
+        {"el": "article", "class": "@pageSheet flex flex-col sm:flex-row overflow-hidden", "children": [
+          {"el": "a", "class": "flex-1 p-5 flex flex-col gap-1", "to": {"page": "patient-appointment", "params": {"id": "$a.id"}}, "children": [
+            {"el": "span", "class": "block text-xs font-semibold uppercase tracking-widest quietText", "text": "{$a.reference}"},
+            {"el": "span", "class": "block figureLine text-display", "text": "{time:$a.startsAt}"},
+            {"el": "span", "class": "block quietText", "text": "{weekday:$a.startsAt}, {date:$a.startsAt} · {plural:$a.durationMinutes|# minute|# minutes}"},
+            {"el": "span", "class": "block tightHeadline text-lg mt-2", "text": "{$a.doctor.fullName}"},
+            {"el": "span", "class": "block quietText text-sm", "text": "{$a.reason}"}
+          ]},
+          {"el": "div", "class": "sm:w-48 p-5 flex sm:flex-col items-center sm:items-start justify-between gap-3 border-t sm:border-t-0 sm:border-l border-dashed border-border bg-muted", "children": [
+            {"el": "status", "value": "$a.state"},
+            {"el": "button", "when": {"$a.state": "BOOKED"}, "action": {"transition": "appointmentFlow.cancel", "record": "$a"}, "text": "Cancel visit", "class": "@softButton px-3 py-1.5 text-sm", "pendingText": "Cancelling…"}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24", "children": [
+        {"el": "p", "class": "ds-eyebrow text-muted-foreground", "text": "Error 404"},
+        {"el": "h1", "class": "text-display font-bold tracking-tight text-foreground mt-3", "text": "No slip for this page"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "The address may be mistyped, or the page has been moved. Sign in to get back to your day."},
+        {"el": "div", "class": "mt-8 border-t border-dashed border-border pt-6", "children": [
+          {"el": "a", "to": "sign-in", "class": "text-primary font-medium hover:underline", "text": "Go to sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

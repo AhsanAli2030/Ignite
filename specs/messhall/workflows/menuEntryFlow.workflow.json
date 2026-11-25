@@ -1,0 +1,30 @@
+{
+  "kind": "stateMachine",
+  "name": "menuEntryFlow",
+  "label": "Menu entry lifecycle",
+  "subject": "MenuEntry",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED", "CLOSED"],
+  "final": ["CLOSED"],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "MESS_MANAGER", "effects": [{"set": {"publishedAt": "$now"}}]},
+    {"action": "close", "label": "Close meal", "from": ["PUBLISHED"], "to": "CLOSED", "roles": "MESS_MANAGER", "effects": [{"set": {"closedAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "enrol",
+      "label": "Enrol in this meal",
+      "subject": "MenuEntry",
+      "roles": "STUDENT",
+      "when": ["PUBLISHED"],
+      "steps": [
+        {
+          "create": "MealRecord",
+          "data": {"price": "$row.price", "student": "$actor.studentProfile.id", "menuEntry": "$row.id"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

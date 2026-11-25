@@ -139,3 +139,8 @@
 .s-fr-idea[data-grab] { position: relative; z-index: 2; }
 .s-fr-idea:active .s-fr-idea__frame { transform: none; }   /* the press is the idea's own (a spring), not Kiln's */
 .s-fr-idea[data-lift] .s-fr-idea__frame { box-shadow: var(--shadow-overlay); }
+
+/* ---------- Start: the composer lifts at once, and glides into the project once it is made (frame/enter.ts) ---------- */
+.s-home-composer[data-lift] { animation: s-fr-lift 320ms var(--ease-out) forwards; }
+@keyframes s-fr-lift { to { translate: 0 -4px; scale: 1.012; } }
+@media (prefers-reduced-motion: reduce) { .s-home-composer[data-lift] { animation: none; } }

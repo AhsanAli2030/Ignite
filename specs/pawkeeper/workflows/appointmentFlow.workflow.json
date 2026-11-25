@@ -1,0 +1,32 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment lifecycle", "subject": "Appointment", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "MANAGER|VET", "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["OWNER"]},
+      "title": "Your appointment {reference} is confirmed",
+      "kind": "appointments"
+    }}
+  ]},
+  {"action": "complete", "label": "Mark completed", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "VET|MANAGER", "pre": {"requireFields": ["visitSummary"]}, "effects": [
+    {"set": {"completedAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Visit {reference} is complete", "kind": "appointments"}}
+  ]},
+  {"action": "noShow", "label": "No-show", "from": ["CONFIRMED"], "to": "NO_SHOW", "roles": "VET|MANAGER", "effects": [{"set": {"noShowAt": "$now"}}], "ui": {"confirm": "Mark this visit as a no-show?"}},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|MANAGER|VET",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {
+        "to": {"roles": ["MANAGER"]},
+        "title": "Appointment {reference} was cancelled",
+        "kind": "appointments"
+      }}
+    ],
+    "ui": {"confirm": "Cancel this appointment?"}
+  }
+]}

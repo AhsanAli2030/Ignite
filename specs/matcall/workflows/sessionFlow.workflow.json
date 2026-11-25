@@ -1,0 +1,31 @@
+{
+  "kind": "stateMachine",
+  "name": "sessionFlow",
+  "label": "Class lifecycle",
+  "subject": "Session",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "complete", "label": "Mark class done", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TEACHER|OWNER", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "cancelClass", "label": "Cancel class", "from": ["SCHEDULED"], "to": "CANCELLED", "roles": "OWNER", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}], "ui": {"confirm": "Cancel this class? Booked members will be told.", "danger": true}}
+  ],
+  "procedures": [
+    {"name": "bookClass", "label": "Book this class", "subject": "Session", "roles": "MEMBER", "when": ["SCHEDULED"], "steps": [{"create": "Booking", "data": {"member": "$actor.memberProfile.id", "session": "$row.id"}, "as": "made"}], "returns": {"id": "$made.id"}, "ui": {
+      "successToast": "You are booked in"
+    }},
+    {
+      "name": "joinWaitlist",
+      "label": "Join the waitlist",
+      "subject": "Session",
+      "roles": "MEMBER",
+      "when": ["SCHEDULED"],
+      "steps": [
+        {"create": "Booking", "data": {"member": "$actor.memberProfile.id", "session": "$row.id"}, "as": "wl"},
+        {"transition": {"workflow": "bookingFlow", "action": "toWaitlist", "target": "$wl.id", "when": ["BOOKED"]}}
+      ],
+      "returns": {"id": "$wl.id"},
+      "ui": {"successToast": "You are on the waitlist"}
+    }
+  ]
+}

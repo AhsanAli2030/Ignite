@@ -1,0 +1,27 @@
+{"kind": "stateMachine", "name": "purchaseRequestFlow", "label": "Purchase request lifecycle", "subject": "PurchaseRequest", "initial": "REQUESTED", "states": ["REQUESTED", "APPROVED", "ORDERED", "RECEIVED", "REJECTED"], "final": ["RECEIVED", "REJECTED"], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["REQUESTED"], "to": "APPROVED", "roles": "OWNER", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["WAREHOUSE"]},
+      "title": "Purchase request {reference} was approved",
+      "kind": "purchaseRequests"
+    }}
+  ]},
+  {"action": "reject", "label": "Reject", "from": ["REQUESTED"], "to": "REJECTED", "roles": "OWNER", "pre": {"requireNote": true}, "effects": [
+    {"set": {"rejectedAt": "$now", "stateNote": "$note"}},
+    {"notify": {
+      "to": {"roles": ["WAREHOUSE"]},
+      "title": "Purchase request {reference} was rejected",
+      "kind": "purchaseRequests"
+    }}
+  ]},
+  {"action": "markOrdered", "label": "Mark ordered", "from": ["APPROVED"], "to": "ORDERED", "roles": "OWNER", "effects": [{"set": {"orderedAt": "$now"}}]},
+  {"action": "markReceived", "label": "Mark received", "from": ["ORDERED"], "to": "RECEIVED", "roles": "OWNER|WAREHOUSE", "effects": [
+    {"set": {"receivedAt": "$now"}},
+    {
+      "create": "StockMovement",
+      "data": {"kind": "RECEIPT", "reason": "Purchase request received", "product": "$row.product", "quantity": "$row.quantity"},
+      "as": "made"
+    }
+  ]}
+]}

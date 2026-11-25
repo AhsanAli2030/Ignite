@@ -1,0 +1,677 @@
+{
+  "version": 2,
+  "app": {"name": "newsdeskpro", "title": "NewsDesk Pro", "description": "A newsroom system where reporters draft stories, editors review and publish them, and readers browse the published news by category.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5866, "apiPort": 5867}},
+  "backend": {
+    "roles": [
+      {"name": "REPORTER", "label": "Reporter", "staff": true, "description": "Writes stories and submits them for review."},
+      {"name": "EDITOR", "label": "Editor", "staff": true, "description": "Reviews, edits and publishes stories."},
+      {"name": "READER", "label": "Reader", "staff": false, "description": "Browses and reads published stories."}
+    ],
+    "entities": [
+      {
+        "model": "Category",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "slug": "slug<-name", "description": "text?"},
+        "api": {"list": "REPORTER|EDITOR|READER", "detail": "REPORTER|EDITOR|READER", "create": "EDITOR", "update": "EDITOR", "delete": "EDITOR"},
+        "ui": {"list": ["name", "description"], "form": ["name", "description"], "search": ["name"], "public": ["name", "slug", "description"], "publicKey": "slug"},
+        "detail": {"include": {"articles": ["headline", "state", "publishedAt"]}}
+      },
+      {
+        "model": "Article",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "headline": "string", "slug": "slug<-headline", "summary": "text", "body": "richtext", "category": {"relation": "Category", "onDelete": "Restrict", "inverse": "articles"}, "coverImage": "image?", "tags": "string[]", "reviewNote": "text?", "publishedAt": "datetime?", "inReviewAt": "datetime?", "draftAt": "datetime?", "archivedAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "reviewNote", "publishedAt", "inReviewAt", "draftAt", "archivedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "STY-", "pad": 5, "start": 1},
+        "api": {"list": "REPORTER|EDITOR|READER", "detail": "REPORTER|EDITOR|READER", "create": "REPORTER|EDITOR", "update": "REPORTER|EDITOR", "delete": "EDITOR"},
+        "attachments": true,
+        "ui": {
+          "list": ["reference", "headline", "category", "state", "publishedAt"],
+          "form": ["headline", "summary", "body", "category", "coverImage", "tags"],
+          "search": ["headline", "summary", "reference"],
+          "dateField": "publishedAt",
+          "public": ["headline", "slug", "summary", "body", "category", "coverImage", "tags", "publishedAt"],
+          "publicKey": "slug"
+        },
+        "publicWhere": {"state": ["PUBLISHED"]}
+      }
+    ],
+    "chat": {"records": [{"entity": "Article", "members": ["$row.createdById"]}]},
+    "auth": {"reset": true, "verify": "READER", "invite": {"by": "EDITOR", "roles": "REPORTER|EDITOR"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "EDITOR"}
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "onest", "mode": "dark", "radius": "sm"},
+    "brand": {"name": "NewsDesk Pro", "tagline": "From first draft to front page", "logoIcon": "Newspaper"},
+    "design": {
+      "colors": {"background": "#EEF0F6", "foreground": "#0B1226", "primary": "#2B1FA6", "primaryForeground": "#FFFFFF", "card": "#FBFBFE", "muted": "#DCDFEC", "mutedForeground": "#4A5470", "accent": "#3A2FC4", "border": "#BFC4DA", "dark": {
+        "background": "#080E1C",
+        "foreground": "#EAEEFB",
+        "primary": "#7C93FF",
+        "primaryForeground": "#060B1A",
+        "card": "#101A30",
+        "muted": "#17233F",
+        "mutedForeground": "#A5B1D1",
+        "accent": "#92A6FF",
+        "border": "#27355A"
+      }},
+      "typography": {"heading": "baloo", "body": "onest", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "deep"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"monumentTitle": "uppercase font-extrabold tracking-tight text-foreground text-display", "ruledRow": "border-b border-border py-4", "labelPlate": "inline-block border border-primary bg-background text-foreground uppercase text-xs font-semibold px-2 py-1", "figureLine": "text-4xl font-extrabold tracking-tight text-foreground", "charcoalPanel": "bg-foreground text-background p-8", "pillAction": "bg-primary text-primary-foreground font-bold px-6 py-3", "ruleAction": "bg-primary text-primary-foreground font-bold px-3 py-3 border border-primary", "ghostPill": "bg-muted text-primary font-bold px-5 py-3", "newsTile": "bg-card text-card-foreground", "quietBody": "text-base text-muted-foreground", "sectionKicker": "uppercase text-xs font-semibold text-muted-foreground border-b border-border pb-2", "inkBand": "bg-primary text-primary-foreground py-10", "proofSlip": "bg-card text-card-foreground border border-border shadow-2xl p-6", "slugLine": "uppercase text-xs font-semibold tracking-widest text-accent border-b border-border pb-2", "deskStamp": "inline-block border border-accent text-accent uppercase text-xs font-bold px-2 py-1", "columnRule": "border-l-4 border-primary pl-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "uppercase font-extrabold tracking-tight text-foreground",
+          "eyebrow": "uppercase text-xs font-semibold tracking-wide text-primary"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border shadow-xl",
+          "title": "font-bold text-foreground",
+          "meta": "text-xs uppercase text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "uppercase text-xs font-semibold"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "head": "uppercase text-xs font-bold text-muted-foreground",
+          "row": "border-b border-border",
+          "card": "bg-card border border-border shadow-xl"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border bg-card",
+          "header": "uppercase text-xs font-bold text-accent"
+        }},
+        "gallery": {"variant": "single", "parts": {"root": "shadow-xl", "caption": "text-muted-foreground text-xs"}},
+        "band": {"parts": {"root": "bg-primary text-primary-foreground"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-extrabold tracking-tight text-foreground",
+          "label": "uppercase text-xs font-semibold text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet"},
+        "chat": {"variant": "dock", "parts": {
+          "panel": "bg-card border border-border shadow-2xl",
+          "bubble": "text-foreground"
+        }},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted border border-border",
+          "card": "bg-card border border-border shadow-lg",
+          "columnTitle": "uppercase text-xs font-bold text-accent"
+        }},
+        "gantt": {"variant": "lanes", "parts": {"bar": "bg-primary text-primary-foreground", "lane": "border-b border-border"}},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "border border-border bg-muted text-foreground",
+          "file": "text-foreground"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "groupLabel": "uppercase text-xs font-bold text-accent"
+        }},
+        "headerBar": {"variant": "overlay"},
+        "sideBar": {"variant": "open"},
+        "stories": {"variant": "circles", "parts": {
+          "ring": "border-2 border-accent",
+          "name": "text-xs font-semibold text-foreground"
+        }},
+        "schedule": {"variant": "agenda"},
+        "chart": {"variant": "bare"},
+        "tabs": {"variant": "vertical"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 lg:px-10 py-12", "narrow": "max-w-3xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"REPORTER": "my-stories", "EDITOR": "review-queue", "READER": "reader-news"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "latest-news", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 lg:px-10 py-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "variant": "plain", "phone": "hide", "links": [{"label": "Latest news", "to": "latest-news"}], "class": "uppercase text-xs font-semibold tracking-widest"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "variant": "sheet", "links": [
+                  {"label": "Latest news", "to": "latest-news"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground px-6 lg:px-10 py-14", "children": [
+            {"el": "div", "class": "flex flex-col gap-10", "children": [
+              {"el": "div", "class": "flex items-start gap-6", "children": [
+                {"el": "use", "view": "proofMark"},
+                {"el": "p", "class": "text-3xl lg:text-5xl font-extrabold tracking-tight max-w-4xl", "text": "I read every story twice before it goes out. If we got something wrong, write to us and we will put it right."}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-4 border-t border-primary-foreground pt-4", "children": [
+                {"el": "p", "class": "uppercase text-xs font-bold tracking-widest", "text": "Margaret Hale, chief editor"},
+                {"el": "p", "class": "text-xs", "text": "© NewsDesk Pro. Every story here was reviewed by an editor before publication."}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "REPORTER|EDITOR", "basePath": "/desk", "home": "desk-home", "menu": "desk", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background text-foreground",
+        "main": "max-w-6xl mx-auto px-6 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 py-3 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "inline", "label": "Desk"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "flex-1 min-w-0 text-sm text-muted-foreground"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-12", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-4 text-xs uppercase tracking-widest text-muted-foreground", "children": [
+              {"el": "span", "text": "Proofed by the desk"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "reader": {"layout": "account", "access": "READER", "basePath": "/read", "home": "reader-news", "menu": "reader", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "reader", "label": "Reader", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t border-border px-6 py-4 flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "uppercase text-xs font-semibold tracking-widest text-muted-foreground", "text": "Proofed and printed for readers"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "Newspaper"}],
+      "byRole": {"REPORTER": [{"label": "Your account", "page": "desk-settings", "icon": "PenLine"}], "EDITOR": [{"label": "Your account", "page": "desk-settings", "icon": "Stamp"}], "READER": []}
+    }},
+    "footer": {"note": "© NewsDesk Pro", "about": "News from our newsroom, by section."},
+    "menus": {
+      "desk": [
+        {"label": "Stories", "items": [
+          {"label": "My stories", "page": "my-stories", "icon": "PenLine", "roles": "REPORTER"},
+          {"label": "Review queue", "page": "review-queue", "icon": "ClipboardCheck", "roles": "EDITOR", "badge": {"entity": "Article", "states": ["IN_REVIEW"]}},
+          {"label": "All stories", "page": "articles", "icon": "Newspaper"},
+          {"label": "New story", "page": "article-new", "icon": "FilePlus"},
+          {"label": "Discussions", "page": "desk-messages", "icon": "MessagesSquare"}
+        ]},
+        {"label": "Newsroom", "items": [
+          {"label": "Categories", "page": "categories", "icon": "Tags", "roles": "EDITOR"},
+          {"label": "People", "page": "people", "icon": "Users", "roles": "EDITOR"},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "BellRing", "badge": "unread"}
+        ]}
+      ],
+      "reader": [
+        {"label": "Read", "items": [
+          {"label": "Latest news", "page": "reader-news", "icon": "Newspaper"},
+          {"label": "Messages", "page": "reader-messages", "icon": "MessagesSquare"},
+          {"label": "Your account", "page": "reader-settings", "icon": "BookOpen"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Article": {"name": "Story", "plural": "Stories", "icon": "Newspaper"}, "Category": {"name": "Category", "plural": "Categories", "icon": "Tags"}},
+      "states": {"articleFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "icon": "PenLine"},
+        "IN_REVIEW": {"text": "In review", "tone": "warning", "icon": "Eye"},
+        "PUBLISHED": {"text": "Published", "tone": "success", "icon": "Globe"},
+        "ARCHIVED": {"text": "Archived", "tone": "neutral", "icon": "Archive"}
+      }},
+      "fields": {"Article.reviewNote": "Editor's note", "Article.publishedAt": "Published"}
+    },
+    "pages": [
+      {"id": "latest-news", "surface": "entry", "path": "/", "title": "Latest news", "layout": "full", "query": {"q": "string", "category": "string"}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "proofMark"},
+            {"el": "p", "class": "@slugLine", "text": "Today's front page"}
+          ]},
+          {"el": "h1", "class": "@monumentTitle mt-6 max-w-4xl", "text": "Latest news"},
+          {"el": "p", "class": "text-lede mt-4 max-w-xl", "text": "Every story here has been through an editor's desk and cleared for print."},
+          {"el": "div", "class": "mt-10", "children": [
+            {"el": "h2", "class": "@sectionKicker", "text": "Browse by category"},
+            {"el": "div", "class": "flex flex-wrap gap-3 mt-4", "children": [
+              {"el": "a", "to": "latest-news", "class": "@ruleAction", "text": "All stories"},
+              {"el": "each", "source": {"entity": "Category", "public": true, "sort": "name:asc", "limit": 50}, "as": "c", "children": [
+                {"el": "a", "to": {"page": "latest-news", "query": {"category": "$c.id"}}, "class": "@ghostPill", "text": "{$c.name}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-7xl mx-auto px-6 lg:px-10 pt-12", "children": [
+          {"el": "h2", "class": "@sectionKicker", "text": "Search the news"},
+          {"el": "form", "class": "flex flex-wrap gap-3 mt-4", "action": {"query": "latest-news"}, "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by headline", "class": "flex-1 min-w-64 border border-border bg-card px-4 py-3"},
+            {"el": "button", "action": "submit", "class": "@pillAction", "text": "Search"}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-7xl mx-auto px-6 lg:px-10 py-12", "children": [
+          {"el": "use", "view": "columnRuleMark"},
+          {"el": "h2", "class": "text-title font-extrabold mt-6 mb-6", "text": "Latest news"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-8 md:grid-cols-2 lg:grid-cols-3",
+            "source": {"entity": "Article", "public": true, "sort": "publishedAt:desc", "limit": 30, "query": {"q": "$query.q"}},
+            "as": "a",
+            "when": {"$query.category": {"isNull": true}},
+            "empty": [
+              {"el": "p", "class": "@quietBody", "text": "No published stories match yet. Clear the search or check back after the next edition."}
+            ],
+            "children": [{"el": "use", "view": "entryStoryCard", "with": {"p": "$a"}}]
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-8 md:grid-cols-2 lg:grid-cols-3",
+            "source": {"entity": "Article", "public": true, "sort": "publishedAt:desc", "limit": 30, "query": {"q": "$query.q"}, "filter": {"where": {"category": "$query.category"}}},
+            "as": "a",
+            "when": {"$query.category": {"isNull": false}},
+            "empty": [
+              {"el": "p", "class": "@quietBody", "text": "Nothing published in this section yet. Pick another category above."}
+            ],
+            "children": [{"el": "use", "view": "entryStoryCard", "with": {"p": "$a"}}]
+          }
+        ]},
+        {"el": "band", "tone": "accent", "pad": "md", "width": "wide", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-6", "children": [
+            {"el": "h2", "class": "text-title font-extrabold", "text": "Write for us or read with an account"},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "to": "sign-in", "class": "@charcoalPanel font-bold px-6 py-3", "text": "Sign in"},
+              {"el": "a", "to": "sign-up", "class": "@ghostPill", "text": "Create a reader account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "story-public", "surface": "entry", "path": "/story/[slug]", "title": "{$page.a.headline}", "layout": "full", "load": {"a": {"entity": "Article", "by": {"slug": "$params.slug"}, "source": "public"}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "default", "children": [
+          {"el": "div", "class": "pt-16 max-w-4xl", "children": [
+            {"el": "p", "class": "@slugLine inline-block", "text": "{$page.a.category.name}"},
+            {"el": "h1", "class": "@monumentTitle mt-6", "text": "{$page.a.headline}"},
+            {"el": "p", "class": "text-lede mt-6 max-w-2xl", "text": "{$page.a.summary}"},
+            {"el": "p", "class": "uppercase text-xs font-semibold tracking-widest mt-8 opacity-80", "text": "Published {date:$page.a.publishedAt}"}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-4xl mx-auto px-6 lg:px-10 py-12", "children": [
+          {"el": "img", "src": "{$page.a.coverImage.url}", "alt": "{$page.a.headline}", "width": 1200, "class": "w-full mb-10 shadow-2xl", "when": {"$page.a.coverImage": {"isNull": false}}},
+          {"el": "div", "class": "@columnRule", "children": [{"el": "prose", "record": "$page.a", "field": "body", "variant": "article"}]},
+          {"el": "div", "class": "mt-10", "children": [
+            {"el": "a", "to": "latest-news", "class": "@ghostPill inline-block", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All the latest news"]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-7xl mx-auto px-6 lg:px-10 pb-16", "children": [
+          {"el": "use", "view": "columnRuleMark"},
+          {"el": "h2", "class": "@sectionKicker mt-6 mb-2", "text": "More from {$page.a.category.name}"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-6 md:grid-cols-2 lg:grid-cols-4 mt-6",
+            "source": {"entity": "Article", "public": true, "filter": {"where": {"category": "$page.a.category"}}, "sort": "publishedAt:desc", "limit": 4},
+            "as": "s",
+            "empty": [
+              {"el": "p", "class": "@quietBody", "text": "Nothing else filed under this section yet. Head back to the latest news."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "story-public", "params": {"slug": "$s.slug"}}, "class": "@newsTile @columnRule block p-5 shadow-2xl", "children": [
+                {"el": "span", "class": "block uppercase text-xs font-semibold text-muted-foreground", "text": "{date:$s.publishedAt}"},
+                {"el": "span", "class": "block text-xl font-extrabold tracking-tight mt-2", "text": "{$s.headline}"},
+                {"el": "span", "class": "@quietBody block mt-2", "text": "{$s.summary}"}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "latest-news", "class": "@pillAction inline-block mt-8", "text": "Back to latest news"}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-2", "children": [
+          {"el": "div", "class": "@charcoalPanel hidden lg:flex flex-col justify-between", "children": [
+            {"el": "use", "view": "proofMark"},
+            {"el": "div", "class": "grid grid-cols-3 gap-8 opacity-90", "children": [
+              {"el": "icon", "icon": "Newspaper", "class": "size-20"},
+              {"el": "icon", "icon": "PenLine", "class": "size-20"},
+              {"el": "icon", "icon": "Stamp", "class": "size-20"},
+              {"el": "icon", "icon": "ClipboardCheck", "class": "size-20"},
+              {"el": "icon", "icon": "Tags", "class": "size-20"},
+              {"el": "icon", "icon": "BookOpen", "class": "size-20"}
+            ]},
+            {"el": "p", "class": "@monumentTitle text-background", "text": "From first draft to front page"}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-center gap-6 p-8 lg:p-16 max-w-xl", "children": [
+            {"el": "p", "class": "@slugLine", "text": "Newsroom desk"},
+            {"el": "h1", "class": "text-title font-extrabold", "text": "Sign in"},
+            {"el": "p", "class": "@quietBody", "text": "Reporters, editors and readers: enter your email and password to reach your own home."},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "div", "class": "@columnRule", "children": [
+              {"el": "h2", "class": "font-bold", "text": "New here?"},
+              {"el": "p", "class": "@quietBody", "text": "Readers can create an account in a minute."},
+              {"el": "a", "to": "sign-up", "class": "font-bold text-primary underline", "text": "Create a reader account"}
+            ]},
+            {"el": "a", "to": "latest-news", "class": "@quietBody underline", "text": "Back to the latest news"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create a reader account", "layout": "auth", "view": [
+        {"el": "h1", "text": "Create a reader account"},
+        {"el": "p", "class": "text-muted-foreground", "text": "Readers create their own account to follow the news"},
+        {"el": "a", "to": "sign-in", "text": "Sign in"}
+      ]},
+      {"id": "desk-home", "surface": "desk", "path": "/desk", "title": "Newsroom", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "proofMark"},
+          {"el": "pageHeader", "title": "Newsroom desk", "lead": "Pick a section to start work. Editor-only sections show for editors."}
+        ]},
+        {"el": "launcher", "variant": "tiles"},
+        {"el": "section", "class": "mt-14", "roles": "EDITOR", "children": [
+          {"el": "use", "view": "columnRuleMark"},
+          {"el": "div", "class": "flex items-end justify-between gap-4 pt-6 pb-2", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@slugLine", "text": "Review queue"},
+              {"el": "h2", "class": "text-title font-extrabold tracking-tight text-foreground mt-3", "text": "Waiting for review"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "stat", "class": "text-display font-extrabold text-foreground", "source": {"entity": "Article", "filter": {"state": ["IN_REVIEW"]}}},
+              {"el": "p", "class": "uppercase text-xs font-semibold text-muted-foreground", "text": "stories in review"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Article", "filter": {"state": ["IN_REVIEW"]}, "sort": "inReviewAt:asc", "limit": 6},
+            "as": "a",
+            "empty": [
+              {"el": "emptyState", "icon": "ClipboardCheck", "title": "Nothing waiting", "text": "Every submitted story has been dealt with. New submissions land here.", "action": {"label": "See all stories", "to": "articles"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "article", "params": {"id": "$a.id"}}, "class": "@ruledRow @columnRule flex flex-wrap items-baseline justify-between gap-3 hover:bg-muted", "children": [
+                {"el": "span", "class": "block", "children": [
+                  {"el": "strong", "class": "block text-xl font-bold text-foreground", "text": "{$a.headline}"},
+                  {"el": "span", "class": "uppercase text-xs font-semibold tracking-widest text-accent", "text": "{$a.category.name}"}
+                ]},
+                {"el": "span", "class": "uppercase text-xs font-semibold text-muted-foreground", "text": "{$a.reference} · submitted {datetime:$a.inReviewAt}"}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "review-queue", "class": "@pillAction inline-block mt-6", "text": "Open the review queue"}
+        ]},
+        {"el": "section", "class": "mt-14 @charcoalPanel", "children": [
+          {"el": "p", "class": "uppercase text-xs font-semibold tracking-widest", "text": "Updates"},
+          {"el": "h2", "class": "text-title font-extrabold tracking-tight mt-2", "text": "Submitted, sent back, published"},
+          {"el": "p", "class": "mt-2 opacity-80", "children": [
+            "You have ",
+            {"el": "stat", "source": "notifications", "hideZero": true},
+            " unread notifications about your stories."
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-3 mt-6", "children": [
+            {"el": "a", "to": "desk-inbox", "class": "@pillAction", "text": "Read notifications"},
+            {"el": "a", "to": "desk-settings", "class": "@ghostPill", "text": "Your account"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-stories", "surface": "desk", "path": "/desk/my-stories", "title": "My stories", "roles": "REPORTER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center justify-between gap-4 border-b border-border pb-3", "children": [
+          {"el": "h1", "class": "text-title font-extrabold", "text": "My stories"},
+          {"el": "a", "to": "article-new", "class": "@ruleAction", "text": "New story"}
+        ]},
+        {"el": "board", "variant": "lanes", "source": {"entity": "Article", "sort": "createdAt:desc"}, "as": "p", "title": "{$p.headline}", "subtitle": "{$p.category.name} · {$p.reviewNote}", "to": {"page": "article", "params": {"id": "$p.id"}}},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "stories live", "entity": "Article", "state": ["PUBLISHED"]},
+          {"label": "waiting on an editor", "entity": "Article", "state": ["IN_REVIEW"]}
+        ]},
+        {"el": "stories", "variant": "circles", "source": {"entity": "Article", "filter": {"state": ["PUBLISHED"]}, "sort": "publishedAt:desc", "limit": 20}, "as": "s", "image": "coverImage", "title": "{$s.headline}", "text": "{$s.summary}", "at": "publishedAt", "to": {
+          "page": "article",
+          "params": {"id": "$s.id"}
+        }}
+      ]},
+      {"id": "review-queue", "surface": "desk", "path": "/desk/review", "title": "Review queue", "roles": "EDITOR", "layout": "wide", "view": [
+        {"el": "band", "tone": "ink", "pad": "md", "children": [
+          {"el": "p", "class": "@slugLine", "text": "Proof desk"},
+          {"el": "h1", "class": "@monumentTitle", "text": "Review queue"},
+          {"el": "p", "class": "mt-3 max-w-xl", "text": "Open a card to send back with a note, publish, unpublish or archive."},
+          {"el": "a", "to": "article-new", "class": "@ruleAction mt-5 inline-block", "text": "New story"}
+        ]},
+        {"el": "board", "variant": "lanes", "source": {"entity": "Article", "sort": "createdAt:desc"}, "as": "p", "title": "{$p.headline}", "subtitle": "{$p.category.name} · {$p.reference}", "to": {"page": "article", "params": {"id": "$p.id"}}}
+      ]},
+      {"id": "articles", "surface": "desk", "path": "/desk/stories", "title": "All stories", "roles": "REPORTER|EDITOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every story with its state, category and author.", "actions": [{"label": "New article", "to": "article-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Article",
+          "titleField": "reference",
+          "fields": ["headline", "category", "publishedAt"],
+          "image": "coverImage",
+          "rowLink": {"page": "article"},
+          "sort": "publishedAt:desc"
+        }}
+      ]},
+      {"id": "article", "surface": "desk", "path": "/desk/stories/[id]", "title": "Story", "roles": "REPORTER|EDITOR", "layout": "wide", "load": {"r": {"entity": "Article", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "my-stories", "label": "My stories"},
+          "title": "{$page.r.reference}",
+          "lead": "Read one story and move it along its way to publication.",
+          "actions": [
+            {"label": "Edit", "to": {"page": "article-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "articleFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "chat", "record": "$page.r", "height": "h-[28rem]"},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "articleFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "article-new", "surface": "desk", "path": "/desk/stories/new", "title": "New story", "roles": "REPORTER|EDITOR", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "my-stories", "label": "My stories"}, "lead": "Write a story: headline, summary, body and category."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Article",
+            "mode": "create",
+            "fields": ["headline", "summary", "body", "category", "coverImage", "tags"],
+            "onSuccess": {"page": "my-stories"}
+          }}
+        ]}
+      ]},
+      {"id": "article-edit", "surface": "desk", "path": "/desk/stories/[id]/edit", "title": "Edit story", "roles": "REPORTER|EDITOR", "layout": "narrow", "load": {"r": {"entity": "Article", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "my-stories", "label": "My stories"}, "lead": "Change a story before it is published."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Article",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["headline", "summary", "body", "category", "coverImage", "tags"],
+            "onSuccess": {"page": "my-stories"}
+          }}
+        ]}
+      ]},
+      {"id": "categories", "surface": "desk", "path": "/desk/categories", "title": "Categories", "roles": "EDITOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The sections of the news that stories are filed under.", "actions": [{"label": "New category", "to": "category-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Category",
+          "titleField": "name",
+          "fields": ["description"],
+          "rowLink": {"page": "category-edit"}
+        }}
+      ]},
+      {"id": "category-new", "surface": "desk", "path": "/desk/categories/new", "title": "New category", "roles": "EDITOR", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Add a section of the news."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Category",
+            "mode": "create",
+            "fields": ["name", "description"],
+            "onSuccess": {"page": "categories"}
+          }}
+        ]}
+      ]},
+      {"id": "category-edit", "surface": "desk", "path": "/desk/categories/[id]", "title": "Category", "roles": "EDITOR", "layout": "wide", "load": {"r": {"entity": "Category", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "title": "{$page.r.name}", "lead": "One section and the stories filed under it."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "articles",
+            "columns": ["headline", "state", "publishedAt"],
+            "title": "Articles"
+          }}
+        ]}
+      ]},
+      {"id": "desk-messages", "surface": "desk", "path": "/desk/messages", "title": "Story discussions", "roles": "REPORTER|EDITOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "REPORTER|EDITOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "EDITOR", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "proofMark"},
+          {"el": "pageHeader", "eyebrow": "Newsroom", "title": "People and invitations", "lead": "Invite reporters, editors and readers, and review who has access."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "children": [{"el": "userAdmin", "variant": "cards"}]}
+      ]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Your account", "roles": "REPORTER|EDITOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Desk", "title": "Your account", "lead": "Update your profile, password, email and two-step sign-in, or close your account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@sectionKicker mb-4", "text": "Signed-in devices"},
+          {"el": "p", "class": "@quietBody mb-4", "text": "Review where you are signed in and end sessions you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "reader-news", "surface": "reader", "path": "/read", "title": "Latest news", "layout": "wide", "query": {"category": "string"}, "view": [
+        {"el": "h1", "class": "@monumentTitle", "text": "Latest news"},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@sectionKicker", "text": "Browse by category"},
+          {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "reader-news", "class": "@pillAction", "text": "All stories"},
+            {
+              "el": "each",
+              "source": {"entity": "Category", "sort": "name:asc", "limit": 50},
+              "as": "c",
+              "tag": "div",
+              "class": "contents",
+              "children": [
+                {"el": "a", "to": {"page": "reader-news", "query": {"category": "$c.id"}}, "class": "@ghostPill", "text": "{$c.name}"}
+              ],
+              "empty": [{"el": "p", "class": "@quietBody", "text": "No categories have been set up yet."}]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@sectionKicker", "text": "Latest news"},
+          {"el": "div", "class": "mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "when": {"$query.category": {"isNull": true}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Article", "filter": {"state": ["PUBLISHED"]}, "sort": "publishedAt:desc", "limit": 30},
+              "as": "s",
+              "tag": "div",
+              "class": "contents",
+              "children": [
+                {"el": "card", "image": "{$s.coverImage.url}", "title": "{$s.headline}", "subtitle": "{$s.summary}", "meta": "{$s.category.name} · {date:$s.publishedAt}", "to": {"page": "reader-story", "params": {"id": "$s.id"}}, "class": "@newsTile"}
+              ],
+              "empty": [{"el": "p", "class": "@quietBody", "text": "Nothing has been published yet. Check back soon."}]
+            }
+          ]},
+          {"el": "div", "class": "mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "when": {"$query.category": {"isNull": false}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Article", "filter": {"state": ["PUBLISHED"], "where": {"category": "$query.category"}}, "sort": "publishedAt:desc", "limit": 30},
+              "as": "s",
+              "tag": "div",
+              "class": "contents",
+              "children": [
+                {"el": "card", "image": "{$s.coverImage.url}", "title": "{$s.headline}", "subtitle": "{$s.summary}", "meta": "{$s.category.name} · {date:$s.publishedAt}", "to": {"page": "reader-story", "params": {"id": "$s.id"}}, "class": "@newsTile"}
+              ],
+              "empty": [
+                {"el": "p", "class": "@quietBody", "text": "No published stories in this category yet. Try another section."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@charcoalPanel mt-12", "children": [
+          {"el": "h2", "class": "text-2xl font-extrabold", "text": "Your account"},
+          {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "reader-settings", "class": "@pillAction", "text": "Account settings"},
+            {"el": "a", "to": "reader-messages", "class": "@ghostPill", "text": "Your conversations"}
+          ]}
+        ]}
+      ]},
+      {"id": "reader-story", "surface": "reader", "path": "/read/stories/[id]", "title": "{$page.a.headline}", "roles": "READER", "layout": "narrow", "load": {"a": {"entity": "Article", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "reader-news", "class": "@slugLine inline-flex items-center gap-2 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Latest news"]},
+        {"el": "article", "class": "@proofSlip space-y-6", "children": [
+          {"el": "p", "class": "@slugLine", "text": "{$page.a.category} · {datetime:$page.a.publishedAt}"},
+          {"el": "h1", "class": "text-title font-extrabold tracking-tight text-foreground", "text": "{$page.a.headline}"},
+          {"el": "p", "class": "text-lede @columnRule text-muted-foreground", "text": "{$page.a.summary}"},
+          {"el": "img", "src": "{$page.a.coverImage.url}", "alt": "{$page.a.headline}", "eager": true, "width": 900, "class": "w-full object-cover", "when": {"$page.a.coverImage": {"isNull": false}}},
+          {"el": "prose", "record": "$page.a", "field": "body", "variant": "article"}
+        ]},
+        {"el": "section", "class": "mt-10 @ruledRow", "children": [
+          {"el": "h2", "class": "@sectionKicker", "text": "Filed under"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-3 pt-4", "children": [{"el": "span", "class": "@deskStamp", "text": "{$page.a.category}"}]},
+          {"el": "a", "to": "reader-news", "class": "@pillAction inline-block mt-6", "text": "Browse more news"}
+        ]}
+      ]},
+      {"id": "reader-settings", "surface": "reader", "path": "/read/settings", "title": "Your account", "roles": "READER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Reader desk", "title": "Your account", "lead": "Update your profile, password, email and two-step sign-in."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]},
+        {"el": "section", "class": "mt-12 columnRule", "children": [
+          {"el": "h2", "class": "text-title font-extrabold tracking-tight text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietBody mb-4", "text": "Review your active sessions and sign out of any of them."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "mt-12 @proofSlip", "children": [
+          {"el": "p", "class": "@slugLine mb-3", "text": "Leaving the desk"},
+          {"el": "h2", "class": "text-title font-extrabold tracking-tight text-foreground", "text": "Close your account"},
+          {"el": "p", "class": "@quietBody mb-4", "text": "Permanently close your reader account. You can still read the latest news without one."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]},
+          {"el": "a", "class": "@ghostPill inline-block mt-4", "to": "reader-news", "text": "Back to latest news"}
+        ]}
+      ]},
+      {"id": "reader-messages", "surface": "reader", "path": "/read/messages", "title": "Messages", "roles": "READER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]}
+    ],
+    "views": {
+      "proofMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M30 12 L30 84 M30 12 L56 12 C72 12 72 46 56 46 L30 46", "fill": "none", "stroke": "primary", "strokeWidth": 9, "round": true},
+          {"kind": "line", "x1": 58, "y1": 62, "x2": 88, "y2": 62, "stroke": "mark", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 58, "y1": 78, "x2": 80, "y2": 78, "stroke": "mark", "strokeWidth": 5, "round": true}
+        ]}
+      ],
+      "columnRuleMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 40, "width": 80, "height": 8, "fill": "primary"},
+          {"kind": "rect", "x": 8, "y": 56, "width": 50, "height": 4, "fill": "muted"},
+          {"kind": "circle", "cx": 78, "cy": 58, "r": 6, "fill": "mark"}
+        ]}
+      ],
+      "entryStoryCard": {"params": {"p": {}}, "children": [
+        {"el": "div", "class": "@newsTile shadow-2xl border-l-4 border-primary", "children": [
+          {"el": "card", "image": "$p.coverImage.url", "title": "{$p.headline}", "subtitle": "{$p.summary}", "meta": "{$p.category.name} · {date:$p.publishedAt}", "ratio": "landscape", "to": {"page": "story-public", "params": {"slug": "$p.slug"}}}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-6 py-24 flex flex-col gap-6", "children": [
+        {"el": "p", "class": "uppercase text-xs font-semibold tracking-widest text-accent border-b border-border pb-2", "text": "Spiked"},
+        {"el": "h1", "class": "text-display font-extrabold tracking-tight", "text": "This story was never filed"},
+        {"el": "p", "class": "text-base text-muted-foreground", "text": "The page you wanted isn't here. It may have been unpublished, or the link is wrong."},
+        {"el": "a", "to": "latest-news", "class": "bg-primary text-primary-foreground font-bold px-6 py-3 inline-block w-fit", "text": "Back to the latest news"}
+      ]}
+    ]
+  }
+}

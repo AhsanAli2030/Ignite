@@ -1,0 +1,939 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to PawKeeper with email and password; link to create an account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawKeeper",
+            "intent": "A returning pet owner enters their email and password to get to today's care tasks.",
+            "actions": [],
+            "links": [
+              "today"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New to PawKeeper?",
+            "intent": "A first-time visitor chooses to create an account instead of signing in.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "A pet owner registers with name, email and password",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your PawKeeper account",
+            "intent": "A new pet owner enters their name, email and password to register and start adding pets.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "today",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "A returning owner goes to sign in instead of registering.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "today",
+      "surface": "app",
+      "path": "/app",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Today's care tasks as a checklist with a progress count and a Tick off button on each, upcoming vet visits, and vaccinations or medication coming due",
+      "custom": true,
+      "components": [
+        "checklist"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-checklist",
+            "title": "Today's care tasks",
+            "intent": "Work through today's care tasks as a checklist, see how many are done, and tick off each one as it's finished.",
+            "shows": {
+              "entity": "CareTask",
+              "fields": [
+                "title",
+                "pet.name",
+                "category",
+                "timeOfDay",
+                "instructions"
+              ],
+              "filter": "care tasks of this owner that repeat today, by time of day"
+            },
+            "actions": [
+              "tickOff"
+            ],
+            "links": [
+              "care-tasks",
+              "care-task",
+              "care-history"
+            ]
+          },
+          {
+            "id": "upcoming-visits",
+            "title": "Upcoming vet visits",
+            "intent": "See the next booked vet visits and open one to review or mark done.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "reason",
+                "clinic"
+              ],
+              "filter": "this owner's booked visits starting from now, soonest first"
+            },
+            "links": [
+              "visit",
+              "visits",
+              "visit-new",
+              "visits-calendar"
+            ]
+          },
+          {
+            "id": "coming-due",
+            "title": "Vaccinations and medication coming due",
+            "intent": "Spot vaccinations, medication and other treatments that are due soon or overdue, and open the entry to act on it.",
+            "shows": {
+              "entity": "HealthEntry",
+              "fields": [
+                "pet.name",
+                "kind",
+                "title",
+                "dueOn",
+                "givenOn"
+              ],
+              "filter": "this owner's health entries with a due date that is overdue or within the next 30 days, by due date"
+            },
+            "links": [
+              "health-entry",
+              "health",
+              "health-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pets",
+      "surface": "app",
+      "path": "/app/pets",
+      "title": "My pets",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "All your pets with photo, species and breed; search by name, open one or add a pet",
+      "lead": "Every pet you look after",
+      "empty": "No pets yet. Add your first pet to start their profile."
+    },
+    {
+      "id": "pet-new",
+      "surface": "app",
+      "path": "/app/pets/new",
+      "title": "Add a pet",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Create a pet: name, species, breed, birthday, weight, microchip, photo, notes",
+      "lead": "Start a profile for a new pet"
+    },
+    {
+      "id": "pet",
+      "surface": "app",
+      "path": "/app/pets/[id]",
+      "title": "Pet profile",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One pet's profile with its health entries, vet visits and care tasks listed beneath",
+      "lead": "Everything about this pet in one place"
+    },
+    {
+      "id": "pet-edit",
+      "surface": "app",
+      "path": "/app/pets/[id]/edit",
+      "title": "Edit pet",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Edit a pet's profile, weight and notes",
+      "lead": "Update this pet's details"
+    },
+    {
+      "id": "health",
+      "surface": "app",
+      "path": "/app/health",
+      "title": "Vaccinations and medication",
+      "kind": "list",
+      "entity": "HealthEntry",
+      "about": "Dated health entries filtered by pet and kind, showing next due dates",
+      "lead": "Every vaccination and medication, with when the next one is due",
+      "empty": "No health entries yet. Log a vaccination or medication."
+    },
+    {
+      "id": "health-new",
+      "surface": "app",
+      "path": "/app/health/new",
+      "title": "Log a health entry",
+      "kind": "form",
+      "entity": "HealthEntry",
+      "about": "Create a health entry for a pet with kind, date given, next due date, dose and certificate",
+      "lead": "Record a vaccination or medication"
+    },
+    {
+      "id": "health-entry",
+      "surface": "app",
+      "path": "/app/health/[id]",
+      "title": "Health entry",
+      "kind": "record",
+      "entity": "HealthEntry",
+      "about": "One health entry with dose, due date and certificate; edit or delete it",
+      "lead": "What was given, when and what is due next"
+    },
+    {
+      "id": "visits-calendar",
+      "surface": "app",
+      "path": "/app/visits/calendar",
+      "title": "Vet visits calendar",
+      "kind": "list",
+      "entity": "VetVisit",
+      "about": "Vet visits shown on a calendar; click a day to book, click a visit to open it",
+      "lead": "Booked and past vet visits by day",
+      "empty": "No vet visits yet. Book one.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "calendar-controls",
+            "title": "Show visits for",
+            "intent": "Narrow the calendar to one pet or one state of visit, and switch to the list view.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "pet.name",
+                "reason",
+                "startsAt"
+              ],
+              "filter": "this owner's visits, narrowed by the chosen pet and state (Booked, Done, Cancelled)"
+            },
+            "links": [
+              "visits"
+            ]
+          },
+          {
+            "id": "visit-calendar",
+            "title": "Vet visit calendar",
+            "intent": "See visits laid out by month, week or day; click a day to book a visit on it, click a visit to open it.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "reason",
+                "clinic"
+              ],
+              "filter": "this owner's visits in the month shown, by start time, with cancelled visits marked"
+            },
+            "links": [
+              "visit-new",
+              "visit"
+            ]
+          },
+          {
+            "id": "upcoming-visits",
+            "title": "Coming up",
+            "intent": "Quick list of the next booked visits so nothing is missed, and open one.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "reason",
+                "clinic"
+              ],
+              "filter": "this owner's booked visits that start from now on, soonest first"
+            },
+            "links": [
+              "visit"
+            ]
+          },
+          {
+            "id": "no-visits",
+            "title": "No visits yet",
+            "intent": "When there are no visits, invite the owner to book the first one.",
+            "actions": [],
+            "links": [
+              "visit-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "visits",
+      "surface": "app",
+      "path": "/app/visits",
+      "title": "Visit list",
+      "kind": "list",
+      "entity": "VetVisit",
+      "about": "Vet visits with state badge Booked, Done or Cancelled; filter by state and pet",
+      "lead": "Every vet visit and where it stands",
+      "empty": "No visits yet. Book a vet visit."
+    },
+    {
+      "id": "visit-new",
+      "surface": "app",
+      "path": "/app/visits/new",
+      "title": "Book a vet visit",
+      "kind": "form",
+      "entity": "VetVisit",
+      "about": "Create a vet visit: pet, reason, date and time, clinic, cost",
+      "lead": "Put a vet appointment in the diary"
+    },
+    {
+      "id": "visit",
+      "surface": "app",
+      "path": "/app/visits/[id]",
+      "title": "Vet visit",
+      "kind": "record",
+      "entity": "VetVisit",
+      "about": "One vet visit with Mark done and Cancel buttons while booked, outcome and cost",
+      "lead": "The details of this appointment"
+    },
+    {
+      "id": "care-tasks",
+      "surface": "app",
+      "path": "/app/care",
+      "title": "Care tasks",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CareTask",
+      "about": "Care tasks per pet with their repeat days and time, a Tick off button on each, and a recurrence editor to set the days a task repeats",
+      "lead": "Feeding and care routines for each pet",
+      "empty": "No care tasks yet. Set up a feeding or walk routine.",
+      "custom": true,
+      "components": [
+        "recurringEditor"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "care-task-list",
+            "title": "Care tasks",
+            "intent": "See every care task per pet with its repeat days and time, and tick one off when it's done.",
+            "shows": {
+              "entity": "CareTask",
+              "fields": [
+                "title",
+                "pet.name",
+                "category",
+                "repeat",
+                "timeOfDay",
+                "instructions"
+              ],
+              "filter": "the owner's own care tasks, grouped by pet, by time of day"
+            },
+            "actions": [
+              "tickOff"
+            ],
+            "links": [
+              "care-task",
+              "care-task-new",
+              "care-history"
+            ]
+          },
+          {
+            "id": "repeat-editor",
+            "title": "Repeat days",
+            "intent": "Set the days and time a task repeats using the recurrence editor, then save it on the task.",
+            "shows": {
+              "entity": "CareTask",
+              "fields": [
+                "title",
+                "repeat",
+                "timeOfDay"
+              ],
+              "filter": "the task picked from the list above"
+            },
+            "links": [
+              "care-task"
+            ]
+          },
+          {
+            "id": "no-tasks",
+            "title": "No care tasks yet",
+            "intent": "When the owner has no tasks, invite them to add the first daily care task for a pet.",
+            "links": [
+              "care-task-new",
+              "pet-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "care-task-new",
+      "surface": "app",
+      "path": "/app/care/new",
+      "title": "New care task",
+      "kind": "form",
+      "entity": "CareTask",
+      "about": "Create a care task with pet, category, repeat days, time and instructions",
+      "lead": "Set up a task that repeats"
+    },
+    {
+      "id": "care-task",
+      "surface": "app",
+      "path": "/app/care/[id]",
+      "title": "Care task",
+      "kind": "record",
+      "entity": "CareTask",
+      "about": "One care task with its repeat schedule, instructions, Tick off button and recent ticks",
+      "lead": "The routine and its recent ticks"
+    },
+    {
+      "id": "care-history",
+      "surface": "app",
+      "path": "/app/care/history",
+      "title": "Care history",
+      "kind": "list",
+      "entity": "CareCheck",
+      "about": "Ticked-off tasks newest first with time done and note; filter by task",
+      "lead": "A log of every task you have ticked off",
+      "empty": "Nothing ticked off yet. Tick a task on Today."
+    },
+    {
+      "id": "care-check",
+      "surface": "app",
+      "path": "/app/care/history/[id]",
+      "title": "Task tick",
+      "kind": "record",
+      "entity": "CareCheck",
+      "about": "A single tick: which task, when and the note; edit the note or delete the tick",
+      "lead": "One tick on a care task"
+    },
+    {
+      "id": "account",
+      "surface": "app",
+      "path": "/app/account",
+      "title": "My account",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "The owner's own name, email, phone and usual vet with their pets count",
+      "lead": "Your details and usual vet",
+      "map": {
+        "sections": [
+          {
+            "id": "owner-details",
+            "title": "Your details",
+            "intent": "See your own name, email, phone and usual vet, and go to edit them.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "vetName"
+              ],
+              "filter": "the signed-in owner's own profile"
+            },
+            "links": [
+              "account-edit",
+              "settings"
+            ]
+          },
+          {
+            "id": "your-pets",
+            "title": "Your pets",
+            "intent": "See how many pets you look after and open the list or one pet.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "breed"
+              ],
+              "filter": "the signed-in owner's pets, by name"
+            },
+            "links": [
+              "pets",
+              "pet",
+              "pet-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-edit",
+      "surface": "app",
+      "path": "/app/account/edit",
+      "title": "Edit my details",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Edit name, phone and usual vet",
+      "lead": "Keep your contact details and vet up to date"
+    },
+    {
+      "id": "settings",
+      "surface": "app",
+      "path": "/app/settings",
+      "title": "Settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and active sessions",
+      "lead": "Your password, sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "password",
+            "title": "Password",
+            "intent": "Change the password by entering the current one and choosing a new one."
+          },
+          {
+            "id": "email",
+            "title": "Sign-in email",
+            "intent": "Change the email used to sign in to PawKeeper.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "email"
+              ],
+              "filter": "the signed-in owner's own profile"
+            },
+            "links": [
+              "account-edit"
+            ]
+          },
+          {
+            "id": "two-step",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for extra protection of the account."
+          },
+          {
+            "id": "sessions",
+            "title": "Active sessions",
+            "intent": "See where the account is signed in and sign out of other devices."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "Permanently close the account after confirming; this ends access to pets and records."
+          }
+        ]
+      }
+    },
+    {
+      "id": "notifications",
+      "surface": "app",
+      "path": "/app/notifications",
+      "title": "Reminders",
+      "kind": "inbox",
+      "about": "Reminders for vaccinations due, vet visits coming up and care tasks due",
+      "lead": "Reminders for what is due",
+      "empty": "Nothing due. You are all caught up."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "app": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/app",
+      "home": "today",
+      "menu": "app"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        }
+      ],
+      "byRole": {
+        "OWNER": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawKeeper"
+  },
+  "menus": {
+    "app": [
+      {
+        "label": "Every day",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Care tasks",
+            "page": "care-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Care history",
+            "page": "care-history",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Pets and health",
+        "items": [
+          {
+            "label": "My pets",
+            "page": "pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Vaccinations and medication",
+            "page": "health",
+            "icon": "Syringe"
+          },
+          {
+            "label": "Vet visits",
+            "page": "visits-calendar",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Visit list",
+            "page": "visits",
+            "icon": "Stethoscope",
+            "badge": {
+              "entity": "VetVisit",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Reminders",
+            "page": "notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "My account",
+            "page": "account",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "OwnerProfile": {
+        "name": "Owner",
+        "plural": "Owners",
+        "icon": "IdCard"
+      },
+      "Pet": {
+        "name": "Pet",
+        "plural": "Pets",
+        "icon": "PawPrint"
+      },
+      "HealthEntry": {
+        "name": "Health entry",
+        "plural": "Health entries",
+        "icon": "Syringe"
+      },
+      "VetVisit": {
+        "name": "Vet visit",
+        "plural": "Vet visits",
+        "icon": "Stethoscope"
+      },
+      "CareTask": {
+        "name": "Care task",
+        "plural": "Care tasks",
+        "icon": "ListChecks"
+      },
+      "CareCheck": {
+        "name": "Task tick",
+        "plural": "Care history",
+        "icon": "CheckCheck"
+      }
+    },
+    "states": {
+      "vetVisitFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "HealthEntry.kind": {
+        "FLEA_AND_TICK": {
+          "text": "Flea and tick"
+        }
+      },
+      "CareTask.category": {
+        "LITTER_OR_CAGE": {
+          "text": "Litter or cage"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "OwnerProfile": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "update": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "vetName"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "vetName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "pets": [
+            "name",
+            "species",
+            "breed"
+          ]
+        }
+      }
+    },
+    "Pet": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "species",
+          "breed",
+          "birthDate"
+        ],
+        "search": [
+          "name",
+          "breed"
+        ],
+        "filters": {
+          "speciesFilter": {
+            "field": "species",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "healthEntries": [
+            "title",
+            "kind",
+            "givenOn",
+            "dueOn"
+          ],
+          "vetVisits": [
+            "reason",
+            "startsAt",
+            "state"
+          ],
+          "careTasks": [
+            "title",
+            "category",
+            "repeat"
+          ]
+        }
+      }
+    },
+    "HealthEntry": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "pet",
+          "kind",
+          "givenOn",
+          "dueOn"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueOn",
+        "filters": {
+          "kindFilter": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "VetVisit": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reason",
+          "pet",
+          "startsAt",
+          "clinic",
+          "state"
+        ],
+        "search": [
+          "reason",
+          "clinic"
+        ],
+        "dateField": "startsAt",
+        "filters": {}
+      }
+    },
+    "CareTask": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "pet",
+          "category",
+          "repeat",
+          "timeOfDay"
+        ],
+        "search": [
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "checks": [
+            "doneAt",
+            "note"
+          ]
+        }
+      }
+    },
+    "CareCheck": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "doneAt",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "doneAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "today",
+    "because": "because owners open it daily to tick off care tasks"
+  }
+}

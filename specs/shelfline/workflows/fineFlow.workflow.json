@@ -1,0 +1,10 @@
+{"kind": "stateMachine", "name": "fineFlow", "label": "Fine lifecycle", "subject": "Fine", "initial": "UNPAID", "states": ["UNPAID", "PAID", "WAIVED"], "final": ["PAID", "WAIVED"], "transitions": [
+  {"action": "collect", "label": "Mark paid", "from": ["UNPAID"], "to": "PAID", "roles": "LIBRARIAN", "effects": [
+    {"set": {"settledAt": "$now"}},
+    {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Your fine was paid. Thank you", "kind": "fines"}}
+  ]},
+  {"action": "waive", "label": "Waive fine", "from": ["UNPAID"], "to": "WAIVED", "roles": "LIBRARIAN", "pre": {"requireNote": true}, "effects": [
+    {"set": {"settledAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Your fine was waived", "kind": "fines"}}
+  ]}
+]}

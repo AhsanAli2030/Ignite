@@ -97,13 +97,16 @@ export const ERD_LAYOUT = {
 
 let elk: InstanceType<typeof ELK> | null = null;
 
-/** Where each table goes (top-left corners), and the size of the whole diagram. */
-export async function layoutErd(doc: ErdDoc, detail: Detail): Promise<{ positions: Record<string, Pt>; width: number; height: number }> {
+/**
+ * Where each table goes (top-left corners), and the size of the whole diagram. `sizeOf`: each table's box, when it is not its own size (the Build's world
+ * keeps room under a table for its demo rows, theater/world.ts).
+ */
+export async function layoutErd(doc: ErdDoc, detail: Detail, sizeOf: (t: ErdItem) => { width: number; height: number } = (t) => tableSize(t.table, detail, t.ghost)): Promise<{ positions: Record<string, Pt>; width: number; height: number }> {
   elk ??= new ELK();
   const graph = {
     id: 'root',
     layoutOptions: ERD_LAYOUT,
-    children: doc.tables.map((t) => ({ id: t.table.id, ...tableSize(t.table, detail, t.ghost) })),
+    children: doc.tables.map((t) => ({ id: t.table.id, ...sizeOf(t) })),
     edges: doc.relations.map((r) => ({ id: r.id, sources: [r.from], targets: [r.to] })),
   };
   const out = (await elk.layout(graph as never)) as unknown as { width?: number; height?: number; children?: { id: string; x?: number; y?: number }[] };

@@ -1,27 +1,16 @@
 /* The column beside Home's composer and the lines in it (home-aside.tsx; spec 2026-11-17-studio-home-alive-design.md §1, §6). Layout of the page is home.css. */
 
-/* the column. Its two layers lie one over the other and it is as tall as the taller: the lines, or the piece, whose stage takes the height its sheet needs (piece.tsx).
-   It is there only when it has something (news, or a piece): the stage rests at no height, grows from nothing and goes out the same way; beside the composer (from 1024px)
-   the composer stands in the middle of the band until then (home.css). */
+/* the column: the lines. It is there only when there is news; beside the composer (from 1024px) the composer stands in the middle of the band until then (home.css). */
 .s-home-aside { display: grid; min-width: 0; }
 .s-home-aside__since { container: s-aside / inline-size; }   /* (the lines' own: the column itself takes its rows from the band, which a container cannot) */
 .s-home-aside__layer { grid-area: 1 / 1; min-width: 0; min-height: 0; transition: opacity var(--dur-enter) ease; }
-.s-home-aside .s-fr-piece { height: auto; min-height: 0; gap: 0; --s-grow: 1; --s-rest-h: 0px; }
-.s-home-aside .s-fr-note { max-height: 0; overflow: hidden; transition: max-height var(--dur-enter) var(--ease-out), margin-top var(--dur-enter) var(--ease-out); }
-.s-home-aside[data-piece] .s-fr-note { max-height: 40px; margin-top: var(--space-3); }   /* (with the stage, not at once) */
-@media (prefers-reduced-motion: reduce) { .s-home-aside .s-fr-note { transition: none; } }
-/* one takes over from the other: the one that goes fades faster, and is out of reach (not focusable, not pressable) once it has */
-.s-home-aside[data-piece] .s-home-aside__since { opacity: 0; visibility: hidden; transition: opacity var(--dur-exit) ease, visibility 0s linear var(--dur-exit); }
-.s-home-aside:not([data-piece]) .s-home-aside__piece { opacity: 0; pointer-events: none; transition: opacity var(--dur-exit) ease; }
 @media (min-width: 1024px) {
-  /* the band has two rows (home.css): the first is as tall as the question and the composer, or the lines; what more a piece needs is the second. So a piece taller than
-     the lines hangs lower, and the composer keeps the height it had: nothing on the left moves when a piece forms */
+  /* the band has two rows (home.css): the column spans both */
   .s-home-aside { grid-row: 1 / span 2; grid-template-rows: subgrid; }
-  .s-home-aside__piece { grid-row: 1 / span 2; align-self: center; }
 }
 @media (max-width: 1023px) {
   .s-home-aside { transition: margin-top var(--dur-enter) var(--ease-out); }
-  .s-home-aside:is([data-news], [data-piece]) { margin-top: var(--space-6); }
+  .s-home-aside[data-news] { margin-top: var(--space-6); }
 }
 @media (prefers-reduced-motion: reduce) { .s-home-aside { transition: none; } }
 
