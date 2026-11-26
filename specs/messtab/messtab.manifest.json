@@ -1,0 +1,299 @@
+{
+  "version": 2,
+  "app": {
+    "name": "messtab",
+    "title": "MessMate L5",
+    "description": "Runs a mess hall: the daily menu, who eats each meal, and what every member owes.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5906,
+      "apiPort": 5907
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "MANAGER",
+        "label": "Mess manager",
+        "staff": true,
+        "description": "Runs the mess, plans menus, tracks meals and bills members."
+      },
+      {
+        "name": "KITCHEN",
+        "label": "Kitchen staff",
+        "staff": true,
+        "description": "Sees today's menu and headcount and marks who ate each meal."
+      },
+      {
+        "name": "MEMBER",
+        "label": "Member",
+        "staff": false,
+        "description": "Eats at the mess, skips meals before the cutoff and pays the monthly bill."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "MEMBER",
+        "principal": "MemberProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "MealSkip",
+            "via": "member"
+          },
+          {
+            "entity": "MealEntry",
+            "via": "member"
+          },
+          {
+            "entity": "Bill",
+            "via": "member"
+          },
+          {
+            "entity": "Payment",
+            "through": "bill"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Meal",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "date": "date",
+          "mealType": {
+            "values": [
+              "BREAKFAST",
+              "LUNCH",
+              "DINNER"
+            ]
+          },
+          "dishes": "text",
+          "price": "money",
+          "cutoffAt": "datetime",
+          "headcount": "int?",
+          "publishedAt": "datetime?",
+          "closedAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "headcount",
+          "publishedAt",
+          "closedAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "MEAL-",
+          "pad": 5,
+          "start": 1
+        },
+        "unique": [
+          [
+            "date",
+            "mealType"
+          ]
+        ],
+        "api": {
+          "list": "MANAGER|KITCHEN|MEMBER",
+          "detail": "MANAGER|KITCHEN|MEMBER",
+          "create": "MANAGER|KITCHEN",
+          "update": "MANAGER|KITCHEN",
+          "delete": "MANAGER|KITCHEN"
+        },
+        "attachments": true
+      },
+      {
+        "model": "MemberProfile",
+        "label": [
+          "displayName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "displayName": "string!unique",
+          "email": "email!unique",
+          "phone": "phone?",
+          "roomNumber": "string?",
+          "dietNote": "text?"
+        },
+        "api": {
+          "list": "MANAGER|KITCHEN|MEMBER",
+          "detail": "MANAGER|KITCHEN|MEMBER",
+          "create": "MANAGER|KITCHEN",
+          "update": "MANAGER|KITCHEN|MEMBER",
+          "delete": "MANAGER|KITCHEN"
+        }
+      },
+      {
+        "model": "MealSkip",
+        "fields": {
+          "meal": {
+            "relation": "Meal",
+            "onDelete": "Restrict",
+            "inverse": "skips"
+          },
+          "member": {
+            "relation": "MemberProfile",
+            "onDelete": "Restrict",
+            "inverse": "skips"
+          },
+          "reason": "string?"
+        },
+        "unique": [
+          [
+            "meal",
+            "member"
+          ]
+        ],
+        "api": {
+          "list": "MANAGER|KITCHEN|MEMBER",
+          "detail": "MANAGER|KITCHEN|MEMBER",
+          "create": "MEMBER",
+          "update": "MEMBER",
+          "delete": "MEMBER"
+        }
+      },
+      {
+        "model": "MealEntry",
+        "fields": {
+          "meal": {
+            "relation": "Meal",
+            "onDelete": "Restrict",
+            "inverse": "entries"
+          },
+          "member": {
+            "relation": "MemberProfile",
+            "onDelete": "Restrict",
+            "inverse": "entries"
+          },
+          "price": "money?",
+          "guests": "int=0"
+        },
+        "system": [
+          "price"
+        ],
+        "unique": [
+          [
+            "meal",
+            "member"
+          ]
+        ],
+        "api": {
+          "list": "MANAGER|KITCHEN|MEMBER",
+          "detail": "MANAGER|KITCHEN|MEMBER",
+          "create": "MANAGER|KITCHEN|MEMBER",
+          "update": "MANAGER|KITCHEN|MEMBER",
+          "delete": "MANAGER|KITCHEN|MEMBER"
+        }
+      },
+      {
+        "model": "Bill",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "member": {
+            "relation": "MemberProfile",
+            "onDelete": "Restrict",
+            "inverse": "bills"
+          },
+          "month": "string",
+          "mealsEaten": "int",
+          "amount": "money",
+          "paid": {
+            "sum": "payments.amount"
+          },
+          "balance": {
+            "computed": "$row.amount - $row.paid",
+            "type": "money"
+          },
+          "dueDate": "date",
+          "issuedAt": "datetime?",
+          "paidAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "issuedAt",
+          "paidAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "BILL-",
+          "pad": 5,
+          "start": 1
+        },
+        "unique": [
+          [
+            "member",
+            "month"
+          ]
+        ],
+        "api": {
+          "list": "MANAGER|KITCHEN|MEMBER",
+          "detail": "MANAGER|KITCHEN|MEMBER",
+          "create": "MEMBER",
+          "update": "MEMBER",
+          "delete": "MEMBER"
+        }
+      },
+      {
+        "model": "Payment",
+        "fields": {
+          "bill": {
+            "relation": "Bill",
+            "onDelete": "Cascade",
+            "inverse": "payments"
+          },
+          "amount": "money",
+          "method": {
+            "values": [
+              "CASH",
+              "CARD",
+              "BANK_TRANSFER"
+            ]
+          },
+          "receivedAt": "datetime=now"
+        },
+        "api": {
+          "list": "MANAGER|KITCHEN",
+          "detail": "MANAGER|KITCHEN",
+          "create": "MANAGER|KITCHEN",
+          "update": "MANAGER|KITCHEN",
+          "delete": "MANAGER|KITCHEN"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.amount": {
+                "gt": 0
+              }
+            },
+            "message": "A payment must be more than zero."
+          }
+        ]
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "MEMBER",
+      "invite": {
+        "by": "MANAGER",
+        "roles": "KITCHEN|MANAGER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "MANAGER"
+    }
+  }
+}

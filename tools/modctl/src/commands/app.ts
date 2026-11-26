@@ -166,28 +166,83 @@ function schemaHash(root: string): string | null {
 }
 const schemaStamp = (root: string) => join(root, 'api', 'prisma', '.schema-hash');
 
+/**
+ * A plain index of a Prisma schema (`@@index([...])` on a line of its own), and the generator's stamp of a file's contents (`// codecraft:sha …`,
+ * which moves with any change to it): neither changes the client made from the schema, only the copy of its text the client carries.
+ */
+const PLAIN_INDEX = /^[ \t]*(?:@@index\([^\n]*\)|\/\/ codecraft:sha [0-9a-f]+)[ \t]*\r?\n/gm;
+
+/**
+ * What the app's Prisma client is made from, as one hash: the schema less its plain indexes (an index changes only the copy of the schema text the
+ * client carries), and the version of Prisma that makes it. A schema whose only change is an index (a list's sort, a record's date: the build's
+ * site map adds them) is pushed and its client left as it is, so a running API isn't started again for it.
+ */
+function clientHash(root: string): string | null {
+  const dir = join(root, 'api', 'prisma', 'schema');
+  if (!existsSync(dir)) return null;
+  const h = createHash('sha256');
+  try {
+    h.update(String((JSON.parse(readFileSync(join(root, 'api', 'node_modules', 'prisma', 'package.json'), 'utf8')) as { version?: string }).version)).update('\0');
+  } catch { /* (a hoisted Prisma: the schema alone) */ }
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.prisma')).sort()) h.update(f).update('\0').update(readFileSync(join(dir, f), 'utf8').replace(PLAIN_INDEX, ''));
+  return h.digest('hex');
+}
+const clientStamp = (root: string) => join(root, 'api', 'prisma', '.client-hash');
+const stamped = (file: string, hash: string | null) => !!hash && existsSync(file) && readFileSync(file, 'utf8').trim() === hash;
+const hasClient = (root: string) => existsSync(join(root, 'api', 'src', 'generated', 'prisma'));
+
+/** The app's Prisma client made again (`prisma generate`), and stamped with what it was made from. */
+async function generateClient(root: string): Promise<void> {
+  const client = clientHash(root);
+  await inApi(root, ['prisma', 'generate']);
+  if (client) writeFileSync(clientStamp(root), `${client}\n`);
+}
+
+/**
+ * The client first, when the schema about to be written changes it (a model, a field, a role: not just an index): the app's generated schema files
+ * and its pins go in, and its client is made again, before the API's own sources are written. A running API (a preview, a build's live app) then
+ * starts again once, on sources that have their client, instead of on the new sources with the old client and again when the client lands.
+ */
+async function clientFirst(root: string, app: string, plan: AppPlan): Promise<boolean> {
+  const schema = plan.files.filter((f) => /^api\/prisma\/schema\/[^/]+\.prisma$/.test(f.path));
+  if (!schema.length || !hasClient(root)) return false;
+  const before = clientHash(root);
+  writeOutputs(schema, { root, moduleName: app, owner: appOwner(app), partial: true, adopt: (rel) => isPristineChassis(root, rel) });
+  pruneStaleUserPins(root, plan.pins);
+  applyAppPins(root, plan.pins);
+  const now = clientHash(root);
+  if (now === before && stamped(clientStamp(root), now)) return false;
+  console.log('\n  db: the schema changes the client: prisma generate before the API\'s sources …');
+  const t0 = Date.now();
+  await generateClient(root);
+  console.log(`  db: generated in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return true;
+}
+
 export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: boolean; acceptDataLoss?: boolean }): Promise<void> {
   // the schema is the one last generated and pushed here, and its client is on disk: nothing for Prisma to do (a
   // regenerate that only changed pages — every live round of a build, its end, a Preview change — saves ~15 s)
   const hash = schemaHash(root);
   const quiet = !opts.reset && !opts.seed && !opts.acceptDataLoss;
-  if (quiet && hash && existsSync(join(root, 'api', 'src', 'generated', 'prisma')) && existsSync(schemaStamp(root)) && readFileSync(schemaStamp(root), 'utf8').trim() === hash) {
+  if (quiet && hash && hasClient(root) && stamped(schemaStamp(root), hash)) {
     console.log('\n  db: schema unchanged — prisma generate and db push skipped');
     return;
   }
+  // the client as it is when what it is made from is unchanged (only an index changed, or the client was made first: clientFirst)
+  const keepClient = hasClient(root) && stamped(clientStamp(root), clientHash(root));
   // Prisma 7's push no longer generates, so the two don't depend on each other: run them side by side
   // (the seed below still waits for both).
   // Never destructive by default: a plain push only adds/changes structure.
   // --reset-db (user-requested) wipes the dev database; Prisma itself also
   // refuses that from an AI agent without the user's explicit consent.
-  console.log(`\n  db: prisma generate · prisma db push${opts.reset ? ' --force-reset' : ''} …`);
+  console.log(`\n  db: ${keepClient ? 'the client is up to date (an index changes only the database) · ' : 'prisma generate · '}prisma db push${opts.reset ? ' --force-reset' : ''} …`);
   const t0 = Date.now();
   const took = (p: Promise<unknown>) => p.then(() => ((Date.now() - t0) / 1000).toFixed(1));
   const [gen, push] = await Promise.all([
-    took(inApi(root, ['prisma', 'generate'])),
+    keepClient ? Promise.resolve(null) : took(generateClient(root)),
     took(inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])])),
   ]);
-  console.log(`  db: generated in ${gen} s, pushed in ${push} s`);
+  console.log(`  db: ${gen === null ? '' : `generated in ${gen} s, `}pushed in ${push} s`);
   // generated and pushed: the next run with this schema can skip both
   if (hash) writeFileSync(schemaStamp(root), `${hash}\n`);
   if (opts.seed) {
@@ -309,6 +364,10 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
     if (typeof shell === 'number') return shell;
     clock.lap('project');
   }
+  // the web's config as app:gen leaves it, from the start: a build starts the app on this project as soon as its data is in, and a config
+  // changed under a running dev server restarts it (its first page compiled again, a minute on a busy machine)
+  ensureWebConfig(root);
+  if (!fresh && (await clientFirst(root, app, plan))) clock.lap('client');
   const result = writeOutputs(plan.files, { root, moduleName: app, force: fresh || opts.force, owner: appOwner(app), partial: true, adopt: (rel) => isPristineChassis(root, rel) });
   printGenResult(app, false, result);
   clock.lap('write');
@@ -339,6 +398,7 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     console.error(`✗ gen-projects/${app} doesn't exist — run \`bun run app:create ${app}\` first.`);
     return 1;
   }
+  if (!opts.check && !opts.noDb && (await clientFirst(root, app, plan))) clock.lap('client');
   const result = writeOutputs(plan.files, {
     root,
     moduleName: app,
@@ -350,9 +410,11 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
   });
   printGenResult(app, !!opts.check, result);
   clock.lap('write');
-  if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { check: opts.check, gone: result.removed }), !!opts.check);
-  clock.lap('prune');
+  // the unused base files go (pruneChassis): beside the database's push below, which needs nothing of the web (a first run spends 10 s on each,
+  // on a busy machine); a check says what it would prune, and stops
+  const prune = () => { if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { check: opts.check, gone: result.removed }), !!opts.check); };
   if (opts.check) {
+    prune();
     ownPrismaClient(root, true);
     return 0;
   }
@@ -368,16 +430,25 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
   if (!ownPrismaClient(root, false)) return 1;
   clock.lap('client');
   if (opts.noDb) {
+    prune();
+    clock.lap('prune');
     // the code and the Prisma client only: proof runs and regression sweeps use throwaway databases
     if (opts.resetDb || opts.seed) console.error('  ! --no-db: --reset-db and --seed are ignored');
     console.log('\n  db: prisma generate (--no-db: the database is left as it is) …');
-    await inApi(root, ['prisma', 'generate']);
+    await generateClient(root);
     clock.lap('prisma');
     clock.say();
     console.log('  → restart the dev servers to pick up the changes.');
     return 0;
   }
-  await dbPushAndSeed(root, { reset: !!opts.resetDb, seed: !!opts.seed || !!opts.resetDb, acceptDataLoss: !!opts.acceptDataLoss });
+  // (its Prisma runs in processes of its own: started, then the prune here, then waited for)
+  const db = dbPushAndSeed(root, { reset: !!opts.resetDb, seed: !!opts.seed || !!opts.resetDb, acceptDataLoss: !!opts.acceptDataLoss });
+  try {
+    prune();
+  } finally {
+    clock.lap('prune');
+    await db;
+  }
   clock.lap('db');
   clock.say();
   // Scenarios are marker-guarded, so asking again on the same database is a no-op.

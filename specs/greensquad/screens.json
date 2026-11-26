@@ -1,0 +1,1177 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in page for the manager, coaches and players; accounts are created by invitation, no sign-up",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Green Squad",
+            "intent": "Manager, coaches and players enter their email and password to reach their home page.",
+            "actions": [],
+            "links": []
+          },
+          {
+            "id": "invitation-note",
+            "title": "Joining the squad",
+            "intent": "Explains that there is no sign-up: accounts are created by invitation from the team manager, so new people wait for their invite email.",
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "team-overview",
+      "surface": "team",
+      "path": "/team",
+      "title": "Team overview",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Manager's home: next scheduled fixture, match squads waiting for approval with a link to review each, currently injured players, and upcoming training sessions",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "next-fixture",
+            "title": "Next match",
+            "intent": "See the next scheduled fixture at a glance and open it.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "reference",
+                "opponent",
+                "format",
+                "startsAt",
+                "venue"
+              ],
+              "filter": "the single scheduled fixture with the earliest start from now"
+            },
+            "links": [
+              "fixture",
+              "fixture-new"
+            ]
+          },
+          {
+            "id": "squads-awaiting-approval",
+            "title": "Squads waiting for approval",
+            "intent": "Review match squads proposed by coaches and open each one to approve or send back.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "reference",
+                "fixture.opponent",
+                "fixture.startsAt",
+                "captain.fullName",
+                "proposedAt"
+              ],
+              "filter": "squads in the proposed state, oldest proposal first"
+            },
+            "links": [
+              "selection",
+              "selection-board"
+            ]
+          },
+          {
+            "id": "injured-players",
+            "title": "Injured players",
+            "intent": "Keep track of who is currently injured and open their record to clear them to play.",
+            "shows": {
+              "entity": "Player",
+              "fields": [
+                "fullName",
+                "shirtNumber",
+                "playingRole",
+                "injuredAt",
+                "stateNote"
+              ],
+              "filter": "players currently in the injured state, most recently injured first"
+            },
+            "links": [
+              "player",
+              "players"
+            ]
+          },
+          {
+            "id": "upcoming-training",
+            "title": "Upcoming training sessions",
+            "intent": "See the planned training sessions coming up and open one for its plan and attendance.",
+            "shows": {
+              "entity": "TrainingSession",
+              "fields": [
+                "title",
+                "startsAt",
+                "venue",
+                "focus",
+                "durationMinutes"
+              ],
+              "filter": "planned sessions starting from now, soonest first"
+            },
+            "links": [
+              "training-session",
+              "training",
+              "training-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "selection-board",
+      "surface": "team",
+      "path": "/team/selection",
+      "title": "Squad selection",
+      "roles": "COACH|MANAGER",
+      "kind": "list",
+      "entity": "Selection",
+      "about": "Kanban board of match squads in three columns, Draft, Proposed and Approved, each card showing its fixture and reference; open a squad or start a new one",
+      "lead": "Every match squad by stage, from first draft to approved",
+      "empty": "No match squads yet. Start one for the next fixture.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "draft-squads",
+            "title": "Draft squads",
+            "intent": "Squads still being built by coaches; open one to keep picking players, or start a new squad.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "reference",
+                "fixture.reference",
+                "fixture.opponent",
+                "fixture.startsAt",
+                "captain.fullName"
+              ],
+              "filter": "squads in draft, soonest fixture first"
+            },
+            "actions": [
+              "propose"
+            ],
+            "links": [
+              "selection",
+              "selection-new"
+            ]
+          },
+          {
+            "id": "proposed-squads",
+            "title": "Proposed squads",
+            "intent": "Squads sent to the manager and waiting for approval; the manager opens one to review, approve or send it back.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "reference",
+                "fixture.reference",
+                "fixture.opponent",
+                "fixture.startsAt",
+                "captain.fullName",
+                "proposedAt"
+              ],
+              "filter": "squads proposed, oldest proposal first"
+            },
+            "actions": [
+              "approve",
+              "sendBack"
+            ],
+            "links": [
+              "selection"
+            ]
+          },
+          {
+            "id": "approved-squads",
+            "title": "Approved squads",
+            "intent": "Squads the manager has approved, visible to players; open one to see the final picks.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "reference",
+                "fixture.reference",
+                "fixture.opponent",
+                "fixture.startsAt",
+                "captain.fullName",
+                "approvedAt"
+              ],
+              "filter": "squads approved, soonest fixture first"
+            },
+            "links": [
+              "selection"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-fixtures",
+      "surface": "team",
+      "path": "/team/my-fixtures",
+      "title": "My fixtures",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Player's home: upcoming scheduled matches with date, venue and format, upcoming training sessions, and recent results; squad approvals arrive in the inbox",
+      "lead": "Your upcoming matches and training",
+      "empty": "No fixtures scheduled yet. Check back soon.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-matches",
+            "title": "Upcoming matches",
+            "intent": "Player sees the scheduled matches coming up with date, venue and format.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "opponent",
+                "format",
+                "startsAt",
+                "venue",
+                "reference"
+              ],
+              "filter": "scheduled fixtures starting from now, soonest first"
+            },
+            "links": [
+              "fixture",
+              "fixture-calendar"
+            ]
+          },
+          {
+            "id": "upcoming-training",
+            "title": "Upcoming training",
+            "intent": "Player checks the planned training sessions he is expected at.",
+            "shows": {
+              "entity": "TrainingSession",
+              "fields": [
+                "title",
+                "startsAt",
+                "durationMinutes",
+                "venue",
+                "focus"
+              ],
+              "filter": "planned sessions starting from now, soonest first"
+            },
+            "links": [
+              "training-session",
+              "fixture-calendar"
+            ]
+          },
+          {
+            "id": "recent-results",
+            "title": "Recent results",
+            "intent": "Player reads how the latest matches went.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "opponent",
+                "format",
+                "startsAt",
+                "result",
+                "scoreSummary"
+              ],
+              "filter": "completed fixtures, most recent first, last few"
+            },
+            "links": [
+              "fixture",
+              "fixtures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "players",
+      "surface": "team",
+      "path": "/team/players",
+      "title": "Players",
+      "kind": "list",
+      "entity": "Player",
+      "about": "The whole squad: photo, shirt number, playing role, batting and bowling style and availability state; search by name, filter by role and availability",
+      "lead": "The national squad with roles, styles and availability",
+      "empty": "No players in the squad yet. Add the first player."
+    },
+    {
+      "id": "player",
+      "surface": "team",
+      "path": "/team/players/[id]",
+      "title": "Player profile",
+      "kind": "record",
+      "entity": "Player",
+      "about": "One player's details, availability and its moves (mark injured, rest, clear to play) for staff, and his training attendance list",
+      "lead": "Details, availability and training record"
+    },
+    {
+      "id": "player-new",
+      "surface": "team",
+      "path": "/team/players/new",
+      "title": "Add player",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "Player",
+      "about": "Create a squad member: name, shirt number, birth date, role, styles, photo",
+      "lead": "Add a member of the squad"
+    },
+    {
+      "id": "player-edit",
+      "surface": "team",
+      "path": "/team/players/[id]/edit",
+      "title": "Edit player",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "Player",
+      "about": "Edit a player's details",
+      "lead": "Update this player's details"
+    },
+    {
+      "id": "fixtures",
+      "surface": "team",
+      "path": "/team/fixtures",
+      "title": "Fixtures",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "All fixtures with opponent, format, date, venue, state and result; filter by format and state",
+      "lead": "Every match, upcoming and played",
+      "empty": "No fixtures yet. Add the next match."
+    },
+    {
+      "id": "fixture",
+      "surface": "team",
+      "path": "/team/fixtures/[id]",
+      "title": "Fixture",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "Match details, result and score, the moves record result and cancel, and the match squads proposed for it",
+      "lead": "Match details, result and squad"
+    },
+    {
+      "id": "fixture-new",
+      "surface": "team",
+      "path": "/team/fixtures/new",
+      "title": "Add fixture",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Schedule a match: opponent, format, start, venue, squad places",
+      "lead": "Schedule the next match"
+    },
+    {
+      "id": "fixture-edit",
+      "surface": "team",
+      "path": "/team/fixtures/[id]/edit",
+      "title": "Edit fixture",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Edit fixture details, result and score summary",
+      "lead": "Update this match"
+    },
+    {
+      "id": "fixture-calendar",
+      "surface": "team",
+      "path": "/team/calendar",
+      "title": "Fixture calendar",
+      "kind": "content",
+      "about": "One calendar showing fixtures and training sessions by month and week, each opening its record",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "calendar",
+            "title": "Matches and training calendar",
+            "intent": "See fixtures and training sessions together by month or week and open any entry to reach its record.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "opponent",
+                "format",
+                "startsAt",
+                "venue"
+              ],
+              "filter": "all fixtures in the visible month or week, by start time, cancelled ones marked"
+            },
+            "links": [
+              "fixture",
+              "fixture-new"
+            ]
+          },
+          {
+            "id": "training-on-calendar",
+            "title": "Training sessions in this period",
+            "intent": "See the training sessions falling in the visible month or week alongside matches and open one.",
+            "shows": {
+              "entity": "TrainingSession",
+              "fields": [
+                "title",
+                "startsAt",
+                "durationMinutes",
+                "venue",
+                "focus"
+              ],
+              "filter": "all training sessions in the visible month or week, by start time, called-off ones marked"
+            },
+            "links": [
+              "training-session",
+              "training-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "selection",
+      "surface": "team",
+      "path": "/team/selection/[id]",
+      "title": "Match squad",
+      "roles": "MANAGER|COACH",
+      "kind": "record",
+      "entity": "Selection",
+      "about": "One match squad: fixture, captain, notes, the picked players with batting order and role, and the moves propose, approve and send back",
+      "lead": "Players, batting order and captain for one fixture",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "squad-summary",
+            "title": "Match squad",
+            "intent": "See which fixture this squad is for, its captain, notes and where it stands (draft, proposed or approved).",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "reference",
+                "fixture.reference",
+                "fixture.opponent",
+                "fixture.format",
+                "fixture.startsAt",
+                "fixture.venue",
+                "captain.fullName",
+                "notes",
+                "draftAt",
+                "proposedAt",
+                "approvedAt",
+                "stateNote"
+              ]
+            },
+            "links": [
+              "fixture",
+              "selection-board"
+            ]
+          },
+          {
+            "id": "squad-moves",
+            "title": "Squad decisions",
+            "intent": "Coach proposes a draft squad to the manager; the manager approves a proposed squad or sends it back with a note.",
+            "actions": [
+              "selectionFlow.propose",
+              "selectionFlow.approve",
+              "selectionFlow.sendBack"
+            ]
+          },
+          {
+            "id": "picked-players",
+            "title": "Picked players",
+            "intent": "Review the players in this squad in batting order with their match role, and add another player.",
+            "shows": {
+              "entity": "SelectionPick",
+              "fields": [
+                "battingPosition",
+                "player.fullName",
+                "player.shirtNumber",
+                "player.playingRole",
+                "pickRole",
+                "player.battingStyle",
+                "player.bowlingStyle"
+              ],
+              "filter": "picks of this squad, by batting position"
+            },
+            "links": [
+              "pick-new",
+              "selection-picks",
+              "player"
+            ]
+          },
+          {
+            "id": "squad-discussion",
+            "title": "Discussion",
+            "intent": "Talk the squad through between manager and coaches.",
+            "links": [
+              "messages"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "selection-new",
+      "surface": "team",
+      "path": "/team/selection/new",
+      "title": "New match squad",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "Selection",
+      "about": "Start a match squad for a fixture and choose the captain",
+      "lead": "Start a squad for a fixture"
+    },
+    {
+      "id": "selection-picks",
+      "surface": "team",
+      "path": "/team/picks",
+      "title": "Squad picks",
+      "roles": "MANAGER|COACH",
+      "kind": "list",
+      "entity": "SelectionPick",
+      "about": "Players picked per match squad with batting position and match role; filter by squad",
+      "lead": "Who is picked, and where they bat",
+      "empty": "No players picked yet. Open a match squad to pick."
+    },
+    {
+      "id": "pick-new",
+      "surface": "team",
+      "path": "/team/picks/new",
+      "title": "Pick a player",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "SelectionPick",
+      "about": "Add a player to a match squad with batting position and role in the match"
+    },
+    {
+      "id": "training",
+      "surface": "team",
+      "path": "/team/training",
+      "title": "Training",
+      "kind": "list",
+      "entity": "TrainingSession",
+      "about": "Sessions with date, focus, venue and state; filter by focus and state",
+      "lead": "Every practice, camp and fitness session",
+      "empty": "No training planned yet. Plan the first session."
+    },
+    {
+      "id": "training-session",
+      "surface": "team",
+      "path": "/team/training/[id]",
+      "title": "Training session",
+      "kind": "record",
+      "entity": "TrainingSession",
+      "about": "Session plan, the moves mark done and call off, and who attended",
+      "lead": "Plan, state and attendance for one session"
+    },
+    {
+      "id": "training-new",
+      "surface": "team",
+      "path": "/team/training/new",
+      "title": "Plan training",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "TrainingSession",
+      "about": "Plan a session: title, start, length, venue, focus and plan",
+      "lead": "Plan a practice, camp or fitness session"
+    },
+    {
+      "id": "attendance",
+      "surface": "team",
+      "path": "/team/attendance",
+      "title": "Attendance",
+      "roles": "MANAGER|COACH",
+      "kind": "list",
+      "entity": "Attendance",
+      "about": "Who attended each training session, with coach notes; filter by session and attended",
+      "lead": "Attendance across all training sessions",
+      "empty": "No attendance marked yet. Mark it after a session."
+    },
+    {
+      "id": "attendance-new",
+      "surface": "team",
+      "path": "/team/attendance/new",
+      "title": "Mark attendance",
+      "roles": "MANAGER|COACH",
+      "kind": "form",
+      "entity": "Attendance",
+      "about": "Record whether a player attended a session, with a coach note"
+    },
+    {
+      "id": "inbox",
+      "surface": "team",
+      "path": "/team/inbox",
+      "title": "Inbox",
+      "kind": "inbox",
+      "about": "Notifications: squads proposed and approved, squads sent back, training called off"
+    },
+    {
+      "id": "messages",
+      "surface": "team",
+      "path": "/team/messages",
+      "title": "Messages",
+      "roles": "MANAGER|COACH",
+      "kind": "messages",
+      "about": "Conversations about each match squad between the manager and coaches"
+    },
+    {
+      "id": "settings",
+      "surface": "team",
+      "path": "/team/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Own profile, password, email, two-step sign-in, signed-in devices and closing the account",
+      "lead": "Your account and sign-in",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "profile",
+            "title": "Your profile",
+            "intent": "See and edit your own name, email and password so your account details stay right.",
+            "links": [
+              "inbox"
+            ]
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off to protect your account."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "Review the devices signed in to your account and sign out any you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your own account after confirming; this cannot be undone."
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "team",
+      "path": "/team/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "content",
+      "about": "Accounts of coaches and players and the invitations the manager sends",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Coaches and players with accounts",
+            "intent": "The manager reviews who has access to Green Squad, coaches and players, and manages their accounts.",
+            "links": [
+              "players",
+              "settings"
+            ]
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "The manager invites new coaches and players by email and follows invitations that have not yet been accepted.",
+            "links": [
+              "player-new"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "team": {
+      "layout": "console",
+      "access": "MANAGER|COACH|PLAYER",
+      "basePath": "/team",
+      "home": "team-overview",
+      "menu": "team"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "MANAGER|COACH|PLAYER",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Shield"
+        }
+      ],
+      "byRole": {
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "COACH": [
+          {
+            "label": "Your settings",
+            "page": "settings",
+            "icon": "ClipboardList"
+          }
+        ],
+        "PLAYER": [
+          {
+            "label": "Your settings",
+            "page": "settings",
+            "icon": "Shirt"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Green Squad"
+  },
+  "menus": {
+    "team": [
+      {
+        "label": "Home",
+        "items": [
+          {
+            "label": "Team overview",
+            "page": "team-overview",
+            "icon": "Gauge",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "Squad selection",
+            "page": "selection-board",
+            "icon": "Kanban",
+            "roles": "MANAGER|COACH",
+            "badge": {
+              "entity": "Selection",
+              "states": [
+                "PROPOSED"
+              ]
+            }
+          },
+          {
+            "label": "My fixtures",
+            "page": "my-fixtures",
+            "icon": "Flag",
+            "roles": "PLAYER"
+          },
+          {
+            "label": "Inbox",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Messages",
+            "page": "messages",
+            "icon": "MessagesSquare",
+            "roles": "MANAGER|COACH"
+          }
+        ]
+      },
+      {
+        "label": "Matches",
+        "items": [
+          {
+            "label": "Fixtures",
+            "page": "fixtures",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Calendar",
+            "page": "fixture-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Squad picks",
+            "page": "selection-picks",
+            "icon": "ListChecks",
+            "roles": "MANAGER|COACH"
+          }
+        ]
+      },
+      {
+        "label": "Squad",
+        "items": [
+          {
+            "label": "Players",
+            "page": "players",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Training",
+        "items": [
+          {
+            "label": "Sessions",
+            "page": "training",
+            "icon": "Dumbbell"
+          },
+          {
+            "label": "Attendance",
+            "page": "attendance",
+            "icon": "UserCheck",
+            "roles": "MANAGER|COACH"
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "MANAGER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Player": {
+        "name": "Player",
+        "plural": "Players",
+        "icon": "Users"
+      },
+      "Fixture": {
+        "name": "Fixture",
+        "plural": "Fixtures",
+        "icon": "Trophy"
+      },
+      "Selection": {
+        "name": "Match squad",
+        "plural": "Match squads",
+        "icon": "ClipboardList"
+      },
+      "SelectionPick": {
+        "name": "Squad pick",
+        "plural": "Squad picks",
+        "icon": "ListChecks"
+      },
+      "TrainingSession": {
+        "name": "Training session",
+        "plural": "Training sessions",
+        "icon": "Dumbbell"
+      },
+      "Attendance": {
+        "name": "Attendance",
+        "plural": "Attendance",
+        "icon": "UserCheck"
+      }
+    },
+    "states": {
+      "playerFlow": {
+        "AVAILABLE": {
+          "text": "Available",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "INJURED": {
+          "text": "Injured",
+          "tone": "danger",
+          "icon": "Bandage"
+        },
+        "RESTED": {
+          "text": "Resting",
+          "tone": "warning",
+          "icon": "BedDouble"
+        }
+      },
+      "fixtureFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "Flag"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "selectionFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "PROPOSED": {
+          "text": "Proposed",
+          "tone": "warning",
+          "icon": "Send"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      },
+      "trainingSessionFlow": {
+        "PLANNED": {
+          "text": "Planned",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CALLED_OFF": {
+          "text": "Called off",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MANAGER": "team-overview",
+      "COACH": "selection-board",
+      "PLAYER": "my-fixtures"
+    }
+  },
+  "entities": {
+    "Player": {
+      "api": {
+        "list": "MANAGER|COACH|PLAYER",
+        "detail": "MANAGER|COACH|PLAYER",
+        "create": "MANAGER|COACH",
+        "update": "MANAGER|COACH",
+        "delete": "MANAGER|COACH"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "shirtNumber",
+          "playingRole",
+          "battingStyle",
+          "bowlingStyle",
+          "state"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "shirtNumber",
+          "dateOfBirth",
+          "playingRole",
+          "battingStyle",
+          "bowlingStyle",
+          "photo"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "attendances": [
+            "session",
+            "attended"
+          ]
+        }
+      }
+    },
+    "Fixture": {
+      "api": {
+        "list": "MANAGER|COACH|PLAYER",
+        "detail": "MANAGER|COACH|PLAYER",
+        "create": "MANAGER|COACH",
+        "update": "MANAGER|COACH",
+        "delete": "MANAGER|COACH"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "opponent",
+          "format",
+          "startsAt",
+          "venue",
+          "state",
+          "result"
+        ],
+        "form": [
+          "opponent",
+          "format",
+          "startsAt",
+          "venue",
+          "result",
+          "scoreSummary",
+          "squadSize"
+        ],
+        "search": [
+          "opponent",
+          "venue",
+          "reference"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "selections": [
+            "reference",
+            "captain",
+            "state"
+          ]
+        }
+      }
+    },
+    "Selection": {
+      "api": {
+        "list": "MANAGER|COACH",
+        "detail": "MANAGER|COACH",
+        "create": "MANAGER|COACH",
+        "update": "MANAGER|COACH",
+        "delete": "MANAGER|COACH"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fixture",
+          "captain",
+          "state",
+          "proposedAt",
+          "approvedAt"
+        ],
+        "form": [
+          "fixture",
+          "captain",
+          "notes"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "picks": [
+            "player",
+            "battingPosition",
+            "pickRole"
+          ]
+        }
+      }
+    },
+    "SelectionPick": {
+      "api": {
+        "list": "MANAGER|COACH",
+        "detail": "MANAGER|COACH",
+        "create": "MANAGER|COACH",
+        "update": "MANAGER|COACH",
+        "delete": "MANAGER|COACH"
+      },
+      "ui": {
+        "list": [
+          "selection",
+          "player",
+          "battingPosition",
+          "pickRole"
+        ],
+        "form": [
+          "selection",
+          "player",
+          "battingPosition",
+          "pickRole"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "TrainingSession": {
+      "api": {
+        "list": "MANAGER|COACH|PLAYER",
+        "detail": "MANAGER|COACH|PLAYER",
+        "create": "MANAGER|COACH",
+        "update": "MANAGER|COACH",
+        "delete": "MANAGER|COACH"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "startsAt",
+          "focus",
+          "venue",
+          "state"
+        ],
+        "form": [
+          "title",
+          "startsAt",
+          "durationMinutes",
+          "venue",
+          "focus",
+          "plan"
+        ],
+        "search": [
+          "title",
+          "venue"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "attendances": [
+            "player",
+            "attended"
+          ]
+        }
+      }
+    },
+    "Attendance": {
+      "api": {
+        "list": "MANAGER|COACH",
+        "detail": "MANAGER|COACH",
+        "create": "MANAGER|COACH",
+        "update": "MANAGER|COACH",
+        "delete": "MANAGER|COACH"
+      },
+      "ui": {
+        "list": [
+          "session",
+          "player",
+          "attended"
+        ],
+        "form": [
+          "session",
+          "player",
+          "attended"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "selection-board",
+    "because": "because coaches and the manager move every match squad there"
+  }
+}

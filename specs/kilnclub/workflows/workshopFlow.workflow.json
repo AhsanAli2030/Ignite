@@ -1,0 +1,35 @@
+{
+  "kind": "stateMachine",
+  "name": "workshopFlow",
+  "label": "Workshop lifecycle",
+  "subject": "Workshop",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "complete", "label": "Mark complete", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TEACHER|FRONT_DESK", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "cancel", "label": "Cancel workshop", "from": ["SCHEDULED"], "to": "CANCELLED", "roles": "TEACHER|FRONT_DESK", "effects": [{"set": {"cancelledAt": "$now"}}], "ui": {"confirm": "Cancel this workshop?", "danger": true}}
+  ],
+  "procedures": [
+    {"name": "bookPlace", "label": "Book a place", "subject": "Workshop", "roles": "MEMBER", "when": ["SCHEDULED"], "steps": [{"create": "Enrolment", "data": {"member": "$actor.memberProfile.id", "workshop": "$row.id"}, "as": "made"}], "returns": {
+      "id": "$made.id"
+    }},
+    {
+      "name": "joinWaitlist",
+      "label": "Join the waiting list",
+      "subject": "Workshop",
+      "roles": "MEMBER",
+      "when": ["SCHEDULED"],
+      "steps": [
+        {"create": "Enrolment", "data": {"member": "$actor.memberProfile.id", "workshop": "$row.id"}, "as": "made"},
+        {"transition": {
+          "workflow": "enrolmentFlow",
+          "action": "moveToWaitlist",
+          "target": "$made.id",
+          "when": ["BOOKED"]
+        }}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

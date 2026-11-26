@@ -254,6 +254,10 @@
    it was quoted at, `--idea-from`); while Studio reads the idea (the Brief view's canvas: `data-reading`), a soft line under it says so, a light passing
    over its words and its dot breathing. Elsewhere (a page at rest, the Build view's world) the line is not drawn */
 .world-idea-shrink { animation: world-idea-shrink 700ms var(--ease-quiet) both; }
+/* the app's poster (theater/film-nodes.tsx IntroNode) as its look lands: its name turns into the app's face out of a soft blur (never gone), its swatch rule
+   wipes in a swatch after another (`world-rule`) */
+.world-brand-in { animation: world-brand-in 760ms var(--ease-quiet) both; }
+.world-rule { animation: world-wash 560ms cubic-bezier(0.65, 0, 0.35, 1) both; }
 .s-intro-reading { display: none; color: var(--text-muted); }
 .s-brief-canvas[data-reading] .s-intro-reading { display: flex; animation: world-show 600ms ease both; }
 .s-intro-reading__words {
@@ -408,6 +412,7 @@
 @keyframes world-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes world-word { from { opacity: 0; transform: translateY(0.3em); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes world-idea-shrink { from { font-size: var(--idea-from); line-height: var(--idea-from-lh); color: var(--text); } }
+@keyframes world-brand-in { from { opacity: 0.45; filter: blur(6px); transform: translateY(3px); } to { opacity: 1; filter: none; transform: none; } }
 @keyframes world-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 @keyframes world-unfold { from { clip-path: inset(0 0 calc(100% - var(--fold, 0px)) 0 round 24px); } to { clip-path: inset(0 0 0 0 round 24px); } }
 /* a change: a short step of the neutral surface on the piece, fading back (never a coloured ring: the token walking the line is the change's mark) */
@@ -418,7 +423,7 @@
 @keyframes world-leave { to { opacity: 0; transform: scale(0.96); } }
 @keyframes world-undraw { to { stroke-dashoffset: 1; } }
 @keyframes world-cut { from { opacity: 0.55; } to { opacity: 1; } }
-.theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
+.theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .world-brand-in, .world-rule, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
 .theater[data-motion='reduce'] :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
 .theater[data-motion='reduce'] :is(.react-flow__node, .s-seed-card) { transition: none; }
 .theater[data-motion='reduce'] .world-land::before { animation: none; }
@@ -426,7 +431,7 @@
 .theater.world-still .react-flow__node { transition: none; }   /* a preview: the world changes without gliding */
 .theater:not([data-fitted]) .react-flow__viewport { opacity: 0; }   /* laid out at its own size until the camera has framed it */
 @media (prefers-reduced-motion: reduce) {
-  .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
+  .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .world-brand-in, .world-rule, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
   .theater :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
   .theater :is(.react-flow__node, .s-seed-card) { transition: none; }
   .theater .world-land::before { animation: none; }

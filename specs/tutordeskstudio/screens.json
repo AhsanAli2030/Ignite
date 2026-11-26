@@ -1,0 +1,1660 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to TutorDesk with email and password; parents can go on to create an account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to TutorDesk",
+            "intent": "Front desk, tutors and parents enter email and password to reach their own home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-parent",
+            "title": "New parent?",
+            "intent": "A parent without an account goes on to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create a parent account",
+      "kind": "auth",
+      "about": "Parents register themselves to follow their children's timetable and pay invoices.",
+      "map": {
+        "sections": [
+          {
+            "id": "parent-details",
+            "title": "Create your parent account",
+            "intent": "A parent registers with their name, email, phone and a password to follow their children's timetable and pay invoices.",
+            "shows": {
+              "entity": "ParentProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "A parent who already registered goes back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's lessons",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Front desk's day: today's lessons by time with state, invoices sent but unpaid, drafts waiting to send, and the newest enrolments.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-lessons",
+            "title": "Today's lessons",
+            "intent": "See the day's lessons in time order with their state, open one, or cancel a scheduled lesson.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "student.name",
+                "tutor.fullName",
+                "subject",
+                "durationMinutes",
+                "state"
+              ],
+              "filter": "lessons starting today, by start time"
+            },
+            "actions": [
+              "lessonFlow.cancel"
+            ],
+            "links": [
+              "desk-lesson",
+              "desk-lesson-new",
+              "desk-timetable"
+            ]
+          },
+          {
+            "id": "unpaid-invoices",
+            "title": "Sent, not yet paid",
+            "intent": "Chase invoices that were sent to parents but are still unpaid, oldest due date first; mark one paid when payment arrives.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "student.name",
+                "parent.fullName",
+                "month",
+                "dueDate",
+                "total",
+                "state"
+              ],
+              "filter": "invoices in the sent state, by due date"
+            },
+            "actions": [
+              "invoiceFlow.pay"
+            ],
+            "links": [
+              "desk-invoice",
+              "desk-invoices"
+            ]
+          },
+          {
+            "id": "drafts-to-send",
+            "title": "Drafts waiting to send",
+            "intent": "Review draft invoices and send them to parents.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "student.name",
+                "parent.fullName",
+                "month",
+                "dueDate",
+                "total"
+              ],
+              "filter": "invoices in the draft state, by due date"
+            },
+            "actions": [
+              "invoiceFlow.send"
+            ],
+            "links": [
+              "desk-invoice",
+              "desk-invoice-new"
+            ]
+          },
+          {
+            "id": "newest-enrolments",
+            "title": "Newest enrolments",
+            "intent": "See the most recently enrolled students and open one, or enrol a new child.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "reference",
+                "name",
+                "parent.fullName",
+                "yearGroup",
+                "subjects",
+                "enrolledOn"
+              ],
+              "filter": "most recently enrolled students, latest first, about 5"
+            },
+            "links": [
+              "desk-student",
+              "desk-student-new",
+              "desk-students"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-timetable",
+      "surface": "desk",
+      "path": "/desk/timetable",
+      "title": "Timetable",
+      "roles": "FRONT_DESK",
+      "kind": "content",
+      "entity": "Lesson",
+      "about": "Calendar of every lesson at the centre (eventCalendar), open one to see or cancel it, start scheduling on a free slot.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "centre-calendar",
+            "title": "Centre timetable",
+            "intent": "Browse every lesson at the centre on a calendar, open one to see it, or pick a free slot to start scheduling.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "student.name",
+                "tutor.fullName",
+                "subject",
+                "state"
+              ],
+              "filter": "all lessons at the centre, cancelled ones marked, shown on the calendar by start time"
+            },
+            "actions": [
+              "lessonFlow.cancel"
+            ],
+            "links": [
+              "desk-lesson",
+              "desk-lesson-new",
+              "desk-lessons"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-lessons",
+      "surface": "desk",
+      "path": "/desk/lessons",
+      "title": "Lessons",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "Every lesson, newest first: filter by state, tutor or student, search by reference or subject, open one.",
+      "lead": "Every lesson booked at the centre, taught or still to come.",
+      "empty": "No lessons yet. Schedule the first lesson for an enrolled student."
+    },
+    {
+      "id": "desk-lesson",
+      "surface": "desk",
+      "path": "/desk/lessons/[id]",
+      "title": "Lesson",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "One lesson with student, tutor, time, notes and its invoice lines; log it as taught or cancel it.",
+      "lead": "Who is teaching whom, when, and what was covered."
+    },
+    {
+      "id": "desk-lesson-new",
+      "surface": "desk",
+      "path": "/desk/lessons/new",
+      "title": "Schedule a lesson",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Lesson",
+      "about": "Pick student, tutor, subject, start and length; clashes with the tutor's other lessons are refused.",
+      "lead": "Book a session between a tutor and a student."
+    },
+    {
+      "id": "desk-students",
+      "surface": "desk",
+      "path": "/desk/students",
+      "title": "Students",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Student",
+      "about": "Enrolled students with parent, year group, subjects and rate; search by name or reference.",
+      "lead": "Everyone enrolled at the centre.",
+      "empty": "Nobody is enrolled yet. Enrol the first student."
+    },
+    {
+      "id": "desk-student",
+      "surface": "desk",
+      "path": "/desk/students/[id]",
+      "title": "Student",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Student",
+      "about": "A student with parent, rate, their lessons and invoices.",
+      "lead": "One student's details, lessons and invoices."
+    },
+    {
+      "id": "desk-student-new",
+      "surface": "desk",
+      "path": "/desk/students/new",
+      "title": "Enrol a student",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Student",
+      "about": "Enrol a child: name, parent, year group, subjects and rate per lesson.",
+      "lead": "Add a child to the centre and link them to a parent."
+    },
+    {
+      "id": "desk-parents",
+      "surface": "desk",
+      "path": "/desk/parents",
+      "title": "Parents",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "ParentProfile",
+      "about": "Parent contacts with email and phone; search by name or email.",
+      "lead": "Parents who follow their children here.",
+      "empty": "No parents yet. They appear when they sign up."
+    },
+    {
+      "id": "desk-parent",
+      "surface": "desk",
+      "path": "/desk/parents/[id]",
+      "title": "Parent",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "ParentProfile",
+      "about": "A parent's contact details, their children and their invoices.",
+      "lead": "Contact details, children and invoices for one parent."
+    },
+    {
+      "id": "desk-tutors",
+      "surface": "desk",
+      "path": "/desk/tutors",
+      "title": "Tutors",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "TutorProfile",
+      "about": "Tutors with subjects taught and last lesson taught.",
+      "lead": "The teaching team and what each teaches.",
+      "empty": "No tutors yet. Add a tutor profile, then invite them from People."
+    },
+    {
+      "id": "desk-tutor",
+      "surface": "desk",
+      "path": "/desk/tutors/[id]",
+      "title": "Tutor",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "TutorProfile",
+      "about": "A tutor's profile and their lessons.",
+      "lead": "One tutor's subjects and lessons."
+    },
+    {
+      "id": "desk-tutor-new",
+      "surface": "desk",
+      "path": "/desk/tutors/new",
+      "title": "Add a tutor",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "TutorProfile",
+      "about": "Create a tutor profile with name, email and subjects.",
+      "lead": "Set up a tutor before inviting them."
+    },
+    {
+      "id": "desk-invoices",
+      "surface": "desk",
+      "path": "/desk/invoices",
+      "title": "Invoices",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Monthly invoices with total and state; filter draft, sent, paid and void, spot overdue ones by due date.",
+      "lead": "What has been billed, what is paid and what is overdue.",
+      "empty": "No invoices yet. Raise the first one for a student's month."
+    },
+    {
+      "id": "desk-invoice",
+      "surface": "desk",
+      "path": "/desk/invoices/[id]",
+      "title": "Invoice",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "An invoice with its lines and total; send it to the parent, mark it paid or void it.",
+      "lead": "Lessons charged this month and where payment stands."
+    },
+    {
+      "id": "desk-invoice-new",
+      "surface": "desk",
+      "path": "/desk/invoices/new",
+      "title": "Raise an invoice",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Choose student, parent, month and due date, then add lines.",
+      "lead": "Start a monthly invoice for one student."
+    },
+    {
+      "id": "desk-invoice-lines",
+      "surface": "desk",
+      "path": "/desk/invoice-lines",
+      "title": "Invoice lines",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "InvoiceLine",
+      "about": "Every line charged on any invoice with its lesson and amount.",
+      "lead": "Every lesson charged across all invoices.",
+      "empty": "No lines yet. Add lessons to an invoice."
+    },
+    {
+      "id": "desk-invoice-line-new",
+      "surface": "desk",
+      "path": "/desk/invoice-lines/new",
+      "title": "Add an invoice line",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "InvoiceLine",
+      "about": "Charge a taught lesson on an invoice with a description and amount.",
+      "lead": "Add a charge to an invoice."
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "FRONT_DESK",
+      "kind": "content",
+      "about": "Accounts and invitations: invite tutors and manage who can sign in.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts-and-invitations",
+            "title": "Accounts and invitations",
+            "intent": "Invite tutors by email and manage who can sign in to TutorDesk.",
+            "actions": [],
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Inbox",
+      "roles": "FRONT_DESK",
+      "kind": "inbox",
+      "about": "Notifications for the front desk."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password and email, set up two-step sign-in, or close your account.",
+            "actions": [],
+            "links": []
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "Review where you are signed in and sign out devices you don't recognise.",
+            "actions": [],
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "tutor-day",
+      "surface": "tutor",
+      "path": "/tutor",
+      "title": "My lessons",
+      "roles": "TUTOR",
+      "kind": "dashboard",
+      "about": "The tutor's lessons today in time order, each with a Log lesson button to write notes, plus what is next and lessons still missing notes.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-lessons",
+            "title": "Today's lessons",
+            "intent": "The tutor's day in time order; log each lesson with notes once taught.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "student.name",
+                "subject",
+                "notes"
+              ],
+              "filter": "today's lessons for this tutor that are still scheduled or completed, by start time"
+            },
+            "actions": [
+              "lessonFlow.complete"
+            ],
+            "links": [
+              "tutor-lesson"
+            ]
+          },
+          {
+            "id": "up-next",
+            "title": "Next up",
+            "intent": "See the next scheduled lesson so the tutor can prepare.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "student.name",
+                "subject",
+                "durationMinutes"
+              ],
+              "filter": "this tutor's next scheduled lesson starting after now"
+            },
+            "links": [
+              "tutor-lesson"
+            ]
+          },
+          {
+            "id": "missing-notes",
+            "title": "Lessons missing notes",
+            "intent": "Open past lessons that still have no notes and write them up.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "student.name",
+                "subject"
+              ],
+              "filter": "this tutor's scheduled lessons already started with no notes, oldest first"
+            },
+            "actions": [
+              "lessonFlow.complete"
+            ],
+            "links": [
+              "tutor-lesson",
+              "tutor-lessons"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tutor-timetable",
+      "surface": "tutor",
+      "path": "/tutor/timetable",
+      "title": "Timetable",
+      "roles": "TUTOR",
+      "kind": "content",
+      "entity": "Lesson",
+      "about": "Calendar of the tutor's own lessons (eventCalendar); open one to log it.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "my-calendar",
+            "title": "My timetable",
+            "intent": "Calendar of the tutor's own lessons; open one to log it.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "student.name",
+                "subject",
+                "notes"
+              ],
+              "filter": "this tutor's lessons that are not cancelled, on the calendar"
+            },
+            "links": [
+              "tutor-lesson",
+              "tutor-lessons"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tutor-lessons",
+      "surface": "tutor",
+      "path": "/tutor/lessons",
+      "title": "Lessons",
+      "roles": "TUTOR",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "The tutor's lessons: filter by state, search by student or subject, open one to log notes.",
+      "lead": "Your lessons, taught and upcoming.",
+      "empty": "You have no lessons yet."
+    },
+    {
+      "id": "tutor-lesson",
+      "surface": "tutor",
+      "path": "/tutor/lessons/[id]",
+      "title": "Lesson",
+      "roles": "TUTOR",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "One lesson: write the notes and log it as taught.",
+      "lead": "Write what was covered, then log the lesson."
+    },
+    {
+      "id": "tutor-students",
+      "surface": "tutor",
+      "path": "/tutor/students",
+      "title": "Students",
+      "roles": "TUTOR",
+      "kind": "list",
+      "entity": "Student",
+      "about": "Students with year group and subjects.",
+      "lead": "Students at the centre.",
+      "empty": "No students enrolled yet."
+    },
+    {
+      "id": "tutor-student",
+      "surface": "tutor",
+      "path": "/tutor/students/[id]",
+      "title": "Student",
+      "roles": "TUTOR",
+      "kind": "record",
+      "entity": "Student",
+      "about": "A student's year group, subjects and lessons with notes.",
+      "lead": "A student's subjects and lesson history."
+    },
+    {
+      "id": "tutor-inbox",
+      "surface": "tutor",
+      "path": "/tutor/notifications",
+      "title": "Inbox",
+      "roles": "TUTOR",
+      "kind": "inbox",
+      "about": "Notifications such as cancelled lessons."
+    },
+    {
+      "id": "tutor-settings",
+      "surface": "tutor",
+      "path": "/tutor/settings",
+      "title": "Your settings",
+      "roles": "TUTOR",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password and email and set up two-step sign-in, or close your account.",
+            "actions": []
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out devices you don't recognise.",
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-home",
+      "surface": "family",
+      "path": "/family",
+      "title": "My children",
+      "roles": "PARENT",
+      "kind": "dashboard",
+      "about": "Each child's upcoming lessons, the latest lesson notes, and invoices waiting to be paid with a Pay now button.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-lessons",
+            "title": "Upcoming lessons",
+            "intent": "See each child's next scheduled lessons and open one to read details.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "student.name",
+                "subject",
+                "startsAt",
+                "durationMinutes",
+                "tutor.fullName"
+              ],
+              "filter": "this parent's children's scheduled lessons starting from now, soonest first, grouped by child"
+            },
+            "links": [
+              "family-lesson",
+              "family-timetable"
+            ]
+          },
+          {
+            "id": "invoices-to-pay",
+            "title": "Invoices waiting to be paid",
+            "intent": "Pay sent invoices that are still unpaid.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "student.name",
+                "month",
+                "dueDate",
+                "total",
+                "sentAt"
+              ],
+              "filter": "this parent's invoices that are sent and not yet paid, earliest due date first"
+            },
+            "actions": [
+              "invoiceFlow.pay"
+            ],
+            "links": [
+              "family-invoice",
+              "family-invoices"
+            ]
+          },
+          {
+            "id": "latest-notes",
+            "title": "Latest lesson notes",
+            "intent": "Read the notes tutors logged after the most recent taught lessons.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "student.name",
+                "subject",
+                "startsAt",
+                "tutor.fullName",
+                "notes"
+              ],
+              "filter": "this parent's children's completed lessons with notes, most recent first, latest five"
+            },
+            "links": [
+              "family-lesson"
+            ]
+          },
+          {
+            "id": "children",
+            "title": "Your children",
+            "intent": "Jump to a child's record.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "name",
+                "yearGroup",
+                "subjects"
+              ],
+              "filter": "this parent's children"
+            },
+            "links": [
+              "family-child",
+              "family-children"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-timetable",
+      "surface": "family",
+      "path": "/family/timetable",
+      "title": "Timetable",
+      "roles": "PARENT",
+      "kind": "content",
+      "entity": "Lesson",
+      "about": "Calendar of the children's lessons (eventCalendar); open one to read its notes.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "children-calendar",
+            "title": "Timetable",
+            "intent": "Browse the children's lessons on a calendar by week or month and open one to read its notes.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "student.name",
+                "subject",
+                "tutor.fullName"
+              ],
+              "filter": "this parent's children's lessons, shown as calendar events; cancelled ones marked"
+            },
+            "links": [
+              "family-lesson"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-lesson",
+      "surface": "family",
+      "path": "/family/lessons/[id]",
+      "title": "Lesson",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "One lesson of a child: time, tutor, subject and notes once taught.",
+      "lead": "What was taught and by whom.",
+      "map": {
+        "sections": [
+          {
+            "id": "lesson-summary",
+            "title": "Lesson",
+            "intent": "Read when the lesson is, who teaches it, the subject and its state.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "reference",
+                "student.name",
+                "subject",
+                "tutor.fullName",
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "this lesson, only if it belongs to the signed-in parent's child"
+            },
+            "links": [
+              "family-timetable",
+              "family-child"
+            ]
+          },
+          {
+            "id": "lesson-notes",
+            "title": "Tutor's notes",
+            "intent": "Read the notes the tutor logged once the lesson was taught.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "notes",
+                "completedAt"
+              ],
+              "filter": "this lesson; notes appear only once it is taught"
+            },
+            "links": [
+              "family-timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-children",
+      "surface": "family",
+      "path": "/family/children",
+      "title": "Children",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Student",
+      "about": "The parent's enrolled children with year group and subjects.",
+      "lead": "Your children enrolled at the centre.",
+      "empty": "No children are enrolled under your account yet. Ask the front desk.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-children",
+            "title": "My children",
+            "intent": "See each enrolled child with year group and subjects, and open one to see their lessons and invoices.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "name",
+                "reference",
+                "yearGroup",
+                "subjects",
+                "enrolledOn"
+              ],
+              "filter": "the signed-in parent's own children, by name"
+            },
+            "links": [
+              "family-child"
+            ]
+          },
+          {
+            "id": "no-children",
+            "title": "No children yet",
+            "intent": "Shown when the list is empty: explain that the centre's front desk enrols children and they will appear here once linked to this parent.",
+            "links": [
+              "family-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-child",
+      "surface": "family",
+      "path": "/family/children/[id]",
+      "title": "Child",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Student",
+      "about": "A child's subjects, lessons and invoices.",
+      "lead": "Lessons and invoices for your child.",
+      "map": {
+        "sections": [
+          {
+            "id": "child-summary",
+            "title": "About this child",
+            "intent": "Read the child's name, year group and subjects at a glance.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "name",
+                "reference",
+                "yearGroup",
+                "subjects",
+                "enrolledOn",
+                "lessonRate"
+              ],
+              "filter": "this child, only if they belong to the signed-in parent"
+            },
+            "links": [
+              "family-children"
+            ]
+          },
+          {
+            "id": "child-lessons",
+            "title": "Lessons",
+            "intent": "Follow this child's upcoming and past lessons and open one to read its notes.",
+            "shows": {
+              "entity": "Lesson",
+              "fields": [
+                "startsAt",
+                "subject",
+                "tutor.fullName",
+                "durationMinutes",
+                "notes"
+              ],
+              "filter": "this child's lessons, upcoming first then most recent taught"
+            },
+            "links": [
+              "family-lesson",
+              "family-timetable"
+            ]
+          },
+          {
+            "id": "child-invoices",
+            "title": "Invoices",
+            "intent": "See this child's invoices by month and open one to pay it.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "month",
+                "total",
+                "dueDate",
+                "sentAt",
+                "paidAt"
+              ],
+              "filter": "this child's invoices, excluding drafts, unpaid first then newest month"
+            },
+            "links": [
+              "family-invoice"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-invoices",
+      "surface": "family",
+      "path": "/family/invoices",
+      "title": "Invoices",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The parent's invoices by month with total and state; unpaid first.",
+      "lead": "What you owe and what you have paid.",
+      "empty": "No invoices yet. They appear when the centre sends one.",
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-list",
+            "title": "Your invoices",
+            "intent": "See every invoice by month with its total and state, unpaid ones first, and open one to pay it.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "month",
+                "student.name",
+                "total",
+                "dueDate",
+                "paidAt",
+                "sentAt"
+              ],
+              "filter": "this parent's own invoices, sent and unpaid first, then paid, by month newest first"
+            },
+            "links": [
+              "family-invoice"
+            ]
+          },
+          {
+            "id": "no-invoices",
+            "title": "No invoices yet",
+            "intent": "Shown when the parent has no invoices: explains that invoices appear here once the centre sends them, and points back to the home page.",
+            "links": [
+              "family-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-invoice",
+      "surface": "family",
+      "path": "/family/invoices/[id]",
+      "title": "Invoice",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "An invoice with the lessons charged and total, with a Pay now button while it is sent.",
+      "lead": "The lessons charged and how to pay.",
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-summary",
+            "title": "Invoice",
+            "intent": "Read the invoice's month, child, due date, total and state, and pay it while it is sent.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "month",
+                "student.name",
+                "dueDate",
+                "total",
+                "sentAt",
+                "paidAt"
+              ],
+              "filter": "this one invoice, only if it belongs to this parent"
+            },
+            "actions": [
+              "invoiceFlow.pay"
+            ],
+            "links": [
+              "family-invoices"
+            ]
+          },
+          {
+            "id": "lessons-charged",
+            "title": "Lessons charged",
+            "intent": "Read the lines that make up the total, with the lesson each one charges.",
+            "shows": {
+              "entity": "InvoiceLine",
+              "fields": [
+                "description",
+                "lesson.reference",
+                "lesson.startsAt",
+                "lesson.subject",
+                "amount"
+              ],
+              "filter": "lines of this invoice, by lesson start time"
+            },
+            "links": [
+              "family-lesson"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "family-inbox",
+      "surface": "family",
+      "path": "/family/notifications",
+      "title": "Inbox",
+      "roles": "PARENT",
+      "kind": "inbox",
+      "about": "Notifications: lesson notes logged, invoices sent, lessons cancelled."
+    },
+    {
+      "id": "family-settings",
+      "surface": "family",
+      "path": "/family/settings",
+      "title": "Your settings",
+      "roles": "PARENT",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-details",
+            "title": "Password and email",
+            "intent": "Parent changes their sign-in email and password.",
+            "actions": []
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Parent turns two-step sign-in on or off to protect the account.",
+            "actions": []
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "Parent reviews where they are signed in and signs out devices they don't recognise.",
+            "actions": []
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "Parent closes their account after confirming.",
+            "actions": []
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK",
+      "basePath": "/desk",
+      "home": "desk-today",
+      "menu": "desk"
+    },
+    "tutor": {
+      "layout": "console",
+      "access": "TUTOR",
+      "basePath": "/tutor",
+      "home": "tutor-day",
+      "menu": "tutor"
+    },
+    "family": {
+      "layout": "account",
+      "access": "PARENT",
+      "basePath": "/family",
+      "home": "family-home",
+      "menu": "family"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "FRONT_DESK": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "Inbox",
+            "page": "desk-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "TUTOR": [
+          {
+            "label": "Your settings",
+            "page": "tutor-settings",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Inbox",
+            "page": "tutor-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "PARENT": [
+          {
+            "label": "Your settings",
+            "page": "family-settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "Inbox",
+            "page": "family-inbox",
+            "icon": "Bell"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TutorDesk"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Day",
+        "items": [
+          {
+            "label": "Today",
+            "page": "desk-today",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Timetable",
+            "page": "desk-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Lessons",
+            "page": "desk-lessons",
+            "icon": "BookOpen"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Students",
+            "page": "desk-students",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Parents",
+            "page": "desk-parents",
+            "icon": "Users"
+          },
+          {
+            "label": "Tutors",
+            "page": "desk-tutors",
+            "icon": "PencilRuler"
+          },
+          {
+            "label": "Accounts",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      },
+      {
+        "label": "Billing",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "desk-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "SENT"
+              ]
+            }
+          },
+          {
+            "label": "Invoice lines",
+            "page": "desk-invoice-lines",
+            "icon": "ListChecks"
+          }
+        ]
+      }
+    ],
+    "tutor": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My lessons",
+            "page": "tutor-day",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Timetable",
+            "page": "tutor-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "All lessons",
+            "page": "tutor-lessons",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Students",
+            "page": "tutor-students",
+            "icon": "GraduationCap"
+          }
+        ]
+      }
+    ],
+    "family": [
+      {
+        "label": "Family",
+        "items": [
+          {
+            "label": "My children",
+            "page": "family-home",
+            "icon": "Baby"
+          },
+          {
+            "label": "Timetable",
+            "page": "family-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Children",
+            "page": "family-children",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Invoices",
+            "page": "family-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "SENT"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ParentProfile": {
+        "name": "Parent",
+        "plural": "Parents",
+        "icon": "Users"
+      },
+      "Student": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "Lesson": {
+        "name": "Lesson",
+        "plural": "Lessons",
+        "icon": "BookOpen"
+      },
+      "TutorProfile": {
+        "name": "Tutor",
+        "plural": "Tutors",
+        "icon": "PencilRuler"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      },
+      "InvoiceLine": {
+        "name": "Invoice line",
+        "plural": "Invoice lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "lessonFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Taught",
+          "tone": "success",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CalendarX"
+        }
+      },
+      "invoiceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "SENT": {
+          "text": "Awaiting payment",
+          "tone": "warning",
+          "customerText": "Ready to pay",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "fields": {
+      "Student.lessonRate": "Rate per lesson",
+      "Lesson.durationMinutes": "Length (minutes)"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "FRONT_DESK": "desk-today",
+      "TUTOR": "tutor-day",
+      "PARENT": "family-home"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "ParentProfile": {
+      "api": {
+        "list": "FRONT_DESK|TUTOR|PARENT",
+        "detail": "FRONT_DESK|TUTOR|PARENT",
+        "create": "FRONT_DESK|TUTOR",
+        "update": "FRONT_DESK|TUTOR|PARENT",
+        "delete": "FRONT_DESK|TUTOR"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "students": [
+            "reference",
+            "name",
+            "yearGroup"
+          ],
+          "invoices": [
+            "reference",
+            "month",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Student": {
+      "api": {
+        "list": "FRONT_DESK|TUTOR|PARENT",
+        "detail": "FRONT_DESK|TUTOR|PARENT",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "parent",
+          "yearGroup",
+          "subjects",
+          "lessonRate"
+        ],
+        "form": [
+          "name",
+          "parent",
+          "yearGroup",
+          "subjects",
+          "enrolledOn",
+          "lessonRate"
+        ],
+        "search": [
+          "name",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "lessons": [
+            "reference",
+            "subject",
+            "startsAt",
+            "state"
+          ],
+          "invoices": [
+            "reference",
+            "month",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Lesson": {
+      "api": {
+        "list": "FRONT_DESK|TUTOR|PARENT",
+        "detail": "FRONT_DESK|TUTOR|PARENT",
+        "create": "FRONT_DESK|TUTOR",
+        "update": "FRONT_DESK|TUTOR",
+        "delete": "FRONT_DESK|TUTOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "tutor",
+          "subject",
+          "startsAt",
+          "state"
+        ],
+        "form": [
+          "student",
+          "tutor",
+          "subject",
+          "startsAt",
+          "durationMinutes",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "subject"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "invoiceLines": [
+            "description",
+            "amount"
+          ]
+        }
+      }
+    },
+    "TutorProfile": {
+      "api": {
+        "list": "FRONT_DESK|TUTOR",
+        "detail": "FRONT_DESK|TUTOR",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK|TUTOR",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "subjects",
+          "lastLessonAt"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "subjects"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "lessons": [
+            "reference",
+            "subject",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "FRONT_DESK|TUTOR|PARENT",
+        "detail": "FRONT_DESK|TUTOR|PARENT",
+        "create": "FRONT_DESK|TUTOR|PARENT",
+        "update": "FRONT_DESK|TUTOR|PARENT",
+        "delete": "FRONT_DESK|TUTOR|PARENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "parent",
+          "month",
+          "dueDate",
+          "total",
+          "state"
+        ],
+        "form": [
+          "student",
+          "parent",
+          "month",
+          "dueDate"
+        ],
+        "search": [
+          "reference",
+          "month"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "description",
+            "lesson",
+            "amount"
+          ]
+        }
+      }
+    },
+    "InvoiceLine": {
+      "api": {
+        "list": "FRONT_DESK|TUTOR",
+        "detail": "FRONT_DESK|TUTOR",
+        "create": "FRONT_DESK|TUTOR",
+        "update": "FRONT_DESK|TUTOR",
+        "delete": "FRONT_DESK|TUTOR"
+      },
+      "ui": {
+        "list": [
+          "invoice",
+          "lesson",
+          "description",
+          "amount"
+        ],
+        "form": [
+          "invoice",
+          "lesson",
+          "description",
+          "amount"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "desk-today",
+    "because": "because the front desk starts every day with the timetable and unpaid invoices"
+  }
+}

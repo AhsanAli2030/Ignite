@@ -1,0 +1,1559 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Mat Desk with email and password; members can reach the sign-up page from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Mat Desk",
+            "intent": "Front desk, instructors and members enter their email and password to reach their home.",
+            "links": []
+          },
+          {
+            "id": "new-member",
+            "title": "New to the studio?",
+            "intent": "Members without an account go to the sign-up page to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the studio",
+      "kind": "auth",
+      "about": "Members create their own account with name, email and password, then land on their home.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-up-form",
+            "title": "Create your member account",
+            "intent": "A new member fills in their name, email and password to create an account and land on their home.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            }
+          },
+          {
+            "id": "have-account",
+            "title": "Already a member?",
+            "intent": "People with an account go back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today at the desk",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Board of today's classes, each with its booked members; check in, mark no-show, or open the class, with places taken versus capacity.",
+      "lead": "Today's classes and who is booked in, ready to check in at the door.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-classes",
+            "title": "Today's classes",
+            "intent": "See each of today's classes with places taken versus capacity, and open one.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "endsAt",
+                "booked",
+                "capacity",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "classes starting today, by start time"
+            },
+            "links": [
+              "desk-class",
+              "desk-class-new"
+            ]
+          },
+          {
+            "id": "booked-members",
+            "title": "Who's booked",
+            "intent": "For each class, check booked members in or mark them as no-show.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "member.fullName",
+                "studioClass.title",
+                "studioClass.startsAt",
+                "pass.reference",
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings for today's classes that are not cancelled, grouped by class and ordered by class start time"
+            },
+            "actions": [
+              "bookingFlow.checkIn",
+              "bookingFlow.noShow"
+            ],
+            "links": [
+              "desk-booking",
+              "desk-class"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "Bookings",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every booking, newest first: filter by state, search by reference, open one to check in, mark no-show or cancel.",
+      "lead": "Every place booked in a class, and whether the member turned up.",
+      "empty": "No bookings yet. They appear when members book a class."
+    },
+    {
+      "id": "desk-booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with member, class and pass used, and the moves check in, no-show and cancel.",
+      "lead": "Who booked which class, on which pass."
+    },
+    {
+      "id": "desk-classes",
+      "surface": "desk",
+      "path": "/desk/classes",
+      "title": "Classes",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "StudioClass",
+      "about": "All classes by start time: filter by state, search by title or instructor, open one to see who booked.",
+      "lead": "Every class on the studio timetable.",
+      "empty": "No classes scheduled. Add the first class."
+    },
+    {
+      "id": "desk-class",
+      "surface": "desk",
+      "path": "/desk/classes/[id]",
+      "title": "Class",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "StudioClass",
+      "about": "One class with places, bookings list and moves mark as taught or cancel class.",
+      "lead": "Who is coming to this class and how full it is."
+    },
+    {
+      "id": "desk-class-new",
+      "surface": "desk",
+      "path": "/desk/classes/new",
+      "title": "New class",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "StudioClass",
+      "about": "Schedule a class: title, instructor, start, length and places.",
+      "lead": "Put a new class on the timetable."
+    },
+    {
+      "id": "desk-timetable",
+      "surface": "desk",
+      "path": "/desk/timetable",
+      "title": "Class timetable",
+      "roles": "FRONT_DESK",
+      "kind": "content",
+      "about": "Timetable of upcoming classes shown in the eventCalendar; open a class from it.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-timetable",
+            "title": "Upcoming timetable",
+            "intent": "Browse upcoming classes on the calendar and open one to see who booked.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "endsAt",
+                "booked",
+                "capacity",
+                "cancelledAt"
+              ],
+              "filter": "upcoming classes that are not cancelled, by start time"
+            },
+            "links": [
+              "desk-class",
+              "desk-class-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-passes",
+      "surface": "desk",
+      "path": "/desk/passes",
+      "title": "Passes",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "MemberPass",
+      "about": "Passes sold with member, pass type, classes left and expiry; search by reference.",
+      "lead": "Every pass sold and how many classes remain.",
+      "empty": "No passes sold yet. Sell the first pass."
+    },
+    {
+      "id": "desk-pass",
+      "surface": "desk",
+      "path": "/desk/passes/[id]",
+      "title": "Pass",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "MemberPass",
+      "about": "One pass with its member, classes left, expiry and bookings made with it.",
+      "lead": "What is left on this pass and where it was used."
+    },
+    {
+      "id": "desk-sell-pass",
+      "surface": "desk",
+      "path": "/desk/passes/sell",
+      "title": "Sell a pass",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "MemberPass",
+      "about": "Choose a member and a pass type and sell it with the Sell a pass action; the member gets the pass's classes.",
+      "lead": "Sell a class pass to a member at the desk.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pass-details",
+            "title": "Who is buying which pass",
+            "intent": "Choose the member and the pass type to sell; the member receives the pass's classes.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "member",
+                "passType"
+              ]
+            },
+            "actions": [
+              "sellPass"
+            ],
+            "links": [
+              "desk-passes",
+              "desk-members",
+              "desk-pass-types"
+            ]
+          },
+          {
+            "id": "pass-options",
+            "title": "Passes on offer",
+            "intent": "Check classes, price and validity of the pass types before selling.",
+            "shows": {
+              "entity": "PassType",
+              "fields": [
+                "name",
+                "classCount",
+                "price",
+                "validDays"
+              ],
+              "filter": "all pass types, by name"
+            },
+            "links": [
+              "desk-pass-type-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-pass-types",
+      "surface": "desk",
+      "path": "/desk/pass-types",
+      "title": "Pass types",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "PassType",
+      "about": "The passes the studio sells with classes, price and validity.",
+      "lead": "The passes on sale at the desk.",
+      "empty": "No pass types yet. Add one to start selling."
+    },
+    {
+      "id": "desk-pass-type",
+      "surface": "desk",
+      "path": "/desk/pass-types/[id]",
+      "title": "Pass type",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "PassType",
+      "about": "One pass type: classes included, price, valid days; edit it here.",
+      "lead": "Details of this pass as sold."
+    },
+    {
+      "id": "desk-pass-type-new",
+      "surface": "desk",
+      "path": "/desk/pass-types/new",
+      "title": "New pass type",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "PassType",
+      "about": "Create a pass type with name, classes, price and valid days.",
+      "lead": "Add a pass the studio sells."
+    },
+    {
+      "id": "desk-members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Member directory: search by name or email, see classes left.",
+      "lead": "Everyone who has joined the studio.",
+      "empty": "No members yet. They appear when they sign up."
+    },
+    {
+      "id": "desk-member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member with contact details, their passes and bookings.",
+      "lead": "A member's contact details, passes and bookings."
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/attendance",
+      "title": "Class attendance",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Bookings, check-ins and no-shows per class.",
+      "map": {
+        "sections": [
+          {
+            "id": "attendance-per-class",
+            "title": "Attendance by class",
+            "intent": "See for each class how many booked, checked in and no-shows, and open a class.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "capacity",
+                "booked",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "classes by start time, newest first"
+            },
+            "links": [
+              "desk-class",
+              "desk-classes"
+            ]
+          },
+          {
+            "id": "recent-bookings",
+            "title": "Booking outcomes",
+            "intent": "Read individual bookings with their check-in and no-show times to see who turned up.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "member.fullName",
+                "studioClass.title",
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "most recent bookings first"
+            },
+            "links": [
+              "desk-bookings",
+              "desk-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite instructors, see who has an account.",
+      "lead": "Who can sign in to Mat Desk.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "See who has an account in the studio and manage their access and invitations.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "all members with an account, by name"
+            }
+          },
+          {
+            "id": "invite-instructor",
+            "title": "Invite an instructor",
+            "intent": "Send an invitation so a new instructor can create their account.",
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your profile",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, sessions and closing the account.",
+      "lead": "Your sign-in details and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password and email and set up two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out the ones you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close your own account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach-classes",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "My classes",
+      "roles": "INSTRUCTOR",
+      "kind": "dashboard",
+      "about": "Upcoming classes with attendee lists; check in or mark no-show, and mark a class as taught.",
+      "lead": "Your next classes and who is coming.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-classes",
+            "title": "Upcoming classes",
+            "intent": "See the classes still to teach, by start time, with places taken versus capacity, and open one to run it.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "durationMinutes",
+                "capacity",
+                "booked",
+                "reference"
+              ],
+              "filter": "scheduled classes starting from now, by start time"
+            },
+            "actions": [
+              "studioClassFlow.complete"
+            ],
+            "links": [
+              "teach-class",
+              "teach-class-list"
+            ]
+          },
+          {
+            "id": "attendees",
+            "title": "Who has booked",
+            "intent": "Check people in at the door or mark them as no-show for the classes above.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "studioClass.title",
+                "studioClass.startsAt",
+                "member.fullName",
+                "reference",
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings that are still booked for upcoming scheduled classes, by class start time"
+            },
+            "actions": [
+              "bookingFlow.checkIn",
+              "bookingFlow.noShow"
+            ],
+            "links": [
+              "teach-class",
+              "teach-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach-class-list",
+      "surface": "teach",
+      "path": "/teach/classes",
+      "title": "All classes",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "StudioClass",
+      "about": "All classes by start time with state; open one for attendees.",
+      "lead": "Every class on the timetable.",
+      "empty": "No classes scheduled yet."
+    },
+    {
+      "id": "teach-class",
+      "surface": "teach",
+      "path": "/teach/classes/[id]",
+      "title": "Class",
+      "roles": "INSTRUCTOR",
+      "kind": "record",
+      "entity": "StudioClass",
+      "about": "One class with booked members and moves check in, no-show and mark as taught.",
+      "lead": "Who is booked into this class."
+    },
+    {
+      "id": "teach-timetable",
+      "surface": "teach",
+      "path": "/teach/timetable",
+      "title": "Class timetable",
+      "roles": "INSTRUCTOR",
+      "kind": "content",
+      "about": "Timetable of upcoming classes shown in the eventCalendar.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "timetable",
+            "title": "Timetable",
+            "intent": "Browse upcoming classes on the calendar and open one to see its attendees.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "endsAt",
+                "capacity",
+                "booked"
+              ],
+              "filter": "upcoming scheduled classes, by start time"
+            },
+            "links": [
+              "teach-class",
+              "teach-class-list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach-bookings",
+      "surface": "teach",
+      "path": "/teach/bookings",
+      "title": "Bookings",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Bookings across classes; filter by state, check people in.",
+      "lead": "Who has booked and who has arrived.",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "teach-reports",
+      "surface": "teach",
+      "path": "/teach/attendance",
+      "title": "Class attendance",
+      "roles": "INSTRUCTOR",
+      "kind": "dashboard",
+      "about": "Bookings, check-ins and no-shows per class.",
+      "map": {
+        "sections": [
+          {
+            "id": "attendance-by-class",
+            "title": "Attendance by class",
+            "intent": "See for each class how many places were booked, how many people checked in and how many were no-shows.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "capacity",
+                "booked",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "all classes, most recent start first"
+            },
+            "links": [
+              "teach-class"
+            ]
+          },
+          {
+            "id": "booking-outcomes",
+            "title": "Bookings, check-ins and no-shows",
+            "intent": "Review individual bookings with their outcome to see who came and who did not; open a class for its attendee list.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "studioClass.title",
+                "studioClass.startsAt",
+                "member.fullName",
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings for classes already started, newest class first"
+            },
+            "links": [
+              "teach-class",
+              "teach-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach-profile",
+      "surface": "teach",
+      "path": "/teach/profile",
+      "title": "Your profile",
+      "roles": "INSTRUCTOR",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, sessions and closing the account.",
+      "lead": "Your sign-in details and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, email and two-step sign-in, or close your account.",
+            "links": []
+          },
+          {
+            "id": "active-sessions",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to your account and sign out any you don't recognise.",
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-home",
+      "surface": "member",
+      "path": "/me",
+      "title": "My classes and passes",
+      "roles": "MEMBER",
+      "kind": "dashboard",
+      "about": "Classes left across passes and upcoming bookings, with cancel and a book-a-class shortcut.",
+      "lead": "Your pass balance and the classes you are booked into.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "classes-left",
+            "title": "Classes left",
+            "intent": "See how many classes remain across your passes and jump to a pass.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesLeft",
+                "expiresAt"
+              ],
+              "filter": "this member's passes that are not expired, soonest expiry first"
+            },
+            "links": [
+              "member-passes",
+              "member-pass"
+            ]
+          },
+          {
+            "id": "upcoming-bookings",
+            "title": "Upcoming bookings",
+            "intent": "See your booked classes coming up and cancel one if plans change.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "studioClass.title",
+                "studioClass.startsAt",
+                "studioClass.instructorName",
+                "pass.reference"
+              ],
+              "filter": "this member's bookings still in the booked state for classes yet to start, by start time"
+            },
+            "actions": [
+              "bookingFlow.cancel"
+            ],
+            "links": [
+              "member-booking",
+              "member-bookings"
+            ]
+          },
+          {
+            "id": "book-a-class",
+            "title": "Book a class",
+            "intent": "Go to the timetable to pick a class and book it.",
+            "links": [
+              "member-timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-timetable",
+      "surface": "member",
+      "path": "/me/timetable",
+      "title": "Class timetable",
+      "roles": "MEMBER",
+      "kind": "content",
+      "about": "Timetable of upcoming classes shown in the eventCalendar; pick a class to book.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-timetable",
+            "title": "Upcoming classes",
+            "intent": "See upcoming classes on the calendar and pick one to book.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "endsAt",
+                "capacity",
+                "booked"
+              ],
+              "filter": "upcoming scheduled classes, not cancelled, by start time"
+            },
+            "links": [
+              "member-book"
+            ]
+          },
+          {
+            "id": "my-passes-hint",
+            "title": "Your passes",
+            "intent": "Check how many classes you have left before choosing a class.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "passType.name",
+                "classesLeft",
+                "expiresAt"
+              ],
+              "filter": "this member's own passes"
+            },
+            "links": [
+              "member-passes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-book",
+      "surface": "member",
+      "path": "/me/book/[id]",
+      "title": "Book a class",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Choose which of your passes pays and book a place with the Book a class action.",
+      "lead": "Take a place in this class with one of your passes.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "class-summary",
+            "title": "The class",
+            "intent": "Confirm the class you are booking: when, who teaches and places left.",
+            "shows": {
+              "entity": "StudioClass",
+              "fields": [
+                "title",
+                "instructorName",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "capacity",
+                "booked"
+              ],
+              "filter": "the class opened from the timetable"
+            },
+            "links": [
+              "member-timetable"
+            ]
+          },
+          {
+            "id": "choose-pass",
+            "title": "Which pass pays",
+            "intent": "Choose one of your passes with classes left and book a place; one class is taken from the pass.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesLeft",
+                "expiresAt"
+              ],
+              "filter": "this member's passes with classes left and not expired"
+            },
+            "actions": [
+              "bookClass"
+            ],
+            "links": [
+              "member-bookings",
+              "member-passes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-bookings",
+      "surface": "member",
+      "path": "/me/bookings",
+      "title": "My bookings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Your bookings with state; open one to cancel.",
+      "lead": "Every class you have booked.",
+      "empty": "You have not booked a class yet. Pick one from the timetable.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-filters",
+            "title": "Filter your bookings",
+            "intent": "Narrow your bookings by state: booked, checked in, cancelled or no-show.",
+            "links": []
+          },
+          {
+            "id": "your-bookings",
+            "title": "Your bookings",
+            "intent": "See each class you booked with its state, and open one to view it or cancel.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "studioClass.title",
+                "studioClass.startsAt",
+                "studioClass.instructorName",
+                "pass.reference",
+                "checkedInAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "the signed-in member's own bookings, newest first, narrowed by the chosen state"
+            },
+            "actions": [
+              "bookingFlow.cancel"
+            ],
+            "links": [
+              "member-booking"
+            ]
+          },
+          {
+            "id": "no-bookings",
+            "title": "No bookings yet",
+            "intent": "When the member has no bookings, point them to the timetable to pick a class and book it.",
+            "links": [
+              "member-timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-booking",
+      "surface": "member",
+      "path": "/me/bookings/[id]",
+      "title": "Booking",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with class, time and pass used, with cancel.",
+      "lead": "Your place in this class.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "See the class, when it starts, the pass used and the booking's state, and cancel it if it is still booked.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "studioClass.title",
+                "studioClass.instructorName",
+                "studioClass.startsAt",
+                "pass.reference",
+                "pass.passType.name",
+                "checkedInAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "the one booking opened, only if it is this member's"
+            },
+            "actions": [
+              "bookingFlow.cancel"
+            ],
+            "links": [
+              "member-bookings",
+              "member-pass"
+            ]
+          },
+          {
+            "id": "cancel-policy",
+            "title": "Cancelling and getting your class back",
+            "intent": "Explain that cancelling 12 or more hours before the start gives the class back to the pass, so the member knows what happens before cancelling.",
+            "links": [
+              "member-timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-passes",
+      "surface": "member",
+      "path": "/me/passes",
+      "title": "My passes",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "MemberPass",
+      "about": "Your passes with classes left and expiry.",
+      "lead": "Passes you hold and what is left on each.",
+      "empty": "You have no passes yet. Ask the front desk to sell you one.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-passes",
+            "title": "Your passes",
+            "intent": "See each pass with the classes left and when it expires; open one for the bookings made with it.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesLeft",
+                "purchasedAt",
+                "expiresAt"
+              ],
+              "filter": "this member's passes, newest purchase first"
+            },
+            "links": [
+              "member-pass"
+            ]
+          },
+          {
+            "id": "no-passes",
+            "title": "No passes yet",
+            "intent": "When the member has no passes, say so and point them to the front desk to buy one, and to the timetable to see classes.",
+            "links": [
+              "member-timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-pass",
+      "surface": "member",
+      "path": "/me/passes/[id]",
+      "title": "Pass",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "MemberPass",
+      "about": "One pass: classes left, expiry and bookings made with it.",
+      "lead": "What is left on this pass.",
+      "map": {
+        "sections": [
+          {
+            "id": "pass-summary",
+            "title": "Your pass",
+            "intent": "See which pass this is, how many classes are left and when it expires.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "classesLeft",
+                "purchasedAt",
+                "expiresAt"
+              ],
+              "filter": "this pass only, which must belong to the signed-in member"
+            },
+            "links": [
+              "member-passes",
+              "member-timetable"
+            ]
+          },
+          {
+            "id": "pass-bookings",
+            "title": "Bookings made with this pass",
+            "intent": "See the classes booked with this pass and open one to view or cancel it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "studioClass.title",
+                "studioClass.startsAt",
+                "studioClass.instructorName",
+                "checkedInAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "bookings paid with this pass, newest first"
+            },
+            "links": [
+              "member-booking",
+              "member-timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/me/profile",
+      "title": "Your details",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit your name and phone; password, email, two-step sign-in, sessions and closing the account.",
+      "lead": "Your contact and sign-in details.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ]
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK",
+      "basePath": "/desk",
+      "home": "desk-today",
+      "menu": "desk"
+    },
+    "teach": {
+      "layout": "console",
+      "access": "INSTRUCTOR",
+      "basePath": "/teach",
+      "home": "teach-classes",
+      "menu": "teach"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/me",
+      "home": "member-home",
+      "menu": "member"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "DoorOpen"
+        }
+      ],
+      "byRole": {
+        "FRONT_DESK": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "Settings2"
+          }
+        ],
+        "INSTRUCTOR": [
+          {
+            "label": "Your profile",
+            "page": "teach-profile",
+            "icon": "Settings2"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "member-profile",
+            "icon": "Flower2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Mat Desk"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today at the desk",
+            "page": "desk-today",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Timetable",
+            "page": "desk-timetable",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Classes",
+            "page": "desk-classes",
+            "icon": "Flower2"
+          },
+          {
+            "label": "Bookings",
+            "page": "desk-bookings",
+            "icon": "ClipboardCheck",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Attendance",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Passes and members",
+        "items": [
+          {
+            "label": "Sell a pass",
+            "page": "desk-sell-pass",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Passes sold",
+            "page": "desk-passes",
+            "icon": "Tickets"
+          },
+          {
+            "label": "Pass types",
+            "page": "desk-pass-types",
+            "icon": "Tag"
+          },
+          {
+            "label": "Members",
+            "page": "desk-members",
+            "icon": "Contact"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "teach": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My classes",
+            "page": "teach-classes",
+            "icon": "Flower2"
+          },
+          {
+            "label": "All classes",
+            "page": "teach-class-list",
+            "icon": "List"
+          },
+          {
+            "label": "Timetable",
+            "page": "teach-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings",
+            "page": "teach-bookings",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Attendance",
+            "page": "teach-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "member": [
+      {
+        "label": "My studio",
+        "items": [
+          {
+            "label": "My classes and passes",
+            "page": "member-home",
+            "icon": "Sprout"
+          },
+          {
+            "label": "Timetable",
+            "page": "member-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My bookings",
+            "page": "member-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My passes",
+            "page": "member-passes",
+            "icon": "Ticket"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Contact"
+      },
+      "PassType": {
+        "name": "Pass type",
+        "plural": "Pass types",
+        "icon": "Tag"
+      },
+      "MemberPass": {
+        "name": "Pass",
+        "plural": "Passes",
+        "icon": "Ticket"
+      },
+      "StudioClass": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "Flower2"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      }
+    },
+    "states": {
+      "studioClassFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Taught",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      },
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "success",
+          "icon": "UserCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "warning",
+          "icon": "UserX"
+        }
+      }
+    },
+    "fields": {
+      "MemberProfile.classesLeft": "Classes left",
+      "MemberPass.classesLeft": "Classes left",
+      "MemberPass.purchasedAt": "Sold on",
+      "StudioClass.durationMinutes": "Length (minutes)",
+      "StudioClass.capacity": "Places",
+      "StudioClass.booked": "Booked"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "FRONT_DESK": "desk-today",
+      "INSTRUCTOR": "teach-classes",
+      "MEMBER": "member-home"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "detail": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "create": "FRONT_DESK|INSTRUCTOR",
+        "update": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "delete": "FRONT_DESK|INSTRUCTOR"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "classesLeft"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "passes": [
+            "reference",
+            "passType",
+            "classesLeft",
+            "expiresAt"
+          ],
+          "bookings": [
+            "reference",
+            "studioClass",
+            "state"
+          ]
+        }
+      }
+    },
+    "PassType": {
+      "api": {
+        "list": "FRONT_DESK|INSTRUCTOR",
+        "detail": "FRONT_DESK|INSTRUCTOR",
+        "create": "FRONT_DESK|INSTRUCTOR",
+        "update": "FRONT_DESK|INSTRUCTOR",
+        "delete": "FRONT_DESK|INSTRUCTOR"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "classCount",
+          "price",
+          "validDays"
+        ],
+        "form": [
+          "name",
+          "classCount",
+          "price",
+          "validDays"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "MemberPass": {
+      "api": {
+        "list": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "detail": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "create": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "update": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "delete": "FRONT_DESK|INSTRUCTOR|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "passType",
+          "classesLeft",
+          "expiresAt"
+        ],
+        "form": [
+          "member",
+          "passType",
+          "expiresAt"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "studioClass",
+            "state"
+          ]
+        }
+      }
+    },
+    "StudioClass": {
+      "api": {
+        "list": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "detail": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "create": "FRONT_DESK|INSTRUCTOR",
+        "update": "FRONT_DESK|INSTRUCTOR",
+        "delete": "FRONT_DESK|INSTRUCTOR"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "instructorName",
+          "startsAt",
+          "capacity",
+          "booked",
+          "state"
+        ],
+        "form": [
+          "title",
+          "instructorName",
+          "startsAt",
+          "durationMinutes",
+          "capacity"
+        ],
+        "search": [
+          "title",
+          "instructorName"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "member",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "detail": "FRONT_DESK|INSTRUCTOR|MEMBER",
+        "update": "MEMBER",
+        "delete": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "studioClass",
+          "pass",
+          "state"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "desk-today",
+    "because": "because the front desk starts every day checking people in there"
+  }
+}

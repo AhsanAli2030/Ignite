@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "billFlow", "label": "Bill lifecycle", "subject": "Bill", "initial": "DRAFT", "states": ["DRAFT", "ISSUED", "PAID"], "final": ["PAID"], "transitions": [
+  {"action": "issue", "label": "Issue bill", "from": ["DRAFT"], "to": "ISSUED", "roles": "MANAGER", "effects": [
+    {"set": {"issuedAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your mess bill for {month} is ready", "kind": "bills"}}
+  ]},
+  {"action": "settle", "label": "Mark paid", "from": ["ISSUED"], "to": "PAID", "roles": "MANAGER", "effects": [{"set": {"paidAt": "$now"}}]}
+]}

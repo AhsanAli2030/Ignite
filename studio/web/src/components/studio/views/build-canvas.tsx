@@ -25,7 +25,7 @@
  * close-up leaves (on the side that leaves more); minimized, the close-up is a chip in its corner and the camera has the whole canvas again.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Brief } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { AgentsRail } from '@/components/studio/theater/agents-rail';
@@ -43,7 +43,7 @@ import type { Detail } from '@/lib/studio/detail';
 import { oneRunOf } from '@/lib/studio/one-run';
 import { emptySpec, foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { dbFrame, liveTimes, sizesOf } from '@/lib/studio/theater/director';
-import { foldBuilds } from '@/lib/studio/theater/fold';
+import { foldBuilds, withLook } from '@/lib/studio/theater/fold';
 import { briefShown, briefSpec, newOnly, overBrief, unfilmed } from '@/lib/studio/theater/from-brief';
 import { noMilestones } from '@/lib/studio/theater/milestones';
 import { DRAFTED, designOf, mappersOf, revealOf } from '@/lib/studio/theater/reveal';
@@ -118,9 +118,10 @@ export function useBuildStage({ slug, project, plan, builds, on }: { slug: strin
     fromBrief: world, oneRun,
   });
 
-  // the world, from everything the page has (when each piece shows is the director's call, not the layout's): the plan's picture over the Brief's
-  const specEvents = th?.ev.spec.events, buildRuns = th?.ev.builds;
-  const specAll = useMemo(() => foldSpec(specEvents ?? []), [specEvents]);
+  // the world, from everything the page has (when each piece shows is the director's call, not the layout's): the plan's picture over the Brief's (with the look
+  // the job preparing it made, where the plan has none yet: its direction's words under the look)
+  const specEvents = th?.ev.spec.events, buildRuns = th?.ev.builds, lookRun = th?.ev.look ?? null, t0 = th?.ev.t0 ?? 0;
+  const specAll = useMemo(() => withLook(foldSpec(specEvents ?? []), lookRun, t0, Number.POSITIVE_INFINITY), [specEvents, lookRun, t0]);
   const buildAll = useMemo(() => (buildRuns ? foldBuilds(buildRuns, Number.POSITIVE_INFINITY) : null), [buildRuns]);
   const name = project?.name ?? 'Your app';
   // the planner's draft is drawn as it is written, except over the Brief's world: there the Brief's screens stand until the site map lands, so none of
@@ -173,8 +174,10 @@ export function useBuildStage({ slug, project, plan, builds, on }: { slug: strin
       for (const k of earlier.keys) delete r[k];
       for (const k of Object.keys(all)) if (!(k in r) && !shownAt.has(k)) shownAt.set(k, 0);
       // live, what has been shown stays shown: the director times a run from what it has so far, and a time it moves later never hides a piece
-      // again (a replay keeps its own times: it can be played again from the start)
+      // again (a replay keeps its own times: it can be played again from the start). Not the look's entrances: the director moves them later only for
+      // colours that came after its scene began (they play from then: the Look node draws its wells and its ink sample until they do)
       for (const [k, v] of Object.entries(r)) {
+        if (k.startsWith('look:')) continue;
         const was = shownAt.get(k);
         if (was !== undefined && v > was) r[k] = was;
         else if (v <= th.t) shownAt.set(k, v);
@@ -241,28 +244,36 @@ function useChanges(stage: BuildStage, detail: Detail, reduced: boolean, follow:
   // (only the workflows and the tables start an act: the rest of the input is the live one, below)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `sig` stands for what the acts play
   const target = useMemo(() => (input ? (tables ? input : { ...input, spec: { ...input.spec, entities: {}, order: [] } }) : NO_STAGE), [sig]);
-  const clock = useRef(0);
-  clock.current = th?.t ?? 0;
+  // (the clock and the person's hold on the camera, as they are now: read by the acts as they play, never while drawing)
+  const clock = useRef(0), following = useRef(follow), t = th?.t ?? 0;
+  useLayoutEffect(() => { clock.current = t; following.current = follow; });
   const [showing, setShowing] = useState<Showing>(null);
-  const following = useRef(follow);
-  following.current = follow;
   // (the person holds the camera: the character does not go where it does not fly, and shows only what lands where they look)
   const d = useDirector(target, detail, reduced, !on, { now: () => clock.current, onShow: (key, spark) => setShowing(key && (spark || following.current) ? { key, spark } : null) });
   const epoch = on ? th!.run.spec.id : null;
   const { adopt } = d;
   // (from then on the canvas draws the workflows and the tables as played: while another run's events are on their way too)
-  const held = useRef(false);
-  useEffect(() => { if (epoch) { adopt(); held.current = true; } }, [epoch, adopt]);
+  const [held, setHeld] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the second commit is the point: the run is adopted first, only then drawn as played
+  useEffect(() => { if (epoch) { adopt(); setHeld(true); } }, [epoch, adopt]);
   // (the workflows as played, with the film staged with them, so their lanes hold what is drawn so far: the input's film is the plan's as it is now)
   const was = d.shown.spec;
-  const shown = input && stage.fromBrief && held.current ? { ...input, film: d.shown.film, spec: { ...input.spec, workflows: was.workflows, wfOrder: was.wfOrder, ...(tables ? { entities: was.entities, order: was.order } : {}) } } : input;
+  const shown = input && stage.fromBrief && held ? { ...input, film: d.shown.film, spec: { ...input.spec, workflows: was.workflows, wfOrder: was.wfOrder, ...(tables ? { entities: was.entities, order: was.order } : {}) } } : input;
   return { input: shown, aim: d.playing ? d.aim : null, reveal: d.reveal, playing: d.playing, onApply: d.onApply, showing };
 }
 
-/** The piece the character sits on now: what is being drawn, planned or written (the database: the table drawn last, once one is). */
+/**
+ * The piece the character sits on now: what is being drawn, planned or written (the database: the table drawn last, once one is); where the stage holds the
+ * canvas's last scene while the site map is planned (`Frame.hold`), that scene's piece, saying so.
+ */
 function perchOf(th: Theater, current: string | null): { key: string; say: string } | null {
   const f = th.frame;
   if (f.launch === 'ready' || f.launch === 'stopped') return null;
+  if (f.hold) {
+    const c = f.camera;
+    const key = f.hold === 'look' ? 'look' : f.hold === 'demo' ? (c.region === 'demo' ? (c.focus === 'people' ? 'people' : 'counts') : 'db') : f.hold === 'data' ? 'db' : null;
+    return key ? { key, say: 'Planning the site map' } : null;
+  }
   switch (f.scene) {
     case 'workflows': { const k = f.camera.focus ?? th.sizes.machines[0]?.key; return k ? { key: `flow:${k}`, say: 'Drawing the workflows' } : null; }
     case 'data': {

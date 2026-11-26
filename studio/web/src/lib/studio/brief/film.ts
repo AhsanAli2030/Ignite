@@ -4,7 +4,9 @@
  * and what it changes), the people who use it (`roles`: on the team or from outside, how they get in, where they start, what they do), then the modules
  * for the app (`modules`, drawn in the `workflows` region): each a card that opens to show the workflows inside it (`flows`: each state machine with one
  * plain line and its way through) and its one-step actions (`actions`). The data model, the look, the demo rows and the site map are made in the
- * background meanwhile and never drawn here.
+ * background meanwhile and never drawn here, but for the look's brand: once the look is made, the app's scene wears it (`brand`: its mark, its tagline, its
+ * design idea; its colours and faces from the canvas), so every app's film looks like the app (2026-11-26, Ahsan, overturning "the film stays in Studio's
+ * colours").
  *
  * The parts are the Brief's own `modules` (the interviewer names 2 to 6), else worked out from its records for a Brief written before there were modules:
  * one part per record with a lifecycle (with the records that are parts of it), the rest together as one ("Dogs, services and opening hours"), at most
@@ -17,12 +19,32 @@ import { accessSchema, contextSchema, kebab, machineOf, manifestRole, modelName,
 import type { SpecState } from '../spec-state';
 import { briefThings, lc, linker, refsOf } from './sentences';
 
+/** A shape of the app's signature mark, as its look draws it (tools/modctl/src/app/views/widgets.ts `drawing`): plain SVG shapes in the app's colours by name. */
+export type MarkShape = { kind: (typeof MARK_KINDS)[number] } & Record<string, unknown>;
+/** The shapes a mark is drawn with (`drawing`'s kinds). */
+export const MARK_KINDS = ['rect', 'circle', 'ellipse', 'line', 'path', 'polyline', 'polygon', 'text'] as const;
+/** A signature mark: its coordinates and its shapes, back to front. */
+export type FilmMark = { viewBox: string; shapes: MarkShape[] };
+/**
+ * The app's brand, from its look (made by the LOOK job, usually a minute or so after the plan is written: none before it, none while another look is made,
+ * none for a look made for an earlier version of the Brief): its tagline, its icon (a lucide name, PascalCase as the look writes it), its signature mark (the
+ * look's first drawing that is about square: the one a page head carries), another square drawing for the design idea's line when it has one (`second`),
+ * and its design idea (`idea`, and its head `concept`: what the card says, "A walk is one continuous lead"). The look's colours and faces are the canvas's
+ * (theater/canvas.tsx `--app-*`).
+ */
+export type FilmBrand = { tagline: string; icon: string; mark: FilmMark | null; second: FilmMark | null; idea: string; concept: string };
+/** How big the app is so far, as its Brief says: its modules, its kinds of people, its workflows, its pages. */
+export type FilmStats = { modules: number; roles: number; workflows: number; pages: number };
 /**
  * The app: its name, the person's own words for it (`idea`: what they typed to start the project, given by the Brief view, never the Brief's), its one line
  * (Studio's: the person's words until Studio has read them, `understood`), who it is for, its trade and size, how the work is done today and what success
- * looks like.
+ * looks like; its brand once its look is made (`brand`), whether Studio is making its look now (`designing`: a LOOK job runs, given by the Brief view, never
+ * the Brief's), and how big it is so far (`stats`).
  */
-export type FilmIntro = { name: string; idea: string; line: string; audience: string; industry: string; scale: string; today: string; goals: string };
+export type FilmIntro = {
+  name: string; idea: string; line: string; audience: string; industry: string; scale: string; today: string; goals: string;
+  brand: FilmBrand | null; designing: boolean; stats: FilmStats;
+};
 /**
  * A part of the app: `records` what it keeps (Brief record keys), `things` the same in words ("Appointments"), `roles` the people who work in it (Brief role
  * keys, as written: a role the Brief does not name yet is drawn grey), `derived` worked out from the records (the Brief has no `modules`).
@@ -30,17 +52,23 @@ export type FilmIntro = { name: string; idea: string; line: string; audience: st
 export type FilmModule = { key: string; label: string; summary: string; records: string[]; things: string[]; roles: string[]; derived: boolean };
 /** How a person gets in: signs up, is invited, has an account made for them, or the app opens with no sign-in at all. */
 export type FilmGets = 'self' | 'invite' | 'created' | 'none';
+/** What a person's sign-in asks of them besides their password: a code from an authenticator app (`twoStep`), their email confirmed first (`email`). */
+export type FilmBadge = 'twoStep' | 'email';
+/** A kind of page, as the Brief writes its screens. */
+export type FilmPageKind = Brief['screens'][number]['kind'];
 /**
  * A kind of person: `staff` on the team (else a customer), how they get in (`gets`, and in words `getsWords`: "Signs up on their own", "Invited by the
- * manager", "Account made for them", "No sign-in needed", or '' when the Brief does not say), the page they start on (`landsOn`, its title
- * `landsOnTitle`), up to four things they do (`does`), the parts they work in (`modules`). `persona` is the demo person the Brief has for them: kept for
- * the Build's film, never drawn during the interview (the demo data is made in the background).
+ * manager", "Account made for them", "No sign-in needed", or '' when the Brief does not say) and what their sign-in asks besides (`badges`), the page they
+ * start on (`landsOn`, its title `landsOnTitle`, its kind `landsOnKind`) and how many pages they use (`pages`), everything they do (`does`: the moves they
+ * make and their one-step actions, each once), the parts they work in (`modules`, and `works`: each with its number in the film's order, as Step 3 numbers
+ * its cards), the reports they read (`reports`), and the demo person the Brief has for them (`persona`: the card says "e.g. Maya Thompson").
  */
 export type FilmRole = {
   key: string; label: string; description: string; staff: boolean;
-  gets: FilmGets | null; getsWords: string;
-  landsOn: string | null; landsOnTitle: string | null;
+  gets: FilmGets | null; getsWords: string; badges: FilmBadge[];
+  landsOn: string | null; landsOnTitle: string | null; landsOnKind: FilmPageKind | null; pages: number;
   does: string[]; persona: { name: string; story: string } | null; modules: string[];
+  works: { key: string; n: number; label: string }[]; reports: number;
 };
 /**
  * A state machine as the film tells it: its part, and its way through in one line (`caption`: "A booking goes: Booked → In progress → Completed"; `say`:
@@ -59,7 +87,8 @@ export type Film = { intro: FilmIntro; modules: FilmModule[]; roles: FilmRole[];
 export const FILM_SCENES = ['intro', 'roles', 'workflows'] as const;
 export type FilmScene = (typeof FILM_SCENES)[number];
 
-const NO_INTRO: FilmIntro = { name: '', idea: '', line: '', audience: '', industry: '', scale: '', today: '', goals: '' };
+const NO_STATS: FilmStats = { modules: 0, roles: 0, workflows: 0, pages: 0 };
+const NO_INTRO: FilmIntro = { name: '', idea: '', line: '', audience: '', industry: '', scale: '', today: '', goals: '', brand: null, designing: false, stats: NO_STATS };
 /** Nothing of the film (a project with no Brief yet). */
 export const EMPTY_FILM: Film = { intro: NO_INTRO, modules: [], roles: [], flows: {}, actions: [], recordModule: {} };
 
@@ -163,6 +192,40 @@ const writtenModules = (b: Brief): FilmModule[] =>
 /* ---------- the film ---------- */
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/**
+ * A drawing of the look as a mark (null for one that is not one): its viewBox and its shapes, the kinds a drawing has, about as tall as it is wide (a stamp, a
+ * tag, a seal: not a rule or a route line drawn long), which reads as the app's mark on a tile.
+ */
+function markOf(sig: unknown): FilmMark | null {
+  const d = isObj(sig) && isObj(sig.drawing) ? sig.drawing : null;
+  if (!d || typeof d.viewBox !== 'string' || !Array.isArray(d.shapes)) return null;
+  const [, , w, h] = d.viewBox.trim().split(/[\s,]+/).map(Number);
+  if (!(w > 0 && h > 0) || w / h > 1.5 || h / w > 1.5) return null;
+  const shapes = d.shapes.filter((x): x is MarkShape => isObj(x) && (MARK_KINDS as readonly unknown[]).includes(x.kind));
+  return shapes.length ? { viewBox: d.viewBox.trim(), shapes } : null;
+}
+/**
+ * A design idea's head: what it is before it says how ("A walk is one continuous lead: a looping leash line from…" → "A walk is one continuous lead"), else
+ * its first sentence; at most 90 characters, cut at a word.
+ */
+export function conceptOf(idea: string): string {
+  const t = idea.trim().replace(/\s+/g, ' ');
+  const head = t.split(/:\s/)[0] ?? t, first = (head.length < t.length ? head : t.split(/(?<=[.!?])\s/)[0] ?? t).replace(/[\s.;,–—-]+$/u, '');
+  return titleOf(first.length >= 8 ? first : t, 90);
+}
+/** The app's brand from its look (none without one): its tagline, its icon, its mark (the first square drawing), another for its idea's line, its design idea. */
+function brandOf(b: Brief): FilmBrand | null {
+  const look = b.look;
+  if (!look) return null;
+  const brand = isObj(look.brand) ? look.brand : {}, art = isObj(look.art) ? look.art : {};
+  const sig = Array.isArray(art.signature) ? art.signature : [];
+  const marks = sig.map(markOf), at = marks.findIndex(Boolean);
+  // (the idea's line: another square drawing of the look, else the mark again: a long rule drawn on a small tile is a speck)
+  const second = marks.find((m, i) => m && i !== at) ?? null;
+  const idea = text(art.idea);
+  return { tagline: text(brand.tagline), icon: text(brand.logoIcon), mark: at >= 0 ? marks[at] : null, second, idea, concept: idea ? conceptOf(idea) : '' };
+}
 /**
  * A Brief as the film reads it: one stored before some of its parts existed (no `modules`, `actions`, `access` or demo people: a project interviewed
  * earlier, a run kept as it was) reads as having none of them.
@@ -177,7 +240,6 @@ function readable(b: Brief): Brief {
 
 function make(stored: Brief, spec: FilmSpec | null, name: string): Film {
   const b = readable(stored), ctx = b.context;
-  const intro: FilmIntro = { name: titleOf(text(b.app.name) || name, NAME_MAX), idea: '', line: text(b.app.oneLiner), audience: text(b.app.audience), industry: text(ctx.industry), scale: text(ctx.scale), today: text(ctx.today), goals: text(ctx.goals) };
   const record = (k: string) => b.records.find((r) => r.key === k);
   const labelOf = (k: string) => record(k)?.label ?? keyWords(k);
   const modules = b.modules.length ? writtenModules(b) : derivedModules(b);
@@ -241,20 +303,33 @@ function make(stored: Brief, spec: FilmSpec | null, name: string): Film {
     const getsWords = gets === 'self' ? 'Signs up on their own'
       : gets === 'invite' ? (inviters.length ? `Invited by ${listOf(inviters, 'or')}` : 'Invited by an admin')
       : gets === 'created' ? 'Account made for them' : gets === 'none' ? 'No sign-in needed' : '';
+    // (what their sign-in asks besides: a code where the Brief requires one for them, their email confirmed where they sign up on their own)
+    const badges: FilmBadge[] = gets === 'none' || !gets ? [] : [
+      ...(access.twoFactor !== 'off' && access.requireFor.includes(r.key) ? ['twoStep' as const] : []),
+      ...(access.verifyEmail && gets === 'self' ? ['email' as const] : []),
+    ];
     const screen = r.landsOn ? b.screens.find((s) => s.key === r.landsOn) : undefined;
     const does = [...new Set([
       ...b.lifecycles.flatMap((l) => l.moves.filter((mv) => mv.roles.includes(r.key)).map((mv) => mv.label)),
       ...b.actions.filter((a) => a.roles.includes(r.key)).map((a) => a.label),
-    ])].slice(0, 4);
+    ])];
     const persona = b.demo.personas.find((p) => p.role === r.key);
+    const works = modules.flatMap((m, i) => (m.roles.includes(r.key) ? [{ key: m.key, n: i + 1, label: m.label }] : []));
     return {
-      key: r.key, label: titleOf(r.label), description: r.description, staff: r.staff, gets, getsWords,
-      landsOn: r.landsOn ?? null, landsOnTitle: r.landsOn ? screen?.title ?? keyWords(r.landsOn) : null,
+      key: r.key, label: titleOf(r.label), description: r.description, staff: r.staff, gets, getsWords, badges,
+      landsOn: r.landsOn ?? null, landsOnTitle: r.landsOn ? screen?.title ?? keyWords(r.landsOn) : null, landsOnKind: screen?.kind ?? null,
+      // (the pages they use: the screens that are theirs, and the one they start on)
+      pages: new Set([...b.screens.filter((s) => s.roles.includes(r.key)).map((s) => s.key), ...(screen ? [screen.key] : [])]).size,
       does, persona: persona ? { name: persona.name, story: persona.story } : null,
-      modules: modules.filter((m) => m.roles.includes(r.key)).map((m) => m.key),
+      modules: works.map((m) => m.key), works, reports: (b.reports ?? []).filter((x) => x.roles.includes(r.key)).length,
     };
   });
 
+  // the app, with its brand once its look is made, and how big it is so far
+  const intro: FilmIntro = {
+    name: titleOf(text(b.app.name) || name, NAME_MAX), idea: '', line: text(b.app.oneLiner), audience: text(b.app.audience), industry: text(ctx.industry), scale: text(ctx.scale), today: text(ctx.today), goals: text(ctx.goals),
+    brand: brandOf(b), designing: false, stats: { modules: modules.length, roles: roles.length, workflows: Object.keys(flows).length, pages: b.screens.length },
+  };
   return { intro, modules, roles, flows, actions, recordModule };
 }
 
@@ -308,6 +383,15 @@ export function withIdea(f: Film, idea: string | null | undefined): Film {
   return out;
 }
 
+const designs = new WeakMap<Film, Film>();
+/** The film with Studio making its look now (`on`: its band says so until the look lands, theater/film-nodes.tsx), kept per film. */
+export function withDesigning(f: Film, on: boolean): Film {
+  if (f.intro.designing === on) return f;
+  let out = designs.get(f);
+  if (!out) designs.set(f, (out = { ...f, intro: { ...f.intro, designing: on } }));
+  return out;
+}
+
 /* ---------- what plays ---------- */
 
 /** A line as it is told: trimmed, with no full stop (or other closing mark) at its end, so a line that only gained one does not play again. */
@@ -322,30 +406,55 @@ export const introSig = (i: FilmIntro) => JSON.stringify([i.name, i.line, i.audi
  * records, who are found in what is written after them, its moves, its actions and its screens: a Brief's last screens never play its parts again).
  */
 export const moduleSig = (m: FilmModule) => JSON.stringify([m.label, m.summary, m.records, m.derived ? [] : m.roles]);
-/** What makes a person's card play again (what they do, the title of the page they start on and their demo person follow silently). */
+/** What makes a person's card play again (what they do, the page they start on's title, their pages, their badges, the parts they work in and their demo person follow silently). */
 export const roleSig = (r: FilmRole) => JSON.stringify([r.label, r.description, r.staff, r.gets, r.landsOn]);
 
 /** The app's chips by their place (audience 0, industry 1, scale 2: `intro:chip:<i>` keeps its number when another arrives), the ones it has. */
 export function introChips(i: FilmIntro): { i: number; field: 'audience' | 'industry' | 'scale'; text: string }[] {
   return (['audience', 'industry', 'scale'] as const).flatMap((field, n) => (i[field] ? [{ i: n, field, text: i[field] }] : []));
 }
+/** What the app's "At a glance" counts, in its order: its modules, its kinds of people, its workflows, its pages (each with its word for one and for more). */
+const GLANCE = [['modules', 'module', 'modules'], ['roles', 'kind of person', 'kinds of people'], ['workflows', 'workflow', 'workflows'], ['pages', 'page', 'pages']] as const;
+/** The app at a glance, as far as its Brief says: each count it has (none at nought: the strip grows as the Brief does), with its words. */
+export function glanceOf(i: FilmIntro): { key: keyof FilmStats; n: number; label: string }[] {
+  return GLANCE.flatMap(([key, one, many]) => (i.stats[key] > 0 ? [{ key, n: i.stats[key], label: i.stats[key] === 1 ? one : many }] : []));
+}
 /* ---------- the cards' words (theater/film-nodes.tsx draws them, theater/film-world.ts sizes the cards for them) ---------- */
 
 /** The app's story's two titles: how the work is done today, and with the app. */
 export const STORY = { today: 'Today', goals: (name: string) => `With ${name || 'the app'}` };
 /** A person's kind in a word: on the team, or a customer. */
-export const roleKind = (r: Pick<FilmRole, 'staff'>) => (r.staff ? 'Staff' : 'Customer');
-/** The rows of a person's card, in the order it shows them, each a small label over its words: how they get in, the page they open on, what they can do (chips). */
-export type RoleFact = { kind: 'gets' | 'opens' | 'can'; label: string; text: string; items: string[] };
-export const ROLE_FACTS = { gets: 'Gets in', opens: 'Opens on', can: 'Can' } as const;
-/** A person's facts, in the order their card shows them: how they get in, the page they open on, what they can do (up to four). */
+export const roleKind = (r: Pick<FilmRole, 'staff'>) => (r.staff ? 'Team' : 'Customer');
+/**
+ * The rows of a person's card, in the order it shows them, each a small label over its words: how they get in (and what their sign-in asks besides, `items`),
+ * the page they start on (and how many more pages they use, `more`), the modules they work in (chips numbered as Step 3 numbers the modules' cards), what they
+ * can do (chips: up to `CAN_MAX`, the rest counted in `more`, never dropped unsaid).
+ */
+export type RoleFact = { kind: 'gets' | 'starts' | 'works' | 'can'; label: string; text: string; items: string[]; more: number };
+export const ROLE_FACTS = { gets: 'Gets in', starts: 'Starts on', works: 'Works in', can: 'Can' } as const;
+/** The most of what a person can do their card shows as chips: the rest is one chip that counts them ("+3 more"; five are shown as five). */
+export const CAN_MAX = 4;
+/** What a person's sign-in asks of them besides their password, in words. */
+export const BADGE_WORDS: Record<FilmBadge, string> = { twoStep: 'Two-step sign-in', email: 'Confirms their email' };
+/** The rest of a row of chips counted, and the pages a person uses besides the one they start on. */
+export const moreOf = (n: number) => `+${n} more`;
+export const morePages = (n: number) => `${moreOf(n)} ${n === 1 ? 'page' : 'pages'}`;
+/** A module a person works in, as its chip says it: its number as Step 3 numbers it, and its name. */
+export const workNumber = (n: number) => String(n).padStart(2, '0');
+/** A person's facts, in the order their card shows them. */
 export function roleFacts(r: FilmRole): RoleFact[] {
+  const can = r.does.length > CAN_MAX + 1 ? r.does.slice(0, CAN_MAX) : r.does;
   return [
-    ...(r.gets && r.getsWords ? [{ kind: 'gets' as const, label: ROLE_FACTS.gets, text: r.getsWords, items: [] }] : []),
-    ...(r.landsOnTitle ? [{ kind: 'opens' as const, label: ROLE_FACTS.opens, text: r.landsOnTitle, items: [] }] : []),
-    ...(r.does.length ? [{ kind: 'can' as const, label: ROLE_FACTS.can, text: r.does.join(', '), items: r.does.slice(0, 4) }] : []),
+    ...(r.gets && r.getsWords ? [{ kind: 'gets' as const, label: ROLE_FACTS.gets, text: r.getsWords, items: r.badges.map((x) => BADGE_WORDS[x]), more: 0 }] : []),
+    ...(r.landsOnTitle ? [{ kind: 'starts' as const, label: ROLE_FACTS.starts, text: r.landsOnTitle, items: [], more: Math.max(0, r.pages - 1) }] : []),
+    ...(r.works.length ? [{ kind: 'works' as const, label: ROLE_FACTS.works, text: r.works.map((w) => w.label).join(', '), items: r.works.map((w) => `${workNumber(w.n)} ${w.label}`), more: 0 }] : []),
+    ...(r.does.length ? [{ kind: 'can' as const, label: ROLE_FACTS.can, text: r.does.join(', '), items: can, more: r.does.length - can.length }] : []),
   ];
 }
+/** A person's card's foot: how many pages they use, things they can do and reports they read, each with its word for one and for more. */
+export const ROLE_STATS = [['pages', 'page', 'pages'], ['does', 'action', 'actions'], ['reports', 'report', 'reports']] as const;
+export type RoleStat = (typeof ROLE_STATS)[number][0];
+export const roleStat = (r: FilmRole, k: RoleStat) => (k === 'pages' ? r.pages : k === 'does' ? r.does.length : r.reports);
 
 /**
  * The app's scene tells no story (2026-11-25, Ahsan: no "Today → With <name>" cards): the Brief keeps `today` and `goals`, the card shows what Studio
@@ -358,11 +467,14 @@ export const hasStory = (_i: FilmIntro) => false;
  */
 export const understood = (i: Pick<FilmIntro, 'idea' | 'line'>) => !!i.line && (!i.idea || told(i.line).toLowerCase() !== told(i.idea).toLowerCase());
 /**
- * The parts of the app's scene it has, by the keys they are revealed by (in the order they come in): its name, the person's idea, Studio's line (once it is
- * its own), each chip, its story.
+ * The parts of the app's scene it has, by the keys they are revealed by (in the order they come in): its name (on its brand band, in the app's own colours
+ * once its look is made), its brand (the mark, the tagline and the swatches, once the look is made), the person's idea, Studio's line (once it is its own),
+ * each chip, the app at a glance (once it counts anything), its design idea (with its look), its story. The brand, the glance and the design idea are not
+ * in `introSig`: a look that lands, or a count that grows, is drawn in place (the band washes into the app's colours there, theater/film-nodes.tsx).
  */
 export const introParts = (i: FilmIntro): string[] => [
-  ...(i.name ? ['intro:name'] : []), ...(i.idea ? ['intro:idea'] : []), ...(understood(i) ? ['intro:line'] : []), ...introChips(i).map((c) => `intro:chip:${c.i}`), ...(hasStory(i) ? ['intro:story'] : []),
+  ...(i.name ? ['intro:name'] : []), ...(i.name && i.brand ? ['intro:brand'] : []), ...(i.idea ? ['intro:idea'] : []), ...(understood(i) ? ['intro:line'] : []),
+  ...introChips(i).map((c) => `intro:chip:${c.i}`), ...(glanceOf(i).length ? ['intro:stats'] : []), ...(i.brand?.concept ? ['intro:design'] : []), ...(hasStory(i) ? ['intro:story'] : []),
 ];
 
 /** Words at most `SAY_MAX` long, else the short ones. */

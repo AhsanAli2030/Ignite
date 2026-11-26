@@ -1,0 +1,1455 @@
+{
+  "version": 2,
+  "app": {"name": "petalroutestudio", "title": "Petal Route", "description": "A florist's app where customers order bouquets for a delivery date, shop staff prepare them, and drivers deliver along their routes.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5912, "apiPort": 5913}},
+  "backend": {
+    "roles": [
+      {"name": "SHOP_STAFF", "label": "Shop staff", "staff": true, "description": "Takes bouquet orders, prepares them and assigns deliveries."},
+      {"name": "DRIVER", "label": "Driver", "staff": true, "description": "Sees the day's route and completes deliveries."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Orders flowers online and tracks the delivery."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"},
+        {"entity": "Delivery", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "email": "email!unique", "phone": "phone?", "defaultAddress": "address?"},
+        "api": {"list": "SHOP_STAFF|DRIVER|CUSTOMER", "detail": "SHOP_STAFF|DRIVER|CUSTOMER", "create": "SHOP_STAFF|DRIVER", "update": "SHOP_STAFF|DRIVER|CUSTOMER", "delete": "SHOP_STAFF|DRIVER"},
+        "ui": {"list": ["name", "email", "phone", "defaultAddress"], "form": ["user", "name", "email", "phone", "defaultAddress"], "search": ["name", "email"]},
+        "detail": {"include": {"orders": ["reference", "deliveryDate", "recipientName"]}}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "category": {"values": ["BOUQUET", "PLANT", "WEDDING", "SYMPATHY", "SEASONAL"]}, "price": "money", "photo": "image?", "careGuide": "text?", "available": "boolean=true"},
+        "api": {"list": "SHOP_STAFF|CUSTOMER|DRIVER", "detail": "SHOP_STAFF|CUSTOMER|DRIVER", "create": "SHOP_STAFF", "update": "SHOP_STAFF", "delete": "SHOP_STAFF"},
+        "attachments": true,
+        "ui": {"list": ["photo", "name", "category", "price", "available"], "form": ["name", "category", "price", "photo", "careGuide", "available"], "search": ["name"], "public": ["name", "category", "price", "photo", "careGuide", "available"], "filters": {"categoryFilter": {"field": "category", "op": "in"}}},
+        "publicWhere": {"available": [true]}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "deliveryDate": "date", "deliveryAddress": "address", "recipientName": "string", "cardMessage": "text?", "source": {"values": ["ONLINE", "IN_SHOP", "PHONE"], "default": "ONLINE"}, "subtotal": {"sum": "lines.amount"}, "deliveryFee": "money=5", "total": {"computed": "$row.subtotal + $row.deliveryFee", "type": "money"}, "paidAt": "datetime?", "preparingAt": "datetime?", "readyAt": "datetime?", "outAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "paidAt", "preparingAt", "readyAt", "outAt", "deliveredAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "api": {"list": "SHOP_STAFF|DRIVER|CUSTOMER", "detail": "SHOP_STAFF|DRIVER|CUSTOMER", "create": "SHOP_STAFF|CUSTOMER", "update": "SHOP_STAFF|CUSTOMER", "delete": "SHOP_STAFF"},
+        "invariants": [{"test": {"$row.deliveryFee": {"gte": 0}}, "message": "Delivery fee cannot be negative."}],
+        "ui": {
+          "list": ["reference", "customer", "recipientName", "deliveryDate", "source", "total"],
+          "form": ["customer", "deliveryDate", "deliveryAddress", "recipientName", "cardMessage", "source", "deliveryFee"],
+          "search": ["reference", "recipientName"],
+          "dateField": "deliveryDate"
+        },
+        "detail": {"include": {
+          "lines": ["product", "quantity", "unitPrice", "amount"],
+          "deliveries": ["reference", "driver", "routeDate", "stopNumber"]
+        }}
+      },
+      {
+        "model": "OrderLine",
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money", "amount": {"computed": "$row.unitPrice * $row.quantity", "type": "money"}},
+        "api": {"list": "SHOP_STAFF|DRIVER|CUSTOMER", "detail": "SHOP_STAFF|DRIVER|CUSTOMER", "create": "SHOP_STAFF|CUSTOMER", "update": "SHOP_STAFF|CUSTOMER", "delete": "SHOP_STAFF|CUSTOMER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1."}],
+        "ui": {"list": ["order", "product", "quantity", "unitPrice", "amount"], "form": ["order", "product", "quantity", "unitPrice"], "search": []}
+      },
+      {
+        "model": "DriverProfile",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "email": "email", "phone": "phone?", "vehicle": "string?"},
+        "api": {"list": "SHOP_STAFF|DRIVER", "detail": "SHOP_STAFF|DRIVER", "create": "SHOP_STAFF", "update": "SHOP_STAFF|DRIVER", "delete": "SHOP_STAFF"},
+        "ui": {"list": ["name", "email", "phone", "vehicle"], "form": ["name", "email", "phone", "vehicle"], "search": ["name", "email"]},
+        "detail": {"include": {"deliveries": ["reference", "order", "routeDate", "stopNumber"]}}
+      },
+      {
+        "model": "Delivery",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "order": {"relation": "Order", "onDelete": "Restrict", "inverse": "deliveries"},
+          "driver": {"relation": "DriverProfile", "onDelete": "SetNull", "optional": true, "inverse": "deliveries"},
+          "routeDate": "date",
+          "stopNumber": "int?",
+          "leftAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "proof": "image?",
+          "signedBy": "string?",
+          "failureNote": "text?",
+          "failedAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "leftAt", "deliveredAt", "failedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "DEL-", "pad": 5, "start": 1},
+        "api": {"list": "SHOP_STAFF|DRIVER|CUSTOMER", "detail": "SHOP_STAFF|DRIVER|CUSTOMER", "create": "SHOP_STAFF", "update": "SHOP_STAFF|DRIVER", "delete": "SHOP_STAFF"},
+        "ui": {
+          "list": ["reference", "order", "driver", "routeDate", "stopNumber"],
+          "form": ["order", "driver", "routeDate", "stopNumber", "proof", "signedBy", "failureNote"],
+          "search": ["reference"],
+          "dateField": "routeDate"
+        }
+      }
+    ],
+    "chat": {"records": [{"entity": "Order", "members": ["$row.customer.user"]}]},
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "SHOP_STAFF", "roles": "DRIVER|SHOP_STAFF"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "SHOP_STAFF"}
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "karla", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Petal Route", "tagline": "Fresh flowers, delivered by hand", "logoIcon": "Flower2"},
+    "design": {
+      "colors": {"background": "#FFEEF2", "foreground": "#26302E", "primary": "#066B5E", "primaryForeground": "#FFFFFF", "card": "#FFF8FA", "muted": "#FAD9E2", "mutedForeground": "#5E6664", "accent": "#0A8C7A", "border": "#F0C0CE", "dark": {
+        "background": "#14201E",
+        "foreground": "#EEF4F1",
+        "primary": "#5CD3B8",
+        "primaryForeground": "#0C1F1B",
+        "card": "#1B2B28",
+        "muted": "#243735",
+        "mutedForeground": "#A9BDB8",
+        "accent": "#7BDCC4",
+        "border": "#34504A"
+      }},
+      "typography": {"heading": "oswald", "body": "karla", "headingWeight": 400, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"inkButton": "bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium active:opacity-80 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(0,0,0,0.2)]", "outlineButton": "bg-transparent text-foreground border border-foreground/40 rounded-md px-4 py-2 text-sm active:opacity-80", "pillToggle": "rounded-full border border-border bg-card text-foreground/80 px-3 py-1.5 text-sm opacity-90 active:opacity-80", "hairlineCard": "bg-background border border-border rounded-xl p-6", "featuredCard": "bg-background border border-border rounded-2xl p-8", "tightHeadline": "text-display font-semibold tracking-tight text-foreground", "softLede": "text-lede text-foreground/80 max-w-prose", "mutedNote": "text-sm text-foreground/60", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "figureLine": "text-5xl font-semibold tracking-tight text-foreground", "underlinedLink": "underline underline-offset-4 decoration-foreground/40 hover:decoration-foreground", "tintWash": "bg-muted/60 rounded-2xl p-8", "labelPlate": "inline-block rounded-full border border-border px-3 py-1 text-xs text-foreground/70"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-title",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "control": "bg-card border border-border rounded-md",
+          "hint": "text-muted-foreground text-xs"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-background border border-border rounded-xl",
+          "title": "font-semibold tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-sm text-muted-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {"row": "border-b border-border", "head": "text-muted-foreground text-xs"}},
+        "calendar": {"variant": "split", "parts": {
+          "header": "font-heading text-foreground",
+          "day": "rounded-lg data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "rounded-xl border border-border",
+          "caption": "text-muted-foreground text-sm"
+        }},
+        "map": {"variant": "frame", "parts": {"pin": "text-primary", "item": "bg-card border border-border rounded-xl"}},
+        "chart": {"variant": "split", "parts": {"title": "font-heading text-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "inline", "parts": {"value": "font-semibold tracking-tight", "label": "text-muted-foreground"}},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "tabs", "parts": {"link": "text-sm text-foreground/80 hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground text-lg", "panel": "bg-background text-foreground"}},
+        "chat": {"variant": "rail", "parts": {
+          "bubble": "rounded-2xl bg-muted text-foreground",
+          "send": "bg-primary text-primary-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/60 rounded-xl",
+          "card": "bg-card border border-border rounded-lg"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary rounded-full", "row": "border-b border-border"}},
+        "attachments": {"variant": "grid", "parts": {"tile": "rounded-xl border border-border", "name": "text-sm text-foreground"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border rounded-xl",
+          "groupLabel": "text-muted-foreground text-sm"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-background text-foreground border-r border-border"}},
+        "tabBar": {"variant": "side"},
+        "schedule": {"variant": "timeline"},
+        "tabs": {"variant": "segmented"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8 py-16 md:py-24", "narrow": "max-w-2xl mx-auto px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"SHOP_STAFF": "shop-home", "DRIVER": "route-home", "CUSTOMER": "customer-home"}, "registerPage": "join"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "our-flowers", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "Petal Route", "children": [
+            {"el": "brand", "variant": "name", "tagline": true, "class": "px-4 pt-6"},
+            {
+              "el": "navLinks",
+              "variant": "list",
+              "label": "Main",
+              "links": [
+                {"label": "Our flowers", "to": "our-flowers", "icon": "Flower2", "exact": true},
+                {"label": "Sign in", "to": "sign-in", "icon": "KeyRound", "when": "signedOut"},
+                {"label": "Join to order", "to": "join", "icon": "Flower", "when": "signedOut"}
+              ],
+              "class": "px-2 py-6"
+            },
+            {"el": "div", "class": "mt-auto flex items-center justify-between gap-2 border-t border-border p-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "signedOut": "links"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "mobileNav", "variant": "sheet", "side": "left", "label": "Menu", "links": [
+              {"label": "Our flowers", "to": "our-flowers", "icon": "Flower2", "exact": true},
+              {"label": "Sign in", "to": "sign-in", "icon": "KeyRound", "when": "signedOut"},
+              {"label": "Join to order", "to": "join", "icon": "Flower", "when": "signedOut"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-muted/40 px-6 py-10 md:px-8", "children": [
+            {"el": "div", "class": "mx-auto max-w-6xl", "children": [
+              {"el": "brand", "variant": "name", "class": "mb-6"},
+              {"el": "footerLinks", "variant": "columns", "class": "text-xs leading-relaxed text-foreground/70", "columns": [
+                {"title": "Browse", "lines": [
+                  {"label": "Our flowers", "to": "our-flowers"},
+                  {"label": "Bouquets", "to": "our-flowers"},
+                  {"label": "Care guides", "to": "our-flowers"}
+                ]},
+                {"title": "Order", "lines": [
+                  {"label": "Join to order", "to": "join", "when": "signedOut"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "My flowers", "to": "customer-home", "roles": "CUSTOMER"}
+                ]},
+                {"title": "Delivery", "lines": [
+                  {"label": "Hand-delivered, local routes"},
+                  {"label": "Choose a delivery date at checkout"}
+                ]},
+                {"title": "Staff", "lines": [
+                  {"label": "Shop staff and drivers sign in", "to": "sign-in", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-8 border-t border-border pt-4 text-xs text-foreground/60", "children": [{"el": "smallPrint", "variant": "inline"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "customer": {"layout": "account", "access": "CUSTOMER", "basePath": "/my", "home": "customer-home", "menu": "customer", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "customer", "label": "My flowers", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 flex items-center justify-between gap-4 text-sm text-foreground/60", "children": [
+            {"el": "span", "text": "Fresh flowers, delivered by hand"},
+            {"el": "a", "to": "my-messages", "class": "@underlinedLink", "text": "Ask the shop about an order"}
+          ]}
+        ]
+      }},
+      "shop": {"layout": "console", "access": "SHOP_STAFF", "basePath": "/shop", "home": "shop-home", "menu": "shop", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background",
+        "main": "w-full",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "theme": true}
+              ]}
+            ]},
+            {"el": "div", "class": "px-4 md:px-6", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "shop", "phone": "scroll", "label": "Shop sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 flex items-center justify-between gap-4", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Shop desk"},
+            {"el": "themeToggle", "variant": "icon"}
+          ]}
+        ]
+      }},
+      "driver": {"layout": "console", "access": "DRIVER", "basePath": "/route", "home": "route-home", "menu": "driver", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 md:px-8 py-3", "children": [
+              {"el": "brand", "variant": "name", "label": "Driver"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "theme": true}
+              ]}
+            ]},
+            {"el": "div", "class": "px-4 md:px-8 border-t border-border", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "driver", "phone": "scroll", "label": "Driver sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-4 md:px-8 py-3 flex items-center justify-between gap-4 text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Fresh flowers, delivered by hand"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "CUSTOMER|SHOP_STAFF", "page": "my-notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Join to order", "page": "join", "icon": "Flower2"}
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "Your details", "page": "my-profile", "icon": "MapPinHouse"},
+          {"label": "Notifications", "page": "my-notifications", "icon": "BellRing"}
+        ],
+        "SHOP_STAFF": [
+          {"label": "Your profile", "page": "shop-profile", "icon": "ShieldCheck"},
+          {"label": "Team and invitations", "page": "shop-people", "icon": "UsersRound"}
+        ],
+        "DRIVER": [{"label": "Your profile", "page": "route-profile", "icon": "IdCard"}]
+      }
+    }},
+    "footer": {"note": "© Petal Route", "about": "Fresh flowers from our shop, delivered locally."},
+    "menus": {
+      "customer": [
+        {"label": "Flowers", "items": [
+          {"label": "My flowers", "page": "customer-home", "icon": "Flower2"},
+          {"label": "My orders", "page": "my-orders", "icon": "Package"},
+          {"label": "Bouquets", "page": "my-bouquets", "icon": "Flower"},
+          {"label": "Messages", "page": "my-messages", "icon": "MessageCircle"}
+        ]}
+      ],
+      "shop": [
+        {"label": "Shop", "items": [
+          {"label": "Today's orders", "page": "shop-home", "icon": "ClipboardList"},
+          {"label": "Orders", "page": "shop-orders", "icon": "ShoppingBasket", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Picking list", "page": "shop-order-lines", "icon": "ListChecks"},
+          {"label": "Bouquets", "page": "shop-products", "icon": "Flower"},
+          {"label": "Customers", "page": "shop-customers", "icon": "Contact"},
+          {"label": "Deliveries", "page": "shop-deliveries", "icon": "Truck", "badge": {"entity": "Delivery", "states": ["SCHEDULED"]}},
+          {"label": "Drivers", "page": "shop-drivers", "icon": "Car"},
+          {"label": "Messages", "page": "shop-messages", "icon": "MessageCircle"},
+          {"label": "Reports", "page": "shop-reports", "icon": "ChartColumn"}
+        ]}
+      ],
+      "driver": [
+        {"label": "Route", "items": [
+          {"label": "My route", "page": "route-home", "icon": "Route"},
+          {"label": "Messages", "page": "route-messages", "icon": "MessageCircle"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Contact"}, "Product": {"name": "Bouquet", "plural": "Bouquets", "icon": "Flower"}, "Order": {"name": "Order", "plural": "Orders", "icon": "ShoppingBasket"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListChecks"}, "DriverProfile": {"name": "Driver", "plural": "Drivers", "icon": "Car"}, "Delivery": {"name": "Delivery", "plural": "Deliveries", "icon": "Truck"}},
+      "states": {
+        "orderFlow": {"PLACED": {"text": "Placed", "tone": "info", "customerText": "Order received", "icon": "ReceiptText"}, "PREPARING": {"text": "Preparing", "tone": "warning", "customerText": "Being prepared", "icon": "Scissors"}, "READY": {"text": "Ready", "tone": "primary", "customerText": "Ready to go", "icon": "PackageCheck"}, "OUT": {"text": "Out for delivery", "tone": "primary", "customerText": "On its way", "icon": "Truck"}, "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "CircleCheck"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }},
+        "deliveryFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "ON_THE_WAY": {"text": "On the way", "tone": "primary", "icon": "Navigation"}, "DELIVERED": {"text": "Delivered", "tone": "success", "icon": "CircleCheck"}, "FAILED": {"text": "Not delivered", "tone": "danger", "icon": "TriangleAlert"}}
+      },
+      "enums": {
+        "Order.source": {"ONLINE": {"text": "Online", "icon": "Globe"}, "IN_SHOP": {"text": "In shop", "icon": "Store"}, "PHONE": {"text": "Phone", "icon": "Phone"}},
+        "Product.category": {"BOUQUET": {"text": "Bouquet"}, "PLANT": {"text": "Plant"}, "WEDDING": {"text": "Wedding"}, "SYMPATHY": {"text": "Sympathy"}, "SEASONAL": {"text": "Seasonal"}}
+      },
+      "fields": {"Order.deliveryDate": "Delivery date", "Order.cardMessage": "Card message", "Delivery.signedBy": "Received by", "Delivery.failureNote": "Problem", "Product.careGuide": "Care guide"},
+      "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}, "Delivery.proof": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "our-flowers", "surface": "entry", "path": "/", "title": "Our flowers", "layout": "wide", "query": {"q": "string", "category": {"of": "Product.category"}}, "view": [
+        {"el": "section", "class": "grid gap-10 md:grid-cols-12 md:items-end", "children": [
+          {"el": "div", "class": "md:col-span-7 space-y-5", "children": [
+            {"el": "use", "view": "stemRoute"},
+            {"el": "h1", "class": "@tightHeadline ds-display", "text": "Flowers for any date, carried to the door by hand"},
+            {"el": "p", "class": "@softLede", "text": "Choose a bouquet, pick the day it should arrive and write the card. We cut and tie it that morning, and a driver takes it from our shop to the door."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4 pt-2", "children": [
+              {"el": "a", "to": "join", "class": "@inkButton", "text": "Join to order"},
+              {"el": "a", "to": "sign-in", "class": "@underlinedLink text-sm", "text": "Already have an account? Sign in"}
+            ]}
+          ]},
+          {"el": "ol", "class": "md:col-span-5 @tintWash space-y-0", "children": [
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "text-title", "text": "1"},
+              {"el": "span", "class": "flex-1 text-sm", "text": "Pick bouquets from the list below"}
+            ]},
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "text-title", "text": "2"},
+              {"el": "span", "class": "flex-1 text-sm", "text": "Say the day, the address and who it is for"}
+            ]},
+            {"el": "li", "class": "@ruledRow border-b-0", "children": [
+              {"el": "span", "class": "text-title", "text": "3"},
+              {"el": "span", "class": "flex-1 text-sm", "text": "Follow it from the shop to the doorstep"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "py-10", "children": [{"el": "use", "view": "leafStop"}]},
+        {"el": "section", "class": "space-y-5", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Find a bouquet"},
+          {"el": "form", "action": {"query": "our-flowers"}, "class": "flex flex-wrap gap-3", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by name, such as Blush Roses", "class": "flex-1 min-w-56 rounded-xl border border-border bg-card px-4 py-2"},
+            {"el": "button", "action": "submit", "class": "@inkButton", "text": "Search"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+            {"el": "a", "to": {"page": "our-flowers"}, "exact": true, "class": "@pillToggle", "text": "All"},
+            {"el": "a", "to": {"page": "our-flowers", "query": {"category": "BOUQUET"}}, "class": "@pillToggle", "text": "Bouquets"},
+            {"el": "a", "to": {"page": "our-flowers", "query": {"category": "PLANT"}}, "class": "@pillToggle", "text": "Plants"},
+            {"el": "a", "to": {"page": "our-flowers", "query": {"category": "WEDDING"}}, "class": "@pillToggle", "text": "Wedding"},
+            {"el": "a", "to": {"page": "our-flowers", "query": {"category": "SYMPATHY"}}, "class": "@pillToggle", "text": "Sympathy"},
+            {"el": "a", "to": {"page": "our-flowers", "query": {"category": "SEASONAL"}}, "class": "@pillToggle", "text": "Seasonal"}
+          ]}
+        ]},
+        {"el": "section", "class": "pt-10 space-y-6", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Our flowers"},
+          {
+            "el": "each",
+            "as": "p",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+            "source": {"entity": "Product", "public": true, "query": {"q": "$query.q", "categoryFilter": "$query.category"}, "sort": "name:asc", "limit": 60},
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "Flower2", "title": "No bouquets match", "text": "Clear the search and category to see everything we have today.", "action": {"label": "Clear filters", "to": "our-flowers"}}
+            ],
+            "children": [
+              {"el": "card", "variant": "stacked", "image": "{$p.photo.url}", "alt": "{$p.name}", "title": "{$p.name}", "subtitle": "{$p.category}", "meta": "{$p.careGuide}", "price": "$p.price", "ratio": "portrait", "to": "join", "parts": {"meta": "line-clamp-3"}}
+            ]
+          },
+          {"el": "div", "class": "@tintWash flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "text-lede", "text": "Found one you like? Join to choose the day it arrives."},
+            {"el": "div", "class": "flex gap-4 items-center", "children": [
+              {"el": "a", "to": "join", "class": "@inkButton", "text": "Join to order"},
+              {"el": "a", "to": "sign-in", "class": "@underlinedLink text-sm", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-5 bg-background", "children": [
+          {"el": "section", "class": "md:col-span-2 bg-primary text-primary-foreground p-8 md:p-12 flex flex-col justify-between gap-12", "children": [
+            {"el": "brand", "variant": "name", "class": "text-primary-foreground"},
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "h2", "class": "ds-display text-display leading-none", "text": "From the shop to the doorstep."},
+              {"el": "p", "class": "text-lede opacity-80 max-w-prose", "text": "Orders, bouquets and routes for Petal Route, all kept in one stem."}
+            ]},
+            {"el": "p", "class": "text-sm opacity-70", "text": "Fresh flowers, delivered by hand"}
+          ]},
+          {"el": "main", "class": "md:col-span-3 px-6 py-14 md:px-16 md:py-20 flex flex-col gap-12 max-w-2xl w-full", "children": [
+            {"el": "div", "class": "flex flex-col gap-5", "children": [
+              {"el": "use", "view": "stemRoute"},
+              {"el": "h1", "class": "ds-display text-title", "text": "Welcome back"},
+              {"el": "p", "class": "@softLede", "text": "Enter your email and password to land on the home for your role."},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@inkButton self-start", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "@mutedNote", "children": [
+                "New here and want to send flowers? ",
+                {"el": "a", "to": "join", "class": "@underlinedLink", "text": "Join to order"}
+              ]}
+            ]},
+            {"el": "use", "view": "leafStop"},
+            {"el": "section", "class": "@tintWash flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "Looking around?"},
+              {"el": "p", "class": "@mutedNote", "text": "The demo shop has one person for each role. Use their email below to see that role's home."},
+              {"el": "ul", "class": "flex flex-col", "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "strong", "text": "Rosa Whitfield · Shop staff"},
+                  {"el": "span", "class": "@mutedNote", "text": "rosawhitfield@petalroutestudio.dev"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "strong", "text": "Dan Okoye · Driver"},
+                  {"el": "span", "class": "@mutedNote", "text": "danokoye@petalroutestudio.dev"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "strong", "text": "Priya Shah · Customer"},
+                  {"el": "span", "class": "@mutedNote", "text": "priyashah@petalroutestudio.dev"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Join", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-5", "children": [
+          {"el": "section", "class": "md:col-span-2 bg-primary text-primary-foreground p-8 md:p-12 flex flex-col justify-between gap-12", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "use", "view": "stemRoute"},
+              {"el": "h1", "class": "text-display font-semibold tracking-tight", "text": "Send flowers by name and date."},
+              {"el": "p", "class": "text-lede opacity-80 max-w-prose", "text": "Make an account once. Your usual address is ready each time, and you can follow each bouquet from the shop to the door."}
+            ]},
+            {"el": "p", "class": "text-sm opacity-70", "text": "Fresh flowers, delivered by hand"}
+          ]},
+          {"el": "section", "class": "md:col-span-3 bg-background p-6 md:p-16 flex items-center", "children": [
+            {"el": "div", "class": "w-full max-w-xl mx-auto space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Join Petal Route"},
+                {"el": "p", "class": "@softLede", "text": "Your name, how to reach you and where flowers usually go. Then you can start ordering."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "customer-home", "toast": "Welcome to Petal Route."}},
+              {"el": "use", "view": "leafStop"},
+              {"el": "p", "class": "@mutedNote", "children": [
+                "Already have an account? ",
+                {"el": "a", "class": "@underlinedLink", "to": "sign-in", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-home", "surface": "customer", "path": "/my", "title": "My flowers", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "div", "class": "mb-10 space-y-4", "children": [
+          {"el": "use", "view": "stemRoute"},
+          {"el": "h1", "class": "@tightHeadline", "text": "Your flowers"},
+          {"el": "p", "class": "@softLede", "text": "What is on its way to someone you care about, and what you sent lately."}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "lg:col-span-2", "label": "Your next delivery", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Delivery", "filter": {"state": ["SCHEDULED", "ON_THE_WAY"]}, "sort": "routeDate:asc", "limit": 1},
+              "as": "d",
+              "live": 30,
+              "empty": [
+                {"el": "div", "class": "@tintWash space-y-5", "children": [
+                  {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Nothing on its way right now"},
+                  {"el": "p", "class": "@softLede", "text": "When you send flowers, you can follow each delivery here from the shop to the door."},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "to": "order-new", "class": "@inkButton", "text": "Send flowers"},
+                    {"el": "a", "to": "my-bouquets", "class": "@outlineButton", "text": "Browse bouquets"}
+                  ]}
+                ]}
+              ],
+              "children": [
+                {"el": "article", "class": "@featuredCard space-y-6", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Your next delivery"},
+                    {"el": "status", "value": "$d.state", "audience": "customer"}
+                  ]},
+                  {"el": "h2", "class": "text-display font-semibold tracking-tight text-foreground", "text": "Order {$d.order.reference}"},
+                  {"el": "p", "class": "text-lede text-foreground/80", "text": "Arriving {weekday:$d.routeDate} {day:$d.routeDate}"},
+                  {"el": "dl", "class": "grid gap-4 sm:grid-cols-2", "children": [
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@mutedNote", "text": "Order"},
+                      {"el": "dd", "class": "text-foreground", "text": "{$d.order.reference}"}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "@mutedNote", "text": "Delivery"},
+                      {"el": "dd", "class": "text-foreground", "text": "{$d.reference}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "to": {"page": "my-delivery", "params": {"id": "$d.id"}}, "class": "@inkButton", "text": "Track this delivery"},
+                    {"el": "a", "to": {"page": "my-order", "params": {"id": "$d.order.id"}}, "class": "@outlineButton", "text": "Open the order"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Recent orders"},
+              {"el": "a", "to": "my-orders", "class": "@underlinedLink text-sm", "text": "All orders"}
+            ]},
+            {"el": "each", "source": {"entity": "Order", "sort": "createdAt:desc", "limit": 5}, "as": "o", "live": 30, "empty": [{"el": "p", "class": "@mutedNote", "text": "No orders yet. Your first bouquet is a few taps away."}], "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "strong", "class": "block text-foreground", "text": "{$o.recipientName}"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$o.reference} · {weekday:$o.deliveryDate} {day:$o.deliveryDate}"}
+                ]},
+                {"el": "div", "class": "text-right", "children": [
+                  {"el": "strong", "class": "block text-foreground", "text": "{money:$o.total}"},
+                  {"el": "status", "value": "$o.state", "audience": "customer"}
+                ]}
+              ]}
+            ]},
+            {"el": "use", "view": "leafStop"},
+            {"el": "div", "class": "@tintWash space-y-4", "children": [
+              {"el": "p", "class": "text-foreground", "text": "Someone to surprise this week?"},
+              {"el": "a", "to": "order-new", "class": "@inkButton inline-block", "text": "Order new flowers"},
+              {"el": "a", "to": "my-bouquets", "class": "@underlinedLink block text-sm", "text": "See the bouquets first"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "customer", "path": "/my/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "title": "My orders", "lead": "Every bouquet you have sent, newest first.", "actions": [{"label": "Send flowers", "to": "order-new", "icon": "Flower2"}]},
+        {"el": "tabs", "param": "state", "variant": "segmented", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Order", "sort": "createdAt:desc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "grid gap-4 md:grid-cols-2",
+              "empty": [
+                {"el": "emptyState", "icon": "Flower2", "title": "No orders yet", "text": "Pick a bouquet and choose a delivery date.", "action": {"label": "Send flowers", "to": "order-new"}}
+              ],
+              "children": [
+                {"el": "card", "variant": "horizontal", "title": "{$o.recipientName}", "subtitle": "{$o.reference}", "meta": "Delivery {date:$o.deliveryDate}", "price": "$o.total", "status": "$o.state", "audience": "customer", "to": {"page": "my-order", "params": {"id": "$o.id"}}}
+              ]
+            }
+          ]},
+          {"id": "placed", "label": "Placed", "children": [
+            {"el": "each", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "o", "tag": "div", "class": "grid gap-4 md:grid-cols-2", "empty": [{"el": "emptyState", "title": "Nothing placed", "text": "Orders you have just sent appear here."}], "children": [
+              {"el": "card", "variant": "horizontal", "title": "{$o.recipientName}", "subtitle": "{$o.reference}", "meta": "Delivery {date:$o.deliveryDate}", "price": "$o.total", "status": "$o.state", "audience": "customer", "to": {"page": "my-order", "params": {"id": "$o.id"}}}
+            ]}
+          ]},
+          {"id": "preparing", "label": "Preparing", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PREPARING"]}, "sort": "createdAt:desc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "grid gap-4 md:grid-cols-2",
+              "empty": [
+                {"el": "emptyState", "title": "Nothing being prepared", "text": "Orders the shop is arranging appear here."}
+              ],
+              "children": [
+                {"el": "card", "variant": "horizontal", "title": "{$o.recipientName}", "subtitle": "{$o.reference}", "meta": "Delivery {date:$o.deliveryDate}", "price": "$o.total", "status": "$o.state", "audience": "customer", "to": {"page": "my-order", "params": {"id": "$o.id"}}}
+              ]
+            }
+          ]},
+          {"id": "ready", "label": "Ready", "children": [
+            {"el": "each", "source": {"entity": "Order", "filter": {"state": ["READY"]}, "sort": "createdAt:desc", "limit": 50}, "as": "o", "tag": "div", "class": "grid gap-4 md:grid-cols-2", "empty": [{"el": "emptyState", "title": "Nothing ready", "text": "Orders waiting for the van appear here."}], "children": [
+              {"el": "card", "variant": "horizontal", "title": "{$o.recipientName}", "subtitle": "{$o.reference}", "meta": "Delivery {date:$o.deliveryDate}", "price": "$o.total", "status": "$o.state", "audience": "customer", "to": {"page": "my-order", "params": {"id": "$o.id"}}}
+            ]}
+          ]},
+          {"id": "out", "label": "Out for delivery", "children": [
+            {"el": "each", "source": {"entity": "Order", "filter": {"state": ["OUT"]}, "sort": "createdAt:desc", "limit": 50}, "as": "o", "tag": "div", "class": "grid gap-4 md:grid-cols-2", "empty": [{"el": "emptyState", "title": "Nothing on the road", "text": "Flowers on their way appear here."}], "children": [
+              {"el": "card", "variant": "horizontal", "title": "{$o.recipientName}", "subtitle": "{$o.reference}", "meta": "Delivery {date:$o.deliveryDate}", "price": "$o.total", "status": "$o.state", "audience": "customer", "to": {"page": "my-order", "params": {"id": "$o.id"}}}
+            ]}
+          ]},
+          {"id": "delivered", "label": "Delivered", "children": [
+            {"el": "each", "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "o", "tag": "div", "class": "grid gap-4 md:grid-cols-2", "empty": [{"el": "emptyState", "title": "Nothing delivered yet", "text": "Finished deliveries appear here."}], "children": [
+              {"el": "card", "variant": "horizontal", "title": "{$o.recipientName}", "subtitle": "{$o.reference}", "meta": "Delivery {date:$o.deliveryDate}", "price": "$o.total", "status": "$o.state", "audience": "customer", "to": {"page": "my-order", "params": {"id": "$o.id"}}}
+            ]}
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {"el": "each", "source": {"entity": "Order", "filter": {"state": ["CANCELLED"]}, "sort": "createdAt:desc", "limit": 50}, "as": "o", "tag": "div", "class": "grid gap-4 md:grid-cols-2", "empty": [{"el": "emptyState", "title": "No cancelled orders", "text": "Orders you cancel appear here."}], "children": [
+              {"el": "card", "variant": "horizontal", "title": "{$o.recipientName}", "subtitle": "{$o.reference}", "meta": "Delivery {date:$o.deliveryDate}", "price": "$o.total", "status": "$o.state", "audience": "customer", "to": {"page": "my-order", "params": {"id": "$o.id"}}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-order", "surface": "customer", "path": "/my/orders/[id]", "title": "Order {$page.o.reference}", "roles": "CUSTOMER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "back": {"to": "my-orders", "label": "All orders"}, "title": "Order {$page.o.reference}", "lead": "For {$page.o.recipientName}, arriving {date:$page.o.deliveryDate}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title", "text": "Bouquets in this order"},
+              {"el": "each", "source": {"entity": "OrderLine", "filter": {"where": {"order": "$page.o"}}, "limit": 50}, "as": "l", "tag": "div", "empty": [{"el": "p", "class": "@mutedNote", "text": "No bouquets on this order yet."}], "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$l.product}"},
+                    {"el": "span", "class": "@mutedNote", "text": " × {$l.quantity} at {money:$l.unitPrice}"}
+                  ]},
+                  {"el": "span", "class": "font-semibold", "text": "{money:$l.amount}"}
+                ]}
+              ]}
+            ]},
+            {"el": "use", "view": "leafStop"},
+            {"el": "section", "class": "@tintWash space-y-3", "children": [
+              {"el": "h2", "class": "text-title", "text": "Delivery and card"},
+              {"el": "p", "text": "{$page.o.recipientName}"},
+              {"el": "facts", "record": "$page.o", "fields": ["deliveryAddress"]},
+              {"el": "p", "class": "@mutedNote", "text": "Arriving {date:$page.o.deliveryDate}"},
+              {"el": "blockquote", "class": "border-l-2 border-border pl-4 text-lede", "text": "“{$page.o.cardMessage}”", "when": {"$page.o.cardMessage": {"isNull": false}}}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title", "text": "Delivery progress"},
+              {
+                "el": "each",
+                "source": {"entity": "Delivery", "filter": {"where": {"order": "$page.o"}}, "limit": 5},
+                "as": "d",
+                "tag": "div",
+                "empty": [
+                  {"el": "p", "class": "@mutedNote", "text": "Your flowers haven't been handed to a driver yet. Tracking appears once the order is ready."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "my-delivery", "params": {"id": "$d.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$d.reference}"},
+                      {"el": "span", "class": "@mutedNote", "text": " · route {date:$d.routeDate}"}
+                    ]},
+                    {"el": "span", "class": "@underlinedLink", "text": "Track delivery"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@hairlineCard space-y-4", "children": [
+              {"el": "status", "value": "$page.o.state", "audience": "customer"},
+              {"el": "p", "class": "@figureLine", "text": "{money:$page.o.total}"},
+              {"el": "p", "class": "@mutedNote", "text": "Bouquets {money:$page.o.subtotal} · delivery {money:$page.o.deliveryFee}"},
+              {"el": "button", "class": "@outlineButton", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel this order", "when": {"$page.o.state": ["PLACED", "PREPARING"]}}
+            ]},
+            {"el": "facts", "record": "$page.o", "fields": [
+              "deliveryDate",
+              "source",
+              "paidAt",
+              "preparingAt",
+              "readyAt",
+              "outAt",
+              "deliveredAt"
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "order-new", "surface": "customer", "path": "/my/orders/new", "title": "Send flowers", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "title": "Send flowers", "lead": "Choose a bouquet, say when and where it should arrive, and add a card."},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-3 mt-8", "children": [
+          {"el": "div", "class": "lg:col-span-2 grid gap-10", "children": [
+            {"el": "section", "class": "grid gap-4", "children": [
+              {"el": "h2", "class": "text-title", "text": "1. Choose your bouquets"},
+              {"el": "p", "class": "@mutedNote", "text": "Here is what the shop has today. Open the bouquets page for prices and care guides."},
+              {
+                "el": "each",
+                "class": "grid gap-4 sm:grid-cols-2 xl:grid-cols-3",
+                "source": {"entity": "Product", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 6},
+                "as": "p",
+                "empty": [
+                  {"el": "emptyState", "icon": "Flower", "title": "No bouquets on offer today", "text": "Check back soon, the shop is restocking."}
+                ],
+                "children": [
+                  {"el": "card", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category}", "price": "$p.price", "ratio": "square", "to": "my-bouquets"}
+                ]
+              },
+              {"el": "a", "class": "@underlinedLink text-sm", "to": "my-bouquets", "text": "See all bouquets"}
+            ]},
+            {"el": "use", "view": "leafStop"},
+            {"el": "section", "class": "grid gap-4", "children": [
+              {"el": "h2", "class": "text-title", "text": "2. Delivery date and recipient"},
+              {"el": "wizard", "create": "Order", "header": [{"el": "steps", "variant": "bar"}], "onDone": {"to": {"page": "my-order", "params": {"id": "$result.id"}}, "toast": "Order placed"}, "steps": [
+                {"id": "when", "title": "Date and recipient", "fields": ["deliveryDate", "recipientName"]},
+                {"id": "where", "title": "Address and card", "fields": ["deliveryAddress", "cardMessage"]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@tintWash grid gap-4 content-start", "children": [
+            {"el": "h2", "class": "text-title", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote", "text": "The shop sees your order as placed and starts preparing it. You get a message when it is being prepared, goes out and arrives."},
+            {"el": "p", "class": "@mutedNote", "text": "You need a delivery date, who it is for and the address. The card message is optional."},
+            {"el": "a", "class": "@underlinedLink text-sm", "to": "customer-home", "text": "Back to my flowers"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-bouquets", "surface": "customer", "path": "/my/bouquets", "title": "Bouquets", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "title": "Bouquets you can order", "lead": "Fresh from the shop today, each with a care guide.", "actions": [{"label": "Send flowers", "to": "order-new", "icon": "Flower2"}]},
+        {"el": "tabs", "param": "category", "variant": "segmented", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {"el": "each", "source": {"entity": "Product", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 60}, "as": "p", "tag": "div", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "empty": [{"el": "emptyState", "icon": "Flower", "title": "No bouquets right now", "text": "Check back soon."}], "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "card", "variant": "stacked", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category}", "meta": "{$p.careGuide}", "price": "$p.price", "ratio": "portrait"},
+                {"el": "a", "class": "@inkButton text-center", "to": "order-new", "text": "Order this"}
+              ]}
+            ]}
+          ]},
+          {"id": "bouquet", "label": "Bouquets", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Product", "filter": {"where": {"available": true, "category": "BOUQUET"}}, "sort": "name:asc", "limit": 60},
+              "as": "p",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "empty": [{"el": "emptyState", "title": "None in this kind", "text": "Try another category."}],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "card", "variant": "stacked", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category}", "meta": "{$p.careGuide}", "price": "$p.price", "ratio": "portrait"},
+                  {"el": "a", "class": "@inkButton text-center", "to": "order-new", "text": "Order this"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "plant", "label": "Plants", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Product", "filter": {"where": {"available": true, "category": "PLANT"}}, "sort": "name:asc", "limit": 60},
+              "as": "p",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "empty": [{"el": "emptyState", "title": "None in this kind", "text": "Try another category."}],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "card", "variant": "stacked", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category}", "meta": "{$p.careGuide}", "price": "$p.price", "ratio": "portrait"},
+                  {"el": "a", "class": "@inkButton text-center", "to": "order-new", "text": "Order this"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "wedding", "label": "Wedding", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Product", "filter": {"where": {"available": true, "category": "WEDDING"}}, "sort": "name:asc", "limit": 60},
+              "as": "p",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "empty": [{"el": "emptyState", "title": "None in this kind", "text": "Try another category."}],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "card", "variant": "stacked", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category}", "meta": "{$p.careGuide}", "price": "$p.price", "ratio": "portrait"},
+                  {"el": "a", "class": "@inkButton text-center", "to": "order-new", "text": "Order this"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "sympathy", "label": "Sympathy", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Product", "filter": {"where": {"available": true, "category": "SYMPATHY"}}, "sort": "name:asc", "limit": 60},
+              "as": "p",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "empty": [{"el": "emptyState", "title": "None in this kind", "text": "Try another category."}],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "card", "variant": "stacked", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category}", "meta": "{$p.careGuide}", "price": "$p.price", "ratio": "portrait"},
+                  {"el": "a", "class": "@inkButton text-center", "to": "order-new", "text": "Order this"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "seasonal", "label": "Seasonal", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Product", "filter": {"where": {"available": true, "category": "SEASONAL"}}, "sort": "name:asc", "limit": 60},
+              "as": "p",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "empty": [{"el": "emptyState", "title": "None in this kind", "text": "Try another category."}],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "card", "variant": "stacked", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.category}", "meta": "{$p.careGuide}", "price": "$p.price", "ratio": "portrait"},
+                  {"el": "a", "class": "@inkButton text-center", "to": "order-new", "text": "Order this"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-delivery", "surface": "customer", "path": "/my/deliveries/[id]", "title": "Track delivery", "roles": "CUSTOMER", "layout": "wide", "load": {"d": {"entity": "Delivery", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "eyebrow": "Delivery {$page.d.reference}", "title": "Where your flowers are", "lead": "Planned for {date:$page.d.routeDate}. Each step shows the time it happened."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] mt-8", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "class": "@hairlineCard", "children": [
+              {"el": "h2", "class": "text-title", "text": "Track the delivery"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "d",
+                "workflow": "deliveryFlow",
+                "audience": "customer"
+              }},
+              {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.d.state": "FAILED"}, "text": "We could not deliver this time: {$page.d.failureNote}"}
+            ]},
+            {"el": "use", "view": "leafStop"},
+            {"el": "section", "class": "@featuredCard", "when": {"$page.d.state": "DELIVERED"}, "children": [
+              {"el": "h2", "class": "text-title", "text": "Proof of delivery"},
+              {"el": "p", "class": "@softLede mt-2", "text": "Delivered {datetime:$page.d.deliveredAt}. Received by {$page.d.signedBy}."},
+              {"el": "img", "class": "mt-6 rounded-2xl w-full max-w-md", "src": "{$page.d.proof.url}", "alt": "Photo taken at delivery", "width": 640, "when": {"$page.d.proof": {"isNull": false}}}
+            ]},
+            {"el": "p", "class": "@mutedNote", "when": {"$page.d.state": ["SCHEDULED", "ON_THE_WAY"]}, "text": "The proof photo and who received the flowers will appear here once delivered."}
+          ]},
+          {"el": "aside", "class": "@tintWash space-y-4 self-start", "children": [
+            {"el": "h2", "class": "text-title", "text": "Your order"},
+            {"el": "status", "value": "$page.d.state", "audience": "customer"},
+            {"el": "facts", "record": "$page.d", "fields": ["routeDate", "leftAt", "deliveredAt"]},
+            {"el": "a", "class": "@inkButton inline-block", "to": {"page": "my-order", "params": {"id": "$page.d.order"}}, "text": "Open the order"},
+            {"el": "br"},
+            {"el": "a", "class": "@underlinedLink text-sm", "to": "my-orders", "text": "All my orders"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-messages", "surface": "customer", "path": "/my/messages", "title": "Messages", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "my-notifications", "surface": "customer", "path": "/my/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-profile", "surface": "customer", "path": "/my/profile", "title": "Your details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and usual delivery address"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CustomerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["name", "email", "phone", "defaultAddress"]
+        }}
+      ]},
+      {"id": "shop-home", "surface": "shop", "path": "/shop", "title": "Today's orders", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "title": "Today's orders", "lead": "The next bouquet to prepare is below, with the rest of the queue beside it."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "waiting to be prepared", "entity": "Order", "state": ["PLACED"]},
+          {"label": "being prepared", "entity": "Order", "state": ["PREPARING"]},
+          {"label": "ready to go", "entity": "Order", "state": ["READY"]},
+          {"label": "out for delivery", "entity": "Order", "state": ["OUT"]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] mt-10", "children": [
+          {"el": "section", "class": "@featuredCard", "children": [
+            {"el": "p", "class": "@mutedNote", "text": "Next to prepare"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "deliveryDate:asc", "limit": 1},
+              "as": "o",
+              "empty": [
+                {"el": "emptyState", "icon": "Flower2", "title": "Nothing waiting to be prepared", "text": "New orders appear here as they are placed. You can also take one by phone or in shop.", "action": {"label": "New order", "to": "shop-order-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-6", "children": [
+                  {"el": "h2", "class": "@tightHeadline", "text": "{$o.recipientName}"},
+                  {"el": "p", "class": "@softLede", "text": "{$o.reference} for {$o.customer.name}, delivery {weekday:$o.deliveryDate} {date:$o.deliveryDate}"},
+                  {"el": "p", "class": "@figureLine", "text": "{money:$o.total}"},
+                  {"el": "p", "class": "@mutedNote", "text": "“{$o.cardMessage}”", "when": {"$o.cardMessage": {"isNull": false}}},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "button", "class": "@inkButton", "action": {"transition": "orderFlow.prepare", "record": "$o"}, "text": "Start preparing", "pendingText": "Starting…"},
+                    {"el": "a", "class": "@outlineButton", "to": {"page": "shop-order", "params": {"id": "$o.id"}}, "text": "Open order"},
+                    {"el": "button", "class": "@underlinedLink text-sm", "action": {"transition": "orderFlow.cancel", "record": "$o"}, "text": "Cancel order"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@tintWash", "children": [
+            {"el": "h2", "class": "text-title", "text": "Queue"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY"]}, "sort": "deliveryDate:asc", "limit": 8},
+              "as": "q",
+              "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "The queue is clear. Take a new order to get started."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "a", "to": {"page": "shop-order", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "strong", "text": "{$q.recipientName}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "@mutedNote", "text": "{$q.reference} · {date:$q.deliveryDate}"}
+                  ]},
+                  {"el": "status", "value": "$q.state"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@underlinedLink text-sm mt-4 inline-block", "to": "shop-order-new", "text": "Take a new order"}
+          ]}
+        ]},
+        {"el": "div", "class": "my-12", "children": [{"el": "use", "view": "leafStop"}]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title mb-2", "text": "Orders by step"},
+          {"el": "p", "class": "@mutedNote mb-6", "text": "Open a step to see its orders. Move a card on and the order's action runs."},
+          {
+            "el": "board",
+            "variant": "list",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY", "OUT"]}, "sort": "deliveryDate:asc", "limit": 30},
+            "as": "p",
+            "columns": ["PLACED", "PREPARING", "READY", "OUT"],
+            "title": "{$p.recipientName}",
+            "subtitle": "{$p.reference} · {$p.customer.name}",
+            "meta": "{money:$p.total} · {$p.source}",
+            "due": "$p.deliveryDate",
+            "to": {"page": "shop-order", "params": {"id": "$p.id"}},
+            "live": 30,
+            "add": "shop-order-new"
+          }
+        ]},
+        {"el": "div", "class": "my-12", "children": [{"el": "use", "view": "leafStop"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-2", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title mb-4", "text": "Today's deliveries"},
+            {
+              "el": "each",
+              "source": {"entity": "Delivery", "range": {"days": 1}, "sort": "stopNumber:asc", "limit": 20},
+              "as": "d",
+              "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "Nothing is routed for today. Assign drivers from the deliveries list."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "a", "to": {"page": "shop-delivery", "params": {"id": "$d.id"}}, "children": [
+                    {"el": "strong", "text": "Stop {$d.stopNumber} · {$d.order.reference}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "@mutedNote", "text": "{$d.driver.name}"}
+                  ]},
+                  {"el": "status", "value": "$d.state"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@underlinedLink text-sm mt-4 inline-block", "to": "shop-deliveries", "text": "All deliveries"}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title mb-4", "text": "Late orders"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY"]}, "sort": "deliveryDate:asc", "limit": 50},
+              "as": "l",
+              "empty": [{"el": "p", "class": "@mutedNote", "text": "Nothing is late."}],
+              "children": [
+                {"el": "a", "class": "@ruledRow", "when": {"$l.deliveryDate": {"lte": "$now"}}, "to": {"page": "shop-order", "params": {"id": "$l.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$l.recipientName}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "@mutedNote", "text": "{$l.reference} · due {weekday:$l.deliveryDate} {date:$l.deliveryDate}"}
+                  ]},
+                  {"el": "span", "text": "{money:$l.total}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "@tintWash mt-12 flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "@softLede", "text": "Stems to pick for what is being prepared."},
+          {"el": "a", "class": "@inkButton", "to": "shop-order-lines", "text": "Open the picking list"}
+        ]}
+      ]},
+      {"id": "shop-orders", "surface": "shop", "path": "/shop/orders", "title": "Orders", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every order, taken online, by phone or in shop", "actions": [{"label": "New order", "to": "shop-order-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "reference",
+          "fields": ["customer", "recipientName", "deliveryDate"],
+          "rowLink": {"page": "shop-order"},
+          "sort": "deliveryDate:desc"
+        }}
+      ]},
+      {"id": "shop-order", "surface": "shop", "path": "/shop/orders/[id]", "title": "Order", "roles": "SHOP_STAFF", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "Lines, delivery details and the next step for this order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "lines",
+              "columns": ["product", "quantity", "unitPrice", "amount"],
+              "title": "Lines"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "deliveries",
+              "columns": ["reference", "driver", "routeDate", "stopNumber"],
+              "title": "Deliveries"
+            }},
+            {"el": "chat", "record": "$page.r", "height": "h-[28rem]"}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-order-new", "surface": "shop", "path": "/shop/orders/new", "title": "New order", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "use", "view": "stemRoute"},
+              {"el": "pageHeader", "title": "New order", "lead": "Take an order by phone or in the shop: who it is for, when and where it goes, and the card message."}
+            ]},
+            {
+              "el": "form",
+              "create": "Order",
+              "columns": 2,
+              "fields": [
+                "customer",
+                "source",
+                {"name": "deliveryDate"},
+                "recipientName",
+                {"name": "deliveryAddress", "wide": true},
+                {"name": "cardMessage", "wide": true, "rows": 3},
+                "deliveryFee"
+              ],
+              "submit": "Place order",
+              "onDone": {"to": {"page": "shop-order", "params": {"id": "$result.id"}}, "toast": "Order {$result.reference} placed. Add its bouquets next."}
+            }
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "@tintWash space-y-3", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "What happens next"},
+              {"el": "p", "class": "@mutedNote", "text": "The order opens as Placed. Bouquet lines are added on the order itself, and the unit price comes from the bouquet."},
+              {"el": "p", "class": "@mutedNote", "text": "The total is the bouquet lines plus the delivery fee. The delivery date can't be in the past."},
+              {"el": "a", "class": "@underlinedLink text-sm", "to": "shop-customers", "text": "Find or check a customer first"}
+            ]},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "Bouquets on offer"},
+              {"el": "each", "source": {"entity": "Product", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 12}, "as": "p", "tag": "ul", "empty": [{"el": "p", "class": "@mutedNote", "text": "No bouquets are available. Add one under Bouquets."}], "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "{$p.name}"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$p.category} · {money:$p.price}"}
+                ]}
+              ]},
+              {"el": "use", "view": "leafStop"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-order-lines", "surface": "shop", "path": "/shop/picking", "title": "Picking list", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What to pick for each order"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": false,
+          "rowLink": {"page": "shop-order-line"},
+          "empty": "Nothing to pick: no order lines yet."
+        }}
+      ]},
+      {"id": "shop-order-line", "surface": "shop", "path": "/shop/picking/[id]", "title": "Order line", "roles": "SHOP_STAFF", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-order-lines", "label": "Picking list"}, "title": "{$page.r.id}", "lead": "One bouquet on an order"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "shop-products", "surface": "shop", "path": "/shop/bouquets", "title": "Bouquets", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The bouquets and plants the shop sells", "actions": [{"label": "New product", "to": "shop-product-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Product",
+          "titleField": "name",
+          "fields": ["photo", "category", "price"],
+          "image": "photo",
+          "rowLink": {"page": "shop-product"}
+        }}
+      ]},
+      {"id": "shop-product", "surface": "shop", "path": "/shop/bouquets/[id]", "title": "Bouquet", "roles": "SHOP_STAFF", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-products", "label": "Bouquets"}, "title": "{$page.r.name}", "lead": "Photo, price and care guide"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "attachments", "record": "$page.r"}]}
+        ]}
+      ]},
+      {"id": "shop-product-new", "surface": "shop", "path": "/shop/bouquets/new", "title": "New bouquet", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "shop-products", "label": "Bouquets"}, "lead": "Add a bouquet or plant to the shop"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a bouquet or plant to the shop"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "create",
+              "fields": ["name", "category", "price", "photo", "careGuide", "available"],
+              "onSuccess": {"page": "shop-products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-customers", "surface": "shop", "path": "/shop/customers", "title": "Customers", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People who order flowers from the shop"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "CustomerProfile",
+          "titleField": "name",
+          "fields": ["email", "phone", "defaultAddress"],
+          "rowLink": {"page": "shop-customer"}
+        }}
+      ]},
+      {"id": "shop-customer", "surface": "shop", "path": "/shop/customers/[id]", "title": "Customer", "roles": "SHOP_STAFF", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-customers", "label": "Customers"}, "title": "{$page.r.name}", "lead": "Contact details and past orders"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "orders",
+              "columns": ["reference", "deliveryDate", "recipientName"],
+              "title": "Orders"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "shop-deliveries", "surface": "shop", "path": "/shop/deliveries", "title": "Deliveries", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every stop on every route, by day and driver"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Delivery",
+          "titleField": "reference",
+          "fields": ["order", "driver", "routeDate"],
+          "rowLink": {"page": "shop-delivery"},
+          "sort": "routeDate:desc"
+        }}
+      ]},
+      {"id": "shop-delivery", "surface": "shop", "path": "/shop/deliveries/[id]", "title": "Delivery", "roles": "SHOP_STAFF", "layout": "wide", "load": {"r": {"entity": "Delivery", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-deliveries", "label": "Deliveries"}, "title": "{$page.r.reference}", "lead": "One stop with driver, times and proof", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "deliveryFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "deliveryFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-drivers", "surface": "shop", "path": "/shop/drivers", "title": "Drivers", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The drivers and their vehicles", "actions": [{"label": "New driver profile", "to": "shop-driver-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "DriverProfile",
+          "titleField": "name",
+          "fields": ["email", "phone", "vehicle"],
+          "rowLink": {"page": "shop-driver"}
+        }}
+      ]},
+      {"id": "shop-driver", "surface": "shop", "path": "/shop/drivers/[id]", "title": "Driver", "roles": "SHOP_STAFF", "layout": "wide", "load": {"r": {"entity": "DriverProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-drivers", "label": "Drivers"}, "title": "{$page.r.name}", "lead": "Contact, vehicle and their deliveries"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "deliveries",
+              "columns": ["reference", "order", "routeDate", "stopNumber"],
+              "title": "Deliveries"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "shop-driver-new", "surface": "shop", "path": "/shop/drivers/new", "title": "New driver", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "shop-drivers", "label": "Drivers"}, "lead": "Add a driver and their vehicle"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a driver and their vehicle"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "DriverProfile",
+              "mode": "create",
+              "fields": ["name", "email", "phone", "vehicle"],
+              "onSuccess": {"page": "shop-drivers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-reports", "surface": "shop", "path": "/shop/reports", "title": "Reports", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "title": "Reports", "lead": "What is waiting on the shop, and how the weeks have gone."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "orders waiting to be prepared", "entity": "Order", "state": ["PLACED"], "to": {"page": "shop-orders"}},
+          {"label": "out for delivery", "entity": "Order", "state": ["OUT"]},
+          {"label": "deliveries not made", "entity": "Delivery", "state": ["FAILED"], "to": {"page": "shop-deliveries"}}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title mb-1", "text": "Orders per week"},
+            {"el": "p", "class": "@mutedNote mb-4", "text": "Orders by delivery week, split by where they stand."},
+            {"el": "chart", "type": "stackedBars", "source": {"entity": "Order", "limit": 100}, "date": "deliveryDate", "by": "week", "periods": 8, "group": "state", "field": "count", "title": "Orders per week by state"},
+            {"el": "div", "class": "mt-8", "children": [
+              {"el": "chart", "type": "stackedBars", "source": {"entity": "Order", "limit": 100}, "date": "deliveryDate", "by": "week", "periods": 8, "group": "source", "field": "count", "title": "Orders per week by how they were taken"}
+            ]},
+            {"el": "a", "class": "@underlinedLink mt-4 inline-block text-sm", "to": "shop-orders", "text": "See all orders"}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "text-title mb-1", "text": "Waiting to be prepared"},
+            {"el": "p", "class": "@mutedNote mb-3", "text": "Oldest delivery date first."},
+            {"el": "each", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "deliveryDate:asc", "limit": 8}, "as": "o", "empty": [{"el": "p", "class": "@mutedNote", "text": "Nothing waiting. Every order is already being prepared."}], "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "shop-order", "params": {"id": "$o.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$o.recipientName}"},
+                  {"el": "br"},
+                  {"el": "small", "class": "@mutedNote", "text": "{$o.reference}"}
+                ]},
+                {"el": "span", "class": "@mutedNote", "text": "{day:$o.deliveryDate}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "leafStop"},
+        {"el": "section", "class": "mt-4", "children": [
+          {"el": "h2", "class": "text-title mb-1", "text": "Deliveries per driver"},
+          {"el": "p", "class": "@mutedNote mb-6", "text": "Delivered and not delivered, driver by driver."},
+          {"el": "div", "class": "grid gap-8 md:grid-cols-2", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Delivery", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "group": "driver", "field": "count", "title": "Delivered"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Delivery", "filter": {"state": ["FAILED"]}, "limit": 100}, "group": "driver", "field": "count", "title": "Not delivered"}
+          ]},
+          {"el": "div", "class": "mt-4 flex gap-6 text-sm", "children": [
+            {"el": "a", "class": "@underlinedLink", "to": "shop-deliveries", "text": "All deliveries"},
+            {"el": "a", "class": "@underlinedLink", "to": "shop-drivers", "text": "Drivers"}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-messages", "surface": "shop", "path": "/shop/messages", "title": "Messages", "roles": "SHOP_STAFF", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "shop-notifications", "surface": "shop", "path": "/shop/notifications", "title": "Notifications", "roles": "SHOP_STAFF", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "shop-people", "surface": "shop", "path": "/shop/people", "title": "Team", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "space-y-12", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "use", "view": "stemRoute"},
+            {"el": "pageHeader", "title": "Team", "lead": "Everyone with an account in the shop, and the drivers you have invited."}
+          ]},
+          {"el": "section", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Accounts"},
+            {"el": "userAdmin"}
+          ]},
+          {"el": "use", "view": "leafStop"},
+          {"el": "section", "class": "@tintWash space-y-3", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Invite a driver"},
+            {"el": "p", "class": "@softLede", "text": "Use Invite above to email a driver a link to choose a password. Invitations still waiting are listed with the accounts."},
+            {"el": "a", "class": "@underlinedLink", "to": "shop-drivers", "text": "See the drivers"}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-profile", "surface": "shop", "path": "/shop/profile", "title": "Your profile", "roles": "SHOP_STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "mb-6", "children": [{"el": "use", "view": "stemRoute"}]},
+        {"el": "pageHeader", "title": "Your profile", "lead": "Your sign-in details, kept tidy."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "lg:col-span-2 space-y-4", "children": [
+            {"el": "h2", "class": "text-title", "text": "Your account"},
+            {"el": "p", "class": "@softLede", "text": "Change your password, email and two-step sign-in, or close your account."},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]},
+          {"el": "aside", "class": "@tintWash space-y-4 self-start", "children": [
+            {"el": "use", "view": "leafStop"},
+            {"el": "h2", "class": "text-title", "text": "Where you're signed in"},
+            {"el": "p", "class": "@mutedNote", "text": "Review active sessions and sign out of the ones you don't recognise."},
+            {"el": "sessions", "variant": "list"}
+          ]}
+        ]}
+      ]},
+      {"id": "route-home", "surface": "driver", "path": "/route", "title": "My route", "roles": "DRIVER", "layout": "wide", "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "title": "My route", "lead": "Today's stops in order. Start the next one, mark it delivered when the flowers are in their hands."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] mt-8", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Delivery", "filter": {"state": ["SCHEDULED", "ON_THE_WAY"]}, "range": {"days": 1}, "sort": "stopNumber:asc", "limit": 1},
+              "as": "n",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "Flower2", "title": "No stops left today", "text": "Every delivery on today's route is done. Check back when the shop marks new orders ready.", "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@featuredCard space-y-6", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Next stop {$n.stopNumber}"},
+                    {"el": "status", "value": "$n.state"}
+                  ]},
+                  {"el": "h2", "class": "@tightHeadline", "text": "Order {$n.order}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{date:$n.routeDate} · {$n.reference}"},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "button", "class": "@inkButton", "action": {"transition": "deliveryFlow.start", "record": "$n"}, "text": "Start delivery", "pendingText": "Starting…"},
+                    {"el": "button", "class": "@inkButton", "action": {"transition": "deliveryFlow.complete", "record": "$n"}, "text": "Mark delivered", "pendingText": "Saving…"},
+                    {"el": "a", "class": "@outlineButton", "to": {"page": "route-delivery", "params": {"id": "$n.id"}}, "text": "Open stop"},
+                    {"el": "a", "class": "@outlineButton", "to": {"page": "route-order", "params": {"id": "$n.order.id"}}, "text": "See the order"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "use", "view": "leafStop"}
+          ]},
+          {"el": "aside", "class": "space-y-2", "children": [
+            {"el": "h2", "class": "text-title", "text": "Today's stops"},
+            {"el": "each", "source": {"entity": "Delivery", "range": {"days": 1}, "sort": "stopNumber:asc", "limit": 50}, "as": "s", "live": 30, "empty": [{"el": "p", "class": "@mutedNote", "text": "No stops scheduled for today."}], "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "a", "to": {"page": "route-delivery", "params": {"id": "$s.id"}}, "class": "min-w-0", "children": [
+                  {"el": "strong", "text": "{$s.stopNumber}. {$s.order}"},
+                  {"el": "br"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$s.reference}"}
+                ]},
+                {"el": "status", "value": "$s.state"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "route-delivery", "surface": "driver", "path": "/route/deliveries/[id]", "title": "Stop", "roles": "DRIVER", "layout": "wide", "load": {"r": {"entity": "Delivery", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "route-home", "label": "My route"}, "title": "{$page.r.reference}", "lead": "Address, recipient and proof for this stop", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "deliveryFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "deliveryFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "route-order", "surface": "driver", "path": "/route/orders/[id]", "title": "Order", "roles": "DRIVER", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.r.reference}", "lead": "What is in the order being delivered", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "lines",
+              "columns": ["product", "quantity", "unitPrice", "amount"],
+              "title": "Lines"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "deliveries",
+              "columns": ["reference", "driver", "routeDate", "stopNumber"],
+              "title": "Deliveries"
+            }},
+            {"el": "chat", "record": "$page.r", "height": "h-[28rem]"}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "route-messages", "surface": "driver", "path": "/route/messages", "title": "Messages", "roles": "DRIVER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "route-profile", "surface": "driver", "path": "/route/profile", "title": "Your profile", "roles": "DRIVER", "layout": "narrow", "view": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "pageHeader", "title": "Your profile", "lead": "Your password, sign-in and the places you're signed in."},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title text-foreground", "text": "Your account"},
+          {"el": "p", "class": "@mutedNote mt-2 mb-6", "text": "Change your password, email and two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "use", "view": "leafStop"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@mutedNote mt-2 mb-6", "text": "Review active sessions and sign out of the ones you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "stemRoute": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M14 82 C30 70 44 56 52 30", "fill": "none", "stroke": "foreground", "strokeWidth": 1.5, "opacity": 0.5, "round": true},
+          {"kind": "path", "d": "M20 76 C32 66 42 56 49 40", "fill": "none", "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "2 5", "round": true},
+          {"kind": "ellipse", "cx": 54, "cy": 22, "rx": 8, "ry": 13, "fill": "primary", "stroke": "none"},
+          {"kind": "ellipse", "cx": 38, "cy": 30, "rx": 6, "ry": 11, "fill": "none", "stroke": "primary", "strokeWidth": 1.5, "opacity": 0.7},
+          {"kind": "circle", "cx": 14, "cy": 82, "r": 3, "fill": "foreground", "stroke": "none", "opacity": 0.6}
+        ]}
+      ],
+      "leafStop": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 6, "y1": 48, "x2": 58, "y2": 48, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "2 6", "round": true},
+          {"kind": "path", "d": "M60 48 C68 32 82 32 90 48 C82 64 68 64 60 48 Z", "fill": "none", "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 75, "cy": 48, "r": 3, "fill": "primary", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-2xl mx-auto px-6 py-20", "children": [
+        {"el": "use", "view": "stemRoute"},
+        {"el": "h1", "class": "@tightHeadline mt-6", "text": "This stem ends early"},
+        {"el": "p", "class": "@softLede mt-3", "text": "The page you were after isn't on our route. Head back to the flowers and pick up from there."},
+        {"el": "a", "to": "our-flowers", "class": "@inkButton inline-block mt-8", "text": "See our flowers"}
+      ]}
+    ]
+  }
+}

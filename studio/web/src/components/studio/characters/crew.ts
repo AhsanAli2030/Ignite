@@ -11,9 +11,12 @@
  * are compiled when the crew is made, and a body that goes is kept for the next one to wear.
  *
  * A member comes in (`setTargets` names a new id) dropping onto its place, or, named with `from` (the burst: one character becoming the crew),
- * flying out of there along a high arc to its place, one after another 60 ms apart, flaring as it sets off; moved to another place it hops there;
- * its work over (`leave`) it cheers and shrinks away (`done`), looks concerned and fades (`failed`), or just fades (`gone`). Reduced motion: it
- * fades in and out, holds still poses, and never drops, flies, hops, cheers or sparks.
+ * flying out of there to its place when the page says it sets off (`off`: the page staggers a wave, nearest first, flight.ts `launches`), flaring as it
+ * sets off: along the crew's one curve (flight.ts: its time on the square root of the distance, the travel easing out, the arc peaking early), growing
+ * from a spark to its size, leaning and stretching into its fall, a soft trail fading behind it; it lands with a squash as strong as the speed it came
+ * down at, a small settling hop and a ring of sparks at its feet, and the page is told (`landed`: its words come in, the page it stands on gives under
+ * it). Moved to another place it hops there along the same curve; its work over (`leave`) it cheers and shrinks away (`done`), looks concerned and fades
+ * (`failed`), or just fades (`gone`). Reduced motion: it fades in and out, holds still poses, and never drops, flies, hops, cheers or sparks.
  */
 import * as THREE from 'three';
 import { KILN_HEAT, type CreatureBody, type CreatureName, type Heat } from '@/creature/body';
@@ -21,20 +24,23 @@ import { createDriver, type DriveInput, type DriveMood } from '@/creature/drive'
 import { disc, glowDisc } from '@/creature/floating';
 import { mixHex } from '@/creature/frost';
 import { bodyOf } from './body-of';
+import { SPARK, flightAt, flightPeak, flightTime, landingSpeed } from './flight';
 
 /** How far a body hovers over its shadow, in body heights; how far the eye is above the line it looks along, in radians (lineup.ts, creature/stage.ts). */
 const GAP = .2, TILT = .098, COS = Math.cos(TILT);
 /** Every body is drawn as tall as a body of this height in world units (lineup.ts); a member `REF` px tall is drawn at scale 1. */
 const TALL = 2.1, REF = 56;
 const N_SPARK = 14;
+/** A flight's trail (that many soft lights at where it was, each fading in `TRAIL_S` s), and the ring of sparks at its landing (that many, `DUST_S` s). */
+const N_TRAIL = 10, TRAIL_S = .26, N_DUST = 12, DUST_S = .5;
 /** A frosted body's caustic on the ground under it (lineup.ts, contract-gather §3.5): how deep it lies, and how far right of its middle. */
 const CAUSTIC_D = .73, CAUSTIC_X = 9 / (120 / 2.1);
 /** How far the camera is (world units): far enough that the glass sees the same view direction everywhere on the board. */
 const FAR = 400;
 /** A drop: gravity (px a second squared), from how high (body heights), and arrivals at once one after another this far apart (s). */
 const GRAVITY = 2600, DROP = 2, STAGGER = .11;
-/** The burst: members that fly out of one place set off this far apart (s). */
-const FLY_STAGGER = .06;
+/** Members that fly out of one place with no moment of their own to set off (`off`): this far apart (s). */
+const FLY_STAGGER = .09;
 /** The frames a second while every member only works; it draws every frame while one comes, goes or moves. */
 const REST_HZ = 30;
 /** How long a member that is done cheers, and one that failed looks concerned, before it goes; how long its going takes (s). */
@@ -66,6 +72,8 @@ export type CrewTarget = {
   hidden?: boolean;
   /** Where it comes in from (host px), when it is new: it flies from there to its place along a high arc (the burst), instead of dropping onto it. */
   from?: { x: number; y: number };
+  /** When it sets off from there (`performance.now()` ms): the page staggers a wave (crew-layer.tsx). */
+  off?: number;
 };
 /** How a member goes: its work is done (it cheers, then shrinks away), it failed (it looks concerned, then fades), or it is just gone. */
 export type CrewExit = 'done' | 'failed' | 'gone';
@@ -82,6 +90,8 @@ export type CrewOptions = {
   frame?(): void;
   /** After each frame drawn: where each member is, for what the page puts beside it (its label). */
   drawn?(placed: ReadonlyMap<string, CrewPlace>): void;
+  /** A member is in its place: landed from its flight or its hop, its drop over, or come in where it is not seen fly (reduced motion, out of sight). */
+  landed?(id: string, place: string | undefined): void;
 };
 
 /** A body and what is drawn around it: its glow, its sparks, its shadow and the light on the ground under it (lineup.ts draws the same). */
@@ -94,14 +104,20 @@ type Member = {
   /** Where its place is (host px), and where it stands now; how high it is in the air (px) and how fast it rises (px/s). */
   tx: number; ty: number; x: number; y: number; air: number; vy: number;
   place: string | undefined;
-  /** On its way to another place (`t` of `dur` s, from where, how high it goes); under reduced motion it fades out there and in here (`swap`). */
-  hop: { t: number; dur: number; fx: number; fy: number; peak: number } | null;
+  /** On its way (`t` of `dur` s, from where, how high it goes; `grow`: a flight, growing from a spark); under reduced motion it fades out there and in here (`swap`). */
+  hop: { t: number; dur: number; fx: number; fy: number; peak: number; grow: boolean } | null;
   swap: boolean;
+  /** It is coming to a place: the page is told once it is there (`landed`). */
+  coming: boolean;
+  /** Since its landing (s; -1: none): its ring of sparks. Where it was while it flew (world units, and when: the crew's clock), for its trail. */
+  dust: number;
+  trail: { x: number; y: number; z: number; t: number }[];
   /** How tall it is drawn (px) and how tall it should be; how much of it shows and how much should. */
   size: KilnSpring; want: number; alpha: number; fadeTo: number;
   mood: DriveMood; dir: 1 | -1; hidden: boolean; burst: number;
-  /** When it comes in (s of the crew's clock; -1: it is in), and where it flies in from (the burst); its going, how and for how long. */
+  /** When it comes in (s of the crew's clock; -1: it is in), and not before when it sets off (`performance.now()` ms), where it flies in from (the burst); its going, how and for how long. */
   enterAt: number;
+  offAt: number;
   from: { x: number; y: number } | null;
   exit: { how: CrewExit; t: number } | null;
   /** It was drawn last frame (on the board): only those set the pace. */
@@ -160,16 +176,28 @@ function makeParts(name: CreatureName, scene: THREE.Scene, tex: { shadow: THREE.
   const flat = (t: THREE.Texture) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; root.add(m); return m; };
   const shadow = flat(tex.shadow), floor = flat(glow), caustic = flat(tex.soft);
   (caustic.material as THREE.MeshBasicMaterial).color.set(mixHex('#ffffff', heat.glass[1], .5)); caustic.visible = false;
+  // its flight's soft trail and its landing's ring of sparks: soft lights in its heat's colours, in the world (not on its body: they stay where it was)
+  const points = (n: number, depthTest: boolean) => {
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 4), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    const mat = new THREE.PointsMaterial({ map: tex.soft, vertexColors: true, sizeAttenuation: false, transparent: true, depthTest, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; root.add(pts);
+    return { pts, pos, col, geo, mat };
+  };
+  const trail = points(N_TRAIL, true), dust = points(N_DUST, true);
+  dust.pts.renderOrder = 6;
+  const trailC = new THREE.Color(mixHex(heat.glow[0], heat.spark, .55)), dustC = new THREE.Color(mixHex(heat.spark, '#ffffff', .35));
   const fade = fader(body.object);
   scene.add(root);
   return {
-    body, heat, h, k, mid, fit, root, holder, halo, sparks, sparkPos, sparkGeo, soft, softPos, softCol, softGeo, softMat, softC, shadow, floor, caustic, fade,
+    body, heat, h, k, mid, fit, root, holder, halo, sparks, sparkPos, sparkGeo, soft, softPos, softCol, softGeo, softMat, softC, shadow, floor, caustic, fade, trail, dust, trailC, dustC,
     /** The materials of what is drawn around it whose blending follows the theme. */
-    lit: [floor.material as THREE.Material, halo.material, caustic.material as THREE.Material, softMat],
+    lit: [floor.material as THREE.Material, halo.material, caustic.material as THREE.Material, softMat, trail.mat, dust.mat],
     dispose() {
       scene.remove(root);
       body.dispose(); sparkGeo.dispose(); (sparks.material as THREE.Material).dispose(); softGeo.dispose(); softMat.dispose(); halo.material.dispose();
       for (const m of [shadow, floor, caustic]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      for (const x of [trail, dust]) { x.geo.dispose(); x.mat.dispose(); }
     },
   };
 }
@@ -277,27 +305,32 @@ export function createCrew(host: HTMLElement, o: CrewOptions) {
       now.add(t.id);
       let m = members.get(t.id);
       if (!m) {
-        const at = Math.max(time, lastEnter + (t.from ? FLY_STAGGER : STAGGER));
-        lastEnter = at;
+        // (one that flies sets off when the page says, else one after another; one that drops comes one after another)
+        const flies = !!t.from && t.off !== undefined;
+        const at = flies ? time : Math.max(time, lastEnter + (t.from ? FLY_STAGGER : STAGGER));
+        if (!flies) lastEnter = at;
         m = {
           id: t.id, parts: null, drv: createDriver(),
           inp: { mood: t.mood, look: null, dir: t.dir ?? 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0 },
-          tx: t.x, ty: t.y, x: t.x, y: t.y, air: 0, vy: 0, place: t.place, hop: null, swap: false,
+          tx: t.x, ty: t.y, x: t.x, y: t.y, air: 0, vy: 0, place: t.place, hop: null, swap: false, coming: true, dust: -1, trail: [],
           size: M.spring({ value: t.size, response: .32, damping: .8 }), want: t.size, alpha: 0, fadeTo: t.hidden ? 0 : 1,
-          mood: t.mood, dir: t.dir ?? 1, hidden: !!t.hidden, burst: 0, enterAt: at, from: t.from ?? null, exit: null, drawn: false,
+          mood: t.mood, dir: t.dir ?? 1, hidden: !!t.hidden, burst: 0, enterAt: at, offAt: flies ? t.off! : 0, from: t.from ?? null, exit: null, drawn: false,
         };
         members.set(t.id, m);
       } else if (m.exit) {   // back before it was gone: it stays
         m.exit = null; m.fadeTo = m.hidden ? 0 : 1;
       }
-      // another place: it goes there (a hop, or under reduced motion a fade out and in); hidden, or not in yet, it is simply there
-      if (t.place !== m.place && m.enterAt < 0 && !m.hidden && !t.hidden && m.alpha > .05) {
-        if (reduced()) m.swap = true;
-        else {
-          const d = Math.hypot(t.x - m.x, t.y - (m.y - m.air));
-          m.hop = { t: 0, dur: clamp(.34 + d / 1800, .36, .7), fx: m.x, fy: m.y, peak: clamp(26 + d * .16, 28, 110) + m.air };
-          m.air = 0; m.vy = 0; m.drv.hop(2.4);
-        }
+      // another place: it goes there (a hop along the crew's curve, or under reduced motion a fade out and in); hidden, or not in yet, it is simply there
+      if (t.place !== m.place && m.enterAt < 0) {
+        if (!m.hidden && !t.hidden && m.alpha > .05) {
+          m.coming = true;
+          if (reduced()) m.swap = true;
+          else {
+            const d = Math.hypot(t.x - m.x, t.y - (m.y - m.air)), room = Math.min(m.y - m.air, t.y) - m.want * 1.35 - 6;
+            m.hop = { t: 0, dur: flightTime(d, true), fx: m.x, fy: m.y, peak: flightPeak(d, room, true) + m.air, grow: false };
+            m.air = 0; m.vy = 0; m.drv.hop(2.4);
+          }
+        } else if (!m.hop) { m.coming = false; o.landed?.(m.id, t.place); }
       }
       if (m.hidden && !t.hidden) { m.x = t.x; m.y = t.y; m.hop = null; }   // back on the board: where its place is now
       m.place = t.place; m.tx = t.x; m.ty = t.y; m.want = t.size; m.mood = t.mood; m.dir = t.dir ?? 1; m.hidden = !!t.hidden;
@@ -315,48 +348,63 @@ export function createCrew(host: HTMLElement, o: CrewOptions) {
   const moving = (): string | null => {
     for (const m of members.values()) {
       if (!m.drawn) continue;
-      const why = m.exit ? 'leaving' : m.hop || m.swap ? 'moving' : m.air > 0 || m.vy !== 0 ? 'arriving' : Math.abs(m.alpha - m.fadeTo) > .002 ? 'fading'
+      const why = m.exit ? 'leaving' : m.hop || m.swap ? 'moving' : m.air > 0 || m.vy !== 0 ? 'arriving' : m.dust >= 0 || m.trail.length ? 'landing' : Math.abs(m.alpha - m.fadeTo) > .002 ? 'fading'
         : !m.size.settled(.2) ? 'sizing' : m.drv.live ? 'settling' : Math.abs(m.tx - m.x) > .25 || Math.abs(m.ty - m.y) > .25 ? 'following' : null;
       if (why) return why;
     }
     return null;
   };
 
+  /** It is in its place: the page is told (once for each place it comes to). */
+  const arrived = (m: Member) => { if (!m.coming) return; m.coming = false; o.landed?.(m.id, m.place); };
+
   /** One member's place, air, fade, size and going, one step on. False: it is gone. */
   function advance(m: Member, dt: number, rm: boolean): boolean {
     if (m.enterAt >= 0) {
-      if (time < m.enterAt) return true;
+      if (time < m.enterAt || (m.offAt && performance.now() < m.offAt)) return true;
       if (!m.parts) { if (made >= MAKE_PER_FRAME) return true; made++; m.parts = take(); }
       m.enterAt = -1; m.x = m.tx; m.y = m.ty;
       const f = m.from;
       m.from = null;
       if (f && !rm && !m.hidden) {
-        // the burst: out of the one it came from, along a high arc to its place, flaring as it sets off (a body small at first, growing as it flies)
+        // the burst: out of the one it came from, along the crew's curve to its place, flaring as it sets off (a spark at first, growing as it flies)
         const d = Math.hypot(m.tx - f.x, m.ty - f.y);
         m.x = f.x; m.y = f.y;
         // (its arc stays on the canvas: never higher than the room over where it sets off and where it lands)
         const room = Math.min(f.y, m.ty) - m.want * 1.35 - 6;
-        m.hop = { t: 0, dur: clamp(.62 + d / 1500, .7, 1.25), fx: f.x, fy: f.y, peak: clamp(Math.min(70 + d * .24, room), 14, 240) };
-        m.size.set(m.want * .35); m.alpha = .6; m.burst = .9; m.drv.hop(3.2); m.drv.poke(.6);
+        m.hop = { t: 0, dur: flightTime(d), fx: f.x, fy: f.y, peak: flightPeak(d, room), grow: true };
+        m.size.set(m.want * SPARK); m.alpha = .5; m.burst = .9; m.drv.poke(.6); m.trail.length = 0;
       } else if (!rm && !m.hidden) { m.air = DROP * m.want; m.vy = -160; }
+      else arrived(m);   // (reduced motion, or out of sight: it is simply there)
     }
     if (m.hop) {
       const hp = m.hop;
       hp.t += dt;
-      const u = Math.min(1, hp.t / hp.dur), e = smooth(0, 1, u);
-      m.x = hp.fx + (m.tx - hp.fx) * e; m.y = hp.fy + (m.ty - hp.fy) * e; m.air = hp.peak * 4 * u * (1 - u);
-      m.inp.vx = (m.tx - hp.fx) / hp.dur * .5;
-      if (u >= 1) { m.hop = null; m.air = 0; m.inp.vx = 0; m.drv.land(480); }
+      const u = Math.min(1, hp.t / hp.dur), F = flightAt(u, hp.peak, hp.grow);
+      m.x = hp.fx + (m.tx - hp.fx) * F.k; m.y = hp.fy + (m.ty - hp.fy) * F.k; m.air = F.air;
+      // its speed on the screen, for its body to lean and stretch into its flight (the driver's is down the screen, at half: a body leans, it doesn't tip)
+      m.inp.vx = (m.tx - hp.fx) * F.dk / hp.dur * .5;
+      m.inp.vy = ((m.ty - hp.fy) * F.dk - F.dAir) / hp.dur * .5;
+      if (hp.grow) m.size.set(m.want * F.grow);
+      if (u >= 1) {
+        // it lands: a squash as strong as the speed it came down at, a small settling hop, a ring of sparks at its feet
+        const v = landingSpeed(hp.peak, hp.dur);
+        m.hop = null; m.air = 0; m.inp.vx = 0; m.inp.vy = 0;
+        m.drv.land(v);
+        if (!rm) { m.vy = clamp(50 + v * .1, 60, 150); m.air = .001; m.dust = 0; }
+        arrived(m);
+      }
     } else if (m.swap) {   // reduced motion: out where it was, in where it goes
       m.fadeTo = 0;
-      if (m.alpha <= .01) { m.swap = false; m.x = m.tx; m.y = m.ty; m.fadeTo = m.exit || m.hidden ? 0 : 1; }
+      if (m.alpha <= .01) { m.swap = false; m.x = m.tx; m.y = m.ty; m.fadeTo = m.exit || m.hidden ? 0 : 1; arrived(m); }
     } else {
       m.x = m.tx; m.y = m.ty;   // its place moved (a scroll, the board laid out again): it moves with it
       if (m.air > 0 || m.vy !== 0) {
         m.vy -= GRAVITY * dt; m.air += m.vy * dt; m.inp.vy = -m.vy * .5;   // (the driver's is down the screen)
-        if (m.air <= 0) { m.drv.land(clamp(-m.vy, 200, 1900)); m.air = 0; m.vy = 0; m.inp.vy = 0; }
+        if (m.air <= 0) { m.drv.land(clamp(-m.vy, 200, 1900)); m.air = 0; m.vy = 0; m.inp.vy = 0; arrived(m); }
       }
     }
+    if (m.dust >= 0 && (m.dust += dt) > DUST_S) m.dust = -1;
     if (m.exit) {
       const x = m.exit, wait = x.how === 'done' ? (rm ? .35 : CHEER) : x.how === 'failed' ? CONCERN : 0;
       x.t += dt;
@@ -428,6 +476,37 @@ export function createCrew(host: HTMLElement, o: CrewOptions) {
           if (fr) { col[i * 4] = sc.r; col[i * 4 + 1] = sc.g; col[i * 4 + 2] = sc.b; col[i * 4 + 3] = hot * smooth(0, .15, ph) * (1 - smooth(.6, 1, ph)) * a; }
         }
         if (fr) { p.softGeo.attributes.position.needsUpdate = true; p.softGeo.attributes.color.needsUpdate = true; } else p.sparkGeo.attributes.position.needsUpdate = true;
+      }
+
+      // its flight's trail: soft lights where it was (behind it), each fading as it ages; none under reduced motion
+      const tr = p.trail, ws = m.trail;
+      if (m.hop && !rm && (!ws.length || time - ws[ws.length - 1].t >= .022)) ws.push({ x: X, y: y0 + m.air / zoom / COS + p.mid * s, z: z - .5, t: time });
+      while (ws.length && (time - ws[0].t > TRAIL_S || ws.length > N_TRAIL)) ws.shift();
+      tr.pts.visible = ws.length > 1;
+      if (tr.pts.visible) {
+        tr.mat.size = px * (light ? .3 : .42);
+        const c = p.trailC;
+        for (let i = 0; i < N_TRAIL; i++) {
+          const q = ws[i], o4 = i * 4, o3 = i * 3;
+          if (!q) { tr.col[o4 + 3] = 0; continue; }
+          const age = clamp((time - q.t) / TRAIL_S, 0, 1);
+          tr.pos[o3] = q.x; tr.pos[o3 + 1] = q.y; tr.pos[o3 + 2] = q.z;
+          tr.col[o4] = c.r; tr.col[o4 + 1] = c.g; tr.col[o4 + 2] = c.b; tr.col[o4 + 3] = (1 - age) * (1 - age) * (light ? .22 : .42) * a;
+        }
+        tr.geo.attributes.position.needsUpdate = true; tr.geo.attributes.color.needsUpdate = true;
+      }
+      // its landing's ring of sparks: opening out round its feet on the ground and fading (the half behind it, behind it)
+      const du = p.dust;
+      du.pts.visible = m.dust >= 0 && !rm;
+      if (du.pts.visible) {
+        const u = m.dust / DUST_S, r = (.45 + 1.15 * (1 - (1 - u) ** 3)) * px, c = p.dustC;
+        du.mat.size = Math.max(2.5, px * .11 * (1 - u * .45));
+        for (let i = 0; i < N_DUST; i++) {
+          const th = (i / N_DUST) * Math.PI * 2 + hash(i + 3) * .35, j = .82 + hash(i + 11) * .36, o4 = i * 4, o3 = i * 3;
+          du.pos[o3] = gx + (Math.cos(th) * r * j) / zoom; du.pos[o3 + 1] = y0 + (Math.sin(th) * r * j * .26 + u * px * .12) / zoom / COS; du.pos[o3 + 2] = z + (Math.sin(th) > 0 ? -.4 : .4);
+          du.col[o4] = c.r; du.col[o4 + 1] = c.g; du.col[o4 + 2] = c.b; du.col[o4 + 3] = (1 - u) ** 1.6 * (light ? .5 : .8) * a;
+        }
+        du.geo.attributes.position.needsUpdate = true; du.geo.attributes.color.needsUpdate = true;
       }
     }
   }

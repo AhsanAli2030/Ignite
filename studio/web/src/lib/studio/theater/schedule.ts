@@ -18,7 +18,9 @@
  * rows load into the database (each table's demo rows panel opening under its fields, waiting), and plays only once they are in
  * (never a row before): the camera glides from table to table as each one's rows type in, then takes in the schema whole, then the
  * people you can sign in as. A hold ends at a real moment. A run that never tells its database plays it from its end, never back-dated
- * (`dbTimes`). Then the Pages Studio's part, on the same clock (director.ts `introOf`): the board revealed, the burst, the pages, the end.
+ * (`dbTimes`). The look (2026-11-26 film plan §A.1) plays whole once its colours can be drawn (use-theater.ts waits for them): its swatches, its type,
+ * its name, its screen washed in its colours, the stage taking its accent, held a moment. Then the Pages Studio's part, on the same clock (`introOf`): the
+ * board revealed, what the build did meanwhile in fast motion, the pages, the end.
  * Pure: the same run, the same moment and the same choices always give the same schedule.
  */
 import type { Beat, Intro, Milestones, Reveal, RevealPlan, SceneKey, Schedule, Sizes } from './types';
@@ -64,19 +66,29 @@ function demoPlan(s: Sizes) {
   return { tables, overviewAt, countsAt, people, total: countsAt + (n ? DEMO_PEOPLE_IN + (n - 1) * DEMO_PERSON + DEMO_END : DEMO_BARE) };
 }
 
+/**
+ * The look's parts (ms, before the pace): its direction, six swatches washing in one after another, the type rising, the name, the sample screen washed in
+ * its colours, the app's accent taken by the stage, then held a moment so it is seen whole (`LOOK`: its length). (The Build's Look draws no art: none is waited
+ * for.)
+ */
+const LOOK_SWATCH = 600, LOOK_SWATCH_STEP = 220, LOOK_TYPE = 2600, LOOK_NAME = 3200, LOOK_CARD = 3900, LOOK_WASH = 4600, LOOK_ACCENT = 6000, LOOK = 7000;
+
 function natural(s: Sizes): Record<Performed, number> {
   const n = s.tables.length;
   const data = DB_POWER + tablesSpan(n) + (s.relations.length ? DB_LINKS : 300) + DB_OVERVIEW;
   const each = s.machines.map((m, i) => (i < 4 ? clamp(900 + 300 * m.states.length + 200 * m.moves.length, 2200, 5000) : 700));
   const workflows = s.machines.length ? clamp(each.reduce((a, b) => a + b, 0) + (s.other.length ? 600 : 0), 4000, 16000) : s.other.length ? 2500 : 0;
-  const look = 7000 + (s.art ? 1000 : 0);
   const demo = clamp(demoPlan(s).total, 4000, 90000);
-  return { data, workflows, look, demo };
+  return { data, workflows, look: LOOK, demo };
 }
 
 const CUT_IN = 2500;
 
-export type ScheduleOptions = { skipAt: number | null; reduced: boolean };
+/**
+ * `lookAt`: when the look's colours could first be drawn on the page (the Build film's: use-theater.ts), where that was after its scene began (they came late,
+ * after the wait for them ran out): the look's reveal plays from then, whole, and its scene lasts until it has.
+ */
+export type ScheduleOptions = { skipAt: number | null; reduced: boolean; lookAt?: number | null };
 
 /**
  * When the app's database is, as the stage plays it: it begins being made (`start`: the database scene may play), its tables are in
@@ -143,8 +155,11 @@ export function schedule(s: Sizes, m: Milestones, o: ScheduleOptions): Schedule 
     const earliest = cursor + (cursor > introEnd ? BREATH : 0);
     const start = Math.max(earliest, r);
     if (r - cursor > 300 && start > earliest) beats.push({ scene: next, start: cursor, end: start, mode: 'live' });
-    beats.push({ scene: next, start, end: start + dur(next), mode: 'performed' });
-    cursor = start + dur(next);
+    // (the look's colours that came after its scene began: its reveal plays whole from then, so the scene lasts until it has)
+    const painted = next === 'look' && o.lookAt != null && o.lookAt > start ? o.lookAt : null;
+    const beatEnd = painted !== null ? Math.max(start + dur(next), painted + dur(next)) : start + dur(next);
+    beats.push({ scene: next, start, end: beatEnd, mode: 'performed' });
+    cursor = beatEnd;
     // performed, and what it shows has not happened yet (the tables are not in the database, the rows not loaded): the stage holds on it, live, until it
     // has, or until the performance is cut (the scenes after it go on: one ready by then is shown with the rest, one that is not plays when it lands)
     if (!(next in doneAt)) continue;
@@ -254,17 +269,19 @@ function revealPlan(beats: Beat[], s: Sizes, o: ScheduleOptions, pace: number, m
   });
   const otherAt = fAt(cursor);
 
-  // the look: its direction, six swatches, the type, the name, a sample page drawn in ink, washed in its colours
+  // the look: its direction, six swatches, the type, the name, a sample page drawn in ink, washed in its colours, the stage taking its accent. From when its
+  // colours could be drawn: its scene's start, or where they came later than that (`lookAt`), from then, at the scene's pace (never squeezed: every entrance plays)
   const lb = beatOf(beats, 'look');
-  const lAt = within(lb, nat.look);
+  const late = lb && o.lookAt != null && o.lookAt > lb.start && (skip === null || o.lookAt < skip) ? o.lookAt : null;
+  const lAt = late !== null ? (x: number) => Math.min(late + x * pace, skip ?? INF) : within(lb, nat.look);
   const look = {
     directionAt: lAt(0),
-    swatches: ['background', 'card', 'foreground', 'primary', 'accent', 'border'].map((id, i) => ({ id, at: lAt(o.reduced ? 0 : 600 + i * 220) })),
-    typeAt: lAt(o.reduced ? 0 : 2600),
-    nameAt: lAt(o.reduced ? 0 : 3200),
-    cardAt: lAt(o.reduced ? 0 : 3900),
-    washAt: lAt(o.reduced ? 0 : 4600),
-    accentAt: lAt(o.reduced ? 0 : 6000),
+    swatches: ['background', 'card', 'foreground', 'primary', 'accent', 'border'].map((id, i) => ({ id, at: lAt(o.reduced ? 0 : LOOK_SWATCH + i * LOOK_SWATCH_STEP) })),
+    typeAt: lAt(o.reduced ? 0 : LOOK_TYPE),
+    nameAt: lAt(o.reduced ? 0 : LOOK_NAME),
+    cardAt: lAt(o.reduced ? 0 : LOOK_CARD),
+    washAt: lAt(o.reduced ? 0 : LOOK_WASH),
+    accentAt: lAt(o.reduced ? 0 : LOOK_ACCENT),
   };
 
   // the demo data, on the schema: each table's turn (the camera on it) and its rows typing in, one table after another, the schema then seen whole, then the
@@ -301,42 +318,83 @@ function revealPlan(beats: Beat[], s: Sizes, o: ScheduleOptions, pace: number, m
 /* ---------- the Pages Studio's part ---------- */
 
 /**
- * The board's reveal (ms): its areas draw in (`AREA_IN` before the first tile), then a tile after another (`TILE_STEP` apart, all within `REVEAL_MAX`), each
- * Drafted for `TILE_DRAFT`, then a sweep of Mapping for `TILE_SWEEP`, then where it really is; the board held whole a moment (`REVEAL_HOLD`). The burst
- * (`BURST`: the person's character charges up and the crew flies out to its pages); a page finished meanwhile shown ready after another (`RELEASE` apart);
- * the launch after the last of them (`LAUNCH_IN`), and the end card at least `END_IN` after it.
+ * The board's reveal (ms): the studio takes the stage (`STAGE_IN`: the crossfade into it, before the board's areas draw in), its areas draw in (`AREA_IN`
+ * before the first tile), then a tile after another (`TILE_STEP` apart, all within `REVEAL_MAX`), each Drafted for `TILE_DRAFT`, the board held whole a
+ * moment (`REVEAL_HOLD`). Then what the build did meanwhile plays on it in fast motion (`presentAt`): `k` times as fast, `k` the backlog over `CATCH_SPAN`
+ * (between `K_MIN` and `K_MAX`), until the board meets the build. Pages that turned ready at one moment are shown ready one after another (`RELEASE`
+ * apart); the launch after the last of them (`LAUNCH_IN`), and the end card at least `END_IN` after it.
  */
-export const AREA_IN = 450, AREA_STEP = 160, TILE_STEP = 120, REVEAL_MAX = 6000, TILE_DRAFT = 260, TILE_SWEEP = 760, REVEAL_HOLD = 600;
-export const BURST = 1700, RELEASE = 250, LAUNCH_IN = 700, END_IN = 1400;
+export const STAGE_IN = 450, AREA_IN = 450, AREA_STEP = 160, TILE_STEP = 100, REVEAL_MAX = 4500, TILE_DRAFT = 260, REVEAL_HOLD = 600;
+export const CATCH_SPAN = 15000, K_MIN = 2, K_MAX = 8;
+export const RELEASE = 110, LAUNCH_IN = 700, END_IN = 1400;
 
 /**
- * The Pages Studio's part of the film (types.ts `Intro`), on the same clock as the canvas's: from `sitemap` (the canvas's film over) the board waits for the
- * site map to land, then is revealed; the burst once the reveal is over and a writer is at work; the pages scene after it, where each page finished
- * meanwhile is shown ready at its own moment, one after another (never before the pages scene, never two at once); the launch once every page is ready
- * and shown, the end card once the app is live and the launch has been seen. A stop ends it there: what was made is shown at once.
+ * The Pages Studio's part of the film (types.ts `Intro`), on the same clock as the canvas's (2026-11-26 film plan §A.2, "fast-motion catch-up"): from
+ * `sitemap` (the canvas's film over) the board waits for the site map to land, then is revealed as it landed (`landed`); once it is whole (`revealEnd`), what
+ * the build did meanwhile is played on it k times as fast (`presentAt`: the site map mapped page by page, a mapper on each, the pages written, checked and
+ * fixed, each with its writer or fixer on it, in the order they really were) until the board meets the build (`caught`), then live. The burst when the first
+ * of the crew comes in (`burstAt`: a mapper or a writer, as the board shows it); the pages scene when the first writer is at work; the pages that turned ready
+ * at one moment one after another; the launch once every page is ready and shown, the end card once the app is live and the launch has been seen. A stop
+ * ends it there: the board meets the build at once (what was made is shown). Pure: the same run gives the same film, on a reload or in a replay.
  */
 export function introOf(sitemap: number, s: Sizes, m: Milestones, o: ScheduleOptions): Intro {
   const rd = o.reduced, n = Math.max(1, s.tiles ?? 0);
   const step = rd ? 0 : clamp(REVEAL_MAX / n, 30, TILE_STEP);
-  const boardAt = !Number.isFinite(sitemap) || m.frame === null ? null : Math.max(sitemap, m.frame);
-  const revealEnd = boardAt === null ? null : boardAt + (rd ? 400 : AREA_IN + (n - 1) * step + TILE_DRAFT + TILE_SWEEP + REVEAL_HOLD);
-  const burstAt = revealEnd === null || m.firstWriter === null ? null : Math.max(revealEnd, m.firstWriter);
+  const landed = m.frame;
+  const boardAt = !Number.isFinite(sitemap) || landed === null ? null : Math.max(sitemap, landed) + (rd ? 0 : STAGE_IN);
+  const revealEnd = boardAt === null ? null : boardAt + (rd ? 400 : AREA_IN + (n - 1) * step + TILE_DRAFT + REVEAL_HOLD);
+  // the backlog: how far the build is ahead of the board once the board is whole (at least the reveal's own time), played k times as fast until it meets it
+  const backlog = revealEnd === null || landed === null ? 0 : Math.max(1, revealEnd - landed);
+  const k = clamp(backlog / CATCH_SPAN, K_MIN, K_MAX);
+  let caught = revealEnd === null ? null : revealEnd + backlog / (k - 1);
+  if (m.stopped !== null && landed !== null) caught = Math.min(caught ?? m.stopped, m.stopped);
+  const clock = { landed, revealEnd, k, caught };
+  const at = (b: number) => shownAt(clock, b);
+  // the first of the crew as the board shows it (a mapper, else a writer); the first writer opens the pages scene (none: the first page ready, else the board whole)
+  const crew = [m.firstMapper, m.firstWriter].filter((v): v is number => v !== null);
+  const burstAt = revealEnd === null || !crew.length ? null : at(Math.min(...crew));
+  const firsts = Object.values(m.readyAt), firstReady = firsts.length ? Math.min(...firsts) : null;
   const ready = m.allPagesReady ?? m.done ?? m.stopped;
-  // (no writer at all: every page made from the plan, the pages scene straight after the reveal)
-  const pages = burstAt !== null ? burstAt + (rd ? 300 : BURST) : ready !== null && revealEnd !== null ? revealEnd : null;
+  const pages = revealEnd === null ? null : m.firstWriter !== null ? at(m.firstWriter) : firstReady !== null ? at(firstReady) : ready !== null ? revealEnd : null;
+  // each page ready as the board shows it, one after another where many turned ready at once (in the board's reading order)
   const released: Record<string, number> = {};
   let last = Number.NEGATIVE_INFINITY;
-  if (pages !== null) {
-    for (const [id, at] of Object.entries(m.readyAt).sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))) {
-      last = Math.max(at, pages, last + (rd ? 0 : RELEASE));
+  if (revealEnd !== null) {
+    const order = new Map((s.order ?? []).map((id, i) => [id, i]));
+    const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+    for (const [id, a] of Object.entries(m.readyAt).sort((p, q) => p[1] - q[1] || rank(p[0]) - rank(q[0]) || (p[0] < q[0] ? -1 : 1))) {
+      last = Math.max(at(a), last + (rd ? 0 : RELEASE));
       released[id] = m.stopped !== null ? Math.min(last, m.stopped) : last;
     }
   }
-  if (m.stopped !== null) return { sitemap, boardAt, step, revealEnd, burstAt, pages, released, launch: m.stopped, end: m.stopped };
-  const from = pages ?? revealEnd ?? sitemap;
-  const launch = ready === null ? null : Math.max(ready, Number.isFinite(last) ? last + LAUNCH_IN : 0, from + LAUNCH_IN);
-  const end = m.done === null || launch === null ? null : Math.max(m.done, launch + (rd ? 300 : END_IN));
-  return { sitemap, boardAt, step, revealEnd, burstAt, pages, released, launch, end };
+  const base = { sitemap, boardAt, step, revealEnd, landed, k, caught, burstAt, pages, released };
+  if (m.stopped !== null) return { ...base, launch: m.stopped, end: m.stopped };
+  const after = pages ?? revealEnd ?? sitemap;
+  const launch = ready === null ? null : Math.max(at(ready), Number.isFinite(last) ? last + LAUNCH_IN : 0, after + LAUNCH_IN);
+  const end = m.done === null || launch === null ? null : Math.max(at(m.done), launch + (rd ? 300 : END_IN));
+  return { ...base, launch, end };
+}
+
+type Clock = Pick<Intro, 'landed' | 'revealEnd' | 'k' | 'caught'>;
+
+/**
+ * The studio's presentation clock (2026-11-26 film plan §A.2): the moment of the build (ms since the Approve) the board shows at the film's `t`. Live until the
+ * site map lands; then the site map as it landed until the board is whole; then k times as fast, `P(t) = landed + k·(t − revealEnd)`, until it meets the build
+ * (`caught`), live from then. Never ahead of the build.
+ */
+export function presentAt(x: Clock, t: number): number {
+  if (x.landed === null || t <= x.landed) return t;
+  if (x.caught !== null && t >= x.caught) return t;
+  if (x.revealEnd === null || t <= x.revealEnd) return x.landed;
+  return Math.min(t, x.landed + x.k * (t - x.revealEnd));
+}
+
+/** When the board shows what the build did at `at` (`presentAt`'s inverse: the first moment it shows it); never, while the board is still to come. */
+export function shownAt(x: Clock, at: number): number {
+  if (x.landed === null || at <= x.landed) return at;
+  const seg = x.revealEnd === null ? Number.POSITIVE_INFINITY : x.revealEnd + (at - x.landed) / x.k;
+  if (x.caught === null) return seg;
+  return seg < x.caught ? seg : Math.max(x.caught, at);
 }
 
 /** When the board's `i`th tile (in reading order) comes in, and its `k`th area: null before the board is revealed. */

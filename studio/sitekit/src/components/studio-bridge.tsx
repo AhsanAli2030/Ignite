@@ -102,6 +102,17 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
       if (parent.current) window.parent.postMessage({ source: 'studio-app', ...msg }, parent.current);
     };
     const tell = (type: 'ready' | 'route') => say({ type, path: here(), who: who(), ...(type === 'ready' ? { v: 4 } : {}) });
+    // Next's router takes actions only once it has mounted, which an effect above this one does after it (React runs a child's effects first), and
+    // Studio answers this page's first `ready` with a navigate at once: that one could come too early ("Router action dispatched before
+    // initialization", 168 times in the preview logs, 2026-11-26). An action that comes too early waits a moment and is tried again.
+    const act = (run: () => void, tries = 20): void => {
+      try {
+        run();
+      } catch (err) {
+        if (tries > 0 && /before initialization/.test(String((err as { message?: unknown } | null)?.message ?? ''))) window.setTimeout(() => act(run, tries - 1), 50);
+        else throw err;
+      }
+    };
     const point = studioPoint((type, fields) => say({ type, ...fields }));
     // signing in or out: the answer goes to the Studio that asked, then the page loads afresh (it asks the API who is signed in, and keeps nothing of the person before)
     let busy = false;
@@ -130,9 +141,10 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
       } else if (e.origin !== parent.current) {
         return;
       } else if (m.type === 'navigate' && typeof m.path === 'string' && m.path.startsWith('/') && !m.path.startsWith('//')) {
-        if (m.path !== here()) router.push(m.path);
+        const to = m.path;
+        if (to !== here()) act(() => router.push(to));
       } else if (m.type === 'refresh') {
-        router.refresh();
+        act(() => router.refresh());
       } else if (m.type === 'signIn') {
         const { email, password, to } = m;
         void settle('signedIn', m.n, async () =>

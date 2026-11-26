@@ -177,6 +177,11 @@ export class PageShots {
         if (this.closed) throw new Error('closed');
         this.browser ??= launch();
         const c = await newContext(await this.browser);
+        // the dev server's live reload left unconnected (its socket answered here, silently): every round of a build rewrites the app's spec
+        // (app-gen/spec.ts), and the dev server reloads every open page for it, the page being photographed among them (a build's first three
+        // pictures took 78 s each, reloaded by every round that landed while they were taken, measured 2026-11-26). A picture shows the page as it
+        // loaded; a newer version of it is owed a picture of its own.
+        await c.routeWebSocket(/\/_next\/webpack-hmr/, () => undefined).catch(() => undefined);
         if (user) await c.addCookies(await signInCookies(`http://localhost:${this.o.apiPort}`, user));
         return c;
       })();

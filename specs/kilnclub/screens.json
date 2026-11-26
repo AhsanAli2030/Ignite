@@ -1,0 +1,1989 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Kiln Club with email and password; members can create an account from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Kiln Club",
+            "intent": "Enter email and password to sign in and land on your role's home page.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-member",
+            "title": "New to Kiln Club?",
+            "intent": "Members without an account go on to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join Kiln Club",
+      "kind": "auth",
+      "about": "Members create their own account: name, email, phone and experience level.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Fill in name, email, phone and experience level to create a member account.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "experience"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already a member?",
+            "intent": "Return to sign in if you already have an account.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "front-desk-today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today at the studio",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "The desk's day plan: today's kiln slots, today's workshops with places left, and pieces waiting to move on to the next firing step, each with its quick move.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-kiln-slots",
+            "title": "Today's kiln slots",
+            "intent": "See which kilns are booked today and by whom, and mark a slot done once the firing is finished.",
+            "shows": {
+              "entity": "KilnSlot",
+              "fields": [
+                "kiln.name",
+                "member.fullName",
+                "startsAt",
+                "durationMinutes",
+                "firingType"
+              ],
+              "filter": "today's booked kiln slots, by start time"
+            },
+            "actions": [
+              "kilnSlotFlow.complete"
+            ],
+            "links": [
+              "desk-kiln-slot",
+              "desk-kiln-calendar"
+            ]
+          },
+          {
+            "id": "todays-workshops",
+            "title": "Today's workshops",
+            "intent": "Check today's workshops and how many places are left, and open one to manage its enrolments.",
+            "shows": {
+              "entity": "Workshop",
+              "fields": [
+                "title",
+                "startsAt",
+                "level",
+                "capacity"
+              ],
+              "filter": "today's scheduled workshops, by start time"
+            },
+            "actions": [
+              "workshopFlow.complete"
+            ],
+            "links": [
+              "desk-workshop",
+              "desk-workshops"
+            ]
+          },
+          {
+            "id": "pieces-to-move-on",
+            "title": "Pieces waiting for the next step",
+            "intent": "Move pieces on to their next firing step with one click.",
+            "shows": {
+              "entity": "Piece",
+              "fields": [
+                "title",
+                "member.fullName",
+                "clay",
+                "shelf",
+                "kilnSlot.startsAt"
+              ],
+              "filter": "pieces not yet ready to collect, oldest first"
+            },
+            "actions": [
+              "pieceFlow.toBisque",
+              "pieceFlow.toGlazed",
+              "pieceFlow.toGlazeFired",
+              "pieceFlow.markReady"
+            ],
+            "links": [
+              "desk-piece",
+              "desk-pieces-board"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members: search by name or email, see experience level, open one.",
+      "lead": "Everyone who has joined the studio",
+      "empty": "No members yet. Add one at the desk or wait for sign-ups."
+    },
+    {
+      "id": "desk-member-new",
+      "surface": "desk",
+      "path": "/desk/members/new",
+      "title": "Add a member",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "MemberProfile",
+      "about": "Form to create a member profile: name, email, phone, experience.",
+      "lead": "Register someone who joined at the desk"
+    },
+    {
+      "id": "desk-member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member's details with their memberships, workshop enrolments, kiln slots and pieces listed beneath; edit details.",
+      "lead": "Details, memberships, bookings and pieces for one member"
+    },
+    {
+      "id": "desk-memberships",
+      "surface": "desk",
+      "path": "/desk/memberships",
+      "title": "Memberships",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Membership",
+      "about": "All memberships by reference, member, plan and end date; filter by state; open one or sell a new one.",
+      "lead": "Every membership sold, active or not",
+      "empty": "No memberships sold yet. Sell the first one."
+    },
+    {
+      "id": "desk-membership-new",
+      "surface": "desk",
+      "path": "/desk/memberships/new",
+      "title": "Sell a membership",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Membership",
+      "about": "Form to sell a membership: member, plan, start and end dates, price and kiln hours included.",
+      "lead": "Choose the member, plan, dates and price"
+    },
+    {
+      "id": "desk-membership",
+      "surface": "desk",
+      "path": "/desk/memberships/[id]",
+      "title": "Membership",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Membership",
+      "about": "A membership's details and state with the Cancel move (and Expire) for front desk.",
+      "lead": "One membership and what it allows"
+    },
+    {
+      "id": "desk-kiln-calendar",
+      "surface": "desk",
+      "path": "/desk/kiln-calendar",
+      "title": "Kiln calendar",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "entity": "KilnSlot",
+      "about": "Calendar of kiln slots per kiln (eventCalendar component): see free and booked times, click a free time to book a slot for a member, click a booking to open it.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "kiln-calendar",
+            "title": "Kiln calendar",
+            "intent": "See free and booked times for each kiln; click a free time to book a slot for a member, or click a booking to open it.",
+            "shows": {
+              "entity": "KilnSlot",
+              "fields": [
+                "kiln.name",
+                "member.fullName",
+                "startsAt",
+                "endsAt",
+                "firingType"
+              ],
+              "filter": "booked and completed kiln slots, grouped per kiln, not cancelled"
+            },
+            "actions": [
+              "kilnSlotFlow.cancel"
+            ],
+            "links": [
+              "desk-kiln-slot-new",
+              "desk-kiln-slot",
+              "desk-kiln-slots",
+              "desk-kilns"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-kiln-slots",
+      "surface": "desk",
+      "path": "/desk/kiln-slots",
+      "title": "Kiln bookings",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "KilnSlot",
+      "about": "All kiln slots with kiln, member, start, firing type and state; filter by state; open one.",
+      "lead": "Every kiln slot booked, soonest first",
+      "empty": "No kiln slots booked. Book one from the kiln calendar."
+    },
+    {
+      "id": "desk-kiln-slot-new",
+      "surface": "desk",
+      "path": "/desk/kiln-slots/new",
+      "title": "Book a kiln slot",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "KilnSlot",
+      "about": "Form to book a kiln slot: kiln, member, start, length, firing type and cost.",
+      "lead": "Pick the kiln, member and time"
+    },
+    {
+      "id": "desk-kiln-slot",
+      "surface": "desk",
+      "path": "/desk/kiln-slots/[id]",
+      "title": "Kiln slot",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "KilnSlot",
+      "about": "A kiln slot's details, its pieces, and the Mark done and Cancel moves.",
+      "lead": "One booking and the pieces in it"
+    },
+    {
+      "id": "desk-kilns",
+      "surface": "desk",
+      "path": "/desk/kilns",
+      "title": "Kilns",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Kiln",
+      "about": "All kilns with type and maximum temperature; open one or add a kiln.",
+      "lead": "The studio's kilns",
+      "empty": "No kilns added yet. Add the first kiln."
+    },
+    {
+      "id": "desk-kiln-new",
+      "surface": "desk",
+      "path": "/desk/kilns/new",
+      "title": "Add a kiln",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Kiln",
+      "about": "Form to add or edit a kiln: name, type, maximum temperature.",
+      "lead": "Name, type and top temperature"
+    },
+    {
+      "id": "desk-kiln",
+      "surface": "desk",
+      "path": "/desk/kilns/[id]",
+      "title": "Kiln",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Kiln",
+      "about": "A kiln's details with its booked slots listed.",
+      "lead": "One kiln and its bookings"
+    },
+    {
+      "id": "desk-pieces-board",
+      "surface": "desk",
+      "path": "/desk/pieces",
+      "title": "Pieces board",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "entity": "Piece",
+      "about": "Kanban board (kanban component) with a column per firing step: drying, bisque fired, glazed, glaze fired, ready to collect. Drag or move a piece on to its next step; open a piece.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "pieces-board",
+            "title": "Pieces by firing step",
+            "intent": "Follow every piece through drying, bisque fired, glazed, glaze fired and ready to collect; move a piece to its next step or open it.",
+            "shows": {
+              "entity": "Piece",
+              "fields": [
+                "title",
+                "member.fullName",
+                "clay",
+                "shelf",
+                "photo"
+              ],
+              "filter": "all pieces, one column per firing step"
+            },
+            "actions": [
+              "pieceFlow.toBisque",
+              "pieceFlow.toGlazed",
+              "pieceFlow.toGlazeFired",
+              "pieceFlow.markReady"
+            ],
+            "links": [
+              "desk-piece",
+              "desk-piece-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-piece-new",
+      "surface": "desk",
+      "path": "/desk/pieces/new",
+      "title": "Add a piece",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Piece",
+      "about": "Form to log a piece: owner, title, clay, photo, shelf, firing slot.",
+      "lead": "Log a piece for a member"
+    },
+    {
+      "id": "desk-piece",
+      "surface": "desk",
+      "path": "/desk/pieces/[id]",
+      "title": "Piece",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Piece",
+      "about": "A piece's photo, owner, shelf, firing slot and state with the next step move and a timeline.",
+      "lead": "Where one piece is in firing"
+    },
+    {
+      "id": "desk-workshops",
+      "surface": "desk",
+      "path": "/desk/workshops",
+      "title": "Workshops",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Workshop",
+      "about": "All workshops with teacher, start, places and state; open one.",
+      "lead": "All workshops, upcoming first",
+      "empty": "No workshops scheduled. Teachers add them."
+    },
+    {
+      "id": "desk-workshop",
+      "surface": "desk",
+      "path": "/desk/workshops/[id]",
+      "title": "Workshop",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Workshop",
+      "about": "A workshop's details, its enrolments and waiting list, with Mark complete and Cancel moves.",
+      "lead": "One workshop and who is enrolled"
+    },
+    {
+      "id": "desk-enrolments",
+      "surface": "desk",
+      "path": "/desk/enrolments",
+      "title": "Enrolments",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Enrolment",
+      "about": "All enrolments by workshop and member; filter by state, with Offer a place for waiting-list rows.",
+      "lead": "Bookings and waiting lists across workshops",
+      "empty": "No enrolments yet."
+    },
+    {
+      "id": "desk-enrolment",
+      "surface": "desk",
+      "path": "/desk/enrolments/[id]",
+      "title": "Enrolment",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Enrolment",
+      "about": "An enrolment's workshop, member and state with Offer a place, Mark attended and Cancel.",
+      "lead": "One place or waiting-list spot"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Studio activity",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Weekly figures from the studio's reports: active memberships, workshop fill rate and kiln hours booked each week.",
+      "map": {
+        "sections": [
+          {
+            "id": "active-memberships",
+            "title": "Active memberships",
+            "intent": "Front desk checks how many memberships are active and which plans they are on.",
+            "shows": {
+              "entity": "Membership",
+              "fields": [
+                "reference",
+                "member.fullName",
+                "plan",
+                "endsOn",
+                "kilnHours"
+              ],
+              "filter": "memberships not expired or cancelled, soonest end date first"
+            },
+            "links": [
+              "desk-memberships",
+              "desk-membership"
+            ]
+          },
+          {
+            "id": "workshop-fill-rate",
+            "title": "Workshop fill rate",
+            "intent": "Front desk sees how full upcoming workshops are, to spot ones with spare places or waiting lists.",
+            "shows": {
+              "entity": "Workshop",
+              "fields": [
+                "title",
+                "startsAt",
+                "capacity",
+                "level",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "this week's workshops by start time"
+            },
+            "links": [
+              "desk-workshops",
+              "desk-workshop"
+            ]
+          },
+          {
+            "id": "kiln-hours-booked",
+            "title": "Kiln hours booked this week",
+            "intent": "Front desk reviews how much kiln time is booked each week across kilns.",
+            "shows": {
+              "entity": "KilnSlot",
+              "fields": [
+                "kiln.name",
+                "startsAt",
+                "durationMinutes",
+                "firingType",
+                "member.fullName"
+              ],
+              "filter": "this week's slots not cancelled, by start time"
+            },
+            "links": [
+              "desk-kiln-calendar",
+              "desk-kiln-slots"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "People page with userAdmin: accounts, and inviting teachers.",
+      "lead": "Staff and member accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Front desk reviews everyone with an account and manages their access.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "experience"
+              ],
+              "filter": "all member accounts, by name"
+            }
+          },
+          {
+            "id": "invite-teacher",
+            "title": "Invite a teacher",
+            "intent": "Front desk invites a new teacher by email so they can run workshops."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "FRONT_DESK",
+      "kind": "inbox",
+      "about": "Alerts such as cancelled enrolments and kiln slots."
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "Account settings with accountSettings (password, email, two-step, closing the account) and sessions.",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, email, two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-workshops",
+      "surface": "teaching",
+      "path": "/teaching",
+      "title": "My workshops",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Workshop",
+      "about": "The teacher's own workshops, upcoming first, with places taken versus capacity; open one or add one.",
+      "lead": "Workshops you run and who is coming",
+      "empty": "You have no workshops yet. Add your first.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-workshops-list",
+            "title": "My workshops",
+            "intent": "Teacher sees their workshops, upcoming first, with places taken versus capacity, and opens one.",
+            "shows": {
+              "entity": "Workshop",
+              "fields": [
+                "title",
+                "level",
+                "startsAt",
+                "durationMinutes",
+                "capacity",
+                "price",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "the teacher's own workshops, upcoming first"
+            },
+            "actions": [
+              "workshopFlow.complete",
+              "workshopFlow.cancel"
+            ],
+            "links": [
+              "teacher-workshop"
+            ]
+          },
+          {
+            "id": "add-workshop",
+            "title": "Add a workshop",
+            "intent": "Teacher starts a new workshop; also the prompt shown when no workshops exist yet.",
+            "links": [
+              "teacher-workshop-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-workshop-new",
+      "surface": "teaching",
+      "path": "/teaching/workshops/new",
+      "title": "New workshop",
+      "roles": "TEACHER",
+      "kind": "form",
+      "entity": "Workshop",
+      "about": "Form to create or edit a workshop: title, about, level, start, length, places, price.",
+      "lead": "Title, level, time, places and price"
+    },
+    {
+      "id": "teacher-workshop",
+      "surface": "teaching",
+      "path": "/teaching/workshops/[id]",
+      "title": "Workshop",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Workshop",
+      "about": "Workshop details, enrolled members and waiting list; Mark complete, Cancel, Offer a place and Mark attended on enrolments.",
+      "lead": "One workshop with its enrolments"
+    },
+    {
+      "id": "teacher-enrolments",
+      "surface": "teaching",
+      "path": "/teaching/enrolments",
+      "title": "Enrolments",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Enrolment",
+      "about": "Enrolments across the teacher's workshops; filter by state; Offer a place and Mark attended.",
+      "lead": "Who has booked or is waiting",
+      "empty": "Nobody has enrolled yet."
+    },
+    {
+      "id": "teacher-enrolment",
+      "surface": "teaching",
+      "path": "/teaching/enrolments/[id]",
+      "title": "Enrolment",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Enrolment",
+      "about": "An enrolment's member, workshop, note and state with its moves.",
+      "lead": "One member's place on a workshop"
+    },
+    {
+      "id": "teacher-inbox",
+      "surface": "teaching",
+      "path": "/teaching/notifications",
+      "title": "Notifications",
+      "roles": "TEACHER",
+      "kind": "inbox",
+      "about": "Alerts for the teacher."
+    },
+    {
+      "id": "teacher-profile",
+      "surface": "teaching",
+      "path": "/teaching/settings",
+      "title": "Your settings",
+      "roles": "TEACHER",
+      "kind": "settings",
+      "about": "Account settings with accountSettings and sessions.",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, email, or two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pieces",
+      "surface": "member",
+      "path": "/me",
+      "title": "My pieces",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Piece",
+      "about": "The member's own pieces with photo, state and shelf; open one or add one.",
+      "lead": "Your pieces and where each is in firing",
+      "empty": "No pieces yet. Add one once you have started making.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-pieces-list",
+            "title": "My pieces",
+            "intent": "Member follows their pieces through firing and opens one.",
+            "shows": {
+              "entity": "Piece",
+              "fields": [
+                "photo",
+                "title",
+                "clay",
+                "shelf",
+                "glazedAt",
+                "glazeFiredAt",
+                "readyAt"
+              ],
+              "filter": "only this member's pieces, newest first"
+            },
+            "actions": [
+              "pieceFlow.toGlazed"
+            ],
+            "links": [
+              "my-piece"
+            ]
+          },
+          {
+            "id": "add-piece",
+            "title": "Log a new piece",
+            "intent": "Member adds a piece; also the prompt shown when they have none yet.",
+            "links": [
+              "my-piece-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-piece-new",
+      "surface": "member",
+      "path": "/me/pieces/new",
+      "title": "Add a piece",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Piece",
+      "about": "Form to log a piece: title, clay, photo.",
+      "lead": "Tell us what you are making",
+      "map": {
+        "sections": [
+          {
+            "id": "piece-details",
+            "title": "About your piece",
+            "intent": "Member names the piece, picks the clay and adds a photo, then saves it to start tracking it.",
+            "shows": {
+              "entity": "Piece",
+              "fields": [
+                "title",
+                "clay",
+                "photo"
+              ]
+            },
+            "links": [
+              "my-pieces"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-piece",
+      "surface": "member",
+      "path": "/me/pieces/[id]",
+      "title": "Piece",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Piece",
+      "about": "A piece's photo, state timeline, shelf and firing slot; mark it Glazed when it is bisque fired.",
+      "lead": "Your piece's firing progress",
+      "map": {
+        "sections": [
+          {
+            "id": "piece-summary",
+            "title": "Your piece",
+            "intent": "See the piece's photo, clay, shelf, firing slot and where it is in the firing steps; mark it Glazed once it is bisque fired.",
+            "shows": {
+              "entity": "Piece",
+              "fields": [
+                "photo",
+                "title",
+                "clay",
+                "shelf",
+                "kilnSlot.reference",
+                "kilnSlot.startsAt",
+                "kilnSlot.firingType"
+              ],
+              "filter": "this piece, only if it belongs to the signed-in member"
+            },
+            "actions": [
+              "pieceFlow.toGlazed"
+            ],
+            "links": [
+              "my-pieces",
+              "my-kiln-slot"
+            ]
+          },
+          {
+            "id": "piece-timeline",
+            "title": "Progress timeline",
+            "intent": "Follow the piece through drying, bisque, glazed, glaze fired and ready, with the dates reached.",
+            "shows": {
+              "entity": "Piece",
+              "fields": [
+                "glazedAt",
+                "glazeFiredAt",
+                "readyAt"
+              ],
+              "filter": "this piece"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-workshops",
+      "surface": "member",
+      "path": "/me/workshops",
+      "title": "Workshops",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Workshop",
+      "about": "Upcoming workshops with level, time, price and places left; open one to book.",
+      "lead": "Classes you can book",
+      "empty": "No workshops are scheduled. Check back soon.",
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-workshops",
+            "title": "Upcoming workshops",
+            "intent": "Browse workshops coming up and open one to book a place or join the waiting list.",
+            "shows": {
+              "entity": "Workshop",
+              "fields": [
+                "title",
+                "level",
+                "startsAt",
+                "durationMinutes",
+                "price",
+                "capacity"
+              ],
+              "filter": "scheduled workshops that have not started, soonest first"
+            },
+            "links": [
+              "my-workshop"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-workshop",
+      "surface": "member",
+      "path": "/me/workshops/[id]",
+      "title": "Workshop",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Workshop",
+      "about": "Workshop details with a Book a place action, or Join the waiting list when full.",
+      "lead": "Details and booking",
+      "map": {
+        "sections": [
+          {
+            "id": "workshop-summary",
+            "title": "About this workshop",
+            "intent": "Member reads what the workshop is: title, level, time, length, price and how many places are left.",
+            "shows": {
+              "entity": "Workshop",
+              "fields": [
+                "title",
+                "description",
+                "level",
+                "startsAt",
+                "durationMinutes",
+                "price",
+                "capacity"
+              ],
+              "filter": "the workshop being viewed"
+            }
+          },
+          {
+            "id": "book-or-wait",
+            "title": "Book your place",
+            "intent": "Member books a place while there is room, or joins the waiting list when the workshop is full.",
+            "actions": [
+              "bookPlace",
+              "joinWaitlist"
+            ],
+            "links": [
+              "my-enrolments"
+            ]
+          },
+          {
+            "id": "my-enrolment-here",
+            "title": "Your booking for this workshop",
+            "intent": "Member sees whether they are booked or waiting for this workshop and can follow it to their enrolments.",
+            "shows": {
+              "entity": "Enrolment",
+              "fields": [
+                "reference",
+                "bookedAt",
+                "waitlistedAt",
+                "note"
+              ],
+              "filter": "this member's own enrolment for this workshop, not cancelled"
+            },
+            "links": [
+              "my-enrolments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-enrolments",
+      "surface": "member",
+      "path": "/me/enrolments",
+      "title": "My bookings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Enrolment",
+      "about": "The member's own enrolments with state; cancel one.",
+      "lead": "Your workshop places and waiting-list spots",
+      "empty": "You have not booked a workshop yet. Browse workshops.",
+      "map": {
+        "sections": [
+          {
+            "id": "enrolment-list",
+            "title": "My workshop bookings",
+            "intent": "Member reviews their own enrolments with state, filtering by booked, waiting list, attended or cancelled, and cancels one.",
+            "shows": {
+              "entity": "Enrolment",
+              "fields": [
+                "workshop.title",
+                "workshop.startsAt",
+                "reference",
+                "bookedAt",
+                "waitlistedAt",
+                "attendedAt",
+                "cancelledAt"
+              ],
+              "filter": "only this member's enrolments, upcoming workshops first; filter by state"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-workshop"
+            ]
+          },
+          {
+            "id": "enrolments-empty",
+            "title": "No bookings yet",
+            "intent": "When the member has no enrolments, point them to upcoming workshops to book one.",
+            "links": [
+              "my-workshops"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-kiln-calendar",
+      "surface": "member",
+      "path": "/me/kiln-calendar",
+      "title": "Kiln calendar",
+      "kind": "dashboard",
+      "entity": "KilnSlot",
+      "about": "Calendar of kiln slots per kiln (eventCalendar component): see free times and book a slot for yourself.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "kiln-calendar",
+            "title": "Kiln calendar",
+            "intent": "See each kiln's free and booked times and pick a free time to book a slot for yourself.",
+            "shows": {
+              "entity": "KilnSlot",
+              "fields": [
+                "kiln.name",
+                "startsAt",
+                "endsAt",
+                "firingType",
+                "member.fullName"
+              ],
+              "filter": "upcoming kiln slots across all kilns, grouped per kiln; the member's own slots marked as theirs"
+            },
+            "actions": [],
+            "links": [
+              "my-kiln-slots",
+              "my-kiln-slot"
+            ]
+          },
+          {
+            "id": "my-upcoming-slots",
+            "title": "My upcoming slots",
+            "intent": "Check the member's own booked slots and open one to see details or cancel it.",
+            "shows": {
+              "entity": "KilnSlot",
+              "fields": [
+                "kiln.name",
+                "startsAt",
+                "firingType",
+                "cost"
+              ],
+              "filter": "this member's booked slots from now on, by start time"
+            },
+            "actions": [
+              "kilnSlotFlow.cancel"
+            ],
+            "links": [
+              "my-kiln-slot",
+              "my-kiln-slots"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-kiln-slots",
+      "surface": "member",
+      "path": "/me/kiln-slots",
+      "title": "My kiln slots",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "KilnSlot",
+      "about": "The member's own kiln slots with state; open or cancel one.",
+      "lead": "Kiln time you have booked",
+      "empty": "No kiln slots booked. Open the kiln calendar.",
+      "map": {
+        "sections": [
+          {
+            "id": "slot-list",
+            "title": "My kiln slots",
+            "intent": "Member reviews their own kiln slots with state, filtering by booked, completed or cancelled, opens one or cancels it.",
+            "shows": {
+              "entity": "KilnSlot",
+              "fields": [
+                "reference",
+                "kiln.name",
+                "startsAt",
+                "durationMinutes",
+                "firingType",
+                "cost",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "only this member's kiln slots, soonest first; filter by state"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-kiln-slot"
+            ]
+          },
+          {
+            "id": "slots-empty",
+            "title": "No kiln slots yet",
+            "intent": "When the member has no slots, point them to the kiln calendar to book a free time.",
+            "links": [
+              "my-kiln-calendar"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-kiln-slot",
+      "surface": "member",
+      "path": "/me/kiln-slots/[id]",
+      "title": "Kiln slot",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "KilnSlot",
+      "about": "Slot details, pieces in it and the Cancel move.",
+      "lead": "One of your kiln bookings",
+      "map": {
+        "sections": [
+          {
+            "id": "slot-summary",
+            "title": "Your kiln slot",
+            "intent": "See when and where the slot is, the firing type, cost and its state, and cancel it if it is still booked.",
+            "shows": {
+              "entity": "KilnSlot",
+              "fields": [
+                "reference",
+                "kiln.name",
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "firingType",
+                "cost",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "this slot only, which must belong to the signed-in member"
+            },
+            "actions": [
+              "kilnSlotFlow.cancel"
+            ],
+            "links": [
+              "my-kiln-slots",
+              "my-kiln-calendar"
+            ]
+          },
+          {
+            "id": "slot-pieces",
+            "title": "Pieces in this firing",
+            "intent": "See which of your pieces are loaded in this slot and open one to follow its progress.",
+            "shows": {
+              "entity": "Piece",
+              "fields": [
+                "photo",
+                "title",
+                "clay",
+                "shelf"
+              ],
+              "filter": "pieces of this member linked to this kiln slot, by title"
+            },
+            "links": [
+              "my-piece"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-membership",
+      "surface": "member",
+      "path": "/me/membership",
+      "title": "My membership",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Membership",
+      "about": "The member's current membership: plan, dates, price, kiln hours and state.",
+      "lead": "Your plan, dates and kiln hours",
+      "map": {
+        "sections": [
+          {
+            "id": "current-membership",
+            "title": "Your membership",
+            "intent": "See your current plan, its dates, price, kiln hours included and whether it is active, expired or cancelled.",
+            "shows": {
+              "entity": "Membership",
+              "fields": [
+                "reference",
+                "plan",
+                "startsOn",
+                "endsOn",
+                "price",
+                "kilnHours",
+                "expiredAt",
+                "cancelledAt"
+              ],
+              "filter": "this member's current membership: the active one, otherwise the most recent by end date"
+            },
+            "links": [
+              "my-kiln-calendar",
+              "my-profile"
+            ]
+          },
+          {
+            "id": "past-memberships",
+            "title": "Earlier memberships",
+            "intent": "Look back at your previous memberships that have expired or been cancelled.",
+            "shows": {
+              "entity": "Membership",
+              "fields": [
+                "reference",
+                "plan",
+                "startsOn",
+                "endsOn",
+                "expiredAt",
+                "cancelledAt"
+              ],
+              "filter": "this member's other memberships, most recent first"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "member",
+      "path": "/me/profile",
+      "title": "My profile",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "The member's own details with edit; shows their memberships.",
+      "lead": "Your details at the studio",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "Your details",
+            "intent": "Read and edit your name, email, phone and experience level.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "experience"
+              ],
+              "filter": "the signed-in member's own profile"
+            }
+          },
+          {
+            "id": "my-memberships",
+            "title": "Your memberships",
+            "intent": "See your memberships with their plan, dates and state, and open the current one.",
+            "shows": {
+              "entity": "Membership",
+              "fields": [
+                "reference",
+                "plan",
+                "startsOn",
+                "endsOn",
+                "price",
+                "kilnHours"
+              ],
+              "filter": "this member's memberships, most recent first"
+            },
+            "links": [
+              "my-membership"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-settings",
+      "surface": "member",
+      "path": "/me/settings",
+      "title": "Your settings",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "about": "Account settings with accountSettings and sessions.",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Member changes their password, email and two-step sign-in, or closes their account.",
+            "actions": [],
+            "links": [
+              "my-profile"
+            ]
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Member reviews devices and browsers signed in to their account and signs out any they don't recognise.",
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inbox",
+      "surface": "member",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Alerts: piece ready, place offered, membership expired."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK",
+      "basePath": "/desk",
+      "home": "front-desk-today",
+      "menu": "desk"
+    },
+    "teaching": {
+      "layout": "console",
+      "access": "TEACHER",
+      "basePath": "/teaching",
+      "home": "teacher-workshops",
+      "menu": "teaching"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/me",
+      "home": "my-pieces",
+      "menu": "member"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to the studio",
+          "page": "sign-in",
+          "icon": "Flame"
+        }
+      ],
+      "byRole": {
+        "FRONT_DESK": [
+          {
+            "label": "Desk settings",
+            "page": "desk-profile",
+            "icon": "KeyRound"
+          }
+        ],
+        "TEACHER": [
+          {
+            "label": "Teacher settings",
+            "page": "teacher-profile",
+            "icon": "Settings"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "Contact"
+          },
+          {
+            "label": "Your settings",
+            "page": "my-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Kiln Club"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today at the studio",
+            "page": "front-desk-today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Members",
+        "items": [
+          {
+            "label": "Members",
+            "page": "desk-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Memberships",
+            "page": "desk-memberships",
+            "icon": "IdCard",
+            "badge": {
+              "entity": "Membership",
+              "states": [
+                "ACTIVE"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Kiln",
+        "items": [
+          {
+            "label": "Kiln calendar",
+            "page": "desk-kiln-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Kiln bookings",
+            "page": "desk-kiln-slots",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Kilns",
+            "page": "desk-kilns",
+            "icon": "Flame"
+          },
+          {
+            "label": "Pieces board",
+            "page": "desk-pieces-board",
+            "icon": "Columns3"
+          }
+        ]
+      },
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Workshops",
+            "page": "desk-workshops",
+            "icon": "Brush"
+          },
+          {
+            "label": "Enrolments",
+            "page": "desk-enrolments",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Enrolment",
+              "states": [
+                "WAITLISTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Studio",
+        "items": [
+          {
+            "label": "Studio activity",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "teaching": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My workshops",
+            "page": "teacher-workshops",
+            "icon": "Brush"
+          },
+          {
+            "label": "Enrolments",
+            "page": "teacher-enrolments",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Enrolment",
+              "states": [
+                "WAITLISTED"
+              ]
+            }
+          },
+          {
+            "label": "New workshop",
+            "page": "teacher-workshop-new",
+            "icon": "Plus"
+          },
+          {
+            "label": "Notifications",
+            "page": "teacher-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "member": [
+      {
+        "label": "My pieces",
+        "items": [
+          {
+            "label": "My pieces",
+            "page": "my-pieces",
+            "icon": "Amphora"
+          },
+          {
+            "label": "Add a piece",
+            "page": "my-piece-new",
+            "icon": "Plus"
+          }
+        ]
+      },
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Workshops",
+            "page": "my-workshops",
+            "icon": "Brush"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-enrolments",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "Kiln",
+        "items": [
+          {
+            "label": "Kiln calendar",
+            "page": "my-kiln-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My kiln slots",
+            "page": "my-kiln-slots",
+            "icon": "Flame"
+          }
+        ]
+      },
+      {
+        "label": "Membership",
+        "items": [
+          {
+            "label": "My membership",
+            "page": "my-membership",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "User"
+      },
+      "Membership": {
+        "name": "Membership",
+        "plural": "Memberships",
+        "icon": "IdCard"
+      },
+      "Workshop": {
+        "name": "Workshop",
+        "plural": "Workshops",
+        "icon": "Brush"
+      },
+      "Enrolment": {
+        "name": "Enrolment",
+        "plural": "Enrolments",
+        "icon": "ClipboardList"
+      },
+      "Kiln": {
+        "name": "Kiln",
+        "plural": "Kilns",
+        "icon": "Flame"
+      },
+      "KilnSlot": {
+        "name": "Kiln slot",
+        "plural": "Kiln slots",
+        "icon": "CalendarClock"
+      },
+      "Piece": {
+        "name": "Piece",
+        "plural": "Pieces",
+        "icon": "Amphora"
+      }
+    },
+    "states": {
+      "membershipFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "muted",
+          "icon": "Hourglass"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "workshopFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "enrolmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "success",
+          "icon": "Ticket"
+        },
+        "WAITLISTED": {
+          "text": "Waiting list",
+          "tone": "warning",
+          "icon": "Clock"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "muted",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "kilnSlotFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "pieceFlow": {
+        "DRYING": {
+          "text": "Drying",
+          "tone": "muted",
+          "icon": "Wind"
+        },
+        "BISQUE": {
+          "text": "Bisque fired",
+          "tone": "warning",
+          "icon": "Flame"
+        },
+        "GLAZED": {
+          "text": "Glazed",
+          "tone": "info",
+          "icon": "PaintBucket"
+        },
+        "GLAZE_FIRED": {
+          "text": "Glaze fired",
+          "tone": "primary",
+          "icon": "Flame"
+        },
+        "READY": {
+          "text": "Ready to collect",
+          "tone": "success",
+          "icon": "PackageCheck"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "FRONT_DESK": "front-desk-today",
+      "TEACHER": "teacher-workshops",
+      "MEMBER": "my-pieces"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "FRONT_DESK|TEACHER|MEMBER",
+        "detail": "FRONT_DESK|TEACHER|MEMBER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK|MEMBER",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "experience"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "experience",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "memberships": [
+            "reference",
+            "plan",
+            "endsOn",
+            "state"
+          ],
+          "enrolments": [
+            "reference",
+            "workshop",
+            "state"
+          ],
+          "kilnSlots": [
+            "reference",
+            "startsAt",
+            "state"
+          ],
+          "pieces": [
+            "reference",
+            "title",
+            "state"
+          ]
+        }
+      }
+    },
+    "Membership": {
+      "api": {
+        "list": "FRONT_DESK|MEMBER",
+        "detail": "FRONT_DESK|MEMBER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "plan",
+          "startsOn",
+          "endsOn",
+          "price",
+          "state"
+        ],
+        "form": [
+          "member",
+          "plan",
+          "startsOn",
+          "endsOn",
+          "price",
+          "kilnHours"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "Workshop": {
+      "api": {
+        "list": "FRONT_DESK|TEACHER|MEMBER",
+        "detail": "FRONT_DESK|TEACHER|MEMBER",
+        "create": "TEACHER",
+        "update": "TEACHER",
+        "delete": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "level",
+          "startsAt",
+          "capacity",
+          "price",
+          "state"
+        ],
+        "form": [
+          "title",
+          "description",
+          "level",
+          "startsAt",
+          "durationMinutes",
+          "capacity",
+          "price"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "enrolments": [
+            "reference",
+            "member",
+            "state"
+          ]
+        }
+      }
+    },
+    "Enrolment": {
+      "api": {
+        "list": "FRONT_DESK|TEACHER|MEMBER",
+        "detail": "FRONT_DESK|TEACHER|MEMBER",
+        "create": "FRONT_DESK|MEMBER",
+        "update": "FRONT_DESK|TEACHER",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "workshop",
+          "member",
+          "state"
+        ],
+        "form": [
+          "workshop",
+          "member",
+          "note"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "Kiln": {
+      "api": {
+        "list": "FRONT_DESK|TEACHER|MEMBER",
+        "detail": "FRONT_DESK|TEACHER|MEMBER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "type",
+          "maxTemperature"
+        ],
+        "form": [
+          "name",
+          "type",
+          "maxTemperature"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "slots": [
+            "reference",
+            "member",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "KilnSlot": {
+      "api": {
+        "list": "FRONT_DESK|TEACHER|MEMBER",
+        "detail": "FRONT_DESK|TEACHER|MEMBER",
+        "create": "FRONT_DESK|MEMBER",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "kiln",
+          "member",
+          "startsAt",
+          "firingType",
+          "state"
+        ],
+        "form": [
+          "kiln",
+          "member",
+          "startsAt",
+          "durationMinutes",
+          "firingType",
+          "cost"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "pieces": [
+            "reference",
+            "title",
+            "state"
+          ]
+        }
+      }
+    },
+    "Piece": {
+      "api": {
+        "list": "FRONT_DESK|TEACHER|MEMBER",
+        "detail": "FRONT_DESK|TEACHER|MEMBER",
+        "create": "FRONT_DESK|MEMBER",
+        "update": "FRONT_DESK|MEMBER",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "reference",
+          "title",
+          "member",
+          "clay",
+          "shelf",
+          "state"
+        ],
+        "form": [
+          "member",
+          "title",
+          "clay",
+          "photo",
+          "shelf",
+          "kilnSlot"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "front-desk-today",
+    "because": "because the front desk starts every day there"
+  }
+}

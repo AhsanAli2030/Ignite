@@ -1,0 +1,38 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "sellPass",
+    "label": "Sell a pass",
+    "roles": "FRONT_DESK",
+    "input": {"member": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Member"}, "passType": {"type": "ref", "entity": "PassType", "required": true, "label": "Pass"}},
+    "steps": [
+      {"find": "PassType", "id": "$input.passType", "as": "t"},
+      {
+        "create": "MemberPass",
+        "data": {"member": "$input.member", "passType": "$input.passType", "classesLeft": "$t.classCount"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Pass sold"}
+  },
+  {
+    "name": "bookClass",
+    "label": "Book a class",
+    "roles": "MEMBER|FRONT_DESK",
+    "input": {"studioClass": {"type": "ref", "entity": "StudioClass", "required": true, "label": "Class"}, "pass": {"type": "ref", "entity": "MemberPass", "required": true, "label": "Pass"}},
+    "steps": [
+      {"find": "MemberPass", "id": "$input.pass", "as": "p"},
+      {"find": "StudioClass", "id": "$input.studioClass", "as": "c"},
+      {"assert": {"$p.classesLeft": {"gt": 0}}, "message": "This pass has no classes left."},
+      {"assert": {"$c.state": "SCHEDULED"}, "message": "This class is not open for booking."},
+      {
+        "create": "Booking",
+        "data": {"pass": "$input.pass", "member": "$p.member", "studioClass": "$input.studioClass"},
+        "as": "made"
+      },
+      {"set": {"classesLeft": {"add": ["$p.classesLeft", -1]}}, "on": "$p"}
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Class booked"}
+  }
+]}

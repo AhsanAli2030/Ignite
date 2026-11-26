@@ -1,0 +1,49 @@
+{
+  "ParentProfile": [
+    {"user": "priyashah@tutordeskstudio.dev", "fullName": "Priya Shah", "email": "priyashah@tutordeskstudio.dev", "phone": "+447700910000"},
+    {"user": "omarlindqvist@tutordeskstudio.dev", "fullName": "Omar Lindqvist", "email": "omarlindqvist@tutordeskstudio.dev"},
+    {"user": "leonguyen@tutordeskstudio.dev", "fullName": "Leo Nguyen", "email": "leonguyen@tutordeskstudio.dev", "phone": "+447700910074"},
+    {"user": "zaraadeyemi@tutordeskstudio.dev", "fullName": "Zara Adeyemi", "email": "zaraadeyemi@tutordeskstudio.dev"}
+  ],
+  "Student": [
+    {"name": "Xavier Kowalski", "parent": "priyashah@tutordeskstudio.dev", "yearGroup": "Year 6", "subjects": ["new, popular", "eco"], "enrolledOn": "now-111d", "id": "seed-student-1"},
+    {"name": "Clara Quinn", "parent": "zaraadeyemi@tutordeskstudio.dev", "yearGroup": "Year 8", "subjects": ["limited", "family friendly"], "enrolledOn": "now-1d", "id": "seed-student-2"},
+    {"name": "Leo Mensah", "parent": "priyashah@tutordeskstudio.dev", "yearGroup": "Year 10", "subjects": ["seasonal", "new, popular"], "enrolledOn": "now-12d", "id": "seed-student-3"},
+    {"name": "Omar García", "parent": "priyashah@tutordeskstudio.dev", "yearGroup": "Year 7", "subjects": ["staff pick", "family friendly"], "enrolledOn": "now-18d", "id": "seed-student-4"}
+  ],
+  "TutorProfile": [
+    {"fullName": "Uma García", "email": "umagarcia@example.com", "subjects": ["eco", "family friendly"], "lastLessonAt": "now-21d@12:45"},
+    {"fullName": "Elena Chen", "email": "elenachen@example.com", "subjects": ["staff pick"]},
+    {"fullName": "Diego Kowalski", "email": "diegokowalski@example.com", "subjects": ["accessible", "family friendly"], "lastLessonAt": "now-106d@12:45"},
+    {"fullName": "Elena Nakamura", "email": "elenanakamura@example.com", "subjects": ["new, popular", "seasonal"], "lastLessonAt": "now-107d@13:00"},
+    {"fullName": "Chloe Romero", "email": "chloeromero@example.com", "subjects": ["best value", "eco"], "lastLessonAt": "now-43d@08:30"},
+    {"fullName": "Aisha Rossi", "email": "aisharossi@example.com", "subjects": ["family friendly"], "lastLessonAt": "now-56d@11:30"}
+  ],
+  "Lesson": [
+    {"student": "seed-student-4", "tutor": "aisharossi@example.com", "subject": "Maths", "startsAt": "now+1d@15:30", "durationMinutes": 90, "notes": "Linked to the spring promotion. Waiting on a reply from the supplier.", "parent": "priyashah@tutordeskstudio.dev", "state": "SCHEDULED", "id": "seed-lesson-1"},
+    {"student": "seed-student-3", "tutor": "diegokowalski@example.com", "subject": "English", "startsAt": "now+8d@18:30", "durationMinutes": 60, "notes": "Waiting on a reply from the supplier. Linked to the spring promotion.", "parent": "omarlindqvist@tutordeskstudio.dev", "state": "SCHEDULED", "id": "seed-lesson-2"},
+    {"student": "seed-student-2", "tutor": "aisharossi@example.com", "subject": "Physics", "startsAt": "now-5d@09:15", "notes": "Everything checked and signed off. Second reminder sent; no response yet.", "parent": "zaraadeyemi@tutordeskstudio.dev", "completedAt": "now-42d@12:15", "state": "COMPLETED", "id": "seed-lesson-3"},
+    {"student": "seed-student-3", "tutor": "umagarcia@example.com", "subject": "Chemistry", "startsAt": "now-2d@08:15", "parent": "priyashah@tutordeskstudio.dev", "cancelledAt": "now-11d@18:00", "state": "CANCELLED", "id": "seed-lesson-4"},
+    {"student": "seed-student-1", "tutor": "chloeromero@example.com", "subject": "Biology", "startsAt": "now+1d@14:15", "durationMinutes": 90, "parent": "omarlindqvist@tutordeskstudio.dev", "state": "SCHEDULED", "id": "seed-lesson-5"},
+    {"student": "seed-student-4", "tutor": "chloeromero@example.com", "subject": "French", "startsAt": "now+4d@13:45", "durationMinutes": 45, "notes": "Waiting on a reply from the supplier. Needs confirmation before the end of the week.", "state": "SCHEDULED", "id": "seed-lesson-6"}
+  ],
+  "Invoice": [
+    {"student": "seed-student-4", "parent": "priyashah@tutordeskstudio.dev", "month": "Invoice 1", "dueDate": "now-3d", "state": "DRAFT", "id": "seed-invoice-1"},
+    {"student": "seed-student-1", "parent": "leonguyen@tutordeskstudio.dev", "month": "Invoice 2", "dueDate": "now+13d", "sentAt": "now-14d@15:30", "state": "SENT", "id": "seed-invoice-2"},
+    {"student": "seed-student-1", "parent": "omarlindqvist@tutordeskstudio.dev", "month": "Invoice 3", "dueDate": "now+18d", "state": "DRAFT", "id": "seed-invoice-3"},
+    {"student": "seed-student-4", "parent": "priyashah@tutordeskstudio.dev", "month": "Invoice 4", "dueDate": "now+24d", "sentAt": "now-21d@12:00", "state": "SENT", "id": "seed-invoice-4"},
+    {"student": "seed-student-2", "parent": "zaraadeyemi@tutordeskstudio.dev", "month": "Invoice 5", "dueDate": "now-3d", "paidAt": "now-23d@15:45", "sentAt": "now-24d@15:15", "state": "PAID", "id": "seed-invoice-5"},
+    {"student": "seed-student-2", "parent": "zaraadeyemi@tutordeskstudio.dev", "month": "Invoice 6", "dueDate": "now+16d", "voidAt": "now-18d@09:15", "state": "VOID", "id": "seed-invoice-6"}
+  ],
+  "InvoiceLine": [
+    {"invoice": "seed-invoice-3", "lesson": "seed-lesson-6", "description": "Notes from the first visit are attached.", "amount": 90999, "id": "seed-invoice-line-1"},
+    {"invoice": "seed-invoice-5", "lesson": "seed-lesson-5", "description": "Notes from the first visit are attached.", "amount": 215300, "id": "seed-invoice-line-2"},
+    {"invoice": "seed-invoice-6", "lesson": "seed-lesson-5", "description": "Priority for the regional manager.", "amount": 47100, "id": "seed-invoice-line-3"},
+    {"invoice": "seed-invoice-4", "lesson": "seed-lesson-2", "description": "Quiet week, so this can wait until Monday.", "amount": 45350, "id": "seed-invoice-line-4"},
+    {"invoice": "seed-invoice-5", "lesson": "seed-lesson-3", "description": "Waiting on a reply from the supplier.", "amount": 203800, "id": "seed-invoice-line-5"},
+    {"invoice": "seed-invoice-4", "lesson": "seed-lesson-4", "description": "Needs confirmation before the end of the week.", "amount": 166550, "id": "seed-invoice-line-6"},
+    {"invoice": "seed-invoice-4", "lesson": "seed-lesson-4", "description": "Includes the usual 10% loyalty discount.", "amount": 163900, "id": "seed-invoice-line-7"},
+    {"invoice": "seed-invoice-2", "lesson": "seed-lesson-1", "description": "Waiting on a reply from the supplier.", "amount": 128050, "id": "seed-invoice-line-8"},
+    {"invoice": "seed-invoice-6", "lesson": "seed-lesson-5", "description": "Handled by the front desk.", "amount": 162700, "id": "seed-invoice-line-9"}
+  ]
+}

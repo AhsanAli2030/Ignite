@@ -1,0 +1,904 @@
+{
+  "version": 2,
+  "app": {"name": "greensquad", "title": "Green Squad", "description": "Cricket team management for the Pakistan side: squad, fixtures, training and match selection for the manager, coaches and players.", "currency": "USD", "locale": "en-GB", "timezone": "Asia/Karachi", "dev": {"webPort": 5922, "apiPort": 5923}},
+  "backend": {
+    "roles": [
+      {"name": "MANAGER", "label": "Team manager", "staff": true, "description": "Runs the team, approves the match squad and invites coaches and players."},
+      {"name": "COACH", "label": "Coach", "staff": true, "description": "Plans training, tracks players and proposes the match squad."},
+      {"name": "PLAYER", "label": "Player", "staff": false, "description": "Sees fixtures, training and their own selection status."}
+    ],
+    "entities": [
+      {
+        "model": "Player",
+        "label": ["fullName"],
+        "fields": {
+          "fullName": "string!unique",
+          "email": "email!unique?",
+          "shirtNumber": "int?",
+          "dateOfBirth": "date?",
+          "playingRole": {"values": ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKETKEEPER"]},
+          "battingStyle": {"values": ["RIGHT_HANDED", "LEFT_HANDED"], "optional": true},
+          "bowlingStyle": {"values": ["FAST", "MEDIUM", "OFF_SPIN", "LEG_SPIN", "LEFT_ARM_SPIN", "NONE"], "optional": true},
+          "photo": "image?",
+          "injuryNote": {"type": "text?", "see": "MANAGER|COACH"},
+          "injuredAt": "datetime?",
+          "restedAt": "datetime?",
+          "availableAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["injuredAt", "restedAt", "availableAt", "stateNote"],
+        "api": {"list": "MANAGER|COACH|PLAYER", "detail": "MANAGER|COACH|PLAYER", "create": "MANAGER|COACH", "update": "MANAGER|COACH", "delete": "MANAGER|COACH"},
+        "attachments": true,
+        "ui": {"list": ["fullName", "shirtNumber", "playingRole", "battingStyle", "bowlingStyle", "state"], "form": ["fullName", "email", "shirtNumber", "dateOfBirth", "playingRole", "battingStyle", "bowlingStyle", "photo"], "search": [
+          "fullName",
+          "email"
+        ]},
+        "detail": {"include": {"attendances": ["session", "attended"]}}
+      },
+      {
+        "model": "Fixture",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "opponent": "string", "format": {"values": ["TEST", "ODI", "T20_I"]}, "startsAt": "datetime", "venue": "string", "result": "string?", "scoreSummary": "text?", "squadSize": "int=15", "completedAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "completedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "FIX-", "pad": 5, "start": 1},
+        "api": {"list": "MANAGER|COACH|PLAYER", "detail": "MANAGER|COACH|PLAYER", "create": "MANAGER|COACH", "update": "MANAGER|COACH", "delete": "MANAGER|COACH"},
+        "ui": {
+          "list": ["reference", "opponent", "format", "startsAt", "venue", "state", "result"],
+          "form": ["opponent", "format", "startsAt", "venue", "result", "scoreSummary", "squadSize"],
+          "search": ["opponent", "venue", "reference"],
+          "dateField": "startsAt"
+        },
+        "detail": {"include": {"selections": ["reference", "captain", "state"]}}
+      },
+      {
+        "model": "Selection",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "fixture": {"relation": "Fixture", "onDelete": "Restrict", "inverse": "selections"},
+          "captain": {"relation": "Player", "onDelete": "SetNull", "optional": true, "inverse": "captainOf"},
+          "notes": "text?",
+          "proposedAt": "datetime?",
+          "approvedAt": "datetime?",
+          "draftAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "proposedAt", "approvedAt", "draftAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "SQD-", "pad": 5, "start": 1},
+        "api": {"list": "MANAGER|COACH", "detail": "MANAGER|COACH", "create": "MANAGER|COACH", "update": "MANAGER|COACH", "delete": "MANAGER|COACH"},
+        "ui": {"list": ["reference", "fixture", "captain", "state", "proposedAt", "approvedAt"], "form": ["fixture", "captain", "notes"], "search": ["reference"]},
+        "detail": {"include": {"picks": ["player", "battingPosition", "pickRole"]}}
+      },
+      {
+        "model": "SelectionPick",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "selection": {"relation": "Selection", "onDelete": "Cascade", "inverse": "picks"}, "player": {"relation": "Player", "onDelete": "Restrict", "inverse": "picks"}, "battingPosition": "int?", "pickRole": {
+          "values": ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKETKEEPER", "TWELFTH_MAN"],
+          "optional": true
+        }},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PCK-", "pad": 5, "start": 1},
+        "unique": [["selection", "player"]],
+        "api": {"list": "MANAGER|COACH", "detail": "MANAGER|COACH", "create": "MANAGER|COACH", "update": "MANAGER|COACH", "delete": "MANAGER|COACH"},
+        "ui": {"list": ["selection", "player", "battingPosition", "pickRole"], "form": ["selection", "player", "battingPosition", "pickRole"], "search": ["reference"]}
+      },
+      {
+        "model": "TrainingSession",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "startsAt": "datetime",
+          "durationMinutes": "int=90",
+          "venue": "string",
+          "focus": {"values": ["BATTING", "BOWLING", "FIELDING", "FITNESS", "MATCH_PRACTICE"], "optional": true},
+          "plan": "text?",
+          "doneAt": "datetime?",
+          "calledOffAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "doneAt", "calledOffAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "TRN-", "pad": 5, "start": 1},
+        "api": {"list": "MANAGER|COACH|PLAYER", "detail": "MANAGER|COACH|PLAYER", "create": "MANAGER|COACH", "update": "MANAGER|COACH", "delete": "MANAGER|COACH"},
+        "ui": {"list": ["reference", "title", "startsAt", "focus", "venue", "state"], "form": ["title", "startsAt", "durationMinutes", "venue", "focus", "plan"], "search": ["title", "venue"], "dateField": "startsAt"},
+        "detail": {"include": {"attendances": ["player", "attended"]}}
+      },
+      {
+        "model": "Attendance",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "session": {"relation": "TrainingSession", "onDelete": "Cascade", "inverse": "attendances"}, "player": {"relation": "Player", "onDelete": "Restrict", "inverse": "attendances"}, "attended": "boolean=false", "coachNote": {"type": "text?", "see": "MANAGER|COACH"}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "ATT-", "pad": 5, "start": 1},
+        "unique": [["session", "player"]],
+        "api": {"list": "MANAGER|COACH", "detail": "MANAGER|COACH", "create": "MANAGER|COACH", "update": "MANAGER|COACH", "delete": "MANAGER|COACH"},
+        "ui": {"list": ["session", "player", "attended"], "form": ["session", "player", "attended"], "search": ["reference"]}
+      }
+    ],
+    "chat": {"records": [{"entity": "Selection", "members": ["$row.createdById"]}]},
+    "auth": {"reset": true, "invite": {"by": "MANAGER", "roles": "COACH|PLAYER|MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "MANAGER"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "nunito", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Green Squad", "tagline": "One squad. One team sheet.", "logoIcon": "Trophy"},
+    "design": {
+      "colors": {"background": "#EDE6D0", "foreground": "#1A2216", "primary": "#17501C", "primaryForeground": "#FFFFFF", "card": "#FAF7EC", "muted": "#DDD5BA", "mutedForeground": "#554F3C", "accent": "#1C8A34", "border": "#C9C0A2", "dark": {
+        "background": "#10170E",
+        "foreground": "#ECEFE2",
+        "primary": "#7BD36F",
+        "primaryForeground": "#0A1408",
+        "card": "#182113",
+        "muted": "#222D1B",
+        "mutedForeground": "#B3BCA3",
+        "accent": "#5FD35A",
+        "border": "#33422B"
+      }},
+      "typography": {"heading": "work-sans", "body": "nunito", "headingWeight": 700, "headingCase": "upper", "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "whisperSurface": "bg-card border border-border rounded-lg shadow-sm", "ruledRow": "flex items-center justify-between gap-4 py-3 border-b border-border", "figureLine": "text-4xl font-semibold tracking-tight text-foreground", "darkShowcase": "bg-foreground text-background py-20", "headlineTight": "text-display font-semibold tracking-tight leading-tight text-foreground", "bodyRelaxed": "text-base leading-relaxed text-muted-foreground", "actionButton": "inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground pl-4 pr-2 py-2 text-sm font-medium border border-border", "quietButton": "inline-flex items-center rounded-md bg-card text-foreground px-3 py-2 text-sm font-medium border border-border hover:bg-muted", "tokenField": "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground", "sectionBand": "bg-muted py-16 border-y border-border", "creaseLabel": "inline-flex items-center border-l-4 border-primary pl-2 text-xs font-bold uppercase tracking-widest text-primary", "teamSheetRow": "flex items-center gap-4 py-3 border-b border-border"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-foreground",
+          "eyebrow": "text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-lg",
+          "title": "font-semibold tracking-tight"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-xs font-semibold uppercase tracking-wider"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "head": "text-xs font-semibold uppercase tracking-widest text-muted-foreground",
+          "row": "border-b border-border"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "header": "font-bold uppercase tracking-wider text-primary",
+          "day": "border border-border hover:bg-muted",
+          "today": "bg-primary text-primary-foreground"
+        }},
+        "gallery": {"variant": "grid", "parts": {"tile": "border border-border", "caption": "text-sm text-muted-foreground"}},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-card border-l-4 border-primary",
+          "weekday": "font-bold uppercase tracking-wider text-muted-foreground"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "text-xs font-bold uppercase tracking-widest text-muted-foreground",
+          "total": "font-bold tracking-tight text-primary",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "text-xs font-semibold uppercase tracking-widest text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:underline"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "chat": {"variant": "stacked", "parts": {"bubble": "bg-card border border-border", "sender": "font-bold text-primary"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted border border-border",
+          "card": "bg-card border border-border border-l-4 border-l-primary",
+          "columnTitle": "font-bold uppercase tracking-wider text-primary"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground",
+          "group": "font-bold uppercase text-foreground",
+          "today": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border border-border",
+          "itemTitle": "font-bold text-foreground",
+          "time": "text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-card text-foreground border-r border-border"}},
+        "attachments": {"variant": "dropzone"},
+        "tabs": {"variant": "pills"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8 py-12", "narrow": "max-w-3xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {
+      "MANAGER": "team-overview",
+      "COACH": "selection-board",
+      "PLAYER": "my-fixtures"
+    }},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button", "label": "Sign in"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-foreground text-background", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-6xl grid-cols-3 px-6 py-8 text-center", "children": [
+              {"el": "p", "class": "border-r border-background/30 text-2xl font-bold uppercase tracking-widest", "text": "Squad"},
+              {"el": "p", "class": "border-r border-background/30 text-2xl font-bold uppercase tracking-widest", "text": "Fixtures"},
+              {"el": "p", "class": "text-2xl font-bold uppercase tracking-widest", "text": "Selection"}
+            ]},
+            {"el": "p", "class": "border-t border-background/30 px-6 py-3 text-center text-xs opacity-80", "text": "Green Squad - Pakistan team management - Invitation only"}
+          ]}
+        ]
+      }},
+      "team": {"layout": "console", "access": "MANAGER|COACH|PLAYER", "basePath": "/team", "home": "team-overview", "menu": "team", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "variant": "panel", "label": "Green Squad", "children": [
+            {"el": "bell"},
+            {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button"}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-2", "children": [
+            {"el": "mobileNav", "menu": "team", "theme": true},
+            {"el": "brand", "variant": "inline"},
+            {"el": "bell"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "One squad. One team sheet."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "MANAGER|COACH|PLAYER", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "Shield"}],
+      "byRole": {"MANAGER": [{"label": "Your settings", "page": "settings", "icon": "SlidersHorizontal"}], "COACH": [{"label": "Your settings", "page": "settings", "icon": "ClipboardList"}], "PLAYER": [{"label": "Your settings", "page": "settings", "icon": "Shirt"}]}
+    }},
+    "footer": {"note": "© Green Squad"},
+    "menus": {"team": [
+      {"label": "Home", "items": [
+        {"label": "Team overview", "page": "team-overview", "icon": "Gauge", "roles": "MANAGER"},
+        {"label": "Squad selection", "page": "selection-board", "icon": "Kanban", "roles": "MANAGER|COACH", "badge": {"entity": "Selection", "states": ["PROPOSED"]}},
+        {"label": "My fixtures", "page": "my-fixtures", "icon": "Flag", "roles": "PLAYER"},
+        {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "Messages", "page": "messages", "icon": "MessagesSquare", "roles": "MANAGER|COACH"}
+      ]},
+      {"label": "Matches", "items": [
+        {"label": "Fixtures", "page": "fixtures", "icon": "Trophy"},
+        {"label": "Calendar", "page": "fixture-calendar", "icon": "CalendarDays"},
+        {"label": "Squad picks", "page": "selection-picks", "icon": "ListChecks", "roles": "MANAGER|COACH"}
+      ]},
+      {"label": "Squad", "items": [{"label": "Players", "page": "players", "icon": "Users"}]},
+      {"label": "Training", "items": [
+        {"label": "Sessions", "page": "training", "icon": "Dumbbell"},
+        {"label": "Attendance", "page": "attendance", "icon": "UserCheck", "roles": "MANAGER|COACH"}
+      ]},
+      {"label": "Team", "items": [{"label": "People", "page": "people", "icon": "UserCog", "roles": "MANAGER"}]}
+    ]},
+    "labels": {
+      "entities": {"Player": {"name": "Player", "plural": "Players", "icon": "Users"}, "Fixture": {"name": "Fixture", "plural": "Fixtures", "icon": "Trophy"}, "Selection": {"name": "Match squad", "plural": "Match squads", "icon": "ClipboardList"}, "SelectionPick": {"name": "Squad pick", "plural": "Squad picks", "icon": "ListChecks"}, "TrainingSession": {"name": "Training session", "plural": "Training sessions", "icon": "Dumbbell"}, "Attendance": {"name": "Attendance", "plural": "Attendance", "icon": "UserCheck"}},
+      "states": {
+        "playerFlow": {"AVAILABLE": {"text": "Available", "tone": "success", "icon": "CircleCheck"}, "INJURED": {"text": "Injured", "tone": "danger", "icon": "Bandage"}, "RESTED": {"text": "Resting", "tone": "warning", "icon": "BedDouble"}},
+        "fixtureFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "Flag"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "selectionFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "Pencil"}, "PROPOSED": {"text": "Proposed", "tone": "warning", "icon": "Send"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"}},
+        "trainingSessionFlow": {"PLANNED": {"text": "Planned", "tone": "info", "icon": "CalendarClock"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}, "CALLED_OFF": {"text": "Called off", "tone": "danger", "icon": "CircleX"}}
+      }
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "section", "class": "bg-primary text-primary-foreground p-10 md:p-16 flex flex-col justify-between gap-16", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "Trophy"},
+              {"el": "span", "class": "text-sm font-bold uppercase tracking-widest", "text": "Green Squad"}
+            ]},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "h1", "class": "text-display font-bold uppercase tracking-tight leading-none", "text": "One squad. One team sheet."},
+              {"el": "div", "class": "h-1 w-24 bg-primary-foreground"},
+              {"el": "use", "view": "battingOrder"},
+              {"el": "p", "class": "text-lg max-w-md", "text": "Squad, fixtures, training and match selection for the Pakistan side, kept in one place."}
+            ]},
+            {"el": "p", "class": "text-sm", "text": "New here? Accounts are created by invitation from the team manager."}
+          ]},
+          {"el": "section", "class": "bg-background p-8 md:p-16 flex flex-col justify-center gap-10", "children": [
+            {"el": "div", "class": "max-w-md w-full space-y-6", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-bold uppercase tracking-tight text-foreground", "text": "Sign in to Green Squad"},
+                {"el": "p", "class": "@bodyRelaxed", "text": "Manager, coaches and players enter their email and password to reach their home page."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@actionButton", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "div", "class": "border-t border-border pt-6 space-y-2", "children": [
+                {"el": "h3", "class": "@creaseLabel", "text": "Joining the squad"},
+                {"el": "p", "class": "@bodyRelaxed", "text": "There is no sign-up. The team manager creates your account and sends an invite email, so if you are new, wait for your invite."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "team-overview", "surface": "team", "path": "/team", "title": "Team overview", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 mb-8", "children": [
+          {"el": "h1", "class": "text-display font-bold uppercase tracking-tight text-foreground", "text": "Team overview"},
+          {"el": "use", "view": "creaseMark"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7 space-y-10", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 1},
+              "as": "f",
+              "empty": [
+                {"el": "emptyState", "icon": "Trophy", "title": "No fixture on the calendar", "text": "Schedule the next match to see it here.", "action": {"label": "Add fixture", "to": "fixture-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "band", "tone": "ink", "pad": "lg", "width": "full", "label": "Next match", "children": [
+                  {"el": "p", "class": "@creaseLabel text-xs font-bold uppercase tracking-widest", "text": "Next match · {$f.reference}"},
+                  {"el": "h2", "class": "text-display font-bold uppercase tracking-tight mt-4", "text": "{$f.opponent}"},
+                  {"el": "p", "class": "text-title font-semibold mt-2", "text": "{$f.format} · {$f.venue}"},
+                  {"el": "p", "class": "text-lede mt-2", "text": "{datetime:$f.startsAt}"},
+                  {"el": "div", "class": "mt-6", "children": [
+                    {"el": "countdown", "to": "$f.startsAt", "prefix": "Starts in", "variant": "clock", "doneText": "Under way"}
+                  ]},
+                  {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+                    {"el": "a", "class": "@quietButton", "to": {"page": "fixture", "params": {"id": "$f.id"}}, "text": "Open fixture"},
+                    {"el": "a", "class": "@quietButton", "to": "fixture-new", "text": "Add fixture"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4 mb-2", "children": [
+                {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Training ahead"},
+                {"el": "a", "class": "@quietButton", "to": "training-new", "text": "Plan training"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "TrainingSession", "filter": {"state": ["PLANNED"]}, "sort": "startsAt:asc", "limit": 8},
+                "as": "t",
+                "groupBy": {"day": "startsAt"},
+                "empty": [
+                  {"el": "p", "class": "@bodyRelaxed py-4", "text": "No sessions planned. Plan the next one and players will see it."}
+                ],
+                "children": [
+                  {"el": "p", "class": "@labelPlate pt-5 pb-1", "text": "{weekday:$t.date} · {day:$t.date}"},
+                  {"el": "each", "source": "$t.items", "as": "s", "children": [
+                    {"el": "a", "class": "@teamSheetRow", "to": {"page": "training-session", "params": {"id": "$s.id"}}, "children": [
+                      {"el": "time", "class": "text-xl font-bold tabular-nums w-20", "text": "{time:$s.startsAt}"},
+                      {"el": "span", "class": "flex-1", "children": [
+                        {"el": "strong", "text": "{$s.title}"},
+                        {"el": "small", "class": "block text-muted-foreground", "text": "{$s.venue} · {$s.focus} · {plural:$s.durationMinutes|# min|# min}"}
+                      ]}
+                    ]}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "text-sm text-muted-foreground underline", "to": "training", "text": "All training sessions"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-5 space-y-10", "children": [
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Squads to approve"},
+                {"el": "use", "view": "battingOrder"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "Selection", "filter": {"state": ["PROPOSED"]}, "sort": "proposedAt:asc", "limit": 6},
+                "as": "q",
+                "empty": [
+                  {"el": "p", "class": "@bodyRelaxed py-4", "text": "Nothing waiting. Squads coaches propose will land here."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "selection", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$q.fixture.reference}"},
+                      {"el": "small", "class": "block text-muted-foreground", "text": "Squad {$q.reference}"},
+                      {"el": "small", "class": "block text-muted-foreground", "text": "Captain {$q.captain.fullName}"}
+                    ]},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{relative:$q.proposedAt}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "text-sm text-muted-foreground underline", "to": "selection-board", "text": "Open squad selection"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Injured"},
+              {"el": "each", "source": {"entity": "Player", "filter": {"state": ["INJURED"]}, "sort": "injuredAt:desc", "limit": 6}, "as": "p", "empty": [{"el": "p", "class": "@bodyRelaxed py-4", "text": "No one is injured right now."}], "children": [
+                {"el": "a", "class": "@teamSheetRow", "to": {"page": "player", "params": {"id": "$p.id"}}, "children": [
+                  {"el": "span", "class": "text-2xl font-bold tabular-nums w-10", "text": "{$p.shirtNumber}"},
+                  {"el": "span", "class": "flex-1", "children": [
+                    {"el": "strong", "text": "{$p.fullName}"},
+                    {"el": "small", "class": "block text-muted-foreground", "text": "{$p.playingRole} · since {date:$p.injuredAt}"},
+                    {"el": "small", "class": "block text-muted-foreground", "text": "{$p.stateNote}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "class": "text-sm text-muted-foreground underline", "to": "players", "text": "Whole squad"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "selection-board", "surface": "team", "path": "/team/selection", "title": "Squad selection", "roles": "COACH|MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "creaseMark"},
+          {"el": "pageHeader", "eyebrow": "Today", "title": "Squad selection", "lead": "Match squads by stage. Open one to keep picking, or start a new squad.", "actions": [{"label": "New match squad", "to": "selection-new", "icon": "Plus"}]}
+        ]},
+        {"el": "section", "class": "grid md:grid-cols-3 gap-8 py-8 border-b border-border", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Next match"},
+            {"el": "each", "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 1}, "as": "f", "empty": [{"el": "p", "class": "@bodyRelaxed", "text": "No match is scheduled. Add a fixture to start a squad."}], "children": [
+              {"el": "a", "to": {"page": "fixture", "params": {"id": "$f.id"}}, "class": "block py-3", "children": [
+                {"el": "span", "class": "block @headlineTight uppercase", "text": "{$f.opponent}"},
+                {"el": "span", "class": "block text-lg text-foreground", "text": "{$f.format} · {$f.venue}"},
+                {"el": "span", "class": "block @bodyRelaxed", "text": "{datetime:$f.startsAt}"},
+                {"el": "countdown", "to": "$f.startsAt", "prefix": "Starts in", "variant": "pill", "doneText": "Under way"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Training next"},
+            {"el": "each", "source": {"entity": "TrainingSession", "filter": {"state": ["PLANNED"]}, "sort": "startsAt:asc", "limit": 3}, "as": "t", "empty": [{"el": "p", "class": "@bodyRelaxed", "text": "No sessions planned."}], "children": [
+              {"el": "a", "to": {"page": "training-session", "params": {"id": "$t.id"}}, "class": "@teamSheetRow", "children": [
+                {"el": "span", "class": "text-sm font-bold tabular-nums w-24", "text": "{time:$t.startsAt}"},
+                {"el": "span", "class": "text-sm", "text": "{$t.title}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "py-8", "children": [
+          {"el": "board", "variant": "lanes", "source": {"entity": "Selection"}, "as": "p", "title": "{$p.reference}", "subtitle": "{$p.fixture.reference}", "person": "$p.captain.fullName", "to": {"page": "selection", "params": {"id": "$p.id"}}, "live": 20}
+        ]}
+      ]},
+      {"id": "my-fixtures", "surface": "team", "path": "/team/my-fixtures", "title": "My fixtures", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "creaseMark"},
+          {"el": "pageHeader", "eyebrow": "Today", "title": "My fixtures", "lead": "Your matches and training in time order. Squad approvals arrive in your inbox."}
+        ]},
+        {"el": "section", "class": "py-8 border-b border-border", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Upcoming matches"},
+            {"el": "a", "to": "fixture-calendar", "class": "@quietButton", "text": "Open calendar"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 6},
+            "as": "f",
+            "empty": [
+              {"el": "p", "class": "@bodyRelaxed py-4", "text": "No matches scheduled yet. Check back after the manager adds fixtures."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "fixture", "params": {"id": "$f.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "class": "block", "children": [
+                  {"el": "span", "class": "block text-2xl font-bold uppercase tracking-tight", "text": "{$f.opponent}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$f.format} · {$f.venue} · {datetime:$f.startsAt}"}
+                ]},
+                {"el": "countdown", "to": "$f.startsAt", "variant": "pill", "doneText": "Under way"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "py-8 border-b border-border", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "Upcoming training"},
+          {"el": "each", "source": {"entity": "TrainingSession", "filter": {"state": ["PLANNED"]}, "sort": "startsAt:asc", "limit": 6}, "as": "t", "empty": [{"el": "p", "class": "@bodyRelaxed py-4", "text": "No training planned right now."}], "children": [
+            {"el": "a", "to": {"page": "training-session", "params": {"id": "$t.id"}}, "class": "@teamSheetRow", "children": [
+              {"el": "span", "class": "text-sm font-bold tabular-nums w-40", "text": "{datetime:$t.startsAt}"},
+              {"el": "span", "class": "flex-1", "text": "{$t.title} · {$t.focus}"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$t.venue} · {$t.durationMinutes} min"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "py-8", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Recent results"},
+            {"el": "a", "to": "fixtures", "class": "text-sm text-primary underline", "text": "All fixtures"}
+          ]},
+          {"el": "each", "source": {"entity": "Fixture", "filter": {"state": ["COMPLETED"]}, "sort": "startsAt:desc", "limit": 4}, "as": "f", "empty": [{"el": "p", "class": "@bodyRelaxed py-4", "text": "No results recorded yet."}], "children": [
+            {"el": "a", "to": {"page": "fixture", "params": {"id": "$f.id"}}, "class": "@ruledRow", "children": [
+              {"el": "span", "class": "block", "children": [
+                {"el": "span", "class": "block font-semibold uppercase", "text": "{$f.opponent} · {$f.format}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{date:$f.startsAt} · {$f.scoreSummary}"}
+              ]},
+              {"el": "span", "class": "text-lg font-bold tabular-nums", "text": "{$f.result}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "players", "surface": "team", "path": "/team/players", "title": "Players", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The national squad with roles, styles and availability", "actions": [{"label": "New player", "to": "player-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Player",
+          "titleField": "fullName",
+          "fields": ["shirtNumber", "playingRole", "battingStyle"],
+          "image": "photo",
+          "rowLink": {"page": "player"}
+        }}
+      ]},
+      {"id": "player", "surface": "team", "path": "/team/players/[id]", "title": "Player profile", "layout": "wide", "load": {"r": {"entity": "Player", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "players", "label": "Players"},
+          "title": "{$page.r.fullName}",
+          "lead": "Details, availability and training record",
+          "actions": [
+            {"label": "Edit", "to": {"page": "player-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "playerFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "playerFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "attendances",
+                "columns": ["session", "attended"],
+                "title": "Attendances"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+              {"el": "block", "block": {"type": "record", "record": "r"}},
+              {"el": "attachments", "record": "$page.r"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "player-new", "surface": "team", "path": "/team/players/new", "title": "Add player", "roles": "MANAGER|COACH", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "players", "label": "Players"}, "lead": "Add a member of the squad"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Player",
+            "mode": "create",
+            "fields": ["fullName", "email", "shirtNumber", "dateOfBirth", "playingRole", "battingStyle", "bowlingStyle", "photo"],
+            "onSuccess": {"page": "players"}
+          }}
+        ]}
+      ]},
+      {"id": "player-edit", "surface": "team", "path": "/team/players/[id]/edit", "title": "Edit player", "roles": "MANAGER|COACH", "layout": "narrow", "load": {"r": {"entity": "Player", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "players", "label": "Players"}, "lead": "Update this player's details"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Player",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["fullName", "email", "shirtNumber", "dateOfBirth", "playingRole", "battingStyle", "bowlingStyle", "photo"],
+            "onSuccess": {"page": "players"}
+          }}
+        ]}
+      ]},
+      {"id": "fixtures", "surface": "team", "path": "/team/fixtures", "title": "Fixtures", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every match, upcoming and played", "actions": [{"label": "New fixture", "to": "fixture-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Fixture",
+          "titleField": "reference",
+          "fields": ["opponent", "format", "startsAt"],
+          "rowLink": {"page": "fixture"},
+          "sort": "startsAt:desc"
+        }}
+      ]},
+      {"id": "fixture", "surface": "team", "path": "/team/fixtures/[id]", "title": "Fixture", "layout": "wide", "load": {"r": {"entity": "Fixture", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "my-fixtures", "label": "My fixtures"},
+          "title": "{$page.r.reference}",
+          "lead": "Match details, result and squad",
+          "actions": [
+            {"label": "Edit", "to": {"page": "fixture-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "fixtureFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "fixtureFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "selections",
+                "columns": ["reference", "captain", "state"],
+                "title": "Selections"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "fixture-new", "surface": "team", "path": "/team/fixtures/new", "title": "Add fixture", "roles": "MANAGER|COACH", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "my-fixtures", "label": "My fixtures"}, "lead": "Schedule the next match"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Fixture",
+            "mode": "create",
+            "fields": ["opponent", "format", "startsAt", "venue", "result", "scoreSummary", "squadSize"],
+            "onSuccess": {"page": "my-fixtures"}
+          }}
+        ]}
+      ]},
+      {"id": "fixture-edit", "surface": "team", "path": "/team/fixtures/[id]/edit", "title": "Edit fixture", "roles": "MANAGER|COACH", "layout": "narrow", "load": {"r": {"entity": "Fixture", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "my-fixtures", "label": "My fixtures"}, "lead": "Update this match"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Fixture",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["opponent", "format", "startsAt", "venue", "result", "scoreSummary", "squadSize"],
+            "onSuccess": {"page": "my-fixtures"}
+          }}
+        ]}
+      ]},
+      {"id": "fixture-calendar", "surface": "team", "path": "/team/calendar", "title": "Fixture calendar", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Fixture calendar", "lead": "Matches and training sessions together. Open any entry to reach its record.", "children": [{"el": "use", "view": "creaseMark"}]},
+        {"el": "div", "class": "flex flex-wrap gap-3 mb-6", "children": [
+          {"el": "a", "to": "fixture-new", "roles": "MANAGER|COACH", "class": "@actionButton", "text": "Add fixture"},
+          {"el": "a", "to": "training-new", "roles": "MANAGER|COACH", "class": "@quietButton", "text": "Plan training"}
+        ]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Matches and training calendar"},
+          {"el": "schedule", "variant": "grid", "view": "month", "source": {"entity": "Fixture", "limit": 100}, "start": "startsAt", "minutes": 240, "as": "f", "title": "{$f.opponent} · {$f.format}", "subtitle": "{$f.venue}", "to": {"page": "fixture", "params": {"id": "$f.id"}}, "live": 60}
+        ]},
+        {"el": "section", "class": "@sectionBand mt-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Training sessions in this period"},
+          {"el": "schedule", "variant": "agenda", "view": "week", "source": {"entity": "TrainingSession", "limit": 100}, "start": "startsAt", "minutes": 90, "as": "t", "title": "{$t.title} · {$t.focus}", "subtitle": "{$t.venue} · {$t.durationMinutes} min", "to": {"page": "training-session", "params": {"id": "$t.id"}}, "live": 60}
+        ]}
+      ]},
+      {"id": "selection", "surface": "team", "path": "/team/selection/[id]", "title": "Match squad {$page.sel.reference}", "roles": "MANAGER|COACH", "layout": "wide", "load": {"sel": {"entity": "Selection", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "children": [
+          {"el": "a", "to": "selection-board", "class": "text-sm underline", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Squad selection"]},
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 mt-4", "children": [
+            {"el": "div", "children": [
+              {"el": "each", "source": {"entity": "Fixture", "limit": 100}, "as": "f", "children": [
+                {"el": "div", "when": {"$f.id": "$page.sel.fixture.id"}, "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$page.sel.reference} · {$f.format}"},
+                  {"el": "h1", "class": "text-display font-bold uppercase tracking-tight", "text": "{$f.opponent}"},
+                  {"el": "use", "view": "creaseMark"},
+                  {"el": "p", "class": "mt-3 text-lede", "text": "{$f.venue} · {datetime:$f.startsAt}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+              {"el": "status", "value": "$page.sel.state", "size": "lg"},
+              {"el": "p", "class": "text-sm", "when": {"$page.sel.captain": {"isNull": false}}, "text": "Captain: {$page.sel.captain.fullName}"},
+              {"el": "a", "to": {"page": "fixture", "params": {"id": "$page.sel.fixture.id"}}, "class": "text-sm underline", "text": "Open the fixture"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-3 py-12", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Squad history"},
+            {"el": "p", "class": "@bodyRelaxed mb-6", "text": "Proposed by the coach, then approved by the manager or sent back with a note."},
+            {"el": "block", "block": {"type": "timeline", "record": "sel", "workflow": "selectionFlow"}},
+            {"el": "p", "when": {"$page.sel.notes": {"isNull": false}}, "class": "@whisperSurface p-4 mt-6 text-sm", "text": "Notes: {$page.sel.notes}"},
+            {"el": "p", "when": {"$page.sel.stateNote": {"isNull": false}}, "class": "@whisperSurface p-4 mt-4 text-sm", "text": "Last note: {$page.sel.stateNote}"}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@labelPlate mb-3", "text": "Squad decisions"},
+            {"el": "div", "class": "@whisperSurface p-4", "children": [
+              {"el": "block", "block": {"type": "workflowActions", "record": "sel", "workflow": "selectionFlow"}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "pb-12", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 mb-2", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Picked players"},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "to": "pick-new", "class": "@actionButton", "children": [{"el": "icon", "icon": "Plus"}, "Pick a player"]},
+              {"el": "a", "to": "selection-picks", "class": "@quietButton", "text": "All squad picks"}
+            ]}
+          ]},
+          {"el": "use", "view": "battingOrder"},
+          {
+            "el": "each",
+            "source": {"entity": "SelectionPick", "filter": {"where": {"selection": "$page.sel"}}, "sort": "battingPosition:asc", "limit": 30},
+            "as": "p",
+            "empty": [
+              {"el": "p", "class": "@bodyRelaxed py-6", "text": "No players picked yet. Pick a player to start the batting order; a squad can't be proposed without one."}
+            ],
+            "children": [
+              {"el": "div", "class": "@teamSheetRow", "children": [
+                {"el": "span", "class": "text-4xl font-bold tabular-nums w-14", "text": "{$p.battingPosition}"},
+                {"el": "a", "to": {"page": "player", "params": {"id": "$p.player.id"}}, "class": "flex-1", "children": [{"el": "strong", "class": "text-lg uppercase", "text": "{$p.player.fullName}"}]},
+                {"el": "span", "class": "@labelPlate", "text": "{$p.pickRole}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "pb-12", "children": [
+          {"el": "div", "class": "flex items-center justify-between mb-4", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Discussion"},
+            {"el": "a", "to": "messages", "class": "@quietButton", "text": "All messages"}
+          ]},
+          {"el": "chat", "record": "$page.sel", "title": "Talk this squad through"}
+        ]}
+      ]},
+      {"id": "selection-new", "surface": "team", "path": "/team/selection/new", "title": "New match squad", "roles": "MANAGER|COACH", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "selection-board", "label": "Squad selection"}, "lead": "Start a squad for a fixture"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Selection",
+            "mode": "create",
+            "fields": ["fixture", "captain", "notes"],
+            "onSuccess": {"page": "selection-board"}
+          }}
+        ]}
+      ]},
+      {"id": "selection-picks", "surface": "team", "path": "/team/picks", "title": "Squad picks", "roles": "MANAGER|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is picked, and where they bat", "actions": [{"label": "New selection pick", "to": "pick-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "SelectionPick",
+          "titleField": "reference",
+          "fields": ["selection", "player", "battingPosition"]
+        }}
+      ]},
+      {"id": "pick-new", "surface": "team", "path": "/team/picks/new", "title": "Pick a player", "roles": "MANAGER|COACH", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "selection-picks", "label": "Squad picks"}},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "SelectionPick",
+            "mode": "create",
+            "fields": ["selection", "player", "battingPosition", "pickRole"],
+            "onSuccess": {"page": "selection-picks"}
+          }}
+        ]}
+      ]},
+      {"id": "training", "surface": "team", "path": "/team/training", "title": "Training", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every practice, camp and fitness session", "actions": [{"label": "New training session", "to": "training-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "TrainingSession",
+          "titleField": "reference",
+          "fields": ["title", "startsAt", "focus"],
+          "rowLink": {"page": "training-session"},
+          "sort": "startsAt:desc"
+        }}
+      ]},
+      {"id": "training-session", "surface": "team", "path": "/team/training/[id]", "title": "Training session", "layout": "wide", "load": {"r": {"entity": "TrainingSession", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "training", "label": "Training"}, "title": "{$page.r.title}", "lead": "Plan, state and attendance for one session", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "trainingSessionFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "trainingSessionFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "attendances",
+                "columns": ["player", "attended"],
+                "title": "Attendances"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "training-new", "surface": "team", "path": "/team/training/new", "title": "Plan training", "roles": "MANAGER|COACH", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "training", "label": "Training"}, "lead": "Plan a practice, camp or fitness session"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "TrainingSession",
+            "mode": "create",
+            "fields": ["title", "startsAt", "durationMinutes", "venue", "focus", "plan"],
+            "onSuccess": {"page": "training"}
+          }}
+        ]}
+      ]},
+      {"id": "attendance", "surface": "team", "path": "/team/attendance", "title": "Attendance", "roles": "MANAGER|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Attendance across all training sessions", "actions": [{"label": "New attendance", "to": "attendance-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Attendance",
+          "titleField": "reference",
+          "fields": ["session", "player", "attended"]
+        }}
+      ]},
+      {"id": "attendance-new", "surface": "team", "path": "/team/attendance/new", "title": "Mark attendance", "roles": "MANAGER|COACH", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "attendance", "label": "Attendance"}},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Attendance",
+            "mode": "create",
+            "fields": ["session", "player", "attended"],
+            "onSuccess": {"page": "attendance"}
+          }}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "team", "path": "/team/inbox", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "messages", "surface": "team", "path": "/team/messages", "title": "Messages", "roles": "MANAGER|COACH", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "settings", "surface": "team", "path": "/team/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your name, email and password, two-step sign-in, signed-in devices and closing your account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@labelPlate mb-3", "text": "Signed-in devices"},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "p", "class": "@bodyRelaxed mt-8", "children": [
+          "Looking for updates on squads and training? ",
+          {"el": "a", "to": "inbox", "class": "underline", "text": "Open your inbox"}
+        ]}
+      ]},
+      {"id": "people", "surface": "team", "path": "/team/people", "title": "People", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "creaseMark"},
+          {"el": "pageHeader", "eyebrow": "Team", "title": "People", "lead": "Who can sign in to Green Squad, and who has been invited but not yet joined."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 flex-wrap", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Coaches and players with accounts"},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "to": "players", "class": "@quietButton", "text": "See the squad"},
+              {"el": "a", "to": "settings", "class": "@quietButton", "text": "Your settings"}
+            ]}
+          ]},
+          {"el": "p", "class": "@bodyRelaxed mt-2 mb-4", "text": "Change a role, pause an account, send a reset link or sign someone out everywhere."},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "hr", "class": "my-10 border-border"},
+        {"el": "section", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 flex-wrap", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Invitations"},
+            {"el": "a", "to": "player-new", "class": "@actionButton", "text": "Add a player record"}
+          ]},
+          {"el": "p", "class": "@bodyRelaxed mt-2", "text": "Invite a coach or player by email from the account list above. Invitations that have not been accepted wait there until they are used or withdrawn."}
+        ]}
+      ]}
+    ],
+    "views": {
+      "creaseMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 28, "x2": 88, "y2": 28, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 8, "y1": 68, "x2": 88, "y2": 68, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 36, "y1": 28, "x2": 36, "y2": 68, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 60, "y1": 28, "x2": 60, "y2": 68, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 42, "y1": 18, "x2": 42, "y2": 28, "stroke": "primary", "strokeWidth": 3},
+          {"kind": "line", "x1": 48, "y1": 18, "x2": 48, "y2": 28, "stroke": "primary", "strokeWidth": 3},
+          {"kind": "line", "x1": 54, "y1": 18, "x2": 54, "y2": 28, "stroke": "primary", "strokeWidth": 3}
+        ]}
+      ],
+      "battingOrder": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 12, "y": 36, "width": 72, "height": 24, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 36, "y1": 36, "x2": 36, "y2": 60, "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 12, "y": 36, "width": 24, "height": 24, "fill": "primary", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 44, "y1": 48, "x2": 76, "y2": 48, "stroke": "border", "strokeWidth": 2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-3xl px-6 py-24", "children": [
+        {"el": "p", "class": "@creaseLabel", "text": "Out of the ground"},
+        {"el": "h1", "class": "@headlineTight mt-4 uppercase", "text": "No such page on this pitch"},
+        {"el": "p", "class": "@bodyRelaxed mt-4", "text": "The link may be old, or the page was never on the team sheet. Head back to sign in and pick up from there."},
+        {"el": "a", "to": "sign-in", "class": "@actionButton mt-8", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

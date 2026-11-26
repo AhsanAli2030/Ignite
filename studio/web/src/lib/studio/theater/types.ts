@@ -46,6 +46,8 @@ export type Milestones = {
   /** The site map's frame: the first plan of every page. */
   frame: number | null;
   mapsDone: number | null;
+  /** The first mapper set to work on the site map (its `build.agent` `map-*` working): the crew's first arrival, where there is one. */
+  firstMapper: number | null;
   firstWriter: number | null;
   firstShot: number | null;
   allPagesReady: number | null;
@@ -101,6 +103,8 @@ export type Sizes = {
   people: string[];
   /** The tiles the board draws in when the site map takes the stage (its pages and an area's header and footer), for the reveal's pace. */
   tiles?: number;
+  /** The site map's pages in the board's reading order (area after area): pages that turn ready together are shown ready one after another in it. */
+  order?: string[];
 };
 
 export type Reveal = { id: string; at: number };
@@ -120,16 +124,24 @@ export type RevealPlan = {
 export type BeatMode = 'performed' | 'live' | 'hold' | 'cut-in';
 export type Beat = { scene: SceneKey; start: number; end: number; mode: BeatMode };
 /**
- * The Pages Studio's part of the film, on the same clock (director.ts `introOf`): the studio takes the stage (`sitemap`, the canvas's film over), the board's
- * areas draw in once the site map has landed (`boardAt`), its tiles one after another `step` ms apart (each Drafted, then a sweep of Mapping, then where it
- * really is), the reveal over (`revealEnd`); one character becomes the crew (`burstAt`); the pages scene (`pages`), where each page finished meanwhile is
- * shown ready at its own moment (`released`, one after another); the launch scene (`launch`) and the end card (`end`). Null: not yet known.
+ * The Pages Studio's part of the film, on the same clock (schedule.ts `introOf`): the studio takes the stage (`sitemap`, the canvas's film over), the board's
+ * areas draw in once the site map has landed (`boardAt`), its tiles one after another `step` ms apart (each Drafted, then where it was as the site map
+ * landed: `landed`), the reveal over (`revealEnd`). From then the board plays what the build did meanwhile `k` times as fast (schedule.ts `presentAt`), until
+ * it meets the build (`caught`): live from then. One character becomes the crew (`burstAt`: the first of it, a mapper or a writer, as the board shows it); the
+ * pages scene (`pages`: the first writer at work); each page shown ready at its own moment (`released`, one after another where several turned ready at
+ * once); the launch scene (`launch`) and the end card (`end`). Null: not yet known.
  */
 export type Intro = {
   sitemap: number;
   boardAt: number | null;
   step: number;
   revealEnd: number | null;
+  /** When the site map landed (ms since the Approve): the board shows the build as it was then until it is whole. */
+  landed: number | null;
+  /** How many times as fast the board plays what the build did meanwhile, until `caught` (2 to 8). */
+  k: number;
+  /** When the board meets the build (the presentation clock is the film's from then); a stop meets it at once. */
+  caught: number | null;
   burstAt: number | null;
   pages: number | null;
   released: Record<string, number>;
@@ -160,4 +172,11 @@ export type Frame = {
   accent: boolean;
   /** The database while its scenes play (the database, then the demo data); null otherwise, and for a run that never tells its database. */
   db: DbFrame | null;
+  /**
+   * The canvas's scene the stage holds on (its camera, its picture) once the canvas's film is over and the site map has nothing to show yet: the board is
+   * never shown empty (2026-11-26 film plan §A.1). Null otherwise.
+   */
+  hold: SceneKey | null;
+  /** The Pages Studio's presentation clock (schedule.ts `presentAt`): the moment of the build the board shows now; `t` once it has met the build. */
+  at: number;
 };

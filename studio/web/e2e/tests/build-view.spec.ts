@@ -634,7 +634,7 @@ test.describe('the canvas', () => {
   test('Watch the build replays the run from its database, into the Pages Studio, and Done watching goes back', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
-    await page.getByRole('button', { name: 'Watch the build' }).first().click();   // on the ready card
+    await page.getByRole('button', { name: 'Watch the build' }).first().click();   // in the head, once live
     await expect.poll(() => params(page).watch ?? '').toMatch(/\S/);
     await expect(scene(page, 'Database').getByRole('button')).toHaveAttribute('aria-current', 'step', { timeout: 10_000 });   // the first scene of the replay, on the canvas
     await expect(rail(page).locator('[aria-current="step"]')).toHaveCount(1);

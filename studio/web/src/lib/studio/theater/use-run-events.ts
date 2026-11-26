@@ -104,7 +104,12 @@ export function useRunEvents(run: RunJobs | null): RunEvents | null {
         skew.current = skew.current ? Math.min(skew.current, Date.now() - at) : Date.now() - at;
         const d = drafts.current;
         if (e.type === 'build.draft') drafts.current = { ...d, pages: { ...d.pages, [e.page]: { sketch: e.sketch, writer: e.writer, at } } };
-        else if (e.type === 'spec.draft' && e.kind === 'screens') drafts.current = { ...d, screens: Array.isArray(e.value) ? (e.value as ScreenPage[]) : d.screens };
+        else if (e.type === 'spec.draft' && e.kind === 'screens') {
+          // a planner that starts its site map over streams a short list again: the board keeps the longer one it was showing until the new one
+          // reaches it (or the site map itself lands), so pages never vanish from it (petalroute, 2026-11-26: 37 drafted pages, then 2)
+          const next = Array.isArray(e.value) ? (e.value as ScreenPage[]) : d.screens;
+          drafts.current = { ...d, screens: next && d.screens && next.length < d.screens.length ? d.screens : next };
+        }
         else if (e.type === 'spec.draft' && e.kind === 'look') drafts.current = { ...d, look: e.value as DesignTokens };
         else if (e.type === 'spec.thinking') drafts.current = { ...d, thinking: e.text };
         else return;

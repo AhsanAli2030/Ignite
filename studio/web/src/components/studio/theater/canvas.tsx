@@ -85,6 +85,7 @@ import type { PageDraft, RegionKey } from '@/lib/studio/theater/types';
 import { REGION_TITLE, ROWS, layoutWorld, worldShape, type Rect, type World, type WorldEdge, type WorldInput, type WorldNode } from '@/lib/studio/theater/world';
 import { cn } from '@/lib/utils';
 import { buildEdgeTypes, buildNodeTypes } from './build-nodes';
+import { appVars } from './brand-mark';
 import { filmNodeTypes } from './film-nodes';
 import { Lights, PiecePopover, pieceOf } from './inspect';
 import { edgeTypes, nodeTypes, tokenSpan } from './nodes';
@@ -379,7 +380,7 @@ function itemOf(world: World, n: WorldNode): Rect {
   const r = { x: n.position.x - 60, y: n.position.y - 60, width: n.width + 120, height: n.height + 120 };
   const under = (x: Rect, band: number) => n.position.x >= x.x && n.position.x < x.x + x.width && n.position.y >= x.y && n.position.y - x.y <= band + 1;
   // (a region's heading band: a film region's as tall as its eyebrow, its title and its line, world.ts `bandOf`; any other's `REGION_TITLE`)
-  const g = world.nodes.flatMap((x) => (x.type === 'region' ? [{ x: x.position.x, y: x.position.y, width: x.width, height: x.height, band: x.data.eyebrow ? bandOf(x.data.line ?? '', x.width - 96) + 8 : REGION_TITLE }] : [])).find((x) => under(x, x.band))
+  const g = world.nodes.flatMap((x) => (x.type === 'region' ? [{ x: x.position.x, y: x.position.y, width: x.width, height: x.height, band: x.data.eyebrow ? bandOf(x.data.line ?? '', x.width - 96, x.data.title) + 8 : REGION_TITLE }] : [])).find((x) => under(x, x.band))
     ?? world.nodes.flatMap((x) => (x.type === 'lane' && x.id !== n.id && `module:${x.data.key.slice(5)}` !== keyOf(n) ? [{ x: x.position.x, y: x.position.y, width: x.width, height: x.height, band: x.data.head + LANE_PAD }] : [])).find((x) => under(x, x.band));
   return g ? { ...r, y: g.y, height: r.y + r.height - g.y } : r;
 }
@@ -587,8 +588,8 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, ke
       data-accent={live?.accent ? 'app' : 'studio'}
       data-fitted={fitted || undefined}
       data-motion={reduced ? 'reduce' : undefined}
-      // (the film's staggers, lib/studio/brief/stage.ts `PACE`)
-      style={{ ...paceVars, ['--app-primary' as string]: (resolvedTheme === 'dark' ? design?.dark?.primary : undefined) ?? design?.colors.primary ?? undefined }}
+      // (the film's staggers, lib/studio/brief/stage.ts `PACE`; the app's look as `--app-*`, in Studio's theme: ./brand-mark.tsx `appVars`)
+      style={{ ...paceVars, ...appVars(design, resolvedTheme === 'dark') }}
     >
       {world ? (
         <ReactFlow

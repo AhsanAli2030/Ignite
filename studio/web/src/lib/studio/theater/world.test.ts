@@ -123,6 +123,17 @@ describe('the world is laid out without a box over another', () => {
       expect(all.nodes.filter((n) => n.type === 'machine' && n.data.caption)).toEqual([]);
     });
 
+    test(`${name}: the people as profiles, three a row about 350 wide, their scene titled with the app's name and who it is for`, async () => {
+      const i = input();
+      const three = { ...i, brief: { ...i.brief!, roles: i.brief!.roles.slice(0, 3) } };
+      const w = await layoutWorld({ ...three, regions: FILM });
+      expect(w.nodes.filter((n) => n.type === 'role').map((n) => n.width)).toEqual([352, 352, 352]);
+      const region = w.nodes.find((n) => n.type === 'region' && n.data.region === 'roles');
+      expect(region?.type === 'region' && region.data.title).toBe(`Who uses ${filmOf(three.brief, three.spec, three.name).intro.name}`);
+      // (its line: how many kinds of people, and who the app is for in the Brief's words)
+      expect(region?.type === 'region' && region.data.line?.startsWith('3 kinds of people')).toBe(true);
+    });
+
     test(`${name}: on a phone the film's scenes are one under another, 600 wide, and a phone keeps nothing of a wide layout`, async () => {
       const wide = await layoutWorld({ ...input(), regions: FILM });
       const w = await layoutWorld({ ...input(), regions: FILM, narrow: true }, wide.reserve);

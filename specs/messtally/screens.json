@@ -1,0 +1,1672 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to MessMate with email and password; members can reach sign-up from here",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to MessMate",
+            "intent": "Enter email and password to reach your home page.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "email"
+              ]
+            }
+          },
+          {
+            "id": "new-member",
+            "title": "New to the mess?",
+            "intent": "Members without an account go on to register themselves.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the mess",
+      "kind": "auth",
+      "about": "Members register themselves with name, email, room or unit and diet notes",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join the mess",
+            "intent": "A new member enters their name, email, room or unit and any diet notes to register.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone",
+                "roomNumber",
+                "dietNote"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "manage",
+      "path": "/manage",
+      "title": "Mess today",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Today's expected headcount very large, with breakfast, lunch and dinner stubs showing skips and cutoff, then an agenda of meals still to publish and unpaid bills each with its next button",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-headcount",
+            "title": "Today's headcount",
+            "intent": "See at a glance how many people are expected to eat today, shown very large.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "date",
+                "headcount"
+              ],
+              "filter": "today's meals, summed into one expected headcount"
+            }
+          },
+          {
+            "id": "todays-meals",
+            "title": "Breakfast, lunch and dinner",
+            "intent": "Check each of today's meals as a stub with its skips and cutoff, and open one to publish or close it.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "mealType",
+                "dishes",
+                "headcount",
+                "cutoffAt",
+                "price"
+              ],
+              "filter": "today's meals, in order breakfast, lunch, dinner"
+            },
+            "actions": [
+              "publish",
+              "close"
+            ],
+            "links": [
+              "manager-meal",
+              "manager-menu"
+            ]
+          },
+          {
+            "id": "meals-to-publish",
+            "title": "Meals still to publish",
+            "intent": "Work through upcoming meals that are still drafts, each with its publish button.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "reference",
+                "date",
+                "mealType",
+                "dishes",
+                "cutoffAt"
+              ],
+              "filter": "draft meals from today onward, by date"
+            },
+            "actions": [
+              "publish"
+            ],
+            "links": [
+              "manager-meal",
+              "manager-meal-new",
+              "manager-menu"
+            ]
+          },
+          {
+            "id": "unpaid-bills",
+            "title": "Unpaid bills",
+            "intent": "Follow up on bills not yet fully paid, issuing drafts and recording payments.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "reference",
+                "member.displayName",
+                "month",
+                "amount",
+                "balance",
+                "dueDate"
+              ],
+              "filter": "bills that are drafts or issued and not paid, by due date"
+            },
+            "actions": [
+              "issue",
+              "settle"
+            ],
+            "links": [
+              "manager-bill",
+              "manager-payment-new",
+              "manager-bills"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-menu",
+      "surface": "manage",
+      "path": "/manage/menu",
+      "title": "Menu planner",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Meal",
+      "about": "All meals grouped by day with dishes, price, cutoff and state; filter by meal type and state, open one, plan a new one",
+      "lead": "Every meal planned for the mess, day by day",
+      "empty": "No meals planned yet. Plan the first day's menu and publish it so members can see it."
+    },
+    {
+      "id": "manager-meal-new",
+      "surface": "manage",
+      "path": "/manage/menu/new",
+      "title": "Plan a meal",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Meal",
+      "about": "Create a meal with date, meal type, dishes, price per head and the skip cutoff",
+      "lead": "Set the dishes, the price and when members must skip by"
+    },
+    {
+      "id": "manager-meal",
+      "surface": "manage",
+      "path": "/manage/menu/[id]",
+      "title": "Meal",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Meal",
+      "about": "One meal as a ticket: dishes, price, cutoff, state, publish and close actions, who skipped and who ate",
+      "lead": "One meal with its skips and who ate"
+    },
+    {
+      "id": "manager-members",
+      "surface": "manage",
+      "path": "/manage/members",
+      "title": "Members",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Everyone who eats at the mess by name with room and contact; search and open one",
+      "lead": "Everyone who eats at the mess",
+      "empty": "No members yet. Members appear when they sign up or you add them."
+    },
+    {
+      "id": "manager-member",
+      "surface": "manage",
+      "path": "/manage/members/[id]",
+      "title": "Member",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member's details and diet notes with their bills, skips and meals eaten",
+      "lead": "A member's details, bills and attendance"
+    },
+    {
+      "id": "manager-skips",
+      "surface": "manage",
+      "path": "/manage/skips",
+      "title": "Skipped meals",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "MealSkip",
+      "about": "Who has opted out of which meal, with the reason",
+      "lead": "Who will not eat which meal",
+      "empty": "No meals skipped yet. Skips show up here as members opt out before cutoff."
+    },
+    {
+      "id": "manager-attendance",
+      "surface": "manage",
+      "path": "/manage/attendance",
+      "title": "Meals eaten",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "MealEntry",
+      "about": "Attendance log of who ate which meal, guests and the amount charged",
+      "lead": "The attendance log bills are built from",
+      "empty": "Nobody has been marked as eating yet. Kitchen staff mark attendance on each meal."
+    },
+    {
+      "id": "manager-entry",
+      "surface": "manage",
+      "path": "/manage/attendance/[id]",
+      "title": "Meal eaten",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "MealEntry",
+      "about": "One attendance entry: member, meal, guests and amount charged",
+      "lead": "One member's meal and what it was charged at"
+    },
+    {
+      "id": "manager-bills",
+      "surface": "manage",
+      "path": "/manage/bills",
+      "title": "Bills",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Bill",
+      "about": "Monthly bills by member with amount, paid, balance, due date and state; filter by state and month",
+      "lead": "Every member's monthly bill and what is still owed",
+      "empty": "No bills yet. Create a bill for a member's month and issue it."
+    },
+    {
+      "id": "manager-bill-new",
+      "surface": "manage",
+      "path": "/manage/bills/new",
+      "title": "New bill",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Bill",
+      "about": "Create a member's bill for a month with meals eaten, amount due and due date",
+      "lead": "Draft a monthly bill, then issue it from its page"
+    },
+    {
+      "id": "manager-bill",
+      "surface": "manage",
+      "path": "/manage/bills/[id]",
+      "title": "Bill",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Bill",
+      "about": "One bill as a ticket: amount, paid, balance, issue and mark-paid actions, and its payments",
+      "lead": "One bill with its payments"
+    },
+    {
+      "id": "manager-payments",
+      "surface": "manage",
+      "path": "/manage/payments",
+      "title": "Payments",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments received against bills with method and date",
+      "lead": "Money received against bills",
+      "empty": "No payments recorded yet. Record one from a bill."
+    },
+    {
+      "id": "manager-payment-new",
+      "surface": "manage",
+      "path": "/manage/payments/new",
+      "title": "Record a payment",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Payment",
+      "about": "Record money received against a bill with amount, method and date",
+      "lead": "Enter what a member paid and how"
+    },
+    {
+      "id": "manager-reports",
+      "surface": "manage",
+      "path": "/manage/reports",
+      "title": "Monthly report",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Per month: meals eaten, skips, amount billed and amount collected, as figures and a chart",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "monthly-figures",
+            "title": "This month in figures",
+            "intent": "Read meals eaten, skips, amount billed and amount collected for the chosen month.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "month",
+                "mealsEaten",
+                "amount",
+                "paid",
+                "balance"
+              ],
+              "filter": "bills for the selected month, totalled"
+            }
+          },
+          {
+            "id": "monthly-chart",
+            "title": "Month by month",
+            "intent": "Compare meals eaten, billed and collected across months in a chart.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "month",
+                "mealsEaten",
+                "amount",
+                "paid"
+              ],
+              "filter": "all months, grouped by month"
+            }
+          },
+          {
+            "id": "skips-by-month",
+            "title": "Skips by month",
+            "intent": "See how many meals members skipped each month.",
+            "shows": {
+              "entity": "MealSkip",
+              "fields": [
+                "meal.date",
+                "meal.mealType",
+                "member.displayName",
+                "reason"
+              ],
+              "filter": "skips grouped by month of the meal"
+            },
+            "links": [
+              "manager-skips"
+            ]
+          },
+          {
+            "id": "payments-collected",
+            "title": "Payments collected",
+            "intent": "Check what was collected and how, month by month.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "bill.reference",
+                "amount",
+                "method",
+                "receivedAt"
+              ],
+              "filter": "payments grouped by month received"
+            },
+            "links": [
+              "manager-payments",
+              "manager-bills"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-people",
+      "surface": "manage",
+      "path": "/manage/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "content",
+      "about": "Accounts and invitations: invite kitchen staff and manage who can sign in (userAdmin)",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Who can sign in",
+            "intent": "See every account with its role and status, and manage who can sign in."
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite kitchen staff",
+            "intent": "Send an invitation to a new kitchen staff member by email so they can sign in."
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-inbox",
+      "surface": "manage",
+      "path": "/manage/notifications",
+      "title": "Notifications",
+      "roles": "MANAGER",
+      "kind": "inbox",
+      "about": "Notifications list beside a reading pane"
+    },
+    {
+      "id": "manager-settings",
+      "surface": "manage",
+      "path": "/manage/settings",
+      "title": "Your settings",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your password and email, turn on two-step sign-in, or close the account."
+          },
+          {
+            "id": "sessions",
+            "title": "Active sessions",
+            "intent": "See where you are signed in and sign out other sessions."
+          }
+        ]
+      }
+    },
+    {
+      "id": "kitchen-today",
+      "surface": "kitchen",
+      "path": "/kitchen",
+      "title": "Today's kitchen",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "Meal",
+      "about": "Today's meals in time order with dishes, expected headcount and skips; each row has a button to mark who ate and to close the meal",
+      "lead": "Today's meals and who to cook for",
+      "empty": "No meals today. Check the menu for the next published day.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-meals",
+            "title": "Today's meals",
+            "intent": "Work through today's meals in time order: see dishes, expected headcount and skips, mark who ate, and close each meal when done.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "reference",
+                "mealType",
+                "dishes",
+                "cutoffAt",
+                "headcount",
+                "publishedAt",
+                "closedAt"
+              ],
+              "filter": "today's meals, by meal time (breakfast, lunch, dinner)"
+            },
+            "actions": [
+              "markAte",
+              "close"
+            ],
+            "links": [
+              "kitchen-meal"
+            ]
+          },
+          {
+            "id": "todays-skips",
+            "title": "Skipped today",
+            "intent": "Check who has opted out of today's meals so the cooks know the real numbers.",
+            "shows": {
+              "entity": "MealSkip",
+              "fields": [
+                "meal.reference",
+                "meal.mealType",
+                "member.displayName",
+                "member.roomNumber",
+                "member.dietNote",
+                "reason"
+              ],
+              "filter": "skips for today's meals, by meal time"
+            },
+            "links": [
+              "kitchen-skips"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "kitchen-menu",
+      "surface": "kitchen",
+      "path": "/kitchen/menu",
+      "title": "Menu",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "Meal",
+      "about": "Meals by day with dishes, price, cutoff and state",
+      "lead": "What is planned to be served",
+      "empty": "No meals planned yet."
+    },
+    {
+      "id": "kitchen-meal",
+      "surface": "kitchen",
+      "path": "/kitchen/meals/[id]",
+      "title": "Meal",
+      "roles": "KITCHEN",
+      "kind": "record",
+      "entity": "Meal",
+      "about": "One meal with dishes, skips, who ate, a mark-ate action and close action",
+      "lead": "Mark who ate and close the meal when served"
+    },
+    {
+      "id": "kitchen-attendance",
+      "surface": "kitchen",
+      "path": "/kitchen/attendance",
+      "title": "Meals eaten",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "MealEntry",
+      "about": "Attendance log of who ate which meal and guests",
+      "lead": "Who has been marked as eating",
+      "empty": "Nobody marked yet. Open a meal and mark who ate."
+    },
+    {
+      "id": "kitchen-skips",
+      "surface": "kitchen",
+      "path": "/kitchen/skips",
+      "title": "Skipped meals",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "MealSkip",
+      "about": "Who has opted out of which meal",
+      "lead": "Who will not be eating",
+      "empty": "No skips yet."
+    },
+    {
+      "id": "kitchen-members",
+      "surface": "kitchen",
+      "path": "/kitchen/members",
+      "title": "Members",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Members with room and diet notes for the cooks",
+      "lead": "Who eats here and what they need to avoid",
+      "empty": "No members yet."
+    },
+    {
+      "id": "kitchen-inbox",
+      "surface": "kitchen",
+      "path": "/kitchen/notifications",
+      "title": "Notifications",
+      "roles": "KITCHEN",
+      "kind": "inbox",
+      "about": "Notifications list beside a reading pane"
+    },
+    {
+      "id": "kitchen-settings",
+      "surface": "kitchen",
+      "path": "/kitchen/settings",
+      "title": "Your settings",
+      "roles": "KITCHEN",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Kitchen staff change their sign-in email and password and turn two-step sign-in on or off.",
+            "actions": []
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "See active sessions and sign out of any device you don't recognise.",
+            "actions": []
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close this kitchen account after confirming.",
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-home",
+      "surface": "member",
+      "path": "/member",
+      "title": "This week's menu",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Meal",
+      "about": "Upcoming published meals by day with dishes, price and cutoff; each row has a Skip button until the cutoff and shows if already skipped",
+      "lead": "What is being served and when you must skip by",
+      "empty": "No menu published yet. You will be told when one is.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-meals",
+            "title": "Upcoming meals",
+            "intent": "See the published meals coming up, day by day, and skip one before its cutoff.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "date",
+                "mealType",
+                "dishes",
+                "price",
+                "cutoffAt"
+              ],
+              "filter": "published meals from today onward, grouped by day then by meal type, each marked if this member has already skipped it"
+            },
+            "actions": [
+              "skipMeal"
+            ],
+            "links": [
+              "member-meal",
+              "member-menu"
+            ]
+          },
+          {
+            "id": "my-skips",
+            "title": "Meals you are skipping",
+            "intent": "Review the meals you have opted out of and open one to undo it before cutoff.",
+            "shows": {
+              "entity": "MealSkip",
+              "fields": [
+                "meal.date",
+                "meal.mealType",
+                "meal.cutoffAt",
+                "reason"
+              ],
+              "filter": "this member's own skips for upcoming meals, by meal date"
+            },
+            "links": [
+              "member-skips",
+              "member-skip"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-menu",
+      "surface": "member",
+      "path": "/member/menu",
+      "title": "Menu",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Meal",
+      "about": "All published meals by day, filter by meal type",
+      "lead": "Every meal on the menu",
+      "empty": "Nothing published yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "meal-type-filter",
+            "title": "Show meals",
+            "intent": "Narrow the menu to breakfast, lunch or dinner, or see all meal types.",
+            "links": []
+          },
+          {
+            "id": "menu-by-day",
+            "title": "Menu by day",
+            "intent": "Browse all published meals grouped by day and open one to read it or skip it.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "date",
+                "mealType",
+                "dishes",
+                "price",
+                "cutoffAt"
+              ],
+              "filter": "published meals only, by date then meal type, narrowed by the chosen meal type"
+            },
+            "links": [
+              "member-meal"
+            ]
+          },
+          {
+            "id": "nothing-published",
+            "title": "No meals yet",
+            "intent": "Shown when no published meals match; tells the member to check back when the manager publishes a menu or to clear the filter.",
+            "links": [
+              "member-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-meal",
+      "surface": "member",
+      "path": "/member/meals/[id]",
+      "title": "Meal",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Meal",
+      "about": "One meal with dishes, price and cutoff, and a skip action while open",
+      "lead": "The dishes, the price and the cutoff",
+      "map": {
+        "sections": [
+          {
+            "id": "meal-summary",
+            "title": "This meal",
+            "intent": "See the meal's date, type, dishes, price per head, cutoff and state at a glance.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "reference",
+                "date",
+                "mealType",
+                "dishes",
+                "price",
+                "cutoffAt"
+              ],
+              "filter": "the meal being opened, only if published"
+            }
+          },
+          {
+            "id": "skip-this-meal",
+            "title": "Skip this meal",
+            "intent": "Opt out of this meal with an optional reason, available only until the cutoff.",
+            "shows": {
+              "entity": "MealSkip",
+              "fields": [
+                "meal.reference",
+                "reason"
+              ],
+              "filter": "this member's skip for this meal, if any"
+            },
+            "actions": [
+              "skipMeal"
+            ],
+            "links": [
+              "member-skips",
+              "member-skip"
+            ]
+          },
+          {
+            "id": "back-to-menu",
+            "title": "More meals",
+            "intent": "Go back to the menu to look at other upcoming meals.",
+            "links": [
+              "member-menu",
+              "member-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-skips",
+      "surface": "member",
+      "path": "/member/skips",
+      "title": "My skipped meals",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "MealSkip",
+      "about": "Meals you have opted out of, with reasons",
+      "lead": "Meals you told us you would miss",
+      "empty": "You have not skipped any meal. Skip from the menu before a cutoff.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-skips",
+            "title": "Meals I'm skipping",
+            "intent": "Review the meals you have opted out of with your reasons, and open one to undo it before cutoff.",
+            "shows": {
+              "entity": "MealSkip",
+              "fields": [
+                "meal.date",
+                "meal.mealType",
+                "meal.dishes",
+                "meal.cutoffAt",
+                "reason"
+              ],
+              "filter": "this member's own skips, soonest meal first"
+            },
+            "links": [
+              "member-skip",
+              "member-meal"
+            ]
+          },
+          {
+            "id": "nothing-skipped",
+            "title": "Nothing skipped yet",
+            "intent": "When the list is empty, tell the member they are counted in for every meal and point them to the menu to skip one.",
+            "links": [
+              "member-home",
+              "member-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-skip",
+      "surface": "member",
+      "path": "/member/skips/[id]",
+      "title": "Skipped meal",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "MealSkip",
+      "about": "One skip with its meal and reason, and a way to undo it before cutoff",
+      "lead": "The meal you are skipping",
+      "map": {
+        "sections": [
+          {
+            "id": "skip-summary",
+            "title": "Your skip",
+            "intent": "See which meal you opted out of and the reason you gave.",
+            "shows": {
+              "entity": "MealSkip",
+              "fields": [
+                "meal.reference",
+                "meal.date",
+                "meal.mealType",
+                "meal.dishes",
+                "meal.cutoffAt",
+                "reason"
+              ],
+              "filter": "this skip, only if it belongs to the signed-in member"
+            },
+            "links": [
+              "member-meal",
+              "member-skips"
+            ]
+          },
+          {
+            "id": "undo-skip",
+            "title": "Change your mind",
+            "intent": "Remove the skip before the meal's cutoff so you are counted in again; after the cutoff it is locked and the option is hidden.",
+            "links": [
+              "member-skips"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-eaten",
+      "surface": "member",
+      "path": "/member/eaten",
+      "title": "Meals I ate",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "MealEntry",
+      "about": "Meals you were marked as eating, with guests and amount charged",
+      "lead": "What you have been charged for",
+      "empty": "No meals marked yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "eaten-list",
+            "title": "Meals you ate",
+            "intent": "Review the meals you were marked as eating, with guests and what each was charged.",
+            "shows": {
+              "entity": "MealEntry",
+              "fields": [
+                "meal.date",
+                "meal.mealType",
+                "meal.dishes",
+                "guests",
+                "price"
+              ],
+              "filter": "only the signed-in member's entries, newest meal first"
+            },
+            "links": [
+              "member-meal",
+              "member-bills"
+            ]
+          },
+          {
+            "id": "eaten-empty",
+            "title": "Nothing eaten yet",
+            "intent": "When no meal has been marked yet, explain that meals appear here once the kitchen marks you as having eaten, and point to the menu.",
+            "links": [
+              "member-home",
+              "member-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-bills",
+      "surface": "member",
+      "path": "/member/bills",
+      "title": "My bills",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Bill",
+      "about": "Monthly bills with amount, paid, balance and due date",
+      "lead": "Your monthly mess bills",
+      "empty": "No bills yet. One appears when the manager issues it.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-bills",
+            "title": "Your bills",
+            "intent": "See each monthly bill with what you owe and what is still unpaid, and open one.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "month",
+                "reference",
+                "mealsEaten",
+                "amount",
+                "paid",
+                "balance",
+                "dueDate"
+              ],
+              "filter": "only this member's own bills that have been issued, newest month first"
+            },
+            "links": [
+              "member-bill"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-bill",
+      "surface": "member",
+      "path": "/member/bills/[id]",
+      "title": "Bill",
+      "kind": "record",
+      "entity": "Bill",
+      "about": "One bill as a ticket with amount, balance and the payments received",
+      "lead": "What you owe and what you have paid",
+      "map": {
+        "sections": [
+          {
+            "id": "bill-summary",
+            "title": "Bill",
+            "intent": "Read the bill as a ticket: month, meals eaten, amount, paid, balance and due date.",
+            "shows": {
+              "entity": "Bill",
+              "fields": [
+                "reference",
+                "month",
+                "mealsEaten",
+                "amount",
+                "paid",
+                "balance",
+                "dueDate",
+                "issuedAt",
+                "paidAt"
+              ],
+              "filter": "this bill, only if it belongs to the signed-in member"
+            },
+            "links": [
+              "member-bills"
+            ]
+          },
+          {
+            "id": "bill-payments",
+            "title": "Payments received",
+            "intent": "See the payments the mess has recorded against this bill.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "receivedAt",
+                "amount",
+                "method"
+              ],
+              "filter": "payments for this bill, newest first"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/member/profile",
+      "title": "Your details",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "Your own name, phone, room and diet notes, editable",
+      "lead": "What the kitchen and manager know about you",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "Your details",
+            "intent": "See your own name, email, room and phone at a glance.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone",
+                "roomNumber",
+                "dietNote"
+              ],
+              "filter": "the signed-in member's own profile"
+            }
+          },
+          {
+            "id": "edit-profile",
+            "title": "Edit your profile",
+            "intent": "Update your name, phone, room and diet notes so the kitchen cooks for you correctly.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "phone",
+                "roomNumber",
+                "dietNote"
+              ],
+              "filter": "the signed-in member's own profile"
+            },
+            "links": [
+              "member-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-inbox",
+      "surface": "member",
+      "path": "/member/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "New menus and bills ready, list beside a reading pane"
+    },
+    {
+      "id": "member-settings",
+      "surface": "member",
+      "path": "/member/settings",
+      "title": "Account settings",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Account",
+            "intent": "Change your password and email and set up two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Active sessions",
+            "intent": "Review where you are signed in and sign out other devices."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close your account after confirming."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "manage": {
+      "layout": "console",
+      "access": "MANAGER",
+      "basePath": "/manage",
+      "home": "manager-dashboard",
+      "menu": "manage"
+    },
+    "kitchen": {
+      "layout": "console",
+      "access": "KITCHEN",
+      "basePath": "/kitchen",
+      "home": "kitchen-today",
+      "menu": "kitchen"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/member",
+      "home": "member-home",
+      "menu": "member"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "MANAGER|KITCHEN|MEMBER",
+      "page": "member-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "manager-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "KITCHEN": [
+          {
+            "label": "Your settings",
+            "page": "kitchen-settings",
+            "icon": "ChefHat"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "member-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "member-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© MessMate",
+    "about": "Every meal counted, every bill fair."
+  },
+  "menus": {
+    "manage": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Mess today",
+            "page": "manager-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Notifications",
+            "page": "manager-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Meals",
+        "items": [
+          {
+            "label": "Menu planner",
+            "page": "manager-menu",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Meal",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Skipped meals",
+            "page": "manager-skips",
+            "icon": "CircleSlash"
+          },
+          {
+            "label": "Meals eaten",
+            "page": "manager-attendance",
+            "icon": "Soup"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Bills",
+            "page": "manager-bills",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Bill",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Payments",
+            "page": "manager-payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Monthly report",
+            "page": "manager-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Members",
+            "page": "manager-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Accounts",
+            "page": "manager-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "kitchen": [
+      {
+        "label": "Kitchen",
+        "items": [
+          {
+            "label": "Today's kitchen",
+            "page": "kitchen-today",
+            "icon": "CookingPot"
+          },
+          {
+            "label": "Menu",
+            "page": "kitchen-menu",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Meals eaten",
+            "page": "kitchen-attendance",
+            "icon": "Soup"
+          },
+          {
+            "label": "Skipped meals",
+            "page": "kitchen-skips",
+            "icon": "CircleSlash"
+          },
+          {
+            "label": "Members",
+            "page": "kitchen-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Notifications",
+            "page": "kitchen-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "member": [
+      {
+        "label": "Eating",
+        "items": [
+          {
+            "label": "This week",
+            "page": "member-home",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Menu",
+            "page": "member-menu",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My skips",
+            "page": "member-skips",
+            "icon": "CircleSlash"
+          },
+          {
+            "label": "Meals I ate",
+            "page": "member-eaten",
+            "icon": "Soup"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "My bills",
+            "page": "member-bills",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "member-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Meal": {
+        "name": "Meal",
+        "plural": "Meals",
+        "icon": "UtensilsCrossed"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "MealSkip": {
+        "name": "Skipped meal",
+        "plural": "Skipped meals",
+        "icon": "CircleSlash"
+      },
+      "MealEntry": {
+        "name": "Meal eaten",
+        "plural": "Meals eaten",
+        "icon": "Soup"
+      },
+      "Bill": {
+        "name": "Bill",
+        "plural": "Bills",
+        "icon": "Receipt"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      }
+    },
+    "states": {
+      "mealFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "primary",
+          "icon": "Megaphone"
+        },
+        "CLOSED": {
+          "text": "Served",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "billFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "ISSUED": {
+          "text": "Issued",
+          "tone": "warning",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "enums": {
+      "Meal.mealType": {
+        "BREAKFAST": {
+          "text": "Breakfast",
+          "icon": "Coffee"
+        },
+        "LUNCH": {
+          "text": "Lunch",
+          "icon": "Sandwich"
+        },
+        "DINNER": {
+          "text": "Dinner",
+          "icon": "Moon"
+        }
+      },
+      "Payment.method": {
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        }
+      }
+    },
+    "fields": {
+      "Meal.cutoffAt": "Skip before",
+      "Meal.price": "Price per head",
+      "Meal.headcount": "Expected headcount",
+      "MemberProfile.displayName": "Name",
+      "MemberProfile.roomNumber": "Room or unit",
+      "MealEntry.price": "Charged",
+      "Bill.amount": "Amount due",
+      "Bill.paid": "Paid so far"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MANAGER": "manager-dashboard",
+      "KITCHEN": "kitchen-today",
+      "MEMBER": "member-home"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Meal": {
+      "api": {
+        "list": "MANAGER|KITCHEN|MEMBER",
+        "detail": "MANAGER|KITCHEN|MEMBER",
+        "create": "MANAGER",
+        "update": "MANAGER|KITCHEN",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "date",
+          "mealType",
+          "dishes",
+          "price",
+          "cutoffAt",
+          "headcount",
+          "state"
+        ],
+        "form": [
+          "date",
+          "mealType",
+          "dishes",
+          "price",
+          "cutoffAt"
+        ],
+        "search": [
+          "dishes",
+          "reference"
+        ],
+        "dateField": "date"
+      },
+      "detail": {
+        "include": {
+          "skips": [
+            "member",
+            "reason"
+          ],
+          "entries": [
+            "member",
+            "guests",
+            "price"
+          ]
+        }
+      }
+    },
+    "MemberProfile": {
+      "api": {
+        "list": "MANAGER|KITCHEN|MEMBER",
+        "detail": "MANAGER|KITCHEN|MEMBER",
+        "create": "MANAGER",
+        "update": "MANAGER|MEMBER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone",
+          "roomNumber"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone",
+          "roomNumber",
+          "dietNote",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email",
+          "roomNumber"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bills": [
+            "month",
+            "amount",
+            "paid",
+            "balance",
+            "state"
+          ],
+          "skips": [
+            "meal",
+            "reason"
+          ],
+          "entries": [
+            "meal",
+            "guests",
+            "price"
+          ]
+        }
+      }
+    },
+    "MealSkip": {
+      "api": {
+        "list": "MANAGER|KITCHEN|MEMBER",
+        "detail": "MANAGER|KITCHEN|MEMBER",
+        "create": "MEMBER",
+        "update": "MEMBER",
+        "delete": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "meal",
+          "member",
+          "reason"
+        ],
+        "form": [
+          "meal",
+          "reason"
+        ],
+        "search": [
+          "reason"
+        ]
+      }
+    },
+    "MealEntry": {
+      "api": {
+        "list": "MANAGER|KITCHEN|MEMBER",
+        "detail": "MANAGER|KITCHEN|MEMBER",
+        "create": "MANAGER|KITCHEN",
+        "update": "MANAGER|KITCHEN",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "meal",
+          "member",
+          "guests",
+          "price"
+        ],
+        "form": [
+          "meal",
+          "member",
+          "guests"
+        ],
+        "search": []
+      }
+    },
+    "Bill": {
+      "api": {
+        "list": "MANAGER|MEMBER",
+        "detail": "MANAGER|MEMBER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "month",
+          "mealsEaten",
+          "amount",
+          "paid",
+          "balance",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "member",
+          "month",
+          "mealsEaten",
+          "amount",
+          "dueDate"
+        ],
+        "search": [
+          "reference",
+          "month"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "payments": [
+            "amount",
+            "method",
+            "receivedAt"
+          ]
+        }
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "MANAGER",
+        "detail": "MANAGER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "bill",
+          "amount",
+          "method",
+          "receivedAt"
+        ],
+        "form": [
+          "bill",
+          "amount",
+          "method",
+          "receivedAt"
+        ],
+        "search": [],
+        "dateField": "receivedAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "member-home",
+    "because": "because members check the menu and skip meals there daily"
+  }
+}

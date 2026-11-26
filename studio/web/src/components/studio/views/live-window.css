@@ -168,6 +168,10 @@
 }
 .s-lw__toast b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--ink); }
 .s-lw__toast-i { flex: none; color: var(--ember); }
+/* a page still on its way when the cover has gone (its first visit compiles it): said, and kept, until it is there */
+.s-lw__toast[data-wait] { animation: s-lw-toast-hold 320ms var(--ease-out) both; }
+.s-lw__toast-spin { flex: none; width: 14px; height: 14px; }
+@keyframes s-lw-toast-hold { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 @keyframes s-lw-toast {
   0% { opacity: 0; transform: translateY(10px) scale(.98); }
   12% { opacity: 1; transform: none; }
@@ -241,6 +245,7 @@
 @media (prefers-reduced-motion: reduce) {
   .s-lw__dot, .s-lw__sketch::after, .s-lw__skel-page::after { animation: none; }
   .s-lw__toast { animation-name: s-lw-toast-still; }
+  .s-lw__toast[data-wait] { animation: none; }
   .s-lw__chip:active, .s-lw__follow:active { transform: none; }
 }
 @keyframes s-lw-toast-still { 0% { opacity: 0; } 12% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }

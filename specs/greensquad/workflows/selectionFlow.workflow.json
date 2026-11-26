@@ -1,0 +1,14 @@
+{"kind": "stateMachine", "name": "selectionFlow", "label": "Match squad lifecycle", "subject": "Selection", "initial": "DRAFT", "states": ["DRAFT", "PROPOSED", "APPROVED"], "final": ["APPROVED"], "transitions": [
+  {"action": "propose", "label": "Propose squad", "from": ["DRAFT"], "to": "PROPOSED", "roles": "COACH", "pre": {"exists": [{"entity": "SelectionPick", "where": {"selection": "$row.id"}, "message": "Add squad picks first."}]}, "effects": [
+    {"set": {"proposedAt": "$now"}},
+    {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Squad proposed for {fixture}", "kind": "selections"}}
+  ]},
+  {"action": "approve", "label": "Approve squad", "from": ["PROPOSED"], "to": "APPROVED", "roles": "MANAGER", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"notify": {"to": {"roles": ["COACH", "PLAYER"]}, "title": "Squad approved for {fixture}", "kind": "selections"}}
+  ]},
+  {"action": "sendBack", "label": "Send back", "from": ["PROPOSED"], "to": "DRAFT", "roles": "MANAGER", "pre": {"requireNote": true}, "effects": [
+    {"set": {"draftAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["COACH"]}, "title": "Squad sent back for changes", "kind": "selections"}}
+  ]}
+]}

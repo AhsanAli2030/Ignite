@@ -14,6 +14,7 @@
  *
  * A website's is its head as it was: what Studio is doing, the pages made, Follow, and Open the site.
  */
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { MapData } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
@@ -251,9 +252,26 @@ function StageHead({ run, job, plan, turn, detail, project: p, onOpen, stage, on
         >
           <span className="k-btn__label"><Icon name={chat.hidden ? 'chat-circle' : 'sidebar-simple'} size="sm" /><span className="s-bh__btn-words">{chat.hidden ? 'Show chat' : 'Hide chat'}</span></span>
         </button>
+        {state === 'done' && stage?.th && <Replay spec={stage.th.mode === 'live' ? stage.th.run.spec.id : null} />}
         {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">Open the app</span></button>}
       </div>
     </header>
+  );
+}
+
+/** Watch the build: the run played again from its Approve (a replay has its own controls under the live window, so none here). */
+function Replay({ spec }: { spec: string | null }) {
+  const router = useRouter(), q = useSearchParams();
+  if (!spec) return null;
+  const watch = () => {
+    const p = new URLSearchParams(q.toString());
+    p.set('watch', spec); p.delete('from'); p.delete('speed');
+    router.replace(`?${p.toString()}`, { scroll: false });
+  };
+  return (
+    <button type="button" className="k-btn k-btn--ghost k-btn--sm s-bh__watch" onClick={watch} aria-label="Watch the build" {...tip('Watch the build again, from Approve')}>
+      <span className="k-btn__label"><Icon name="play-circle" size="sm" /><span className="s-bh__btn-words">Watch the build</span></span>
+    </button>
   );
 }
 

@@ -1,0 +1,1410 @@
+{
+  "version": 2,
+  "app": {"name": "tutordeskstudio", "title": "TutorDesk", "description": "Front desk enrols students and schedules lessons, tutors log each lesson with notes, and parents follow the timetable and pay invoices.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5914, "apiPort": 5915}},
+  "backend": {
+    "roles": [
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Enrols students, schedules lessons and issues invoices."},
+      {"name": "TUTOR", "label": "Tutor", "staff": true, "description": "Teaches lessons and logs notes after each one."},
+      {"name": "PARENT", "label": "Parent", "staff": false, "description": "Follows their child's timetable and pays invoices."}
+    ],
+    "scopes": [
+      {"role": "PARENT", "principal": "ParentProfile", "userField": "user", "entities": [
+        {"entity": "Student", "via": "parent"},
+        {"entity": "Lesson", "via": "parent"},
+        {"entity": "Invoice", "via": "parent"},
+        {"entity": "InvoiceLine", "through": "invoice"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "ParentProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "FRONT_DESK|TUTOR|PARENT", "detail": "FRONT_DESK|TUTOR|PARENT", "create": "FRONT_DESK|TUTOR", "update": "FRONT_DESK|TUTOR|PARENT", "delete": "FRONT_DESK|TUTOR"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone", "user"], "search": ["fullName", "email"]},
+        "detail": {"include": {
+          "students": ["reference", "name", "yearGroup"],
+          "invoices": ["reference", "month", "total", "state"]
+        }}
+      },
+      {
+        "model": "Student",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "name": "string", "parent": {"relation": "ParentProfile", "onDelete": "Restrict", "inverse": "students"}, "yearGroup": "string?", "subjects": "string[]", "enrolledOn": "date=now", "lessonRate": "money=40"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "STU-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TUTOR|PARENT", "detail": "FRONT_DESK|TUTOR|PARENT", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "ui": {"list": ["reference", "name", "parent", "yearGroup", "subjects", "lessonRate"], "form": ["name", "parent", "yearGroup", "subjects", "enrolledOn", "lessonRate"], "search": ["name", "reference"]},
+        "detail": {"include": {
+          "lessons": ["reference", "subject", "startsAt", "state"],
+          "invoices": ["reference", "month", "total", "state"]
+        }}
+      },
+      {
+        "model": "Lesson",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "student": {"relation": "Student", "onDelete": "Restrict", "inverse": "lessons"},
+          "tutor": {"relation": "TutorProfile", "onDelete": "Restrict", "inverse": "lessons"},
+          "subject": "string",
+          "startsAt": "datetime",
+          "durationMinutes": "int=60",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "notes": "text?",
+          "parent": {"relation": "ParentProfile", "onDelete": "SetNull", "optional": true, "inverse": "lessons"},
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["reference", "parent", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "LSN-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TUTOR|PARENT", "detail": "FRONT_DESK|TUTOR|PARENT", "create": "FRONT_DESK|TUTOR", "update": "FRONT_DESK|TUTOR", "delete": "FRONT_DESK|TUTOR"},
+        "invariants": [
+          {"test": {"$row.durationMinutes": {"gte": 15, "lte": 240}}, "message": "A lesson lasts 15 minutes to 4 hours."}
+        ],
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["SCHEDULED"]}, "then": [
+              {"update": "TutorProfile", "where": {"id": "$row.tutor"}, "set": {"lastLessonAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Lesson",
+                "where": {"tutor": "$row.tutor", "id": {"ne": "$row.id"}, "state": ["SCHEDULED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "The tutor already has a lesson then.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["SCHEDULED"]}, "then": [
+              {"update": "TutorProfile", "where": {"id": "$row.tutor"}, "set": {"lastLessonAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Lesson",
+                "where": {"tutor": "$row.tutor", "id": {"ne": "$row.id"}, "state": ["SCHEDULED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "The tutor already has a lesson then.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "student", "tutor", "subject", "startsAt", "state"], "form": ["student", "tutor", "subject", "startsAt", "durationMinutes", "notes"], "search": ["reference", "subject"], "dateField": "startsAt"},
+        "detail": {"include": {"invoiceLines": ["description", "amount"]}}
+      },
+      {
+        "model": "TutorProfile",
+        "label": ["fullName"],
+        "fields": {"fullName": "string", "email": "email!unique", "subjects": "string[]", "lastLessonAt": "datetime?"},
+        "system": ["lastLessonAt"],
+        "api": {"list": "FRONT_DESK|TUTOR", "detail": "FRONT_DESK|TUTOR", "create": "FRONT_DESK", "update": "FRONT_DESK|TUTOR", "delete": "FRONT_DESK"},
+        "ui": {"list": ["fullName", "email", "subjects", "lastLessonAt"], "form": ["fullName", "email", "subjects"], "search": ["fullName", "email"]},
+        "detail": {"include": {"lessons": ["reference", "subject", "startsAt", "state"]}}
+      },
+      {
+        "model": "Invoice",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "student": {"relation": "Student", "onDelete": "Restrict", "inverse": "invoices"}, "parent": {"relation": "ParentProfile", "onDelete": "Restrict", "inverse": "invoices"}, "month": "string", "dueDate": "date", "total": {"sum": "lines.amount"}, "paidAt": "datetime?", "sentAt": "datetime?", "voidAt": "datetime?"},
+        "system": ["reference", "paidAt", "sentAt", "voidAt"],
+        "numbering": {"field": "reference", "prefix": "INV-", "pad": 5, "start": 1},
+        "unique": [["student", "month"]],
+        "api": {"list": "FRONT_DESK|TUTOR|PARENT", "detail": "FRONT_DESK|TUTOR|PARENT", "create": "FRONT_DESK|TUTOR|PARENT", "update": "FRONT_DESK|TUTOR|PARENT", "delete": "FRONT_DESK|TUTOR|PARENT"},
+        "ui": {"list": ["reference", "student", "parent", "month", "dueDate", "total", "state"], "form": ["student", "parent", "month", "dueDate"], "search": ["reference", "month"], "dateField": "dueDate"},
+        "detail": {"include": {"lines": ["description", "lesson", "amount"]}}
+      },
+      {
+        "model": "InvoiceLine",
+        "fields": {
+          "invoice": {"relation": "Invoice", "onDelete": "Cascade", "inverse": "lines"},
+          "lesson": {"relation": "Lesson", "onDelete": "SetNull", "optional": true, "inverse": "invoiceLines"},
+          "description": "string",
+          "amount": "money"
+        },
+        "api": {"list": "FRONT_DESK|TUTOR", "detail": "FRONT_DESK|TUTOR", "create": "FRONT_DESK|TUTOR", "update": "FRONT_DESK|TUTOR", "delete": "FRONT_DESK|TUTOR"},
+        "ui": {"list": ["invoice", "lesson", "description", "amount"], "form": ["invoice", "lesson", "description", "amount"], "search": ["description"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "PARENT", "invite": {"by": "FRONT_DESK", "roles": "TUTOR|FRONT_DESK"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "FRONT_DESK"}
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "figtree", "mode": "light", "radius": "sm"},
+    "brand": {"name": "TutorDesk", "tagline": "Every lesson, noted and marked.", "logoIcon": "NotebookPen"},
+    "design": {
+      "colors": {"background": "#FBF2D9", "foreground": "#1F1B10", "primary": "#6B4400", "primaryForeground": "#FFFFFF", "card": "#FFFBEE", "muted": "#F0E4C2", "mutedForeground": "#5E5744", "accent": "#B37400", "border": "#DFCFA0", "dark": {
+        "background": "#1B1712",
+        "foreground": "#F2EBDD",
+        "primary": "#E8B23A",
+        "primaryForeground": "#1B1712",
+        "card": "#251F18",
+        "muted": "#2F2820",
+        "mutedForeground": "#BDB29F",
+        "accent": "#E0A526",
+        "border": "#413829"
+      }},
+      "typography": {"heading": "baloo", "body": "figtree", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"marginNote": "text-sm text-muted-foreground border-l-2 border-primary pl-4", "ruledLine": "border-b border-border py-4 flex items-baseline justify-between gap-4", "exercisePage": "bg-card border border-border p-6 shadow-sm", "pageTitleBig": "text-display font-semibold tracking-tight leading-none text-foreground", "markTick": "text-primary font-semibold", "highlighterWash": "bg-primary/10 text-primary px-1", "slotLabel": "text-xs font-semibold tracking-wider text-muted-foreground", "termRule": "border-t-2 border-primary pt-6 mt-10", "teacherLede": "text-lede text-foreground max-w-2xl", "redPenButton": "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground font-semibold hover:bg-primary/90", "pencilButton": "inline-flex items-center gap-2 px-4 py-2 border border-border text-foreground hover:bg-muted", "timetableCell": "bg-card border border-border p-3 flex flex-col gap-1", "dockBar": "bg-card text-foreground border border-border shadow-md"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-semibold tracking-tight leading-none text-foreground",
+          "lead": "text-muted-foreground",
+          "eyebrow": "text-xs font-semibold tracking-wider text-primary"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border shadow-sm",
+          "title": "font-semibold tracking-tight",
+          "meta": "text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"root": "text-xs font-semibold tracking-wide"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "row": "border-b border-border",
+          "head": "text-xs font-semibold tracking-wider text-muted-foreground",
+          "number": "font-semibold text-foreground"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "text-sm font-medium", "list": "gap-1"}},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "border border-border bg-card text-foreground",
+          "header": "font-semibold text-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-primary/10 border-l-2 border-primary text-foreground",
+          "laneHead": "font-semibold text-foreground"
+        }},
+        "filters": {"variant": "rail", "parts": {
+          "title": "text-xs font-semibold tracking-wider text-muted-foreground",
+          "chip": "border border-border"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "text-xs font-semibold tracking-wider text-muted-foreground",
+          "total": "font-semibold text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight leading-none text-foreground",
+          "label": "text-xs font-semibold tracking-wider text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "tabs", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "text", "parts": {"item": "text-foreground", "who": "text-muted-foreground"}, "face": "none", "panel": "sheet", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "text-lg font-semibold text-foreground",
+          "note": "text-sm text-muted-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/60 border border-border",
+          "card": "bg-card border border-border shadow-sm"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary text-primary-foreground", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border border-border",
+          "itemTitle": "font-semibold text-foreground"
+        }},
+        "tabBar": {"variant": "floating", "parts": {
+          "tab": "text-xs font-medium text-muted-foreground",
+          "label": "text-xs font-medium"
+        }},
+        "breadcrumbs": {"variant": "chevron", "parts": {
+          "link": "text-sm text-muted-foreground hover:text-primary",
+          "current": "text-sm font-semibold text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-2xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"FRONT_DESK": "desk-today", "TUTOR": "tutor-day", "PARENT": "family-home"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-4 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "a", "to": "sign-in", "when": "signedOut", "class": "text-sm font-semibold text-foreground", "text": "Sign in"},
+                {"el": "mobileNav", "show": "always", "account": true, "label": "Menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-6 flex items-baseline justify-between gap-4 text-sm text-muted-foreground", "children": [
+              {"el": "p", "class": "@marginNote", "text": "Every lesson, noted and marked."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "FRONT_DESK", "basePath": "/desk", "home": "desk-today", "menu": "desk", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center gap-4 px-6 md:px-10 h-12", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "breadcrumbs", "variant": "chevron", "class": "text-sm text-muted-foreground flex-1 min-w-0"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "desk"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-3 pb-24 text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Every lesson, noted and marked."}
+          ]}
+        ]
+      }},
+      "tutor": {"layout": "console", "access": "TUTOR", "basePath": "/tutor", "home": "tutor-day", "menu": "tutor", "chrome": {
+        "frame": "dock",
+        "class": "bg-background",
+        "main": "pb-28",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 md:px-10 h-12", "children": [
+              {"el": "div", "class": "flex items-center gap-5 min-w-0", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "breadcrumbs", "variant": "chevron", "class": "text-sm text-muted-foreground hidden sm:block"}
+              ]},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "tutor", "label": "Teaching sections", "children": [
+            {"el": "accountMenu", "variant": "text", "panel": "sheet", "label": "Me", "theme": true}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 md:px-10 py-3 text-xs text-muted-foreground border-t border-border", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Every lesson, noted and marked."}
+          ]}
+        ]
+      }},
+      "family": {"layout": "account", "access": "PARENT", "basePath": "/family", "home": "family-home", "menu": "family", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "border-b border-border bg-background", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 flex items-center justify-between gap-4 h-14", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "mobileNav", "menu": "family", "show": "phone", "side": "left", "theme": true},
+                  {"el": "brand", "variant": "name", "label": "Family"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "themeToggle", "variant": "icon", "class": "hidden md:inline-flex"},
+                  {"el": "accountMenu", "variant": "text", "label": "Me", "panel": "sheet", "side": "right", "signedOut": "links", "theme": true}
+                ]}
+              ]},
+              {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 hidden md:block", "children": [
+                {"el": "navLinks", "variant": "tabs", "menu": "family", "label": "Family pages"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-5 flex items-center justify-between gap-4 text-sm text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Every lesson, noted and marked."}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {
+        "FRONT_DESK": [
+          {"label": "Your settings", "page": "desk-settings", "icon": "Settings"},
+          {"label": "Inbox", "page": "desk-inbox", "icon": "Bell"}
+        ],
+        "TUTOR": [
+          {"label": "Your settings", "page": "tutor-settings", "icon": "SlidersHorizontal"},
+          {"label": "Inbox", "page": "tutor-inbox", "icon": "Bell"}
+        ],
+        "PARENT": [
+          {"label": "Your settings", "page": "family-settings", "icon": "Settings"},
+          {"label": "Inbox", "page": "family-inbox", "icon": "Bell"}
+        ]
+      }
+    }},
+    "footer": {"note": "© TutorDesk"},
+    "menus": {
+      "desk": [
+        {"label": "Day", "items": [
+          {"label": "Today", "page": "desk-today", "icon": "CalendarCheck"},
+          {"label": "Timetable", "page": "desk-timetable", "icon": "CalendarDays"},
+          {"label": "Lessons", "page": "desk-lessons", "icon": "BookOpen"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Students", "page": "desk-students", "icon": "GraduationCap"},
+          {"label": "Parents", "page": "desk-parents", "icon": "Users"},
+          {"label": "Tutors", "page": "desk-tutors", "icon": "PencilRuler"},
+          {"label": "Accounts", "page": "desk-people", "icon": "UserCog"}
+        ]},
+        {"label": "Billing", "items": [
+          {"label": "Invoices", "page": "desk-invoices", "icon": "Receipt", "badge": {"entity": "Invoice", "states": ["SENT"]}},
+          {"label": "Invoice lines", "page": "desk-invoice-lines", "icon": "ListChecks"}
+        ]}
+      ],
+      "tutor": [
+        {"label": "Teaching", "items": [
+          {"label": "My lessons", "page": "tutor-day", "icon": "NotebookPen"},
+          {"label": "Timetable", "page": "tutor-timetable", "icon": "CalendarDays"},
+          {"label": "All lessons", "page": "tutor-lessons", "icon": "BookOpen"},
+          {"label": "Students", "page": "tutor-students", "icon": "GraduationCap"}
+        ]}
+      ],
+      "family": [
+        {"label": "Family", "items": [
+          {"label": "My children", "page": "family-home", "icon": "Baby"},
+          {"label": "Timetable", "page": "family-timetable", "icon": "CalendarDays"},
+          {"label": "Children", "page": "family-children", "icon": "GraduationCap"},
+          {"label": "Invoices", "page": "family-invoices", "icon": "Receipt", "badge": {"entity": "Invoice", "states": ["SENT"]}}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"ParentProfile": {"name": "Parent", "plural": "Parents", "icon": "Users"}, "Student": {"name": "Student", "plural": "Students", "icon": "GraduationCap"}, "Lesson": {"name": "Lesson", "plural": "Lessons", "icon": "BookOpen"}, "TutorProfile": {"name": "Tutor", "plural": "Tutors", "icon": "PencilRuler"}, "Invoice": {"name": "Invoice", "plural": "Invoices", "icon": "Receipt"}, "InvoiceLine": {"name": "Invoice line", "plural": "Invoice lines", "icon": "ListChecks"}},
+      "states": {
+        "lessonFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "COMPLETED": {"text": "Taught", "tone": "success", "icon": "CheckCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CalendarX"}},
+        "invoiceFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "SENT": {"text": "Awaiting payment", "tone": "warning", "customerText": "Ready to pay", "icon": "Send"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }}
+      },
+      "fields": {"Student.lessonRate": "Rate per lesson", "Lesson.durationMinutes": "Length (minutes)"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center justify-center px-6 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-sm flex flex-col gap-8", "children": [
+            {"el": "use", "view": "ruledPage"},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "h1", "class": "@pageTitleBig", "text": "Sign in"},
+              {"el": "p", "class": "@marginNote", "text": "Front desk, tutors and parents: use your email and password to reach your own page of the book."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@redPenButton justify-center", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "p", "class": "@ruledLine text-sm", "children": [
+              {"el": "span", "class": "text-muted-foreground", "text": "New parent?"},
+              {"el": "a", "to": "sign-up", "class": "@markTick", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create a parent account", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center justify-center px-6 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-sm flex flex-col gap-8", "children": [
+            {"el": "use", "view": "ruledPage"},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "h1", "class": "@pageTitleBig", "text": "Create your parent account"},
+              {"el": "p", "class": "@marginNote", "text": "Follow your children's timetable, read lesson notes and pay invoices."}
+            ]},
+            {"el": "form", "action": {"auth": "register"}, "submit": "Create account", "children": []},
+            {"el": "p", "class": "@ruledLine text-sm", "children": [
+              {"el": "span", "class": "text-muted-foreground", "text": "Already have an account?"},
+              {"el": "a", "to": "sign-in", "class": "@markTick", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-today", "surface": "desk", "path": "/desk", "title": "Today's lessons", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Front desk", "title": "Today at the desk", "lead": "Lessons in time order, then what is waiting on you.", "actions": [
+          {"label": "Schedule a lesson", "to": "desk-lesson-new", "icon": "Plus"},
+          {"label": "Timetable", "to": "desk-timetable", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@highlighterWash p-5 mb-10", "children": [
+          {"el": "p", "class": "@slotLabel mb-3", "text": "Needs you now"},
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "invoices awaiting payment", "entity": "Invoice", "state": ["SENT"], "to": {"page": "desk-invoices"}},
+            {"label": "drafts waiting to send", "entity": "Invoice", "state": ["DRAFT"], "to": {"page": "desk-invoices"}},
+            {"label": "lessons scheduled", "entity": "Lesson", "state": ["SCHEDULED"], "to": {"page": "desk-lessons"}}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Today's lessons"},
+              {"el": "a", "to": "desk-timetable", "class": "@marginNote", "text": "Open the timetable"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Lesson", "range": {"days": 1}, "sort": "startsAt:asc", "limit": 50},
+              "as": "l",
+              "empty": [
+                {"el": "div", "class": "py-8", "children": [
+                  {"el": "use", "view": "ruledPage"},
+                  {"el": "p", "class": "@marginNote mt-4", "text": "No lessons today. Schedule one and it will appear here."},
+                  {"el": "a", "to": "desk-lesson-new", "class": "@redPenButton mt-4", "text": "Schedule a lesson"}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledLine", "children": [
+                  {"el": "a", "to": {"page": "desk-lesson", "params": {"id": "$l.id"}}, "class": "flex items-baseline gap-4 min-w-0", "children": [
+                    {"el": "span", "class": "text-xl font-semibold w-24 shrink-0", "text": "{weekday:$l.startsAt} {time:$l.startsAt}"},
+                    {"el": "span", "class": "min-w-0", "children": [
+                      {"el": "strong", "text": "{$l.student.name} · {$l.subject}"},
+                      {"el": "br"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "with {$l.tutor.fullName} · {$l.durationMinutes} min"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                    {"el": "status", "value": "$l.state"},
+                    {"el": "button", "when": {"$l.state": "SCHEDULED"}, "action": {"transition": "lessonFlow.cancel", "record": "$l"}, "class": "@pencilButton", "text": "Cancel", "pendingText": "Cancelling…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-12", "children": [
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Sent, not yet paid"},
+                {"el": "a", "to": "desk-invoices", "class": "@marginNote", "text": "All invoices"}
+              ]},
+              {"el": "each", "tag": "div", "source": {"entity": "Invoice", "filter": {"state": ["SENT"]}, "sort": "dueDate:asc", "limit": 8}, "as": "i", "empty": [{"el": "p", "class": "@marginNote mt-4", "text": "Nothing is waiting on payment."}], "children": [
+                {"el": "div", "class": "@ruledLine", "children": [
+                  {"el": "a", "to": {"page": "desk-invoice", "params": {"id": "$i.id"}}, "class": "min-w-0", "children": [
+                    {"el": "strong", "text": "{$i.student.name} · {$i.month}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$i.reference} · {$i.parent.fullName} · due {date:$i.dueDate}"}
+                  ]},
+                  {"el": "div", "class": "text-right shrink-0", "children": [
+                    {"el": "p", "class": "text-lg font-semibold", "text": "{money:$i.total}"},
+                    {"el": "button", "action": {"transition": "invoiceFlow.pay", "record": "$i"}, "class": "@pencilButton mt-1", "text": "Mark paid", "pendingText": "Saving…"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Drafts waiting to send"},
+                {"el": "a", "to": "desk-invoice-new", "class": "@marginNote", "text": "Raise an invoice"}
+              ]},
+              {"el": "each", "tag": "div", "source": {"entity": "Invoice", "filter": {"state": ["DRAFT"]}, "sort": "dueDate:asc", "limit": 8}, "as": "d", "empty": [{"el": "p", "class": "@marginNote mt-4", "text": "No drafts. Raise an invoice at month end."}], "children": [
+                {"el": "div", "class": "@ruledLine", "children": [
+                  {"el": "a", "to": {"page": "desk-invoice", "params": {"id": "$d.id"}}, "class": "min-w-0", "children": [
+                    {"el": "strong", "text": "{$d.student.name} · {$d.month}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$d.reference} · {$d.parent.fullName} · due {date:$d.dueDate}"}
+                  ]},
+                  {"el": "div", "class": "text-right shrink-0", "children": [
+                    {"el": "p", "class": "text-lg font-semibold", "text": "{money:$d.total}"},
+                    {"el": "button", "action": {"transition": "invoiceFlow.send", "record": "$d"}, "class": "@redPenButton mt-1", "text": "Send", "pendingText": "Sending…"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Newest enrolments"},
+                {"el": "a", "to": "desk-students", "class": "@marginNote", "text": "All students"}
+              ]},
+              {"el": "each", "tag": "div", "source": {"entity": "Student", "sort": "enrolledOn:desc", "limit": 5}, "as": "s", "empty": [{"el": "p", "class": "@marginNote mt-4", "text": "No students yet."}], "children": [
+                {"el": "a", "to": {"page": "desk-student", "params": {"id": "$s.id"}}, "class": "@ruledLine", "children": [
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "text": "{$s.name}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$s.reference} · {$s.yearGroup} · {$s.parent.fullName}"}
+                  ]},
+                  {"el": "small", "class": "text-muted-foreground shrink-0", "text": "{date:$s.enrolledOn}"}
+                ]}
+              ]},
+              {"el": "a", "to": "desk-student-new", "class": "@redPenButton mt-6", "text": "Enrol a child"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-timetable", "surface": "desk", "path": "/desk/timetable", "title": "Timetable", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Timetable", "lead": "Every lesson at the centre, by start time. Open one to see or cancel it.", "actions": [
+          {"label": "Schedule a lesson", "to": "desk-lesson-new", "icon": "Plus"},
+          {"label": "All lessons", "to": "desk-lessons", "icon": "BookOpen", "variant": "outline"}
+        ]},
+        {"el": "schedule", "variant": "cards", "view": "week", "source": {"entity": "Lesson"}, "start": "startsAt", "end": "endsAt", "skip": ["CANCELLED"], "as": "p", "title": "{$p.subject} · {$p.student.name}", "subtitle": "{$p.tutor.fullName}", "to": {"page": "desk-lesson", "params": {"id": "$p.id"}}, "live": 60},
+        {"el": "p", "class": "@marginNote mt-8", "text": "Cancelled lessons drop off the timetable; open a lesson to cancel it or log it as taught."}
+      ]},
+      {"id": "desk-lessons", "surface": "desk", "path": "/desk/lessons", "title": "Lessons", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every lesson booked at the centre, taught or still to come.", "actions": [{"label": "New lesson", "to": "desk-lesson-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Lesson",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "desk-lesson"},
+          "empty": "No lessons yet. Schedule the first lesson for an enrolled student.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Scheduled", "state": ["SCHEDULED"]},
+            {"label": "Taught", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "desk-lesson", "surface": "desk", "path": "/desk/lessons/[id]", "title": "Lesson", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-lessons", "label": "Lessons"}, "title": "{$page.r.reference}", "lead": "Who is teaching whom, when, and what was covered.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "lessonFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "lessonFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "invoiceLines",
+                "columns": ["description", "amount"],
+                "title": "Invoice lines"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-lesson-new", "surface": "desk", "path": "/desk/lessons/new", "title": "Schedule a lesson", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-lessons", "label": "Lessons"}, "lead": "Book a session between a tutor and a student."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Book a session between a tutor and a student."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Lesson",
+              "mode": "create",
+              "fields": ["student", "tutor", "subject", "startsAt", "durationMinutes", "notes"],
+              "onSuccess": {"page": "desk-lessons"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-students", "surface": "desk", "path": "/desk/students", "title": "Students", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone enrolled at the centre.", "actions": [{"label": "New student", "to": "desk-student-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Student",
+          "search": true,
+          "rowLink": {"page": "desk-student"},
+          "empty": "Nobody is enrolled yet. Enrol the first student."
+        }}
+      ]},
+      {"id": "desk-student", "surface": "desk", "path": "/desk/students/[id]", "title": "Student", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Student", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-students", "label": "Students"}, "title": "{$page.r.name}", "lead": "One student's details, lessons and invoices."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lessons",
+            "columns": ["reference", "subject", "startsAt", "state"],
+            "title": "Lessons"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoices",
+            "columns": ["reference", "month", "total", "state"],
+            "title": "Invoices"
+          }}
+        ]}
+      ]},
+      {"id": "desk-student-new", "surface": "desk", "path": "/desk/students/new", "title": "Enrol a student", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-students", "label": "Students"}, "lead": "Add a child to the centre and link them to a parent."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a child to the centre and link them to a parent."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Student",
+              "mode": "create",
+              "fields": ["name", "parent", "yearGroup", "subjects", "enrolledOn", "lessonRate"],
+              "onSuccess": {"page": "desk-students"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-parents", "surface": "desk", "path": "/desk/parents", "title": "Parents", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Parents who follow their children here."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ParentProfile",
+          "search": true,
+          "rowLink": {"page": "desk-parent"},
+          "empty": "No parents yet. They appear when they sign up."
+        }}
+      ]},
+      {"id": "desk-parent", "surface": "desk", "path": "/desk/parents/[id]", "title": "Parent", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "ParentProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-parents", "label": "Parents"}, "title": "{$page.r.fullName}", "lead": "Contact details, children and invoices for one parent."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "students",
+            "columns": ["reference", "name", "yearGroup"],
+            "title": "Students"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoices",
+            "columns": ["reference", "month", "total", "state"],
+            "title": "Invoices"
+          }}
+        ]}
+      ]},
+      {"id": "desk-tutors", "surface": "desk", "path": "/desk/tutors", "title": "Tutors", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The teaching team and what each teaches.", "actions": [{"label": "New tutor profile", "to": "desk-tutor-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TutorProfile",
+          "search": true,
+          "rowLink": {"page": "desk-tutor"},
+          "empty": "No tutors yet. Add a tutor profile, then invite them from People."
+        }}
+      ]},
+      {"id": "desk-tutor", "surface": "desk", "path": "/desk/tutors/[id]", "title": "Tutor", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "TutorProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-tutors", "label": "Tutors"}, "title": "{$page.r.fullName}", "lead": "One tutor's subjects and lessons."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lessons",
+            "columns": ["reference", "subject", "startsAt", "state"],
+            "title": "Lessons"
+          }}
+        ]}
+      ]},
+      {"id": "desk-tutor-new", "surface": "desk", "path": "/desk/tutors/new", "title": "Add a tutor", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-tutors", "label": "Tutors"}, "lead": "Set up a tutor before inviting them."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a tutor before inviting them."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TutorProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "subjects"],
+              "onSuccess": {"page": "desk-tutors"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-invoices", "surface": "desk", "path": "/desk/invoices", "title": "Invoices", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What has been billed, what is paid and what is overdue.", "actions": [{"label": "New invoice", "to": "desk-invoice-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Invoice",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "desk-invoice"},
+          "empty": "No invoices yet. Raise the first one for a student's month.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Awaiting payment", "state": ["SENT"]},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "Void", "state": ["VOID"]}
+          ]
+        }}
+      ]},
+      {"id": "desk-invoice", "surface": "desk", "path": "/desk/invoices/[id]", "title": "Invoice", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-invoices", "label": "Invoices"}, "title": "{$page.r.reference}", "lead": "Lessons charged this month and where payment stands.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "invoiceFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "invoiceFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "lines",
+                "columns": ["description", "lesson", "amount"],
+                "title": "Lines"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-invoice-new", "surface": "desk", "path": "/desk/invoices/new", "title": "Raise an invoice", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-invoices", "label": "Invoices"}, "lead": "Start a monthly invoice for one student."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start a monthly invoice for one student."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Invoice",
+              "mode": "create",
+              "fields": ["student", "parent", "month", "dueDate"],
+              "onSuccess": {"page": "desk-invoices"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-invoice-lines", "surface": "desk", "path": "/desk/invoice-lines", "title": "Invoice lines", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every lesson charged across all invoices.", "actions": [{"label": "New invoice line", "to": "desk-invoice-line-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "InvoiceLine",
+          "search": true,
+          "empty": "No lines yet. Add lessons to an invoice."
+        }}
+      ]},
+      {"id": "desk-invoice-line-new", "surface": "desk", "path": "/desk/invoice-lines/new", "title": "Add an invoice line", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-invoice-lines", "label": "Invoice lines"}, "lead": "Add a charge to an invoice."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a charge to an invoice."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "InvoiceLine",
+              "mode": "create",
+              "fields": ["invoice", "lesson", "description", "amount"],
+              "onSuccess": {"page": "desk-invoice-lines"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Invite tutors by email and manage who can sign in to TutorDesk."},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Inbox", "roles": "FRONT_DESK", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Your settings", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex flex-col gap-10", "children": [
+          {"el": "div", "children": [
+            {"el": "h1", "class": "@pageTitleBig", "text": "Your settings"},
+            {"el": "p", "class": "@marginNote mt-4", "text": "Your sign-in, your devices and your account at the centre."}
+          ]},
+          {"el": "section", "class": "@termRule grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Your account"},
+              {"el": "p", "class": "@marginNote mt-2", "text": "Change your password and email, set up two-step sign-in, or close your account."}
+            ]},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]},
+          {"el": "section", "class": "@termRule grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Signed-in devices"},
+              {"el": "p", "class": "@marginNote mt-2", "text": "Review where you are signed in and sign out devices you don't recognise."}
+            ]},
+            {"el": "sessions", "variant": "list"}
+          ]}
+        ]}
+      ]},
+      {"id": "tutor-day", "surface": "tutor", "path": "/tutor", "title": "My lessons", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "use", "view": "ruledPage"},
+        {"el": "h1", "class": "@pageTitleBig", "text": "My lessons"},
+        {"el": "p", "class": "@marginNote mt-4 max-w-xl", "text": "Today's timetable, and the lessons still waiting for your notes."},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-3 mt-12", "children": [
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-12", "children": [
+            {"el": "section", "class": "@highlighterWash p-6", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Waiting for your notes"},
+              {"el": "p", "class": "@marginNote mt-2", "text": "Started already, not yet written up. Add notes to log each one."},
+              {
+                "el": "each",
+                "source": {"entity": "Lesson", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 50},
+                "as": "m",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "mt-4 text-muted-foreground", "text": "Every lesson so far has its notes. Nothing to write up."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledLine", "when": {"$m.startsAt": {"lt": "$now"}}, "children": [
+                    {"el": "a", "to": {"page": "tutor-lesson", "params": {"id": "$m.id"}}, "class": "flex flex-col", "children": [
+                      {"el": "strong", "text": "{$m.student.name} · {$m.subject}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{weekday:$m.startsAt} {time:$m.startsAt}"}
+                    ]},
+                    {"el": "a", "to": {"page": "tutor-lesson", "params": {"id": "$m.id"}}, "class": "@redPenButton", "text": "Write notes"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Today"},
+              {"el": "p", "class": "@marginNote mt-2", "text": "In time order. A tick marks a lesson that has been logged."},
+              {
+                "el": "each",
+                "source": {"entity": "Lesson", "filter": {"state": ["SCHEDULED", "COMPLETED"]}, "sort": "startsAt:asc", "range": {"days": 1}, "limit": 50},
+                "as": "l",
+                "live": 30,
+                "empty": [
+                  {"el": "div", "class": "mt-6", "children": [
+                    {"el": "use", "view": "ruledPage"},
+                    {"el": "p", "class": "text-muted-foreground", "text": "No lessons today. Check the timetable for what is coming up."},
+                    {"el": "a", "to": "tutor-timetable", "class": "@pencilButton mt-4", "text": "Open timetable"}
+                  ]}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledLine", "children": [
+                    {"el": "div", "class": "flex items-baseline gap-6", "children": [
+                      {"el": "span", "class": "text-2xl font-semibold w-24", "text": "{time:$l.startsAt}"},
+                      {"el": "a", "to": {"page": "tutor-lesson", "params": {"id": "$l.id"}}, "class": "flex flex-col", "children": [
+                        {"el": "strong", "text": "{$l.student.name} · {$l.subject}"},
+                        {"el": "span", "class": "text-sm text-muted-foreground", "text": "{plural:$l.durationMinutes|# minute|# minutes}"}
+                      ]}
+                    ]},
+                    {"el": "div", "class": "flex items-center gap-3", "children": [
+                      {"el": "div", "when": {"$l.state": "COMPLETED"}, "class": "flex items-center gap-2", "children": [{"el": "use", "view": "marginTick"}, {"el": "status", "value": "$l.state"}]},
+                      {"el": "button", "when": {"all": [{"$l.state": "SCHEDULED"}, {"$l.notes": {"isNull": false}}]}, "action": {"transition": "lessonFlow.complete", "record": "$l"}, "class": "@redPenButton", "text": "Log lesson", "pendingText": "Logging…"},
+                      {"el": "a", "when": {"all": [{"$l.state": "SCHEDULED"}, {"$l.notes": {"isNull": true}}]}, "to": {"page": "tutor-lesson", "params": {"id": "$l.id"}}, "class": "@redPenButton", "text": "Log lesson"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Next up"},
+            {"el": "p", "class": "@marginNote", "text": "Have a look before it starts."},
+            {
+              "el": "each",
+              "source": {"entity": "Lesson", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "range": {"days": 14}, "limit": 6},
+              "as": "n",
+              "live": 60,
+              "empty": [{"el": "p", "class": "text-muted-foreground", "text": "Nothing scheduled ahead."}],
+              "children": [
+                {"el": "a", "when": {"$n.startsAt": {"gt": "$now"}}, "to": {"page": "tutor-lesson", "params": {"id": "$n.id"}}, "class": "@ruledLine", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "text": "{$n.student.name}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$n.subject} · {plural:$n.durationMinutes|# minute|# minutes}"}
+                  ]},
+                  {"el": "span", "class": "text-lg font-semibold", "text": "{weekday:$n.startsAt} {time:$n.startsAt}"}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "tutor-lessons", "class": "@pencilButton self-start mt-4", "text": "All lessons"}
+          ]}
+        ]}
+      ]},
+      {"id": "tutor-timetable", "surface": "tutor", "path": "/tutor/timetable", "title": "Timetable", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My timetable", "lead": "Your lessons, week by week. Open one to log it once it has been taught.", "actions": [
+          {"label": "All lessons", "to": "tutor-lessons", "icon": "BookOpen", "variant": "outline"}
+        ]},
+        {"el": "schedule", "variant": "cards", "view": "week", "source": {"entity": "Lesson", "filter": {"state": ["SCHEDULED", "COMPLETED"]}}, "start": "startsAt", "end": "endsAt", "as": "l", "title": "{$l.student.name} · {$l.subject}", "subtitle": "{time:$l.startsAt}", "to": {"page": "tutor-lesson", "params": {"id": "$l.id"}}, "skip": ["CANCELLED"], "open": 8, "close": 20, "live": 60}
+      ]},
+      {"id": "tutor-lessons", "surface": "tutor", "path": "/tutor/lessons", "title": "Lessons", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your lessons, taught and upcoming."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Lesson",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "tutor-lesson"},
+          "empty": "You have no lessons yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Scheduled", "state": ["SCHEDULED"]},
+            {"label": "Taught", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "tutor-lesson", "surface": "tutor", "path": "/tutor/lessons/[id]", "title": "Lesson", "roles": "TUTOR", "layout": "wide", "load": {"r": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tutor-lessons", "label": "Lessons"}, "title": "{$page.r.reference}", "lead": "Write what was covered, then log the lesson.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "lessonFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "lessonFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "invoiceLines",
+                "columns": ["description", "amount"],
+                "title": "Invoice lines"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "tutor-students", "surface": "tutor", "path": "/tutor/students", "title": "Students", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Students at the centre."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Student",
+          "search": true,
+          "rowLink": {"page": "tutor-student"},
+          "empty": "No students enrolled yet."
+        }}
+      ]},
+      {"id": "tutor-student", "surface": "tutor", "path": "/tutor/students/[id]", "title": "Student", "roles": "TUTOR", "layout": "wide", "load": {"r": {"entity": "Student", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tutor-students", "label": "Students"}, "title": "{$page.r.name}", "lead": "A student's subjects and lesson history."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lessons",
+            "columns": ["reference", "subject", "startsAt", "state"],
+            "title": "Lessons"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "invoices",
+            "columns": ["reference", "month", "total", "state"],
+            "title": "Invoices"
+          }}
+        ]}
+      ]},
+      {"id": "tutor-inbox", "surface": "tutor", "path": "/tutor/notifications", "title": "Inbox", "roles": "TUTOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "tutor-settings", "surface": "tutor", "path": "/tutor/settings", "title": "Your settings", "roles": "TUTOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your sign-in details and the devices you use."},
+        {"el": "section", "class": "@termRule", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Your account"},
+          {"el": "p", "class": "@marginNote mb-6", "text": "Change your password and email and set up two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "@termRule", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Signed-in devices"},
+          {"el": "p", "class": "@marginNote mb-6", "text": "See where you are signed in and sign out devices you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "family-home", "surface": "family", "path": "/family", "title": "My children", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "header", "class": "flex items-end justify-between gap-6 mb-10", "children": [
+          {"el": "div", "children": [
+            {"el": "h1", "class": "@pageTitleBig", "text": "My children"},
+            {"el": "p", "class": "@marginNote mt-4 max-w-md", "text": "Lessons coming up, what the tutors wrote down, and what is left to pay."}
+          ]},
+          {"el": "use", "view": "ruledPage"}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Upcoming lessons"},
+              {"el": "p", "class": "@marginNote mt-2 mb-4", "text": "The next scheduled lessons for each child."},
+              {
+                "el": "each",
+                "source": {"entity": "Lesson", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "range": {"days": 60}, "limit": 8},
+                "as": "l",
+                "empty": [
+                  {"el": "p", "class": "py-6 text-muted-foreground", "text": "No lessons are scheduled yet. The front desk will add them to the timetable."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledLine", "to": {"page": "family-lesson", "params": {"id": "$l.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "class": "text-lg", "text": "{$l.student.name} · {$l.subject}"},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "with {$l.tutor.fullName} · {plural:$l.durationMinutes|# minute|# minutes}"}
+                    ]},
+                    {"el": "span", "class": "font-semibold", "text": "{weekday:$l.startsAt} {time:$l.startsAt}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "inline-block mt-4 font-semibold text-primary", "to": "family-timetable", "text": "Open the full timetable"}
+            ]},
+            {"el": "section", "class": "@termRule", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Latest lesson notes"},
+              {"el": "p", "class": "@marginNote mt-2 mb-4", "text": "Written by the tutor after each taught lesson."},
+              {
+                "el": "each",
+                "source": {"entity": "Lesson", "filter": {"state": ["COMPLETED"]}, "sort": "startsAt:desc", "limit": 5},
+                "as": "n",
+                "empty": [
+                  {"el": "p", "class": "py-6 text-muted-foreground", "text": "Notes will appear here once a tutor has logged a lesson."}
+                ],
+                "children": [
+                  {"el": "a", "class": "block border-b border-border py-5", "to": {"page": "family-lesson", "params": {"id": "$n.id"}}, "children": [
+                    {"el": "span", "class": "flex items-baseline justify-between gap-4", "children": [
+                      {"el": "strong", "class": "text-lg", "text": "{$n.student.name} · {$n.subject}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{weekday:$n.startsAt} {date:$n.startsAt} · {$n.tutor.fullName}"}
+                    ]},
+                    {"el": "span", "class": "block mt-2 text-foreground", "text": "{$n.notes}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "section", "class": "@highlighterWash p-6 text-foreground", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Invoices waiting to be paid"},
+              {"el": "p", "class": "@marginNote mt-2 mb-4", "text": "Sent by the centre and still unpaid."},
+              {"el": "each", "source": {"entity": "Invoice", "filter": {"state": ["SENT"]}, "sort": "dueDate:asc", "limit": 10}, "as": "i", "empty": [{"el": "p", "class": "py-4 text-muted-foreground", "text": "Nothing to pay. You are all caught up."}], "children": [
+                {"el": "div", "class": "border-b border-border py-4", "children": [
+                  {"el": "a", "class": "flex items-baseline justify-between gap-4", "to": {"page": "family-invoice", "params": {"id": "$i.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$i.student.name} · {$i.month}"},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$i.reference} · due {date:$i.dueDate}"}
+                    ]},
+                    {"el": "span", "class": "text-title font-semibold", "text": "{money:$i.total}"}
+                  ]},
+                  {"el": "button", "class": "@redPenButton mt-3", "action": {"transition": "invoiceFlow.pay", "record": "$i"}, "text": "Pay now", "pendingText": "Paying…"}
+                ]}
+              ]},
+              {"el": "a", "class": "inline-block mt-4 font-semibold", "to": "family-invoices", "text": "All invoices"}
+            ]},
+            {"el": "section", "class": "@termRule", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Your children"},
+              {"el": "p", "class": "@marginNote mt-2 mb-4", "text": "Open a child to see subjects, lessons and invoices."},
+              {
+                "el": "each",
+                "source": {"entity": "Student", "sort": "name:asc", "limit": 12},
+                "as": "s",
+                "empty": [
+                  {"el": "p", "class": "py-4 text-muted-foreground", "text": "No children are enrolled yet. The front desk can enrol them."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledLine", "to": {"page": "family-child", "params": {"id": "$s.id"}}, "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "class": "text-lg", "text": "{$s.name}"},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$s.subjects}"}
+                    ]},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$s.yearGroup}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "inline-block mt-4 font-semibold text-primary", "to": "family-children", "text": "All children"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "family-timetable", "surface": "family", "path": "/family/timetable", "title": "Timetable", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Timetable", "lead": "Every lesson your children have booked. Open one to read the tutor's notes once it has been taught."},
+        {"el": "div", "class": "@marginNote mb-6", "text": "Cancelled lessons are left off the timetable."},
+        {"el": "schedule", "variant": "cards", "view": "week", "source": {"entity": "Lesson", "limit": 100}, "start": "startsAt", "end": "endsAt", "skip": ["CANCELLED"], "as": "l", "title": "{$l.subject} · {$l.student.name}", "subtitle": "{$l.tutor.fullName}", "to": {"page": "family-lesson", "params": {"id": "$l.id"}}, "live": 60}
+      ]},
+      {"id": "family-lesson", "surface": "family", "path": "/family/lessons/[id]", "title": "Lesson {$page.l.reference}", "roles": "PARENT", "layout": "wide", "load": {"l": {"entity": "Lesson", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "use", "view": "ruledPage"},
+        {"el": "pageHeader", "back": {"to": "family-timetable", "label": "Back to the timetable"}, "eyebrow": "{$page.l.student.name}", "title": "{$page.l.subject}", "lead": "{$page.l.reference} with {$page.l.tutor.fullName}", "class": "@pageTitleBig"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3 mt-8", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "status", "value": "$page.l.state"},
+              {"el": "span", "class": "@marginNote", "text": "{weekday:$page.l.startsAt} {date:$page.l.startsAt} at {time:$page.l.startsAt}"}
+            ]},
+            {"el": "dl", "class": "mt-6", "children": [
+              {"el": "div", "class": "@ruledLine", "children": [
+                {"el": "dt", "class": "@slotLabel", "text": "Student"},
+                {"el": "dd", "children": [
+                  {"el": "a", "to": {"page": "family-child", "params": {"id": "$page.l.student.id"}}, "class": "@markTick", "text": "{$page.l.student.name}"}
+                ]}
+              ]},
+              {"el": "div", "class": "@ruledLine", "children": [
+                {"el": "dt", "class": "@slotLabel", "text": "Tutor"},
+                {"el": "dd", "text": "{$page.l.tutor.fullName}"}
+              ]},
+              {"el": "div", "class": "@ruledLine", "children": [
+                {"el": "dt", "class": "@slotLabel", "text": "Starts"},
+                {"el": "dd", "text": "{weekday:$page.l.startsAt} {time:$page.l.startsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledLine", "children": [
+                {"el": "dt", "class": "@slotLabel", "text": "Ends"},
+                {"el": "dd", "text": "{time:$page.l.endsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledLine", "children": [
+                {"el": "dt", "class": "@slotLabel", "text": "Length"},
+                {"el": "dd", "class": "text-2xl font-semibold", "text": "{plural:$page.l.durationMinutes|# minute|# minutes}"}
+              ]}
+            ]},
+            {"el": "p", "when": {"$page.l.state": "CANCELLED"}, "class": "@marginNote mt-6", "text": "This lesson was cancelled on {date:$page.l.cancelledAt}."},
+            {"el": "div", "class": "@termRule", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Tutor's notes"},
+              {"el": "div", "when": {"$page.l.state": "COMPLETED"}, "class": "mt-4 @exercisePage", "children": [
+                {"el": "div", "class": "flex items-center gap-2 mb-3", "children": [
+                  {"el": "use", "view": "marginTick"},
+                  {"el": "span", "class": "@marginNote", "text": "Logged {date:$page.l.completedAt}"}
+                ]},
+                {"el": "p", "class": "text-lede whitespace-pre-line", "text": "{$page.l.notes}"}
+              ]},
+              {"el": "p", "when": {"$page.l.state": "SCHEDULED"}, "class": "@marginNote mt-4", "text": "Notes appear here once the tutor has taught the lesson."},
+              {"el": "p", "when": {"$page.l.state": "CANCELLED"}, "class": "@marginNote mt-4", "text": "No notes: this lesson did not take place."},
+              {"el": "a", "to": "family-timetable", "class": "@pencilButton mt-6", "children": [{"el": "icon", "icon": "CalendarDays"}, "See the timetable"]}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@slotLabel mb-3", "text": "History"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "l",
+              "workflow": "lessonFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "family-children", "surface": "family", "path": "/family/children", "title": "Children", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My children", "lead": "Each child enrolled at the centre, with year group and subjects."},
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "Student", "sort": "name:asc", "limit": 50},
+          "as": "s",
+          "empty": [
+            {"el": "use", "view": "ruledPage"},
+            {"el": "emptyState", "icon": "GraduationCap", "title": "No children yet", "text": "The front desk enrols children, and they appear here once linked to your account.", "action": {"label": "Back to my children", "to": "family-home"}}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "family-child", "params": {"id": "$s.id"}}, "class": "@ruledLine", "children": [
+              {"el": "span", "class": "flex flex-col gap-1", "children": [
+                {"el": "strong", "class": "text-title font-semibold", "text": "{$s.name}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$s.yearGroup} · {$s.reference} · enrolled {date:$s.enrolledOn}"}
+              ]},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$s.subjects}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "family-child", "surface": "family", "path": "/family/children/[id]", "title": "{$page.s.name}", "roles": "PARENT", "layout": "wide", "load": {"s": {"entity": "Student", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "family-children", "class": "@marginNote inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All children"]},
+        {"el": "use", "view": "ruledPage"},
+        {"el": "h1", "class": "@pageTitleBig mt-4", "text": "{$page.s.name}"},
+        {"el": "p", "class": "@marginNote mt-4 max-w-xl", "text": "{$page.s.reference} · {$page.s.yearGroup} · enrolled {date:$page.s.enrolledOn}"},
+        {"el": "section", "class": "grid md:grid-cols-[14rem_1fr] gap-6 @termRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "About this child"},
+            {"el": "p", "class": "@marginNote mt-2", "text": "Year group, subjects and the rate for each lesson."}
+          ]},
+          {"el": "dl", "children": [
+            {"el": "div", "class": "@ruledLine", "children": [
+              {"el": "dt", "class": "@slotLabel", "text": "Year group"},
+              {"el": "dd", "text": "{$page.s.yearGroup}"}
+            ]},
+            {"el": "div", "class": "@ruledLine", "children": [
+              {"el": "dt", "class": "@slotLabel", "text": "Subjects"},
+              {"el": "dd", "text": "{$page.s.subjects}"}
+            ]},
+            {"el": "div", "class": "@ruledLine", "children": [
+              {"el": "dt", "class": "@slotLabel", "text": "Enrolled"},
+              {"el": "dd", "text": "{date:$page.s.enrolledOn}"}
+            ]},
+            {"el": "div", "class": "@ruledLine", "children": [
+              {"el": "dt", "class": "@slotLabel", "text": "Rate per lesson"},
+              {"el": "dd", "class": "text-title font-semibold", "text": "{money:$page.s.lessonRate}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid md:grid-cols-[14rem_1fr] gap-6 @termRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Lessons"},
+            {"el": "p", "class": "@marginNote mt-2", "text": "What is coming up, then what has been taught."},
+            {"el": "a", "to": "family-timetable", "class": "@pencilButton mt-4", "children": [{"el": "icon", "icon": "CalendarDays"}, "Open the timetable"]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@slotLabel", "text": "Coming up"},
+            {
+              "el": "each",
+              "source": {"entity": "Lesson", "filter": {"state": ["SCHEDULED"], "where": {"student": "$page.s"}}, "sort": "startsAt:asc", "limit": 20},
+              "as": "l",
+              "empty": [
+                {"el": "p", "class": "@marginNote py-4", "text": "No lessons booked yet. The front desk will schedule the next one."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "family-lesson", "params": {"id": "$l.id"}}, "class": "@ruledLine", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$l.subject}"},
+                    {"el": "span", "class": "@marginNote ml-3", "text": "with {$l.tutor.fullName} · {$l.durationMinutes} min"}
+                  ]},
+                  {"el": "span", "class": "@highlighterWash", "text": "{weekday:$l.startsAt} {time:$l.startsAt}"}
+                ]}
+              ]
+            },
+            {"el": "p", "class": "@slotLabel mt-8", "text": "Taught"},
+            {
+              "el": "each",
+              "source": {"entity": "Lesson", "filter": {"state": ["COMPLETED"], "where": {"student": "$page.s"}}, "sort": "startsAt:desc", "limit": 10},
+              "as": "l",
+              "empty": [
+                {"el": "p", "class": "@marginNote py-4", "text": "Nothing taught yet. Notes will appear here after each lesson."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "family-lesson", "params": {"id": "$l.id"}}, "class": "@ruledLine", "children": [
+                  {"el": "span", "children": [
+                    {"el": "icon", "icon": "Check", "class": "@markTick inline mr-2 size-4"},
+                    {"el": "strong", "text": "{$l.subject}"},
+                    {"el": "span", "class": "@marginNote ml-3", "text": "{$l.tutor.fullName} · {date:$l.startsAt}"},
+                    {"el": "span", "class": "@marginNote mt-2 block", "text": "{$l.notes}"}
+                  ]},
+                  {"el": "span", "class": "@slotLabel", "text": "Read notes"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "grid md:grid-cols-[14rem_1fr] gap-6 @termRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Invoices"},
+            {"el": "p", "class": "@marginNote mt-2", "text": "Open one to pay it. Unpaid ones come first."}
+          ]},
+          {"el": "div", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Invoice", "filter": {"state": ["SENT"], "where": {"student": "$page.s"}}, "sort": "month:desc", "limit": 12},
+              "as": "i",
+              "children": [
+                {"el": "a", "to": {"page": "family-invoice", "params": {"id": "$i.id"}}, "class": "@ruledLine bg-primary/10 px-2", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$i.month}"},
+                    {"el": "span", "class": "@marginNote ml-3", "text": "{$i.reference} · due {date:$i.dueDate}"}
+                  ]},
+                  {"el": "span", "class": "text-title font-semibold", "text": "{money:$i.total}"}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "Invoice", "filter": {"state": ["PAID"], "where": {"student": "$page.s"}}, "sort": "month:desc", "limit": 12},
+              "as": "i",
+              "empty": [{"el": "p", "class": "@marginNote py-4", "text": "No paid invoices yet."}],
+              "children": [
+                {"el": "a", "to": {"page": "family-invoice", "params": {"id": "$i.id"}}, "class": "@ruledLine", "children": [
+                  {"el": "span", "children": [
+                    {"el": "icon", "icon": "Check", "class": "@markTick inline mr-2 size-4"},
+                    {"el": "strong", "text": "{$i.month}"},
+                    {"el": "span", "class": "@marginNote ml-3", "text": "{$i.reference} · paid {date:$i.paidAt}"}
+                  ]},
+                  {"el": "span", "class": "font-semibold", "text": "{money:$i.total}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "family-invoices", "surface": "family", "path": "/family/invoices", "title": "Invoices", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your invoices", "lead": "One invoice for each child each month. Anything waiting for payment sits at the top."},
+        {"el": "section", "class": "mt-8 max-w-4xl", "children": [
+          {"el": "h2", "class": "@slotLabel", "text": "Waiting for payment"},
+          {"el": "each", "tag": "div", "as": "i", "source": {"entity": "Invoice", "filter": {"state": ["SENT"]}, "sort": "dueDate:asc", "limit": 50}, "empty": [{"el": "p", "class": "@marginNote mt-4", "text": "Nothing to pay right now."}], "children": [
+            {"el": "a", "class": "@ruledLine bg-primary/10 px-3", "to": {"page": "family-invoice", "params": {"id": "$i.id"}}, "children": [
+              {"el": "span", "class": "block", "children": [
+                {"el": "strong", "class": "text-lg", "text": "{$i.student.name} · {$i.month}"},
+                {"el": "br"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$i.reference} · due {date:$i.dueDate}"}
+              ]},
+              {"el": "span", "class": "text-2xl font-semibold", "text": "{money:$i.total}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@termRule max-w-4xl", "children": [
+          {"el": "h2", "class": "@slotLabel", "text": "Earlier invoices"},
+          {
+            "el": "each",
+            "tag": "div",
+            "as": "i",
+            "source": {"entity": "Invoice", "filter": {"state": ["PAID", "VOID", "DRAFT"]}, "sort": "dueDate:desc", "limit": 100},
+            "empty": [
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "use", "view": "ruledPage"},
+                {"el": "h3", "class": "text-title font-semibold mt-4", "text": "No invoices yet"},
+                {"el": "p", "class": "@marginNote mt-2", "text": "Invoices appear here once the centre sends them."},
+                {"el": "a", "class": "@pencilButton mt-4", "to": "family-home", "text": "Back to your children"}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "class": "@ruledLine", "to": {"page": "family-invoice", "params": {"id": "$i.id"}}, "children": [
+                {"el": "span", "class": "block", "children": [
+                  {"el": "strong", "text": "{$i.student.name} · {$i.month}"},
+                  {"el": "br"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$i.reference} · {$i.state}"}
+                ]},
+                {"el": "span", "class": "text-xl font-semibold", "text": "{money:$i.total}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "family-invoice", "surface": "family", "path": "/family/invoices/[id]", "title": "Invoice {$page.inv.reference}", "roles": "PARENT", "layout": "wide", "load": {"inv": {"entity": "Invoice", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "family-invoices", "class": "text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All invoices"]},
+        {"el": "header", "class": "mt-6 flex flex-wrap items-end justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h1", "class": "@pageTitleBig", "text": "{$page.inv.month}"},
+            {"el": "p", "class": "@marginNote mt-4", "text": "{$page.inv.reference} · lessons for {$page.inv.student.name}, due {date:$page.inv.dueDate}"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "status", "value": "$page.inv.state", "audience": "customer", "size": "lg"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "@slotLabel", "text": "Lessons charged"},
+            {"el": "each", "source": "$page.inv.lines", "as": "l", "tag": "div", "empty": [{"el": "p", "class": "@marginNote mt-4", "text": "No lessons have been charged on this invoice yet."}], "children": [
+              {"el": "div", "class": "@ruledLine", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-semibold text-foreground", "text": "{$l.description}"},
+                  {"el": "a", "when": {"$l.lesson": {"isNull": false}}, "to": {"page": "family-lesson", "params": {"id": "$l.lesson.id"}}, "class": "text-sm text-muted-foreground hover:text-foreground underline", "text": "Lesson {$l.lesson.reference}"}
+                ]},
+                {"el": "span", "class": "text-lg font-semibold", "text": "{money:$l.amount}"}
+              ]}
+            ]},
+            {"el": "div", "class": "@termRule flex items-baseline justify-between gap-4", "children": [
+              {"el": "span", "class": "@slotLabel", "text": "Total"},
+              {"el": "span", "class": "text-display font-semibold tracking-tight", "text": "{money:$page.inv.total}"}
+            ]},
+            {"el": "div", "class": "mt-6", "when": {"$page.inv.state": "SENT"}, "children": [
+              {"el": "button", "class": "@redPenButton", "action": {"transition": "invoiceFlow.pay", "record": "$page.inv"}, "text": "Pay now", "pendingText": "Paying…", "onDone": {"to": "family-invoices", "toast": "Invoice paid. Thank you."}}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "@slotLabel mb-4", "text": "History"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "inv",
+              "workflow": "invoiceFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "family-inbox", "surface": "family", "path": "/family/notifications", "title": "Inbox", "roles": "PARENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "family-settings", "surface": "family", "path": "/family/settings", "title": "Your settings", "roles": "PARENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Sign-in email, password, two-step sign-in, your devices, and closing your account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+        {"el": "section", "class": "@termRule", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Signed-in devices"},
+          {"el": "p", "class": "@marginNote my-4", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "marginTick": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polyline", "points": "20,52 40,72 78,24", "fill": "none", "stroke": "primary", "strokeWidth": 8, "round": true}
+        ]}
+      ],
+      "ruledPage": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 10, "width": 68, "height": 76, "fill": "none", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 32, "y1": 10, "x2": 32, "y2": 86, "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 42, "y1": 34, "x2": 72, "y2": 34, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 42, "y1": 48, "x2": 72, "y2": 48, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 42, "y1": 62, "x2": 62, "y2": 62, "stroke": "border", "strokeWidth": 2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24", "children": [
+        {"el": "h1", "class": "@pageTitleBig", "text": "This page isn't in the book"},
+        {"el": "p", "class": "@marginNote mt-6", "text": "The page you asked for has been rubbed out or never written. Head back to the sign-in page and start from there."},
+        {"el": "a", "to": "sign-in", "class": "@redPenButton mt-8", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

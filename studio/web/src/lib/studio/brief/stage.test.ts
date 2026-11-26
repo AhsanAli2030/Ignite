@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { applyPatch, type Brief } from 'studio-shared';
+import { applyPatch, lookKey, type Brief } from 'studio-shared';
+import type { Job } from '@/lib/mock/studio/schemas';
+import { HARBOUR_LOOK } from '@/lib/mock/studio/harbour';
 import { BRIEFS, harbourMid } from '@/lib/mock/studio/fixtures';
 import { readWhole, scriptTurn } from '@/lib/mock/studio/interview-script';
 import { compileSkeleton } from '../skeleton';
 import { layoutWorld, type World } from '../theater/world';
 import { ROLES_W } from '../theater/film-world';
-import { says, understood } from './film';
-import { FILM, PACE, actsOf, calm, filmless, holdFor, ideaOnly, introOnly, notesOf, piecesOfRef, previewOf, sectionsOf, stageOf, still, toldBy, type Stage } from './stage';
+import { CAN_MAX, glanceOf, roleFacts, says, understood } from './film';
+import { FILM, PACE, actsOf, calm, filmless, holdFor, ideaOnly, introOnly, notesOf, piecesOfRef, previewOf, reshapes, sectionsOf, stageOf, still, toldBy, type Stage } from './stage';
 
 /** The Brief view's canvas: what it draws of a Brief (the interview's film), and how a change is played (stage.ts). */
 
@@ -409,5 +411,85 @@ describe('the Brief’s world is laid out wide, whatever the pane', () => {
       expect(head && body && head.position).toEqual(body?.position);
     }
     expect(w.nodes.some((n) => n.type === 'table' || n.type === 'page' || n.type === 'look')).toBe(false);
+  });
+});
+
+describe('each app looks like itself: its brand on its poster, its people as profiles', () => {
+  /** A look made for `b`, as the LOOK job writes it: its brand, its art (a long rule first, then a square mark) and its tokens. */
+  const lookFor = (b: Brief) => ({
+    key: lookKey(b), theme: {}, design: {}, tokens: HARBOUR_LOOK,
+    brand: { name: b.app.name, tagline: 'Physio, booked and billed', logoIcon: 'Stethoscope' },
+    art: {
+      idea: 'A clinic day is one long appointment strip: each visit a slot that fills as the day goes.',
+      signature: [
+        { name: 'strip', drawing: { el: 'drawing', viewBox: '0 0 120 24', shapes: [{ kind: 'line', x1: 0, y1: 12, x2: 120, y2: 12, stroke: 'border' }] } },
+        { name: 'slot', drawing: { el: 'drawing', viewBox: '0 0 96 96', shapes: [{ kind: 'rect', x: 8, y: 8, width: 80, height: 80, rx: 12, fill: 'card', stroke: 'primary' }, { kind: 'blink' }] } },
+      ],
+    },
+    direction: { seed: {}, seedIds: {}, summary: '', fromPerson: false, facets: [], source: { kind: 'new', text: '' } },
+  }) as unknown as Brief['look'];
+
+  test('the look lands in place: the poster wears it and nothing plays again; a replay brings the brand in after the name, the glance and the design idea after the chips', () => {
+    const b = parted(BRIEFS.harbour), was = stageOf(b, undefined), now = stageOf({ ...b, look: lookFor(b) }, undefined);
+    expect(was.film!.intro.brand).toBeNull();
+    const brand = now.film!.intro.brand!;
+    expect(brand.tagline).toBe('Physio, booked and billed');
+    // its mark: the first drawing about as tall as it is wide (a long rule is no mark), its shapes the kinds a drawing has
+    expect(brand.mark).toEqual({ viewBox: '0 0 96 96', shapes: [{ kind: 'rect', x: 8, y: 8, width: 80, height: 80, rx: 12, fill: 'card', stroke: 'primary' }] });
+    expect(brand.concept).toBe('A clinic day is one long appointment strip');
+    // the look is not what the app's scene plays: the band washes in place, the world laid out again for its tagline
+    expect(actsOf(was, now, NO_LOOK)).toEqual([]);
+    expect(reshapes(was, now, 'simple')).toBe(true);
+    // a look made for another version of the Brief is not worn
+    expect(stageOf({ ...b, look: { ...lookFor(b)!, key: 'another' } }, undefined).film!.intro.brand).toBeNull();
+    const [act] = actsOf(filmless(now), now, NO_LOOK);
+    const order = ['intro:name', 'intro:brand', 'intro:line', 'intro:chip:0', 'intro:chip:2', 'intro:stats', 'intro:design'].map((k) => act.reveal[k]);
+    expect(order.every((t) => Number.isFinite(t))).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+  });
+
+  test('the app at a glance counts what the Brief has so far, and grows in place once the app is drawn: the people still come first', () => {
+    const b = parted(BRIEFS.harbour);
+    expect(glanceOf(stageOf(b, undefined).film!.intro).map((g) => `${g.n} ${g.label}`)).toEqual(['3 modules', '4 kinds of people', '1 workflow', '8 pages']);
+    expect(glanceOf(stageOf(idea(), undefined).film!.intro)).toEqual([]);
+    const [first] = actsOf(stageOf(idea(), undefined), stageOf(b, undefined), NO_LOOK);
+    expect(first.aim).toEqual({ region: 'roles' });
+    expect(first.reveal['intro:stats']).toBeUndefined();
+    // the first write of a new project, which plays the app's scene anyway (Studio's line, its chips): the glance comes in with them, after the chips
+    const bare = { ...idea(), app: { ...idea().app, audience: '' }, context: { ...idea().context, industry: '', scale: '' } } as Brief;
+    const [whole] = actsOf(stageOf(bare, undefined, 'clinic bookings'), stageOf(b, undefined, 'clinic bookings'), NO_LOOK);
+    expect(whole.aim).toEqual({ region: 'intro' });
+    expect(whole.reveal['intro:stats']).toBeGreaterThan(Math.max(...[0, 1, 2].map((i) => whole.reveal[`intro:chip:${i}`])));
+    expect(whole.reveal['role:patient']).toBeGreaterThan(whole.reveal['intro:stats']);
+  });
+
+  test('while Studio makes the look, the poster says so (not once it has landed)', () => {
+    const b = parted(BRIEFS.harbour), job = { id: 'j', kind: 'LOOK', status: 'RUNNING', prompt: null } as unknown as Job;
+    expect(stageOf(b, [job]).film!.intro.designing).toBe(true);
+    expect(stageOf(b, undefined).film!.intro.designing).toBe(false);
+    expect(stageOf({ ...b, look: lookFor(b) }, [job]).film!.intro.designing).toBe(false);
+  });
+
+  test('a person is a profile: their demo person, what their sign-in asks, where they start and how many more pages, the modules numbered as Step 3, and all they can do counted', () => {
+    const base = parted(BRIEFS.harbour);
+    const b = {
+      ...base,
+      access: { ...base.access, signUp: [{ role: 'patient', how: 'self' }, { role: 'frontDesk', how: 'invite' }], inviteBy: ['manager'], verifyEmail: true, twoFactor: 'offered', requireFor: ['frontDesk'] },
+      actions: ['Send a reminder', 'Print the day', 'Take a payment', 'Refund'].map((label, i) => ({ key: `a${i}`, label, roles: ['frontDesk'] })),
+    } as Brief;
+    const film = stageOf(b, undefined).film!, desk = film.roles.find((r) => r.key === 'frontDesk')!, patient = film.roles.find((r) => r.key === 'patient')!;
+    expect(desk.persona?.name).toBe('Priya Shah');
+    expect(desk.works.map((w) => `${w.n} ${w.label}`)).toEqual(['1 Bookings', '3 Billing']);
+    const facts = new Map(roleFacts(desk).map((f) => [f.kind, f]));
+    expect(facts.get('gets')).toMatchObject({ text: 'Invited by the operations manager', items: ['Two-step sign-in'] });
+    expect(facts.get('works')?.items).toEqual(['01 Bookings', '03 Billing']);
+    // all they do: the first `CAN_MAX` as chips, the rest counted (none dropped unsaid)
+    const can = facts.get('can')!;
+    expect(desk.does).toHaveLength(7);
+    expect([can.items.length, can.more]).toEqual([CAN_MAX, 7 - CAN_MAX]);
+    expect(roleFacts(patient).find((f) => f.kind === 'gets')).toMatchObject({ text: 'Signs up on their own', items: ['Confirms their email'] });
+    // where they start, and how many more pages they use
+    const start = facts.get('starts');
+    if (desk.landsOn) expect(start).toMatchObject({ text: desk.landsOnTitle, more: desk.pages - 1 });
   });
 });

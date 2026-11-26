@@ -1,14 +1,18 @@
 /* The crew on the board (crew-layer.tsx): a layer over its box that takes no pointer and says nothing to a screen reader. The characters are drawn on
    one canvas (crew.ts) or, where 3D can't be drawn, as Kiln's Cinder; over each, its words in a small pill. Placed by the layer every frame (transform,
-   opacity): nothing here animates their place. */
+   opacity): nothing here animates their place. Its words come in as it lands, rising a little (`data-in`). */
 .s-crew { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; contain: strict; }
 
-/* a member's words: who it is, then what it is doing, on one line that ends in an ellipsis when it is long */
-.s-crew__tag {
-  position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; max-width: 224px; height: 22px; padding: 0 9px 0 8px;
+/* a member's words: who it is, then what it is doing, on one line that ends in an ellipsis when it is long. The tag is placed (its transform and opacity are
+   the layer's); its pill fades in rising 4 px as the member lands */
+.s-crew__tag { position: absolute; left: 0; top: 0; display: block; opacity: 0; will-change: transform, opacity; transition: opacity 240ms ease; }
+.s-crew__pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 224px; height: 22px; padding: 0 9px 0 8px;
   border-radius: var(--radius-pill); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-raised);
-  color: var(--text-secondary); font: 400 12px/16px var(--font-sans); white-space: nowrap; opacity: 0; will-change: transform, opacity; transition: opacity 240ms ease;
+  color: var(--text-secondary); font: 400 12px/16px var(--font-sans); white-space: nowrap;
+  opacity: 0; transform: translateY(4px); transition: opacity 260ms var(--ease-out, ease-out), transform 360ms var(--ease-out, ease-out);
 }
+.s-crew__tag[data-in] > .s-crew__pill { opacity: 1; transform: none; }
 .s-crew__tag-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .s-crew__tag-name { font-weight: 500; color: var(--text); }
 /* its state, never colour alone (the words say it): lit while it works, a ring while it listens, the danger tone while it is concerned, ticked when done */
@@ -26,16 +30,39 @@
 }
 .s-crew__more[hidden] { display: none; }
 
-/* Kiln's Cinder, where 3D can't be drawn (Kiln draws it, inside `__mark`): placed by its bottom edge on the line it stands on; it drops in, and fades out
-   when it goes */
-.s-crew__flat { position: absolute; left: 0; top: 0; width: 48px; height: 38px; will-change: transform; }
-.s-crew__mark { display: block; transition: opacity var(--dur-exit, 180ms) ease; animation: s-crew-drop 300ms cubic-bezier(.5, 0, .9, .6) both; }
+/* Kiln's Cinder, where 3D can't be drawn (Kiln draws it, inside `__mark`): placed by its bottom edge on the line it stands on (the layer leans it and grows it
+   along a flight, round its feet); it drops in, or flies in out of the person's character, lands with a squash as hard as it came down (`--land`) and a ring
+   of sparks at its feet, and fades out when it goes */
+.s-crew__flat { position: absolute; left: 0; top: 0; width: 48px; height: 38px; transform-origin: 50% 100%; will-change: transform; }
+.s-crew__mark { display: block; transform-origin: 50% 100%; transition: opacity var(--dur-exit, 180ms) ease; animation: s-crew-drop 300ms cubic-bezier(.5, 0, .9, .6) both; }
 .s-crew__flat[data-gone] > .s-crew__mark { opacity: 0; transition-duration: 400ms; }
 @keyframes s-crew-drop { from { opacity: 0; translate: 0 -40px; } 25% { opacity: 1; } }
-/* one that flies in (the burst): it grows out of a spark instead of dropping */
-.s-crew__flat[data-fly] > .s-crew__mark { animation: s-crew-fly 420ms cubic-bezier(.2, 1.3, .4, 1) both; }
-@keyframes s-crew-fly { from { opacity: 0; scale: .35; filter: brightness(2.2); } 40% { opacity: 1; } }
+/* one that flies in: it grows out of a spark (the layer scales it along the way) */
+.s-crew__flat[data-fly] > .s-crew__mark { animation: s-crew-fly 260ms ease-out both; }
+@keyframes s-crew-fly { from { opacity: 0; filter: brightness(2.2); } }
+.s-crew__flat[data-land] > .s-crew__mark { animation: s-crew-land 460ms cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes s-crew-land {
+  0% { scale: calc(1 + var(--land, .6) * .2) calc(1 - var(--land, .6) * .26); }
+  45% { scale: calc(1 - var(--land, .6) * .06) calc(1 + var(--land, .6) * .08); }
+  100% { scale: 1; }
+}
+.s-crew__dust {
+  position: absolute; left: 50%; bottom: -3px; width: 44px; height: 12px; margin-left: -22px; border-radius: 50%; pointer-events: none; opacity: 0;
+  border: 2px dotted color-mix(in oklab, var(--ember) 80%, transparent);
+}
+.s-crew__flat[data-land] > .s-crew__dust { animation: s-crew-dust 520ms var(--ease-out, ease-out) both; }
+@keyframes s-crew-dust { from { opacity: .95; scale: .35; } to { opacity: 0; scale: 1.7 1.4; } }
+/* its trail while it flies: a few soft lights where it was (placed and faded by the layer) */
+.s-crew__trail > i {
+  position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 50%; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(circle, color-mix(in oklab, var(--ember) 70%, transparent) 0%, transparent 70%); filter: blur(1.5px);
+}
+.s-crew__trail > i:nth-child(2) { width: 12px; height: 12px; }
+.s-crew__trail > i:nth-child(3) { width: 9px; height: 9px; }
 @media (prefers-reduced-motion: reduce) {
   .s-crew__mark { animation-name: s-crew-fade; animation-timing-function: ease; }
   @keyframes s-crew-fade { from { opacity: 0; } }
+  .s-crew__flat[data-land] > .s-crew__mark { animation: none; }
+  .s-crew__dust, .s-crew__trail { display: none; }
+  .s-crew__pill { transform: none; transition: opacity 200ms ease; }
 }

@@ -122,13 +122,14 @@ export function designLibraryEnv(): NodeJS.ProcessEnv {
 }
 
 /**
- * The two Build switches studio/api/.env can set: STUDIO_LIVE=off (no live app and page photographs while the pages are
- * written) and STUDIO_QUALITY=off (no rendered checks and polish round). The pages builder runs with a bare environment, so
+ * The Build switches studio/api/.env can set: STUDIO_LIVE=off (no live app and page photographs while the pages are
+ * written), STUDIO_QUALITY=off (no rendered checks and polish round) and STUDIO_TYPEWATCH (`build` | `late`: when the generated
+ * web app's compiler starts; `late` by default on a machine of 16 GB or less). The pages builder runs with a bare environment, so
  * they are passed on by name; nothing else of the design library's settings reaches it.
  */
 export function buildSkipEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const k of ['STUDIO_LIVE', 'STUDIO_QUALITY'] as const) if (process.env[k]) env[k] = process.env[k];
+  for (const k of ['STUDIO_LIVE', 'STUDIO_QUALITY', 'STUDIO_TYPEWATCH'] as const) if (process.env[k]) env[k] = process.env[k];
   return env;
 }
 

@@ -1,0 +1,42 @@
+{"kind": "stateMachine", "name": "repairJobFlow", "label": "Repair job lifecycle", "subject": "RepairJob", "initial": "BOOKED", "states": ["BOOKED", "QUOTED", "APPROVED", "IN_PROGRESS", "READY", "COLLECTED", "CANCELLED"], "final": ["COLLECTED", "CANCELLED"], "transitions": [
+  {"action": "sendQuote", "label": "Send quote", "from": ["BOOKED"], "to": "QUOTED", "roles": "MECHANIC|OWNER", "pre": {"requireFields": ["quoteAmount"]}, "effects": [
+    {"set": {"quotedAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your quote for {repairType} is ready", "kind": "repairJobs"}}
+  ]},
+  {
+    "action": "approveQuote",
+    "label": "Approve quote",
+    "from": ["QUOTED"],
+    "to": "APPROVED",
+    "roles": "CUSTOMER",
+    "pre": {"where": [
+      {"test": {"$row.customer.user": "$actor.id"}, "message": "Only the customer on this repair job can do this."}
+    ]},
+    "effects": [
+      {"set": {"approvedAt": "$now"}},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "Quote approved for {repairType}", "kind": "repairJobs"}}
+    ]
+  },
+  {"action": "startWork", "label": "Start work", "from": ["APPROVED"], "to": "IN_PROGRESS", "roles": "MECHANIC|OWNER", "effects": [{"set": {"inProgressAt": "$now"}}]},
+  {"action": "markReady", "label": "Mark ready", "from": ["IN_PROGRESS"], "to": "READY", "roles": "MECHANIC|OWNER", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"create": "Invoice", "data": {"job": "$row.id", "amount": "$row.total", "customer": "$row.customer"}, "as": "made"},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your bike is ready to collect", "kind": "repairJobs"}}
+  ]},
+  {"action": "collect", "label": "Mark collected", "from": ["READY"], "to": "COLLECTED", "roles": "OWNER|MECHANIC", "effects": [{"set": {"collectedAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["BOOKED", "QUOTED"],
+    "to": "CANCELLED",
+    "roles": "CUSTOMER|OWNER",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["OWNER"]}}]},
+        "message": "Only the customer on this repair job can do this."
+      }
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now"}}],
+    "ui": {"confirm": "Cancel this repair?"}
+  }
+]}

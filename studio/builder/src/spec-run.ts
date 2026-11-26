@@ -1162,6 +1162,9 @@ async function loadData(a: Args): Promise<Issue[]> {
     // (still the same `creating`: the database is being made again, from the same data model)
     r = await cli(['app:data', a.slug, '--reset-db'], { PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: RESET_CONSENT }, onLine);
   }
+  // where the load spent its time (the generator's own steps: the project's shell, its packages, the database), for a load that was slow
+  const steps = /^\s*time:\s*(.+)$/m.exec(r.out)?.[1]?.trim();
+  if (steps) log(`app:data: ${steps}`);
   if (r.code === 0) {
     const n = /with (\d+) people and (\d+) rows/.exec(r.out);
     // a load that printed neither line still had its tables in before its rows

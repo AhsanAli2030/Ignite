@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "specialOrderFlow", "label": "Special order lifecycle", "subject": "SpecialOrder", "initial": "REQUESTED", "states": ["REQUESTED", "ORDERED", "ARRIVED", "COLLECTED", "CANCELLED"], "final": ["COLLECTED", "CANCELLED"], "transitions": [
+  {"action": "placeOrder", "label": "Order from supplier", "from": ["REQUESTED"], "to": "ORDERED", "roles": "STAFF", "effects": [{"set": {"orderedAt": "$now"}}]},
+  {"action": "markArrived", "label": "Mark arrived", "from": ["ORDERED"], "to": "ARRIVED", "roles": "STAFF", "effects": [
+    {"set": {"arrivedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["CUSTOMER"]},
+      "title": "Your special order {title} has arrived",
+      "kind": "specialOrders"
+    }}
+  ]},
+  {"action": "collect", "label": "Mark collected", "from": ["ARRIVED"], "to": "COLLECTED", "roles": "STAFF", "effects": [{"set": {"collectedAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "ORDERED"],
+    "to": "CANCELLED",
+    "roles": "STAFF|CUSTOMER",
+    "pre": {"requireNote": true, "where": [
+      {
+        "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["STAFF"]}}]},
+        "message": "Only the customer on this special order can do this."
+      }
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}]
+  }
+]}

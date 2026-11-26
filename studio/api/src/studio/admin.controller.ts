@@ -39,6 +39,7 @@ export class AdminController {
   @HttpCode(200)
   async stop(@Param('slug') slug: string) {
     await this.preview.stop(slug);
+    this.preview.dropCache(slug);   // stopped by hand: for good (its build cache goes too; the next start compiles again)
     return this.containers();
   }
 }

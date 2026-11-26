@@ -1,0 +1,134 @@
+/* The demo people under the live window (demo-logins.tsx): a glass pane of the studio (as its "now" strip and summary, pages-studio.css), in Kiln's tokens,
+   light and dark. One row per person: an avatar and a chip in the role's colour (roles.ts: --role-N tokens), the sign-in whole in mono with a copy at hand,
+   View here and Open as. On a wide pane a person is one line; narrower, the sign-in goes under the name; on a phone the pane folds to its head. */
+.s-dl {
+  --dl-fill: var(--ps-fill, color-mix(in oklab, var(--surface-raised) 72%, transparent));
+  --dl-fill-2: var(--ps-fill-2, color-mix(in oklab, var(--surface-sunken) 52%, transparent));
+  --dl-sheen: var(--ps-sheen, color-mix(in oklab, var(--ink) 6%, transparent));
+  --dl-edge: var(--ps-edge, color-mix(in oklab, var(--ink) 12%, transparent));
+  --dl-shine: var(--ps-shine, color-mix(in oklab, var(--ink) 16%, transparent));
+  --dl-shadow: var(--ps-shadow-sm, 0 1px 1px -.5px rgba(0, 0, 0, .4), 0 10px 22px -14px rgba(0, 0, 0, .6));
+  --dl-pill: color-mix(in oklab, var(--ink) 5%, transparent);
+  --dl-line: color-mix(in oklab, var(--ink) 8%, transparent);
+  container: dl / inline-size;
+  /* (shown whole: in a short column the window above gives way, and what is under it scrolls as one, pages-studio.css .s-ps__below) */
+  position: relative; display: grid; gap: 6px; min-width: 0;
+  padding: 10px 10px 8px 14px; border-radius: 16px;
+  border: 1px solid var(--dl-edge);
+  background-color: var(--dl-fill);
+  background-image: linear-gradient(180deg, var(--dl-sheen) 0%, transparent 46%), linear-gradient(160deg, transparent 35%, var(--dl-fill-2) 100%);
+  box-shadow: inset 0 1px 0 0 var(--dl-shine), var(--dl-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  color: var(--text); font: 400 13px/18px var(--font-sans);
+  animation: s-dl-in 480ms var(--ease-out) both;
+}
+[data-theme="light"] .s-dl { --dl-pill: color-mix(in oklab, var(--ink) 4%, transparent); --dl-line: color-mix(in oklab, var(--ink) 7%, transparent); }
+
+/* its head: what it is, how many, and (on a phone) the faces and the fold */
+.s-dl__head { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 24px; padding-right: 2px; }
+.s-dl__title { display: inline-flex; align-items: center; gap: 7px; flex: none; margin: 0; font: 600 13px/18px var(--font-sans); letter-spacing: -.006em; color: var(--text); }
+.s-dl__title-i { color: var(--ember-text, var(--ember)); }
+.s-dl__hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 400 12px/16px var(--font-sans); }
+.s-dl__faces { display: none; margin-left: auto; }
+.s-dl__fold { display: none; flex: none; }
+.s-dl__face {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; margin-left: -5px;
+  background: var(--dl-role-chip, color-mix(in oklab, var(--ember) 18%, var(--surface-raised))); color: var(--dl-role-ink, var(--ember-text));
+  box-shadow: 0 0 0 2px var(--surface-raised), inset 0 0 0 1px color-mix(in oklab, var(--dl-role, var(--ember)) 40%, transparent);
+  font: 650 9.5px/1 var(--font-sans); letter-spacing: .02em;
+}
+
+/* the people, every one of them */
+.s-dl__list { display: grid; gap: 2px; margin: 0 -2px 0 -6px; padding: 0 2px 0 0; list-style: none; }
+.s-dl__person {
+  position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "av who acts" "av keys keys";
+  align-items: center; column-gap: 10px; row-gap: 5px; padding: 7px 6px 8px; border-radius: 12px;
+  transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease;
+  animation: s-dl-in 420ms var(--ease-out) both; animation-delay: calc(120ms + var(--i, 0) * 60ms);
+}
+.s-dl__person + .s-dl__person::before { content: ""; position: absolute; left: 46px; right: 6px; top: -1px; height: 1px; background: var(--dl-line); }
+@media (hover: hover) and (pointer: fine) { .s-dl__person:hover { background: color-mix(in oklab, var(--ink) 3.5%, transparent); } }
+/* the person the window shows the app as: their colour, softly */
+.s-dl__person[data-here] {
+  background: color-mix(in oklab, var(--dl-role, var(--ember)) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--dl-role, var(--ember)) 26%, transparent);
+}
+.s-dl__person[data-here]::before, .s-dl__person[data-here] + .s-dl__person::before { opacity: 0; }
+
+.s-dl__av {
+  grid-area: av; align-self: start; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--dl-role-chip, color-mix(in oklab, var(--ember) 18%, var(--surface-raised))); color: var(--dl-role-ink, var(--ember-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--dl-role, var(--ember)) 40%, transparent);
+  font: 650 11.5px/1 var(--font-sans); letter-spacing: .02em;
+}
+.s-dl__who { grid-area: who; display: flex; align-items: center; gap: 7px; min-width: 0; }
+.s-dl__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13.5px/19px var(--font-sans); color: var(--ink, var(--text)); }
+.s-dl__role {
+  flex: none; display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: var(--radius-pill); white-space: nowrap;
+  background: var(--dl-role-chip, var(--dl-pill)); color: var(--dl-role-ink, var(--text-secondary)); font: 550 11px/15px var(--font-sans);
+}
+.s-dl__here { flex: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--text-secondary); font: 500 11px/15px var(--font-sans); }
+.s-dl__here > i { width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 18%, transparent); }
+
+.s-dl__acts { grid-area: acts; display: inline-flex; align-items: center; gap: 4px; }
+.s-dl__view[aria-disabled] { opacity: .5; cursor: default; }
+.s-dl__person[data-here] .s-dl__view[aria-disabled] { opacity: .38; }
+
+/* the sign-in, whole: the email and the password in mono, each with its copy */
+.s-dl__keys { grid-area: keys; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.s-dl__key {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 26px; padding: 2px 2px 2px 8px; border-radius: 8px;
+  background: var(--dl-pill); box-shadow: inset 0 0 0 1px var(--dl-edge);
+}
+.s-dl__key-i { flex: none; color: var(--text-subtle); }
+/* (whole, always: a long address goes on to a second line rather than being cut) */
+.s-dl__val { min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 400 11px/16px var(--font-mono); user-select: all; }
+.s-dl__copy { flex: none; }
+.s-dl__key[data-said="copied"] .s-dl__copy { color: var(--success); }
+.s-dl__said {
+  position: absolute; z-index: 2; right: 0; bottom: calc(100% + 6px); padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+  background: var(--tooltip, var(--surface-raised)); color: var(--on-tooltip, var(--text)); box-shadow: var(--shadow-overlay); font: 500 11.5px/16px var(--font-sans);
+  animation: s-dl-said 1600ms var(--ease-out) both;
+}
+.s-dl__key[data-said="press"] .s-dl__said { animation-duration: 2600ms; }
+
+/* a wide pane: a person on one line (who · the sign-in · the actions) */
+@container dl (min-width: 700px) {
+  .s-dl__person { grid-template-columns: 30px minmax(150px, .9fr) minmax(0, 1.6fr) auto; grid-template-areas: "av who keys acts"; }
+  .s-dl__av { align-self: center; }
+  .s-dl__keys { flex-wrap: nowrap; }
+}
+/* a narrow pane (the studio's live column): the actions as their icons beside the name (their words in their tooltips and names), the sign-in under it */
+@container dl (max-width: 460px) {
+  .s-dl__hint { display: none; }
+  .s-dl__act-w, .s-dl__here-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .s-dl__acts { gap: 2px; }
+  /* the sign-in across the whole row, under the face too, so the email and the password sit side by side wherever they fit */
+  .s-dl__person { grid-template-areas: "av who acts" "keys keys keys"; row-gap: 5px; padding: 6px 6px 7px; }
+  .s-dl__av { align-self: center; }
+  .s-dl__keys { gap: 5px; }
+  .s-dl__key { gap: 4px; padding-left: 8px; }
+  .s-dl__key-i { display: none; }   /* (the room its mark takes lets the two sit on one line; the words say what each is to a reader) */
+  .s-dl__val { font-size: 10.5px; }
+  /* (a name is never cut: where it and its role don't fit side by side, the role goes under it) */
+  .s-dl__who { flex-wrap: wrap; row-gap: 2px; }
+  .s-dl__name { white-space: normal; overflow: visible; text-overflow: clip; }
+}
+/* a phone (the studio as narrow as one, pages-studio.css): the pane folds to its head, the faces and the fold; opened, the list */
+@container ps (max-width: 640px) {
+  .s-dl { padding: 8px 8px 8px 12px; }
+  .s-dl__hint { display: none; }
+  .s-dl__faces { display: inline-flex; padding-left: 5px; }
+  .s-dl__fold { display: inline-grid; }
+  .s-dl:not([data-open]) .s-dl__list { display: none; }
+  .s-dl:not([data-open]) { gap: 0; min-height: 0; }
+}
+
+@keyframes s-dl-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes s-dl-said { 0% { opacity: 0; transform: translateY(3px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes s-dl-said-still { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .s-dl, .s-dl__person { animation: none; }
+  .s-dl__said { animation-name: s-dl-said-still; }
+}
+[data-motion="reduce"] .s-dl, [data-motion="reduce"] .s-dl__person { animation: none; }
