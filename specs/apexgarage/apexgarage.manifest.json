@@ -1,0 +1,1712 @@
+{
+  "version": 2,
+  "app": {"name": "apexgarage", "title": "Apex Garage", "description": "A sports car marketplace where manufacturers list their cars, admins oversee the platform, shops with their own staff stock them, and customers buy from any shop.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5884, "apiPort": 5885}},
+  "backend": {
+    "roles": [
+      {"name": "COMPANY", "label": "Company", "staff": false, "description": "Lists and maintains the sports cars the company makes."},
+      {"name": "SHOP_STAFF", "label": "Shop staff", "staff": true, "description": "Works in a shop, managing its stock and the orders placed there."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses sports cars and buys from any shop."}
+    ],
+    "scopes": [
+      {"role": "COMPANY", "principal": "CompanyProfile", "userField": "user", "entities": []},
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [{"entity": "Order", "via": "customer"}]}
+    ],
+    "entities": [
+      {
+        "model": "CompanyProfile",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string!unique", "email": "email!unique", "country": "string?", "website": "url?", "logo": "image?"},
+        "api": {"list": "ADMIN|SHOP_STAFF|COMPANY", "detail": "ADMIN|SHOP_STAFF|COMPANY", "create": "ADMIN|SHOP_STAFF", "update": "ADMIN|SHOP_STAFF|COMPANY", "delete": "ADMIN|SHOP_STAFF"},
+        "attachments": true,
+        "ui": {"list": ["logo", "name", "country", "email", "website"], "form": ["name", "email", "country", "website", "logo", "user"], "search": ["name", "country"], "public": ["name", "country", "logo", "website"]},
+        "detail": {"include": {"cars": ["reference", "model", "year", "listPrice", "state"]}}
+      },
+      {
+        "model": "Car",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "company": {"relation": "CompanyProfile", "onDelete": "Restrict", "inverse": "cars"}, "model": "string", "year": "int", "horsepower": "int?", "topSpeed": "int?", "listPrice": "money", "photo": "image?", "description": "text?", "withdrawnAt": "datetime?", "publishedAt": "datetime?"},
+        "system": ["reference", "withdrawnAt", "publishedAt"],
+        "numbering": {"field": "reference", "prefix": "CAR-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|SHOP_STAFF|CUSTOMER|COMPANY", "detail": "ADMIN|SHOP_STAFF|CUSTOMER|COMPANY", "create": "COMPANY|ADMIN", "update": "COMPANY|ADMIN", "delete": "COMPANY|ADMIN"},
+        "attachments": true,
+        "invariants": [{"test": {"$row.listPrice": {"gt": 0}}, "message": "The price must be above zero."}],
+        "ui": {
+          "list": ["photo", "model", "company", "year", "horsepower", "listPrice", "state"],
+          "form": ["company", "model", "year", "horsepower", "topSpeed", "listPrice", "photo", "description"],
+          "search": ["model", "reference"],
+          "public": ["reference", "company", "model", "year", "horsepower", "topSpeed", "listPrice", "photo", "description", "state"],
+          "filters": {"maxPrice": {"field": "listPrice", "op": "lte"}, "minPrice": {"field": "listPrice", "op": "gte"}}
+        },
+        "publicWhere": {"state": ["PUBLISHED"]},
+        "detail": {"include": {"stockItems": ["shop", "price", "quantity"]}}
+      },
+      {
+        "model": "Shop",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "city": "string", "address": "address?", "phone": "phone?"},
+        "api": {"list": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER", "detail": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "city", "phone"], "form": ["name", "city", "address", "phone"], "search": ["name", "city"], "public": ["name", "city", "phone"]},
+        "detail": {"include": {
+          "staff": ["displayName", "phone"],
+          "stock": ["car", "price", "quantity"],
+          "orders": ["reference", "customer", "quantity", "state"]
+        }}
+      },
+      {
+        "model": "ShopStaffProfile",
+        "label": ["displayName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "unique": true},
+          "displayName": "string!unique",
+          "email": "email!unique",
+          "shop": {"relation": "Shop", "onDelete": "SetNull", "optional": true, "inverse": "staff"},
+          "phone": "phone?"
+        },
+        "api": {"list": "ADMIN|SHOP_STAFF", "detail": "ADMIN|SHOP_STAFF", "create": "ADMIN", "update": "ADMIN|SHOP_STAFF", "delete": "ADMIN"},
+        "ui": {"list": ["displayName", "shop", "email", "phone"], "form": ["displayName", "email", "shop", "phone", "user"], "search": ["displayName", "email"]}
+      },
+      {
+        "model": "StockItem",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "shop": {"relation": "Shop", "onDelete": "Restrict", "inverse": "stock"}, "car": {"relation": "Car", "onDelete": "Restrict", "inverse": "stockItems"}, "price": "money", "quantity": "int=1"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "STK-", "pad": 5, "start": 1},
+        "unique": [["shop", "car"]],
+        "api": {"list": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER", "detail": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER", "create": "SHOP_STAFF|ADMIN", "update": "SHOP_STAFF|ADMIN", "delete": "SHOP_STAFF|ADMIN"},
+        "invariants": [
+          {"test": {"$row.quantity": {"gte": 0}}, "message": "Stock cannot be negative."},
+          {"test": {"$row.price": {"gt": 0}}, "message": "The price must be above zero."}
+        ],
+        "ui": {"list": ["reference", "car", "shop", "price", "quantity"], "form": ["shop", "car", "price", "quantity"], "search": ["reference"], "public": ["car", "shop", "price", "quantity"], "filters": {}},
+        "detail": {"include": {"orders": ["reference", "customer", "quantity", "state"]}}
+      },
+      {
+        "model": "CustomerProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string!unique", "email": "email!unique", "phone": "phone?", "address": "address?"},
+        "api": {"list": "ADMIN|SHOP_STAFF|CUSTOMER", "detail": "ADMIN|SHOP_STAFF|CUSTOMER", "create": "ADMIN|SHOP_STAFF", "update": "ADMIN|SHOP_STAFF|CUSTOMER", "delete": "ADMIN|SHOP_STAFF"},
+        "ui": {"list": ["displayName", "email", "phone"], "form": ["displayName", "email", "phone", "address", "user"], "search": ["displayName", "email"]},
+        "detail": {"include": {"orders": ["reference", "shop", "quantity", "state"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "shop": {"relation": "Shop", "onDelete": "Restrict", "inverse": "orders"}, "stockItem": {"relation": "StockItem", "onDelete": "Restrict", "inverse": "orders"}, "quantity": "int=1", "unitPrice": "money?", "total": {"computed": "$row.unitPrice * $row.quantity", "type": "money"}, "deliveryNote": "text?", "confirmedAt": "datetime?", "paidAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "unitPrice", "confirmedAt", "paidAt", "deliveredAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|SHOP_STAFF|CUSTOMER", "detail": "ADMIN|SHOP_STAFF|CUSTOMER", "create": "ADMIN", "update": "CUSTOMER|ADMIN", "delete": "CUSTOMER|ADMIN"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Order at least one car."}],
+        "ui": {"list": ["reference", "customer", "shop", "stockItem", "quantity", "unitPrice", "state"], "form": ["quantity", "deliveryNote", "shop", "stockItem"], "search": ["reference"], "filters": {}}
+      }
+    ],
+    "chat": {"records": [{"entity": "Order", "members": ["$row.customer.user"], "staff": "ADMIN"}]},
+    "auth": {"reset": true, "verify": "COMPANY|SHOP_STAFF|CUSTOMER", "invite": {"by": "ADMIN", "roles": "ADMIN"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"font": "karla", "mode": "dark", "preset": "bold-tech", "radius": "lg"},
+    "brand": {"name": "Apex Garage", "tagline": "Sports cars, from the maker to the showroom floor", "logoIcon": "CarFront"},
+    "design": {
+      "page": {"wide": "max-w-[1600px] mx-auto px-4 md:px-12 lg:px-20 py-12 md:py-20", "narrow": "max-w-2xl mx-auto px-4 md:px-8 py-12 md:py-16"},
+      "shape": {"buttons": "pill", "corners": "rounded", "shadows": "soft", "radius": "xl"},
+      "colors": {
+        "card": "#FAF6EE",
+        "dark": {"card": "#201C16", "muted": "#2B261E", "accent": "#B4DB3A", "border": "#3D362B", "primary": "#A8D12A", "background": "#15120E", "foreground": "#F2EDE3", "mutedForeground": "#BDB4A3", "primaryForeground": "#11140A"},
+        "muted": "#E2DAC9",
+        "accent": "#5E7A06",
+        "border": "#CFC6B2",
+        "primary": "#8DB51C",
+        "background": "#EFE9DD",
+        "foreground": "#1D1A14",
+        "mutedForeground": "#5A5144",
+        "primaryForeground": "#12150A"
+      },
+      "footer": {"tone": "dark"},
+      "header": {"logo": "wordmark", "layout": "classic"},
+      "styles": {"carSlab": "bg-card rounded-3xl shadow-md overflow-hidden p-6 md:p-8", "pitWall": "bg-foreground text-background py-20 md:py-28", "stateTag": "inline-flex rounded-full bg-primary/15 text-accent text-xs font-bold uppercase tracking-wider px-4 py-1.5", "fieldPill": "rounded-full border border-border bg-card text-foreground px-4 py-2 focus:ring-2 focus:ring-primary", "gridLabel": "text-xs font-bold uppercase tracking-widest text-muted-foreground", "lapFigure": "font-bold text-display tabular-nums leading-none text-foreground", "roundIcon": "inline-flex items-center justify-center rounded-full bg-primary/15 text-accent size-10", "apexButton": "rounded-full bg-primary text-primary-foreground px-7 py-3 font-bold uppercase tracking-widest text-sm transition duration-200 hover:scale-105", "lineButton": "rounded-full border-2 border-foreground/30 text-foreground px-6 py-3 font-bold uppercase tracking-widest text-sm transition hover:border-primary hover:text-primary", "bigHeadline": "font-bold text-display tracking-tight leading-none text-foreground", "paddockDeck": "text-lede text-muted-foreground max-w-xl", "bigBrandFoot": "font-bold tracking-tighter text-foreground text-[18vw] leading-none", "showroomFloor": "bg-background text-foreground py-20 md:py-28"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "spacing": "airy",
+      "elements": {
+        "map": {
+          "parts": {"pin": "bg-primary text-primary-foreground", "item": "bg-card border border-border rounded-2xl"},
+          "variant": "stacked"
+        },
+        "card": {
+          "parts": {"root": "bg-card shadow-md rounded-3xl overflow-hidden", "price": "font-bold text-primary", "title": "font-bold text-xl text-foreground"},
+          "variant": "horizontal"
+        },
+        "chat": {
+          "parts": {"send": "bg-primary text-primary-foreground rounded-full", "bubble": "rounded-3xl bg-muted text-foreground"},
+          "variant": "split"
+        },
+        "tabs": {"variant": "underline"},
+        "board": {
+          "parts": {"card": "bg-card border border-border rounded-2xl shadow-sm", "lane": "bg-muted/40 rounded-3xl", "columnTitle": "uppercase tracking-widest text-xs text-muted-foreground"},
+          "variant": "lanes"
+        },
+        "brand": {"parts": {"wordmark": "font-bold tracking-tight text-foreground"}, "variant": "inline"},
+        "chart": {
+          "parts": {"bar": "fill-primary", "root": "bg-card rounded-3xl", "total": "font-bold text-display"},
+          "variant": "card"
+        },
+        "status": {"parts": {"root": "bg-primary/15 text-accent text-xs font-bold uppercase tracking-wider"}, "variant": "pill"},
+        "figures": {
+          "parts": {"label": "text-xs uppercase tracking-widest text-muted-foreground", "value": "font-bold text-display tabular-nums text-foreground"},
+          "variant": "inline"
+        },
+        "gallery": {"parts": {"dots": "text-primary", "image": "rounded-3xl"}, "variant": "carousel"},
+        "sideBar": {"parts": {"root": "bg-background text-foreground border-border"}, "variant": "open"},
+        "navLinks": {
+          "parts": {"link": "text-xs font-bold uppercase tracking-widest text-foreground hover:text-primary"},
+          "variant": "tabs"
+        },
+        "dataTable": {
+          "parts": {"row": "border-b border-border", "head": "text-xs uppercase tracking-widest text-muted-foreground"},
+          "variant": "grid"
+        },
+        "headerBar": {"parts": {"root": "bg-background text-foreground"}, "variant": "sticky"},
+        "mobileNav": {"show": "always", "parts": {"link": "text-4xl font-bold tracking-tight text-foreground"}, "variant": "full"},
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "font-bold text-display tracking-tight text-foreground"},
+          "variant": "standard"
+        },
+        "accountMenu": {"face": "circle", "panel": "dropdown", "parts": {"face": "bg-primary text-primary-foreground font-bold"}, "variant": "face", "signedOut": "links"},
+        "notificationCenter": {"parts": {"item": "rounded-2xl", "title": "font-bold", "unreadDot": "bg-primary"}, "variant": "split"},
+        "gantt": {"variant": "lanes"},
+        "attachments": {"variant": "list"},
+        "calendar": {"variant": "year"},
+        "schedule": {"variant": "grid"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "karla", "scale": "large", "labels": "upper", "heading": "epilogue", "headingCase": "normal", "headingWeight": 700, "headingTracking": "tight"},
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"ADMIN": "admin-dashboard", "COMPANY": "my-cars", "SHOP_STAFF": "shop-orders", "CUSTOMER": "car-list"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "browse-cars", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 md:px-12 lg:px-20 h-16 border-b border-border", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "variant": "full", "show": "always", "side": "top", "label": "Menu", "theme": true, "links": [
+                  {"label": "Cars on show", "to": "browse-cars"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Create account", "to": "sign-up", "when": "signedOut"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-background text-foreground border-t border-border pt-16 overflow-hidden", "children": [
+            {"el": "div", "class": "px-4 md:px-12 lg:px-20 flex flex-wrap items-center justify-between gap-6", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "Apex Garage", "lines": [
+                  {"label": "Cars on show", "to": "browse-cars"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Create account", "to": "sign-up", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]},
+            {"el": "div", "class": "@bigBrandFoot px-4 md:px-8 pt-10 -mb-[2vw] whitespace-nowrap", "text": "Apex Garage"}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 md:px-8 py-3 border-b border-border", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "mobileNav", "show": "always", "menu": "admin", "side": "left", "label": "Menu", "theme": true},
+                {"el": "brand", "variant": "inline", "label": "Admin", "home": "admin-dashboard"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-4 md:px-8 py-4 border-t border-border text-xs uppercase tracking-widest text-muted-foreground", "children": [{"el": "smallPrint", "variant": "inline", "note": "Platform admin"}]}
+        ]
+      }},
+      "company": {"layout": "console", "access": "COMPANY", "basePath": "/company", "home": "my-cars", "menu": "company", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 md:px-8 h-14 border-b border-border", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "mobileNav", "show": "always", "menu": "company", "side": "left", "label": "Menu", "theme": true},
+                {"el": "brand", "variant": "inline", "label": "Makers"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-4 md:px-8 py-3 border-t border-border text-xs uppercase tracking-widest text-muted-foreground", "children": [{"el": "smallPrint", "variant": "inline"}]}
+        ]
+      }},
+      "shop": {"layout": "console", "access": "SHOP_STAFF", "basePath": "/shop", "home": "shop-orders", "menu": "shop", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 md:px-8 h-14 border-b border-border", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "mobileNav", "show": "always", "variant": "sheet", "side": "left", "menu": "shop", "label": "Menu", "theme": true},
+                {"el": "brand", "label": "Showroom desk"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-4 md:px-8 py-4 border-t border-border text-xs uppercase tracking-widest text-muted-foreground", "children": [{"el": "smallPrint", "variant": "inline"}]}
+        ]
+      }},
+      "customer": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "car-list", "menu": "customer", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 md:px-12 py-3", "children": [
+              {"el": "brand"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]},
+            {"el": "div", "class": "px-4 md:px-12 border-t border-border", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "customer", "phone": "scroll", "label": "Your pages"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-4 md:px-12 py-4 text-xs uppercase tracking-widest text-muted-foreground", "children": [{"el": "smallPrint"}]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER", "page": "customer-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "Gauge"}],
+      "byRole": {
+        "ADMIN": [{"label": "Your settings", "page": "admin-settings", "icon": "ShieldCheck"}],
+        "COMPANY": [
+          {"label": "Company profile", "page": "company-profile", "icon": "Factory"},
+          {"label": "Your settings", "page": "company-settings", "icon": "KeyRound"}
+        ],
+        "SHOP_STAFF": [
+          {"label": "Your details", "page": "shop-profile", "icon": "IdCard"},
+          {"label": "Your settings", "page": "shop-settings", "icon": "KeyRound"}
+        ],
+        "CUSTOMER": [
+          {"label": "Your details", "page": "customer-profile", "icon": "MapPin"},
+          {"label": "Your settings", "page": "customer-settings", "icon": "KeyRound"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Apex Garage", "about": "Sports cars, from the maker to the showroom floor", "columns": [
+      {"title": "Explore", "links": [
+        {"label": "Browse cars", "page": "browse-cars"},
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Create account", "page": "sign-up"}
+      ]}
+    ]},
+    "menus": {
+      "admin": [
+        {"label": "Overview", "items": [
+          {"label": "Platform overview", "page": "admin-dashboard", "icon": "Flag"},
+          {"label": "Sales reports", "page": "admin-reports", "icon": "ChartNoAxesCombined"},
+          {"label": "Order chats", "page": "admin-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Catalogue", "items": [
+          {"label": "Companies", "page": "admin-companies", "icon": "Factory"},
+          {"label": "Cars", "page": "admin-cars", "icon": "CarFront"}
+        ]},
+        {"label": "Shops", "items": [
+          {"label": "Shops", "page": "admin-shops", "icon": "Store"},
+          {"label": "Shop staff", "page": "admin-staff", "icon": "UsersRound"},
+          {"label": "Stock", "page": "admin-stock", "icon": "Warehouse"}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Orders", "page": "admin-orders", "icon": "Receipt", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Customers", "page": "admin-customers", "icon": "Users"}
+        ]},
+        {"label": "Accounts", "items": [{"label": "People", "page": "admin-people", "icon": "UserCog"}]}
+      ],
+      "company": [
+        {"label": "Your cars", "items": [
+          {"label": "My cars", "page": "my-cars", "icon": "CarFront"},
+          {"label": "List a car", "page": "company-car-new", "icon": "CirclePlus"}
+        ]},
+        {"label": "Market", "items": [
+          {"label": "All cars", "page": "company-catalogue", "icon": "LayoutGrid"},
+          {"label": "Shops", "page": "company-shops", "icon": "Store"}
+        ]},
+        {"label": "Inbox", "items": [
+          {"label": "Chats", "page": "company-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "company-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "shop": [
+        {"label": "Work", "items": [
+          {"label": "Orders to handle", "page": "shop-orders", "icon": "Flag", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "All orders", "page": "shop-order-list", "icon": "Receipt"},
+          {"label": "Order chats", "page": "shop-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "shop-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Stock", "items": [
+          {"label": "Shop stock", "page": "shop-stock", "icon": "Warehouse"},
+          {"label": "Car catalogue", "page": "shop-cars", "icon": "CarFront"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Customers", "page": "shop-customers", "icon": "Users"},
+          {"label": "Team", "page": "shop-team", "icon": "UsersRound"}
+        ]}
+      ],
+      "customer": [
+        {"label": "Shop", "items": [
+          {"label": "Cars", "page": "car-list", "icon": "CarFront"},
+          {"label": "Shops", "page": "customer-shops", "icon": "Store"},
+          {"label": "My orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Order chats", "page": "customer-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "customer-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CompanyProfile": {"name": "Company", "plural": "Companies", "icon": "Factory"}, "Car": {"name": "Car", "plural": "Cars", "icon": "CarFront"}, "Shop": {"name": "Shop", "plural": "Shops", "icon": "Store"}, "ShopStaffProfile": {"name": "Shop staff member", "plural": "Shop staff", "icon": "UsersRound"}, "StockItem": {"name": "Stock item", "plural": "Stock", "icon": "Warehouse"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Receipt"}},
+      "states": {
+        "carFlow": {"PUBLISHED": {"text": "Published", "tone": "success", "icon": "BadgeCheck"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Ban"}},
+        "orderFlow": {"PLACED": {"text": "Placed", "tone": "info", "customerText": "Order placed", "icon": "ShoppingCart"}, "CONFIRMED": {"text": "Confirmed", "tone": "primary", "customerText": "Confirmed by the shop", "icon": "CircleCheck"}, "PAID": {"text": "Paid", "tone": "warning", "customerText": "Payment received", "icon": "Banknote"}, "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageCheck"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }}
+      },
+      "fields": {"Car.listPrice": "Recommended price", "Car.topSpeed": "Top speed (km/h)", "StockItem.price": "Shop price", "StockItem.quantity": "Units in stock", "Order.unitPrice": "Unit price", "Order.quantity": "Units"},
+      "formats": {"Car.photo": {"image": {"size": "sm", "shape": "square"}}, "CompanyProfile.logo": {"image": {"size": "sm", "shape": "circle"}}}
+    },
+    "pages": [
+      {"id": "browse-cars", "surface": "entry", "path": "/", "title": "Browse cars", "layout": "wide", "query": {"q": "string", "company": "string"}, "view": [
+        {"el": "use", "view": "racingLine"},
+        {"el": "p", "class": "@gridLabel mt-6", "text": "Apex Garage"},
+        {"el": "h1", "class": "@bigHeadline mt-3", "text": "Find your sports car"},
+        {"el": "p", "class": "@paddockDeck mt-4", "text": "Search by model, narrow by maker, then see which shop has it at what price."},
+        {"el": "form", "action": {"query": "browse-cars"}, "class": "mt-8 flex flex-wrap gap-3 max-w-2xl", "children": [
+          {"el": "input", "name": "q", "type": "text", "placeholder": "Search a model, e.g. Veloce GT", "class": "@fieldPill flex-1 min-w-64"},
+          {"el": "button", "action": "submit", "class": "@apexButton", "text": "Search"}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-2 items-center", "children": [
+          {"el": "span", "class": "@gridLabel mr-2", "text": "Maker"},
+          {"el": "a", "to": {"page": "browse-cars", "query": {"q": "$query.q"}}, "class": "@stateTag", "text": "All"},
+          {"el": "each", "tag": "div", "class": "contents", "source": {"entity": "CompanyProfile", "public": true, "sort": "name:asc", "limit": 30}, "as": "m", "children": [
+            {"el": "a", "to": {"page": "browse-cars", "query": {"q": "$query.q", "company": "$m.id"}}, "class": "rounded-full border border-border px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-primary", "text": "{$m.name}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@gridLabel mb-6", "text": "Cars on show"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-6 md:grid-cols-2",
+            "when": {"$query.company": {"isNull": true}},
+            "source": {"entity": "Car", "public": true, "sort": "year:desc", "limit": 48, "query": {"q": "$query.q"}},
+            "as": "p",
+            "empty": [
+              {"el": "emptyState", "icon": "CarFront", "title": "No cars match that search", "text": "Clear the search to see every car on show.", "action": {"label": "Show all cars", "to": "browse-cars"}}
+            ],
+            "children": [{"el": "use", "view": "entryCarCard", "with": {"p": "$p"}}]
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-6 md:grid-cols-2",
+            "when": {"$query.company": {"isNull": false}},
+            "source": {"entity": "Car", "public": true, "sort": "year:desc", "limit": 48, "query": {"q": "$query.q"}, "filter": {"where": {"company": "$query.company"}}},
+            "as": "p",
+            "empty": [
+              {"el": "emptyState", "icon": "CarFront", "title": "This maker has nothing on show", "text": "Pick another maker or show all cars.", "action": {"label": "Show all cars", "to": "browse-cars"}}
+            ],
+            "children": [{"el": "use", "view": "entryCarCard", "with": {"p": "$p"}}]
+          }
+        ]},
+        {"el": "section", "class": "@pitWall mt-20 -mx-4 md:-mx-12 lg:-mx-20 px-4 md:px-12 lg:px-20", "children": [
+          {"el": "h2", "class": "font-bold text-display tracking-tight leading-none", "text": "Ready to buy?"},
+          {"el": "p", "class": "mt-4 text-lede max-w-xl opacity-80", "text": "Sign in or create an account to order from any shop that stocks the car."},
+          {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "sign-in", "class": "@apexButton", "text": "Sign in"},
+            {"el": "a", "to": "sign-up", "class": "rounded-full border-2 border-background/40 px-6 py-3 font-bold uppercase tracking-widest text-sm", "text": "Create account"}
+          ]}
+        ]}
+      ]},
+      {"id": "car-public", "surface": "entry", "path": "/cars/[id]", "title": "{$page.car.model}", "layout": "wide", "load": {"car": {"entity": "Car", "by": {"id": "$params.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "browse-cars", "class": "@gridLabel hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All cars"]},
+        {"el": "div", "class": "mt-6 -mx-4 md:-mx-12 lg:-mx-20", "children": [
+          {"el": "img", "src": "{$page.car.photo.url}", "alt": "{$page.car.model}", "eager": true, "width": 1600, "class": "w-full max-h-[34rem] object-cover"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "racingLine"},
+            {"el": "p", "class": "@gridLabel mt-4", "text": "{$page.car.company.name} · {$page.car.year}"},
+            {"el": "h1", "class": "@bigHeadline mt-3", "text": "{$page.car.model}"},
+            {"el": "p", "class": "@paddockDeck mt-6", "text": "{$page.car.description}"}
+          ]},
+          {"el": "dl", "class": "divide-y divide-border border-y border-border self-start", "children": [
+            {"el": "div", "class": "py-4", "children": [
+              {"el": "dt", "class": "@gridLabel", "text": "Recommended price"},
+              {"el": "dd", "class": "@lapFigure mt-1", "text": "{money:$page.car.listPrice}"}
+            ]},
+            {
+              "el": "div",
+              "class": "py-4",
+              "children": [
+                {"el": "dt", "class": "@gridLabel", "text": "Horsepower"},
+                {"el": "dd", "class": "font-bold text-3xl tabular-nums", "text": "{$page.car.horsepower} hp"}
+              ],
+              "when": {"$page.car.horsepower": {"isNull": false}}
+            },
+            {
+              "el": "div",
+              "class": "py-4",
+              "children": [
+                {"el": "dt", "class": "@gridLabel", "text": "Top speed"},
+                {"el": "dd", "class": "font-bold text-3xl tabular-nums", "text": "{$page.car.topSpeed} km/h"}
+              ],
+              "when": {"$page.car.topSpeed": {"isNull": false}}
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@gridLabel mb-4", "text": "Where to buy it"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "border-t border-border",
+            "source": {"entity": "StockItem", "public": true, "filter": {"where": {"car": "$page.car"}}, "sort": "price:asc", "limit": 50},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "Store", "title": "No shop has this car yet", "text": "Check back soon, or look at other cars on show.", "action": {"label": "Browse cars", "to": "browse-cars"}}
+            ],
+            "children": [
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 py-5 border-b border-border", "when": {"$s.quantity": {"gt": 0}}, "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-bold text-xl", "text": "{$s.shop.name}"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "{$s.shop.city}"}
+                ]},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{plural:$s.quantity|# unit|# units} in stock"},
+                {"el": "p", "class": "font-bold text-2xl tabular-nums text-primary", "text": "{money:$s.price}"}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "when": "signedOut", "children": [
+            {"el": "a", "to": {"page": "sign-in", "next": true}, "class": "@apexButton", "text": "Sign in to buy"},
+            {"el": "a", "to": "sign-up", "class": "@lineButton", "text": "Create account"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen bg-gradient-to-br from-background via-muted to-background flex items-center justify-center p-4", "children": [
+          {"el": "div", "class": "@carSlab w-full max-w-lg", "children": [
+            {"el": "use", "view": "racingLine"},
+            {"el": "h1", "class": "@bigHeadline mt-4 text-4xl", "text": "Sign in to Apex Garage"},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "mt-6 grid gap-4", "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@apexButton", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "div", "class": "mt-8 pt-6 border-t border-border", "children": [
+              {"el": "h2", "class": "@gridLabel", "text": "Try a demo account"},
+              {"el": "each", "tag": "div", "class": "mt-4 grid gap-2 sm:grid-cols-2", "source": "$auth.demoAccounts", "as": "a", "children": [
+                {"el": "button", "action": {"signInAs": "$a"}, "class": "text-left rounded-2xl border border-border p-4 hover:border-primary", "children": [
+                  {"el": "strong", "class": "block", "text": "{$a.label}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$a.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "children": [
+              "New here? ",
+              {"el": "a", "to": "sign-up", "class": "text-primary font-bold", "text": "Create an account"},
+              " or ",
+              {"el": "a", "to": "browse-cars", "class": "text-primary font-bold", "text": "browse the cars"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen bg-gradient-to-br from-background via-muted to-background flex items-start justify-center p-4 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-xl", "children": [
+            {"el": "use", "view": "racingLine"},
+            {"el": "h1", "class": "@bigHeadline mt-4 text-5xl", "text": "How will you join?"},
+            {"el": "p", "class": "@paddockDeck mt-3", "text": "Pick the side of the lap you are on. Your choice sets the details we ask for."},
+            {"el": "tabs", "variant": "pills", "class": "mt-8", "tabs": [
+              {"id": "customer", "label": "Customer", "children": [
+                {"el": "h2", "class": "@gridLabel my-4", "text": "Your details as a customer"},
+                {"el": "form", "action": {"auth": "register", "registration": "customerSignup"}, "onDone": {"to": "car-list", "toast": "Welcome to Apex Garage"}}
+              ]},
+              {"id": "shop", "label": "Shop staff", "children": [
+                {"el": "h2", "class": "@gridLabel my-4", "text": "Your details as shop staff"},
+                {"el": "form", "action": {"auth": "register", "registration": "shopStaffSignup"}, "onDone": {"to": "shop-orders", "toast": "Welcome to Apex Garage"}}
+              ]},
+              {"id": "company", "label": "Company", "children": [
+                {"el": "h2", "class": "@gridLabel my-4", "text": "Your company"},
+                {"el": "form", "action": {"auth": "register", "registration": "companySignup"}, "onDone": {"to": "my-cars", "toast": "Welcome to Apex Garage"}}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-8 text-sm text-muted-foreground", "children": [
+              "Already have an account? ",
+              {"el": "a", "to": "sign-in", "class": "text-primary font-bold", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Platform overview", "layout": "wide", "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Platform today", "title": "Platform overview"},
+        {"el": "div", "class": "flex flex-wrap items-baseline gap-x-2 gap-y-2 text-xl md:text-2xl text-muted-foreground max-w-4xl", "children": [
+          {"el": "span", "text": "Today the platform has"},
+          {"el": "a", "to": "admin-companies", "class": "lapFigure text-4xl", "children": [{"el": "stat", "source": {"entity": "CompanyProfile"}}]},
+          {"el": "span", "text": "companies,"},
+          {"el": "a", "to": "admin-shops", "class": "lapFigure text-4xl", "children": [{"el": "stat", "source": {"entity": "Shop"}}]},
+          {"el": "span", "text": "shops and"},
+          {"el": "a", "to": "admin-cars", "class": "lapFigure text-4xl", "children": [
+            {"el": "stat", "source": {"entity": "Car", "filter": {"state": ["PUBLISHED"]}}}
+          ]},
+          {"el": "span", "text": "published cars. Orders:"},
+          {"el": "a", "to": "admin-orders", "class": "lapFigure text-4xl", "children": [{"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}}}]},
+          {"el": "span", "text": "placed,"},
+          {"el": "a", "to": "admin-orders", "class": "lapFigure text-4xl", "children": [
+            {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["CONFIRMED"]}}}
+          ]},
+          {"el": "span", "text": "confirmed,"},
+          {"el": "a", "to": "admin-orders", "class": "lapFigure text-4xl", "children": [{"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PAID"]}}}]},
+          {"el": "span", "text": "paid,"},
+          {"el": "a", "to": "admin-orders", "class": "lapFigure text-4xl", "children": [
+            {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}}}
+          ]},
+          {"el": "span", "text": "delivered."}
+        ]},
+        {"el": "hr", "class": "border-border my-10"},
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 grid gap-4", "children": [
+            {"el": "h2", "class": "gridLabel", "text": "Next order needing attention"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "CONFIRMED"]}, "sort": "createdAt:asc", "limit": 1},
+              "as": "o",
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "Flag", "title": "Nothing is waiting on a shop", "text": "Every placed or confirmed order has been handled.", "action": {"label": "See all orders", "to": "admin-orders"}}
+              ],
+              "children": [
+                {"el": "article", "class": "carSlab grid gap-6", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                    {"el": "span", "class": "gridLabel", "text": "{$o.reference}"},
+                    {"el": "status", "value": "$o.state"}
+                  ]},
+                  {"el": "h3", "class": "bigHeadline", "text": "{$o.stockItem}"},
+                  {"el": "dl", "class": "grid grid-cols-2 md:grid-cols-4 gap-6", "children": [
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "gridLabel", "text": "Customer"},
+                      {"el": "dd", "class": "font-bold", "text": "{$o.customer}"}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "gridLabel", "text": "Shop"},
+                      {"el": "dd", "class": "font-bold", "text": "{$o.shop}"}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "gridLabel", "text": "Units"},
+                      {"el": "dd", "class": "lapFigure text-3xl", "text": "{$o.quantity}"}
+                    ]},
+                    {"el": "div", "children": [
+                      {"el": "dt", "class": "gridLabel", "text": "Total"},
+                      {"el": "dd", "class": "lapFigure text-3xl", "text": "{money:$o.total}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "class": "apexButton", "to": {"page": "admin-order", "params": {"id": "$o.id"}}, "text": "Open order"},
+                    {"el": "a", "class": "lineButton", "to": "admin-orders", "text": "All orders"}
+                  ]},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "The shop's staff confirm, mark paid and deliver; you can read the whole history."}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "grid gap-4 content-start", "children": [
+            {"el": "h2", "class": "gridLabel", "text": "Orders waiting, oldest first"},
+            {"el": "each", "source": {"entity": "Order", "filter": {"state": ["PLACED", "CONFIRMED"]}, "sort": "createdAt:asc", "limit": 8}, "as": "o", "tag": "ul", "class": "divide-y divide-border", "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No orders waiting."}], "children": [
+              {"el": "li", "children": [
+                {"el": "a", "class": "flex items-center justify-between gap-3 py-3 hover:text-primary", "to": {"page": "admin-order", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$o.reference}"},
+                    {"el": "small", "class": "block text-muted-foreground", "text": "{$o.shop} · {plural:$o.quantity|# unit|# units}"}
+                  ]},
+                  {"el": "span", "class": "font-bold tabular-nums", "text": "{money:$o.total}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "hr", "class": "border-border my-10"},
+        {"el": "section", "class": "grid gap-4", "children": [
+          {"el": "h2", "class": "gridLabel", "text": "Shops to check for staff and stock"},
+          {"el": "each", "source": {"entity": "Shop", "sort": "name:asc", "limit": 6}, "as": "s", "tag": "ul", "class": "divide-y divide-border", "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No shops yet. Add the first one."}], "children": [
+            {"el": "li", "children": [
+              {"el": "a", "class": "flex flex-wrap items-center justify-between gap-3 py-3 hover:text-primary", "to": {"page": "admin-shop", "params": {"id": "$s.id"}}, "children": [
+                {"el": "strong", "text": "{$s.name}"},
+                {"el": "span", "class": "text-muted-foreground", "text": "{$s.city} · {$s.phone}"}
+              ]}
+            ]}
+          ]},
+          {"el": "a", "class": "lineButton w-fit", "to": "admin-shops", "text": "All shops"}
+        ]}
+      ]},
+      {"id": "admin-companies", "surface": "admin", "path": "/admin/companies", "title": "Companies", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every car maker on the platform"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CompanyProfile",
+          "search": true,
+          "rowLink": {"page": "admin-company"},
+          "empty": "No companies have joined yet. They appear when a maker signs up."
+        }}
+      ]},
+      {"id": "admin-company", "surface": "admin", "path": "/admin/companies/[id]", "title": "Company", "layout": "wide", "load": {"r": {"entity": "CompanyProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-companies", "label": "Companies"}, "title": "{$page.r.name}", "lead": "A maker and everything it lists"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "cars",
+            "columns": ["reference", "model", "year", "listPrice", "state"],
+            "title": "Cars"
+          }}
+        ]}
+      ]},
+      {"id": "admin-cars", "surface": "admin", "path": "/admin/cars", "title": "Cars", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every car listed by any company"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Car",
+          "search": true,
+          "rowLink": {"page": "admin-car"},
+          "empty": "No cars are listed yet. Companies add them from their own area.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Published", "state": ["PUBLISHED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ]
+        }}
+      ]},
+      {"id": "admin-car", "surface": "admin", "path": "/admin/cars/[id]", "title": "Car", "layout": "wide", "load": {"r": {"entity": "Car", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-cars", "label": "Cars"}, "title": "{$page.r.reference}", "lead": "A listing and where it is sold", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "carFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "carFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "stockItems",
+                "columns": ["shop", "price", "quantity"],
+                "title": "Stock items"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+              {"el": "block", "block": {"type": "record", "record": "r"}},
+              {"el": "attachments", "record": "$page.r"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-shops", "surface": "admin", "path": "/admin/shops", "title": "Shops", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every shop selling on the platform", "actions": [{"label": "New shop", "to": "admin-shop-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Shop",
+          "search": true,
+          "rowLink": {"page": "admin-shop"},
+          "empty": "No shops yet. Add the first shop so staff can stock cars."
+        }}
+      ]},
+      {"id": "admin-shop", "surface": "admin", "path": "/admin/shops/[id]", "title": "Shop", "layout": "wide", "load": {"r": {"entity": "Shop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-shops", "label": "Shops"}, "title": "{$page.r.name}", "lead": "A shop, its people, stock and orders", "actions": [
+          {"label": "Edit", "to": {"page": "admin-shop-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "staff",
+            "columns": ["displayName", "phone"],
+            "title": "Staff"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "stock",
+            "columns": ["car", "price", "quantity"],
+            "title": "Stock"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "customer", "quantity", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "admin-shop-new", "surface": "admin", "path": "/admin/shops/new", "title": "New shop", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-shops", "label": "Shops"}, "lead": "Add a shop so its staff can start stocking cars"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Shop",
+          "mode": "create",
+          "fields": ["name", "city", "address", "phone"],
+          "onSuccess": {"page": "admin-shops"}
+        }}
+      ]},
+      {"id": "admin-shop-edit", "surface": "admin", "path": "/admin/shops/[id]/edit", "title": "Edit shop", "layout": "narrow", "load": {"r": {"entity": "Shop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-shops", "label": "Shops"}, "lead": "Keep the shop's details right"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Shop",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["name", "city", "address", "phone"],
+          "onSuccess": {"page": "admin-shops"}
+        }}
+      ]},
+      {"id": "admin-staff", "surface": "admin", "path": "/admin/staff", "title": "Shop staff", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who works in which shop"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ShopStaffProfile",
+          "search": true,
+          "rowLink": {"page": "admin-staff-member"},
+          "empty": "No shop staff yet. They appear when staff sign up or are invited."
+        }}
+      ]},
+      {"id": "admin-staff-member", "surface": "admin", "path": "/admin/staff/[id]", "title": "Shop staff member", "layout": "wide", "load": {"r": {"entity": "ShopStaffProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-staff", "label": "Shop staff"}, "title": "{$page.r.displayName}", "lead": "A staff member and their shop"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "admin-stock", "surface": "admin", "path": "/admin/stock", "title": "Stock", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What every shop has on its floor"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StockItem",
+          "search": true,
+          "rowLink": {"page": "admin-stock-item"},
+          "empty": "No stock yet. Shop staff add cars to their shop."
+        }}
+      ]},
+      {"id": "admin-stock-item", "surface": "admin", "path": "/admin/stock/[id]", "title": "Stock item", "layout": "wide", "load": {"r": {"entity": "StockItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-stock", "label": "Stock"}, "title": "{$page.r.reference}", "lead": "One car in one shop"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "customer", "quantity", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "admin-orders", "surface": "admin", "path": "/admin/orders", "title": "Orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All orders on the platform"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "search": true,
+          "rowLink": {"page": "admin-order"},
+          "empty": "No orders yet. They appear when customers buy.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Placed", "state": ["PLACED"]},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "Delivered", "state": ["DELIVERED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "admin-order", "surface": "admin", "path": "/admin/orders/[id]", "title": "Order", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "An order from placed to delivered", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]},
+          {"el": "chat", "record": "$page.r", "height": "h-[28rem]"}
+        ]}
+      ]},
+      {"id": "admin-customers", "surface": "admin", "path": "/admin/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who buys cars here"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "admin-customer"},
+          "empty": "No customers yet. They appear when buyers sign up."
+        }}
+      ]},
+      {"id": "admin-customer", "surface": "admin", "path": "/admin/customers/[id]", "title": "Customer", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-customers", "label": "Customers"}, "title": "{$page.r.displayName}", "lead": "A buyer and their orders"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "shop", "quantity", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "admin-reports", "surface": "admin", "path": "/admin/reports", "title": "Sales reports", "layout": "wide", "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Sales", "title": "Sales reports", "lead": "Pick a period; everything below follows it."},
+        {"el": "tabs", "variant": "underline", "param": "period", "default": "30d", "tabs": [
+          {"id": "7d", "label": "Last 7 days", "children": [{"el": "use", "view": "adminReportPanel", "with": {"period": "7d"}}]},
+          {"id": "30d", "label": "Last 30 days", "children": [{"el": "use", "view": "adminReportPanel", "with": {"period": "30d"}}]},
+          {"id": "all", "label": "All time", "children": [{"el": "use", "view": "adminReportPanel", "with": {"period": "all"}}]}
+        ]}
+      ]},
+      {"id": "admin-people", "surface": "admin", "path": "/admin/people", "title": "People", "layout": "wide", "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Accounts", "title": "People", "lead": "Everyone with an account, their role, and who is waiting on an invitation."},
+        {"el": "userAdmin", "variant": "table"},
+        {"el": "a", "class": "lineButton w-fit mt-8", "to": "admin-settings", "text": "Your own settings"}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "div", "class": "w-20 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Your settings", "lead": "Password, email, two-step sign-in, signed-in devices and closing your account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "data"]}
+      ]},
+      {"id": "my-cars", "surface": "company", "path": "/company", "title": "My cars", "layout": "wide", "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Your lineup", "title": "My cars", "lead": "The model you touched last, drawn large. The rest of your lineup waits beside it.", "actions": [{"label": "List a car", "to": "company-car-new", "icon": "CirclePlus"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Car", "sort": "createdAt:desc", "limit": 1},
+          "as": "f",
+          "tag": "div",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "CarFront", "title": "No cars listed yet", "text": "Add your first model and shops can start stocking it.", "action": {"label": "List your first car", "to": "company-car-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "grid gap-8 lg:grid-cols-[2fr_1fr] mt-8", "children": [
+              {"el": "article", "class": "@carSlab p-0 md:p-0", "children": [
+                {"el": "img", "src": "{$f.photo.url}", "alt": "{$f.model}", "width": 1400, "class": "w-full aspect-[16/9] object-cover"},
+                {"el": "div", "class": "p-6 md:p-8 flex flex-col gap-6", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                    {"el": "p", "class": "@gridLabel", "text": "{$f.year} · up next"},
+                    {"el": "status", "value": "$f.state"}
+                  ]},
+                  {"el": "h2", "class": "@bigHeadline", "text": "{$f.model}"},
+                  {"el": "p", "class": "@lapFigure", "text": "{money:$f.listPrice}"},
+                  {"el": "p", "class": "@gridLabel", "text": "{$f.horsepower} hp · {$f.topSpeed} km/h top speed"},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "class": "@apexButton", "to": {"page": "company-car", "params": {"id": "$f.id"}}, "text": "Open car"},
+                    {"el": "a", "class": "@lineButton", "to": {"page": "company-car-edit", "params": {"id": "$f.id"}}, "text": "Edit"},
+                    {"el": "button", "class": "@lineButton", "action": {"transition": "carFlow.withdraw", "record": "$f"}, "text": "Withdraw", "pendingText": "Withdrawing…"},
+                    {"el": "button", "class": "@apexButton", "action": {"transition": "carFlow.republish", "record": "$f"}, "text": "Publish again", "pendingText": "Publishing…"}
+                  ]}
+                ]}
+              ]},
+              {"el": "aside", "class": "flex flex-col gap-4", "children": [
+                {"el": "p", "class": "@gridLabel", "text": "Your lineup"},
+                {"el": "tabs", "param": "tab", "tabs": [
+                  {"id": "all", "label": "All", "children": [{"el": "use", "view": "companyCarRows"}]},
+                  {"id": "published", "label": "Published", "children": [
+                    {"el": "each", "tag": "ul", "class": "divide-y divide-border", "source": {"entity": "Car", "filter": {"state": ["PUBLISHED"]}, "sort": "createdAt:desc", "limit": 30}, "as": "c", "empty": [{"el": "p", "class": "text-muted-foreground py-4", "text": "Nothing published right now."}], "children": [
+                      {"el": "li", "children": [
+                        {"el": "a", "class": "flex items-center justify-between gap-3 py-3 hover:text-primary", "to": {"page": "company-car", "params": {"id": "$c.id"}}, "children": [
+                          {"el": "strong", "text": "{$c.model}"},
+                          {"el": "span", "class": "font-bold tabular-nums", "text": "{money:$c.listPrice}"}
+                        ]}
+                      ]}
+                    ]}
+                  ]},
+                  {"id": "withdrawn", "label": "Withdrawn", "children": [
+                    {"el": "each", "tag": "ul", "class": "divide-y divide-border", "source": {"entity": "Car", "filter": {"state": ["WITHDRAWN"]}, "sort": "createdAt:desc", "limit": 30}, "as": "c", "empty": [{"el": "p", "class": "text-muted-foreground py-4", "text": "No withdrawn cars."}], "children": [
+                      {"el": "li", "children": [
+                        {"el": "a", "class": "flex items-center justify-between gap-3 py-3 hover:text-primary", "to": {"page": "company-car", "params": {"id": "$c.id"}}, "children": [
+                          {"el": "strong", "text": "{$c.model}"},
+                          {"el": "span", "class": "font-bold tabular-nums", "text": "{money:$c.listPrice}"}
+                        ]}
+                      ]}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "company-car", "surface": "company", "path": "/company/cars/[id]", "title": "Car", "layout": "wide", "load": {"r": {"entity": "Car", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "my-cars", "label": "My cars"},
+          "title": "{$page.r.reference}",
+          "lead": "Your car and the shops selling it",
+          "actions": [
+            {"label": "Edit", "to": {"page": "company-car-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "carFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "carFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "stockItems",
+                "columns": ["shop", "price", "quantity"],
+                "title": "Stock items"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+              {"el": "block", "block": {"type": "record", "record": "r"}},
+              {"el": "attachments", "record": "$page.r"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "company-car-new", "surface": "company", "path": "/company/cars/new", "title": "List a car", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "my-cars", "label": "My cars"}, "lead": "Publish a new model for shops to stock"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Car",
+          "mode": "create",
+          "fields": ["company", "model", "year", "horsepower", "topSpeed", "listPrice", "photo", "description"],
+          "onSuccess": {"page": "my-cars"}
+        }}
+      ]},
+      {"id": "company-car-edit", "surface": "company", "path": "/company/cars/[id]/edit", "title": "Edit car", "layout": "narrow", "load": {"r": {"entity": "Car", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-cars", "label": "My cars"}, "lead": "Keep the listing accurate"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Car",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["company", "model", "year", "horsepower", "topSpeed", "listPrice", "photo", "description"],
+          "onSuccess": {"page": "my-cars"}
+        }}
+      ]},
+      {"id": "company-catalogue", "surface": "company", "path": "/company/catalogue", "title": "All cars", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "See what other makers list", "actions": [{"label": "New car", "to": "company-car-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Car",
+          "search": true,
+          "rowLink": {"page": "company-car"},
+          "empty": "No cars are published yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Published", "state": ["PUBLISHED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ]
+        }}
+      ]},
+      {"id": "company-shops", "surface": "company", "path": "/company/shops", "title": "Shops", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Where your cars can be bought"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Shop",
+          "search": true,
+          "rowLink": {"page": "company-shop"},
+          "empty": "No shops yet."
+        }}
+      ]},
+      {"id": "company-shop", "surface": "company", "path": "/company/shops/[id]", "title": "Shop", "layout": "wide", "load": {"r": {"entity": "Shop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "company-shops", "label": "Shops"}, "title": "{$page.r.name}", "lead": "What this shop carries"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "staff",
+            "columns": ["displayName", "phone"],
+            "title": "Staff"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "stock",
+            "columns": ["car", "price", "quantity"],
+            "title": "Stock"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "customer", "quantity", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "company-profile", "surface": "company", "path": "/company/profile", "title": "Company profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "How your company appears to shops and buyers"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CompanyProfile",
+          "mode": "create",
+          "fields": ["name", "email", "country", "website", "logo", "user"]
+        }}
+      ]},
+      {"id": "company-inbox", "surface": "company", "path": "/company/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "company-settings", "surface": "company", "path": "/company/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "div", "class": "w-20 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Your settings", "lead": "Sign-in details, two-step protection, your devices, and closing the account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["security", "devices", "data"]}
+      ]},
+      {"id": "shop-orders", "surface": "shop", "path": "/shop", "title": "Orders to handle", "layout": "wide", "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Showroom desk", "title": "Orders to handle", "lead": "The oldest open order is first. Work it, then take the next."},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[2fr_1fr] items-start", "children": [
+          {"el": "section", "class": "@carSlab", "children": [
+            {"el": "p", "class": "@gridLabel", "text": "Next order to handle"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "CONFIRMED", "PAID"]}, "sort": "createdAt:asc", "limit": 1},
+              "as": "o",
+              "empty": [
+                {"el": "emptyState", "icon": "Flag", "title": "Nothing waiting", "text": "Every order is delivered or cancelled. New orders appear here the moment a customer buys.", "action": {"label": "See all orders", "to": "shop-order-list"}}
+              ],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-6 mt-4", "children": [
+                  {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                    {"el": "h2", "class": "@bigHeadline", "text": "{$o.stockItem.reference}"},
+                    {"el": "status", "value": "$o.state"}
+                  ]},
+                  {"el": "p", "class": "@paddockDeck", "text": "{$o.reference} · {$o.customer.displayName} · {plural:$o.quantity|# unit|# units}"},
+                  {"el": "p", "class": "@lapFigure", "text": "{money:$o.total}"},
+                  {"el": "p", "class": "text-muted-foreground", "when": {"$o.deliveryNote": {"isNull": false}}, "text": "“{$o.deliveryNote}”"},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "button", "class": "@apexButton", "action": {"transition": "orderFlow.confirm", "record": "$o"}, "text": "Confirm order", "pendingText": "Confirming…"},
+                    {"el": "button", "class": "@apexButton", "action": {"transition": "orderFlow.markPaid", "record": "$o"}, "text": "Mark as paid", "pendingText": "Saving…"},
+                    {"el": "button", "class": "@apexButton", "action": {"transition": "orderFlow.deliver", "record": "$o"}, "text": "Mark delivered", "pendingText": "Saving…"},
+                    {"el": "button", "class": "@lineButton", "action": {"transition": "orderFlow.cancelByShop", "record": "$o"}, "text": "Cancel order"},
+                    {"el": "a", "class": "@lineButton", "to": {"page": "shop-order", "params": {"id": "$o.id"}}, "text": "Open order"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "p", "class": "@gridLabel", "text": "Waiting to confirm"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "createdAt:asc", "limit": 8},
+              "as": "q",
+              "tag": "ul",
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground mt-3", "text": "No new orders. Check the lanes below for the rest."}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-border py-3", "children": [
+                  {"el": "a", "class": "flex justify-between gap-3 hover:text-primary", "to": {"page": "shop-order", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "span", "class": "font-bold", "text": "{$q.stockItem.reference}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": "{$q.customer.displayName}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 mb-6", "children": [
+            {"el": "h2", "class": "font-bold text-title tracking-tight", "text": "Orders by step"},
+            {"el": "a", "class": "@lineButton", "to": "shop-order-list", "text": "All orders"}
+          ]},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Order",
+            "columns": ["reference", "customer", "stockItem", "quantity", "total", "state"],
+            "sort": "createdAt:desc",
+            "pageSize": 30,
+            "rowLink": {"page": "shop-order"},
+            "tabs": [
+              {"label": "Placed", "state": ["PLACED"]},
+              {"label": "Confirmed", "state": ["CONFIRMED"]},
+              {"label": "Paid", "state": ["PAID"]},
+              {"label": "Delivered", "state": ["DELIVERED"]}
+            ],
+            "empty": "No orders in this step."
+          }}
+        ]}
+      ]},
+      {"id": "shop-order", "surface": "shop", "path": "/shop/orders/[id]", "title": "Order", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-order-list", "label": "All orders"}, "title": "{$page.r.reference}", "lead": "Take this order through to delivery", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]},
+          {"el": "chat", "record": "$page.r", "height": "h-[28rem]"}
+        ]}
+      ]},
+      {"id": "shop-order-list", "surface": "shop", "path": "/shop/orders", "title": "All orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The full order history of your shop"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "search": true,
+          "rowLink": {"page": "shop-order"},
+          "empty": "No orders yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Placed", "state": ["PLACED"]},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "Delivered", "state": ["DELIVERED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "shop-stock", "surface": "shop", "path": "/shop/stock", "title": "Shop stock", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What your shop has on the floor", "actions": [{"label": "New stock item", "to": "shop-stock-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StockItem",
+          "search": true,
+          "rowLink": {"page": "shop-stock-item"},
+          "empty": "Nothing stocked yet. Add a car from the catalogue with your price and units."
+        }}
+      ]},
+      {"id": "shop-stock-item", "surface": "shop", "path": "/shop/stock/[id]", "title": "Stock item", "layout": "wide", "load": {"r": {"entity": "StockItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-stock", "label": "Shop stock"}, "title": "{$page.r.reference}", "lead": "One car in your shop", "actions": [
+          {"label": "Edit", "to": {"page": "shop-stock-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "customer", "quantity", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "shop-stock-new", "surface": "shop", "path": "/shop/stock/new", "title": "Stock a car", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "shop-stock", "label": "Shop stock"}, "lead": "Shoppers can buy it as soon as it is saved"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "StockItem",
+          "mode": "create",
+          "fields": ["shop", "car", "price", "quantity"],
+          "onSuccess": {"page": "shop-stock"}
+        }}
+      ]},
+      {"id": "shop-stock-edit", "surface": "shop", "path": "/shop/stock/[id]/edit", "title": "Edit stock", "layout": "narrow", "load": {"r": {"entity": "StockItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-stock", "label": "Shop stock"}, "lead": "Keep price and units true"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "StockItem",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["shop", "car", "price", "quantity"],
+          "onSuccess": {"page": "shop-stock"}
+        }}
+      ]},
+      {"id": "shop-cars", "surface": "shop", "path": "/shop/cars", "title": "Car catalogue", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Cars you can add to your shop"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Car",
+          "search": true,
+          "rowLink": {"page": "shop-car"},
+          "empty": "No cars are published yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Published", "state": ["PUBLISHED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ]
+        }}
+      ]},
+      {"id": "shop-car", "surface": "shop", "path": "/shop/cars/[id]", "title": "Car", "layout": "wide", "load": {"r": {"entity": "Car", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-cars", "label": "Car catalogue"}, "title": "{$page.r.reference}", "lead": "Specs and who else sells it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "carFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "carFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "stockItems",
+                "columns": ["shop", "price", "quantity"],
+                "title": "Stock items"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+              {"el": "block", "block": {"type": "record", "record": "r"}},
+              {"el": "attachments", "record": "$page.r"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-customers", "surface": "shop", "path": "/shop/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People who buy from you"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "shop-customer"},
+          "empty": "No customers yet."
+        }}
+      ]},
+      {"id": "shop-customer", "surface": "shop", "path": "/shop/customers/[id]", "title": "Customer", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shop-customers", "label": "Customers"}, "title": "{$page.r.displayName}", "lead": "A buyer and their orders"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "shop", "quantity", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "shop-team", "surface": "shop", "path": "/shop/team", "title": "Team", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who works in your shop", "actions": [{"label": "New shop staff profile", "to": "shop-profile", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ShopStaffProfile",
+          "search": true,
+          "empty": "No staff listed."
+        }}
+      ]},
+      {"id": "shop-profile", "surface": "shop", "path": "/shop/profile", "title": "Your details", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "shop-team", "label": "Team"}, "lead": "How colleagues reach you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "ShopStaffProfile",
+          "mode": "create",
+          "fields": ["displayName", "email", "shop", "phone", "user"],
+          "onSuccess": {"page": "shop-team"}
+        }}
+      ]},
+      {"id": "shop-messages", "surface": "shop", "path": "/shop/messages", "title": "Order chats", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "shop-inbox", "surface": "shop", "path": "/shop/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "shop-settings", "surface": "shop", "path": "/shop/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "div", "class": "w-20 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Your settings", "lead": "Sign-in details, two-step sign-in, your devices and closing the account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "data"]}
+      ]},
+      {"id": "car-list", "surface": "customer", "path": "/account", "title": "Cars", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "section", "class": "grid gap-6 pb-10", "children": [
+          {"el": "p", "class": "@gridLabel", "text": "Find a car"},
+          {"el": "h1", "class": "@bigHeadline", "text": "Pick your next sports car"},
+          {"el": "form", "action": {"query": "car-list"}, "class": "flex flex-wrap items-end gap-3 max-w-2xl", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by model", "class": "@fieldPill flex-1 min-w-60"},
+            {"el": "button", "action": "submit", "class": "@apexButton", "text": "Search"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[2fr_1fr] border-t border-border pt-10", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@gridLabel mb-4", "text": "Up first"},
+            {
+              "el": "each",
+              "source": {"entity": "Car", "filter": {"state": ["PUBLISHED"]}, "sort": "listPrice:desc", "limit": 1},
+              "as": "c",
+              "empty": [
+                {"el": "emptyState", "icon": "CarFront", "title": "No cars match", "text": "Clear the search to see every published car.", "action": {"label": "Show all cars", "to": "car-list"}}
+              ],
+              "children": [
+                {"el": "article", "class": "@carSlab grid gap-6", "children": [
+                  {"el": "img", "src": "{$c.photo.url}", "alt": "{$c.model}", "class": "w-full aspect-[16/9] object-cover rounded-2xl"},
+                  {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@gridLabel", "text": "{$c.company} · {$c.year}"},
+                      {"el": "h2", "class": "@bigHeadline", "text": "{$c.model}"},
+                      {"el": "p", "class": "text-muted-foreground", "text": "{$c.horsepower} hp · {$c.topSpeed} km/h top speed"}
+                    ]},
+                    {"el": "p", "class": "@lapFigure", "text": "{money:$c.listPrice}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "customer-car", "params": {"id": "$c.id"}}, "class": "@apexButton inline-block", "text": "Pick a shop and buy"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@gridLabel mb-4", "text": "Sports cars for sale"},
+            {"el": "each", "tag": "div", "class": "divide-y divide-border border-y border-border", "source": {"entity": "Car", "filter": {"state": ["PUBLISHED"]}, "sort": "listPrice:desc", "limit": 30}, "as": "c", "empty": [{"el": "p", "class": "py-6 text-muted-foreground", "text": "Nothing published yet. Check back soon."}], "children": [
+              {"el": "a", "to": {"page": "customer-car", "params": {"id": "$c.id"}}, "class": "flex items-center gap-4 py-4 hover:text-primary", "children": [
+                {"el": "img", "src": "{$c.photo.url}", "alt": "{$c.model}", "width": 120, "class": "size-16 object-cover rounded-xl"},
+                {"el": "span", "class": "flex-1", "children": [
+                  {"el": "strong", "class": "block", "text": "{$c.model}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$c.company} · {$c.year} · {$c.horsepower} hp"}
+                ]},
+                {"el": "span", "class": "font-bold tabular-nums", "text": "{money:$c.listPrice}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-car", "surface": "customer", "path": "/account/cars/[id]", "title": "{$page.car.model}", "layout": "wide", "load": {"car": {"entity": "Car", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "car-list", "class": "@gridLabel inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All cars"]},
+        {"el": "section", "class": "grid lg:grid-cols-5 gap-10 mt-8 items-end", "children": [
+          {"el": "div", "class": "lg:col-span-3 rounded-3xl overflow-hidden bg-muted", "children": [
+            {"el": "img", "src": "{$page.car.photo.url}", "alt": "{$page.car.model}", "eager": true, "width": 1200, "class": "w-full aspect-[16/10] object-cover"}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-6", "children": [
+            {"el": "use", "view": "racingLine"},
+            {"el": "p", "class": "@gridLabel", "text": "{$page.car.company.name} · {$page.car.year}"},
+            {"el": "h1", "class": "@bigHeadline", "text": "{$page.car.model}"},
+            {"el": "p", "class": "@lapFigure", "text": "{money:$page.car.listPrice}"},
+            {"el": "p", "class": "@gridLabel", "text": "Recommended price"},
+            {"el": "dl", "class": "grid grid-cols-2 gap-6 border-t border-border pt-6", "children": [
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@gridLabel", "text": "Horsepower"},
+                {"el": "dd", "class": "font-bold text-3xl tabular-nums", "text": "{$page.car.horsepower} hp"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@gridLabel", "text": "Top speed"},
+                {"el": "dd", "class": "font-bold text-3xl tabular-nums", "text": "{$page.car.topSpeed} km/h"}
+              ]}
+            ]},
+            {"el": "p", "class": "@paddockDeck", "text": "{$page.car.description}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "p", "class": "@gridLabel", "text": "Where to buy"},
+          {"el": "h2", "class": "font-bold text-4xl tracking-tight mt-2 mb-8", "text": "Shops stocking this car"},
+          {
+            "el": "each",
+            "source": {"entity": "StockItem", "filter": {"where": {"car": "$page.car"}}, "sort": "price:asc", "limit": 50},
+            "as": "s",
+            "class": "divide-y divide-border border-t border-border",
+            "empty": [
+              {"el": "div", "class": "py-10 opacity-80", "children": [
+                {"el": "p", "class": "@paddockDeck", "text": "No shop has this car on the floor right now. Check the shops for what they carry."},
+                {"el": "a", "to": "customer-shops", "class": "@lineButton inline-block mt-4", "text": "See shops"}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "when": {"$s.quantity": {"gt": 0}}, "class": "grid md:grid-cols-12 gap-4 items-center py-6", "children": [
+                {"el": "div", "class": "md:col-span-4", "children": [
+                  {"el": "a", "to": {"page": "customer-shop", "params": {"id": "$s.shop.id"}}, "class": "font-bold text-xl hover:text-primary", "text": "{$s.shop.name}"}
+                ]},
+                {"el": "p", "class": "md:col-span-2 @lapFigure !text-3xl", "text": "{money:$s.price}"},
+                {"el": "p", "class": "md:col-span-2 @gridLabel", "text": "{plural:$s.quantity|# unit|# units} in stock"},
+                {"el": "form", "class": "md:col-span-4 flex items-end gap-3", "action": {"procedure": "placeOrder"}, "initial": {"stockItem": "$s.id", "quantity": 1}, "fields": ["quantity"], "submit": "Buy this car", "onDone": {"to": "my-orders"}}
+              ]}
+            ]
+          },
+          {"el": "p", "class": "text-sm text-muted-foreground mt-6", "text": "Buying places the order with that shop; its staff are told and confirm it. Payment is recorded in the app as a demo, not charged."}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "customer", "path": "/account/orders", "title": "My orders", "layout": "wide", "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Your garage", "title": "My orders", "lead": "Every car you have bought, and how far each order has got. Filter by step to find one in flight."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Order", "sort": "createdAt:desc", "limit": 100},
+          "as": "o",
+          "caption": "Your orders",
+          "columns": [
+            {"label": "Order", "value": "{$o.reference}", "sort": "reference"},
+            {"label": "Car in stock", "value": "{$o.stockItem}"},
+            {"label": "Shop", "value": "{$o.shop}", "hide": "sm"},
+            {"label": "Units", "value": "{$o.quantity}", "align": "end", "hide": "md"},
+            {"label": "Unit price", "value": "{money:$o.unitPrice}", "align": "end", "hide": "md"},
+            {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+            {"label": "Progress", "status": "$o.state", "hide": "sm"}
+          ],
+          "to": {"page": "my-order", "params": {"id": "$o.id"}},
+          "search": true,
+          "filters": ["state"],
+          "rowActions": ["moves"],
+          "pageSize": 25,
+          "empty": "No orders yet. Browse the cars and place your first one."
+        },
+        {"el": "div", "class": "mt-8", "children": [{"el": "a", "class": "@lineButton", "to": "car-list", "text": "Browse cars"}]}
+      ]},
+      {"id": "my-order", "surface": "customer", "path": "/account/orders/[id]", "title": "Order {$page.o.reference}", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$params.id"}, "live": 10}}, "view": [
+        {"el": "a", "to": "my-orders", "class": "@gridLabel inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My orders"]},
+        {"el": "section", "class": "mt-8 grid lg:grid-cols-2 gap-10", "children": [
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "use", "view": "racingLine"},
+            {"el": "p", "class": "@gridLabel", "text": "Order {$page.o.reference}"},
+            {"el": "h1", "class": "@bigHeadline", "text": "{$page.o.stockItem.reference}"},
+            {"el": "div", "children": [{"el": "status", "value": "$page.o.state", "audience": "customer"}]},
+            {"el": "dl", "class": "grid grid-cols-3 gap-6 border-t border-border pt-6", "children": [
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@gridLabel", "text": "Units"},
+                {"el": "dd", "class": "@lapFigure !text-4xl", "text": "{$page.o.quantity}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@gridLabel", "text": "Unit price"},
+                {"el": "dd", "class": "font-bold text-2xl tabular-nums", "text": "{money:$page.o.unitPrice}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@gridLabel", "text": "Total"},
+                {"el": "dd", "class": "font-bold text-2xl tabular-nums text-accent", "text": "{money:$page.o.total}"}
+              ]}
+            ]},
+            {"el": "p", "class": "text-muted-foreground", "text": "Sold by {$page.o.shop.name}"},
+            {"el": "div", "class": "flex gap-4 flex-wrap", "children": [
+              {"el": "a", "to": {"page": "customer-shop", "params": {"id": "$page.o.shop.id"}}, "class": "@lineButton", "text": "The shop"},
+              {"el": "button", "action": {"transition": "orderFlow.cancelByCustomer", "record": "$page.o"}, "class": "@lineButton", "text": "Cancel my order", "pendingText": "Cancelling…"}
+            ]},
+            {"el": "p", "when": {"$page.o.deliveryNote": {"isNull": false}}, "class": "@paddockDeck", "text": "Delivery notes: {$page.o.deliveryNote}"}
+          ]},
+          {"el": "div", "class": "@carSlab", "children": [
+            {"el": "p", "class": "@gridLabel mb-6", "text": "Progress"},
+            {"el": "ol", "class": "flex flex-col gap-6 border-l-2 border-border pl-6", "children": [
+              {"el": "li", "children": [
+                {"el": "p", "class": "font-bold", "text": "Placed"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{datetime:$page.o.createdAt}"}
+              ]},
+              {"el": "li", "when": {"$page.o.confirmedAt": {"isNull": false}}, "children": [
+                {"el": "p", "class": "font-bold", "text": "Confirmed by the shop"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{datetime:$page.o.confirmedAt}"}
+              ]},
+              {"el": "li", "when": {"$page.o.paidAt": {"isNull": false}}, "children": [
+                {"el": "p", "class": "font-bold", "text": "Payment received"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{datetime:$page.o.paidAt}"}
+              ]},
+              {"el": "li", "when": {"$page.o.deliveredAt": {"isNull": false}}, "children": [
+                {"el": "p", "class": "font-bold text-accent", "text": "Delivered"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{datetime:$page.o.deliveredAt}"}
+              ]},
+              {"el": "li", "when": {"$page.o.cancelledAt": {"isNull": false}}, "children": [
+                {"el": "p", "class": "font-bold", "text": "Cancelled"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{datetime:$page.o.cancelledAt} {$page.o.stateNote}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "h2", "class": "font-bold text-4xl tracking-tight mb-6", "text": "Chat with the shop"},
+          {"el": "chat", "record": "$page.o"},
+          {"el": "a", "to": "customer-messages", "class": "@gridLabel inline-block mt-4", "text": "All order chats"}
+        ]}
+      ]},
+      {"id": "customer-shops", "surface": "customer", "path": "/account/shops", "title": "Shops", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "section", "class": "grid gap-6 pb-10", "children": [
+          {"el": "p", "class": "@gridLabel", "text": "Find a shop"},
+          {"el": "h1", "class": "@bigHeadline", "text": "Where to buy"},
+          {"el": "form", "action": {"query": "customer-shops"}, "class": "flex flex-wrap items-end gap-3 max-w-2xl", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by name or city", "class": "@fieldPill flex-1 min-w-60"},
+            {"el": "button", "action": "submit", "class": "@apexButton", "text": "Search"}
+          ]}
+        ]},
+        {"el": "section", "class": "border-t border-border pt-8", "children": [
+          {"el": "p", "class": "@gridLabel mb-4", "text": "Shops"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "divide-y divide-border border-b border-border",
+            "source": {"entity": "Shop", "sort": "name:asc", "limit": 100},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "Store", "title": "No shops found", "text": "Clear the search, or browse the cars and pick a shop from there.", "action": {"label": "Browse cars", "to": "car-list"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "customer-shop", "params": {"id": "$s.id"}}, "class": "flex flex-wrap items-center justify-between gap-4 py-5 hover:text-primary", "children": [
+                {"el": "strong", "class": "text-2xl font-bold tracking-tight", "text": "{$s.name}"},
+                {"el": "span", "class": "text-muted-foreground", "text": "{$s.city}"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "text": "{$s.phone}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "customer-shop", "surface": "customer", "path": "/account/shops/[id]", "title": "{$page.shop.name}", "layout": "wide", "load": {"shop": {"entity": "Shop", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "customer-shops", "class": "@gridLabel inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All shops"]},
+        {"el": "section", "class": "mt-8 grid md:grid-cols-2 gap-10 items-end", "children": [
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "use", "view": "racingLine"},
+            {"el": "p", "class": "@gridLabel", "text": "{$page.shop.city}"},
+            {"el": "h1", "class": "@bigHeadline", "text": "{$page.shop.name}"}
+          ]},
+          {"el": "dl", "class": "grid grid-cols-2 gap-6 border-t border-border pt-6", "children": [
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@gridLabel", "text": "City"},
+              {"el": "dd", "class": "mt-1", "text": "{$page.shop.city}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@gridLabel", "text": "Phone"},
+              {"el": "dd", "class": "mt-1 font-bold", "text": "{$page.shop.phone}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "h2", "class": "font-bold text-4xl tracking-tight mb-8", "text": "Cars in stock"},
+          {
+            "el": "each",
+            "source": {"entity": "StockItem", "filter": {"where": {"shop": "$page.shop"}}, "limit": 100},
+            "as": "s",
+            "class": "divide-y divide-border border-t border-border",
+            "empty": [
+              {"el": "p", "class": "@paddockDeck py-10", "text": "This shop has nothing on the floor yet. Browse all cars to buy from another."}
+            ],
+            "children": [
+              {"el": "a", "when": {"$s.quantity": {"gt": 0}}, "to": {"page": "customer-car", "params": {"id": "$s.car.id"}}, "class": "grid grid-cols-12 gap-4 items-center py-5 hover:bg-muted/40", "children": [
+                {"el": "span", "class": "col-span-8 font-bold text-xl", "text": "{$s.car.reference}"},
+                {"el": "span", "class": "col-span-2 font-bold tabular-nums", "text": "{money:$s.price}"},
+                {"el": "span", "class": "col-span-2 @gridLabel", "text": "{$s.quantity} units"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "customer-messages", "surface": "customer", "path": "/account/messages", "title": "Order chats", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "customer-profile", "surface": "customer", "path": "/account/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Your details", "lead": "The name and contact details shops use to reach you, and the address your cars are delivered to."},
+        {"el": "form", "edit": "$page.me", "fields": ["displayName", "email", "phone", "address"], "submit": "Save profile", "onDone": {"to": "my-orders", "toast": "Details saved"}},
+        {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Shops see these details on the orders you place."}
+      ]},
+      {"id": "customer-inbox", "surface": "customer", "path": "/account/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "customer-settings", "surface": "customer", "path": "/account/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "div", "class": "w-24 opacity-90", "children": [{"el": "use", "view": "racingLine"}]},
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Your settings"},
+        {"el": "h2", "class": "@gridLabel mt-10 mb-4", "text": "Password and email"},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]},
+        {"el": "h2", "class": "@gridLabel mt-12 mb-4", "text": "Where you're signed in"},
+        {"el": "sessions", "variant": "list"},
+        {"el": "h2", "class": "@gridLabel mt-12 mb-4", "text": "Close your account"},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+      ]},
+      {"id": "admin-messages", "surface": "admin", "path": "/admin/messages", "title": "Order chats", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "company-messages", "surface": "company", "path": "/company/messages", "title": "Chats", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]}
+    ],
+    "views": {
+      "racingLine": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"d": "M6 84 C 30 84 40 70 48 48 C 56 26 66 12 90 12", "fill": "none", "kind": "path", "round": true, "stroke": "primary", "strokeWidth": 3},
+            {"r": 7, "cx": 48, "cy": 48, "fill": "mark", "kind": "circle"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "gridSlot": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 14, "y": 14, "rx": 10, "fill": "none", "kind": "rect", "width": 68, "height": 68, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "6 6"},
+            {"fill": "primary", "kind": "polygon", "points": "30,66 48,28 66,66"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "adminReportPanel": {"params": {"period": {}}, "children": [
+        {"el": "section", "class": "grid gap-10 pt-8", "children": [
+          {"el": "div", "class": "grid gap-4", "children": [
+            {"el": "h2", "class": "gridLabel", "text": "Orders and revenue by shop"},
+            {"el": "figures", "variant": "inline", "items": [
+              {"label": "Orders", "entity": "Order", "period": "{@period}", "format": "count"},
+              {"label": "Revenue", "entity": "Order", "metric": "sum.total", "period": "{@period}", "format": "money"}
+            ]},
+            {"el": "block", "block": {
+              "type": "chart",
+              "entity": "Order",
+              "metric": "by.state",
+              "kind": "bar",
+              "period": "{@period}"
+            }},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "sort": "createdAt:desc", "limit": 50},
+              "as": "o",
+              "caption": "Orders",
+              "empty": "No orders in this period yet.",
+              "columns": [
+                {"label": "Shop", "value": "{$o.shop}"},
+                {"label": "Units", "value": "{$o.quantity}", "align": "end"},
+                {"label": "Unit price", "value": "{money:$o.unitPrice}", "align": "end", "hide": "sm"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end", "total": "sum:total"},
+                {"label": "Step", "status": "$o.state"}
+              ],
+              "to": {"page": "admin-order", "params": {"id": "$o.id"}}
+            },
+            {"el": "a", "class": "lineButton w-fit", "to": "admin-shops", "text": "Open shops"}
+          ]},
+          {"el": "hr", "class": "border-border"},
+          {"el": "div", "class": "grid gap-4", "children": [
+            {"el": "h2", "class": "gridLabel", "text": "Orders and revenue by car company"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "sort": "total:desc", "limit": 50},
+              "as": "o",
+              "caption": "Orders by car",
+              "empty": "No orders in this period yet.",
+              "columns": [
+                {"label": "Car", "value": "{$o.stockItem}"},
+                {"label": "Units", "value": "{$o.quantity}", "align": "end"},
+                {"label": "Revenue", "value": "{money:$o.total}", "align": "end", "total": "sum:total"}
+              ],
+              "to": {"page": "admin-order", "params": {"id": "$o.id"}}
+            },
+            {"el": "a", "class": "lineButton w-fit", "to": "admin-companies", "text": "Open companies"}
+          ]}
+        ]}
+      ]},
+      "companyCarRows": [
+        {"el": "each", "tag": "ul", "class": "divide-y divide-border", "source": {"entity": "Car", "sort": "createdAt:desc", "limit": 30}, "as": "c", "empty": [{"el": "p", "class": "text-muted-foreground py-4", "text": "No cars yet. List your first one."}], "children": [
+          {"el": "li", "children": [
+            {"el": "a", "class": "flex items-center justify-between gap-3 py-3 hover:text-primary", "to": {"page": "company-car", "params": {"id": "$c.id"}}, "children": [
+              {"el": "strong", "text": "{$c.model}"},
+              {"el": "span", "class": "font-bold tabular-nums", "text": "{money:$c.listPrice}"}
+            ]}
+          ]}
+        ]}
+      ],
+      "entryCarCard": {"params": {"p": {}}, "children": [
+        {"el": "card", "image": "{$p.photo.url}", "alt": "{$p.model}", "title": "{$p.model}", "subtitle": "{$p.company.name} · {$p.year}", "meta": "{plural:$p.horsepower|# hp|# hp}", "price": "$p.listPrice", "to": {"page": "car-public", "params": {"id": "$p.id"}}}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 py-24", "children": [
+        {"el": "use", "view": "racingLine"},
+        {"el": "p", "class": "@gridLabel mt-8", "text": "Off the track"},
+        {"el": "h1", "class": "@bigHeadline mt-4", "text": "No car at this address"},
+        {"el": "p", "class": "@paddockDeck mt-6", "text": "The page you wanted has left the grid. The showroom is still open."},
+        {"el": "a", "to": "browse-cars", "class": "@apexButton inline-block mt-8", "text": "Back to the cars"}
+      ]}
+    ]
+  }
+}

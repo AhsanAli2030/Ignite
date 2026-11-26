@@ -97,13 +97,19 @@ export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrie
   // fast while something is performed (the canvas's film, the board's reveal and the burst, the pages finished meanwhile shown, the launch), slow while the
   // pages are only being written, still once the end has been seen: from the newest schedule (`paced`, set as it is made)
   const paced = useRef<Schedule | null>(null);
+  // a Build that passed with its last pictures still to come (its `done` says `late`, and no `late.done` yet): the clock goes on, slowly, after the end, so
+  // each picture taken after the launch reaches its card as it arrives (a still clock showed them only once the page was opened again)
+  const lastBuild = ev?.builds[ev.builds.length - 1]?.events, lastCount = lastBuild?.length ?? 0;
+  const lateOpen = useMemo(() => !!lastBuild?.some((e) => e.type === 'done' && e.ok && e.late) && !lastBuild.some((e) => e.type === 'late.done'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the events change by being added to
+    [lastBuild, lastCount]);
   const hzOf = useCallback((at: number) => {
     if (!full) return 2;
     const over = full.done ?? full.stopped;
     const sc = paced.current;
-    if (!sc) return over !== null && at > over + 4000 ? 0 : 10;
-    return hzAt(sc, at, over);
-  }, [full]);
+    const hz = !sc ? (over !== null && at > over + 4000 ? 0 : 10) : hzAt(sc, at, over);
+    return hz === 0 && lateOpen && mode === 'live' ? 1 : hz;
+  }, [full, lateOpen, mode]);
   // (a replay's clock waits for its events: it starts from the beginning of the run, never part-way through)
   const clock = useTheaterClock({ mode, t0: mode === 'live' || ev?.spec.events.length ? ev?.t0 ?? 0 : 0, skew: ev?.skew ?? 0, hzOf, map, startAt: from ?? 0, speed: speed === 2 || speed === 4 ? speed : 1 });
   const t = clock.t;

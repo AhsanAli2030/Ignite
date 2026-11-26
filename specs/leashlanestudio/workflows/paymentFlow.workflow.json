@@ -1,0 +1,9 @@
+{"kind": "stateMachine", "name": "paymentFlow", "label": "Payment lifecycle", "subject": "Payment", "initial": "HELD", "states": ["HELD", "RELEASED", "PAID_OUT", "REFUNDED"], "final": ["PAID_OUT", "REFUNDED"], "transitions": [
+  {"action": "release", "label": "Release", "from": ["HELD"], "to": "RELEASED", "roles": "ADMIN", "effects": [{"set": {"releasedAt": "$now"}}]},
+  {"action": "refund", "label": "Refund", "from": ["HELD"], "to": "REFUNDED", "roles": "ADMIN", "effects": [{"set": {"refundedAt": "$now"}}], "ui": {"danger": true}},
+  {"action": "payOut", "label": "Pay walker", "from": ["RELEASED"], "to": "PAID_OUT", "roles": "ADMIN", "effects": [
+    {"set": {"paidOutAt": "$now"}},
+    {"create": "Payout", "data": {"amount": "$row.walkerEarnings", "walker": "$row.walker", "payment": "$row.id"}, "as": "made"},
+    {"notify": {"to": {"roles": ["WALKER"]}, "title": "You have been paid for a walk", "kind": "payments"}}
+  ]}
+]}

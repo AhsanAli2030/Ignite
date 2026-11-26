@@ -1,0 +1,22 @@
+{"kind": "stateMachine", "name": "monthlyBillFlow", "label": "Monthly bill lifecycle", "subject": "MonthlyBill", "initial": "DRAFT", "states": ["DRAFT", "ISSUED", "OVERDUE", "PAID"], "final": ["PAID"], "transitions": [
+  {"action": "issue", "label": "Issue bill", "from": ["DRAFT"], "to": "ISSUED", "roles": "MANAGER", "pre": {"exists": [{"entity": "BillLine", "where": {"bill": "$row.id"}, "message": "Add bill lines first."}]}, "effects": [
+    {"set": {"issuedAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your bill for {month} is ready", "kind": "monthlyBills"}}
+  ]},
+  {
+    "action": "markOverdue",
+    "label": "Mark overdue",
+    "from": ["ISSUED"],
+    "to": "OVERDUE",
+    "roles": "system",
+    "effects": [
+      {"set": {"overdueAt": "$now"}},
+      {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your bill for {month} is overdue", "kind": "monthlyBills"}}
+    ],
+    "timeout": {"after": "P1D", "since": "dueDate"}
+  },
+  {"action": "recordPayment", "label": "Record payment", "from": ["ISSUED", "OVERDUE"], "to": "PAID", "roles": "MANAGER", "effects": [
+    {"set": {"paidAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Payment received for {month}", "kind": "monthlyBills"}}
+  ]}
+]}

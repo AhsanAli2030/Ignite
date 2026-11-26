@@ -1,0 +1,14 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "logWeight",
+    "label": "Log weight",
+    "subject": "Pet",
+    "roles": "OWNER|FAMILY_MEMBER",
+    "input": {"weightKg": {"type": "int", "required": true, "label": "Weight (kg)"}, "note": {"type": "string", "label": "Note"}},
+    "steps": [
+      {"set": {"currentWeightKg": "$input.weightKg"}},
+      {"create": "WeightEntry", "data": {"pet": "$row.id", "note": "$input.note", "weightKg": "$input.weightKg"}, "as": "made"}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

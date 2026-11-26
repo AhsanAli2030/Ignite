@@ -1,0 +1,1475 @@
+{
+  "version": 2,
+  "app": {"name": "pawpalcarestudio", "title": "PawPal Care", "description": "Pet owners keep every dog and cat's profile, vaccinations, medicines, vet visits and weight in one place, with reminders and a dashboard of what's coming up.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5882, "apiPort": 5883}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Pet owner", "staff": false, "description": "Looks after their own pets, keeps health records and invites family to share them."},
+      {"name": "FAMILY_MEMBER", "label": "Family member", "staff": false, "description": "Invited by an owner to see and update the household's pets."}
+    ],
+    "scopes": [
+      {"role": "OWNER", "principal": "OwnerProfile", "userField": "user", "entities": [
+        {"entity": "Pet", "via": "owner"},
+        {"entity": "WeightEntry", "through": "pet"},
+        {"entity": "PetShare", "through": "pet"},
+        {"entity": "Vaccination", "through": "pet"},
+        {"entity": "Medicine", "through": "pet"},
+        {"entity": "VetVisit", "through": "pet"}
+      ]},
+      {"role": "FAMILY_MEMBER", "principal": "User", "entities": [
+        {"entity": "OwnerProfile", "via": "user"},
+        {"entity": "Pet", "through": "owner"},
+        {"entity": "WeightEntry", "through": "pet"},
+        {"entity": "PetShare", "through": "pet"},
+        {"entity": "Vaccination", "through": "pet"},
+        {"entity": "Medicine", "through": "pet"},
+        {"entity": "VetVisit", "through": "pet"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "OwnerProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string", "email": "email!unique", "phone": "phone?", "vetName": "string?", "vetPhone": "phone?"},
+        "api": {"list": "OWNER|FAMILY_MEMBER", "detail": "OWNER|FAMILY_MEMBER", "update": "OWNER"},
+        "ui": {"list": ["displayName", "email", "phone", "vetName"], "form": ["displayName", "phone", "vetName", "vetPhone"]}
+      },
+      {
+        "model": "Pet",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "owner": {"relation": "OwnerProfile", "onDelete": "Restrict", "inverse": "pets"}, "name": "string", "photo": "image?", "species": {"values": ["DOG", "CAT"]}, "breed": "string", "birthDate": "date", "sex": {"values": ["FEMALE", "MALE"], "optional": true}, "microchip": "string?", "allergies": "text?", "currentWeightKg": "decimal?"},
+        "system": ["reference", "currentWeightKg"],
+        "numbering": {"field": "reference", "prefix": "PET-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|FAMILY_MEMBER", "detail": "OWNER|FAMILY_MEMBER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "attachments": true,
+        "ui": {"list": ["photo", "name", "species", "breed", "birthDate", "currentWeightKg"], "form": ["name", "photo", "species", "breed", "birthDate", "sex", "microchip", "allergies"], "search": ["name", "breed"], "filters": {
+          "speciesFilter": {"field": "species", "op": "eq"}
+        }},
+        "detail": {"include": {
+          "weights": ["measuredOn", "weightKg", "note"],
+          "vaccinations": ["vaccine", "dueOn", "givenOn", "state"],
+          "medicines": ["name", "dose", "frequency", "state"],
+          "vetVisits": ["reason", "visitAt", "clinic", "state"],
+          "shares": ["memberEmail", "canEdit"]
+        }}
+      },
+      {
+        "model": "WeightEntry",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "pet": {"relation": "Pet", "onDelete": "Cascade", "inverse": "weights"}, "measuredOn": "date=now", "weightKg": "decimal", "note": "string?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "WGT-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|FAMILY_MEMBER", "detail": "OWNER|FAMILY_MEMBER", "create": "OWNER|FAMILY_MEMBER", "update": "OWNER|FAMILY_MEMBER", "delete": "OWNER|FAMILY_MEMBER"},
+        "invariants": [{"test": {"$row.weightKg": {"gt": 0}}, "message": "Weight must be above zero."}],
+        "ui": {"list": ["pet", "measuredOn", "weightKg", "note"], "form": ["pet", "measuredOn", "weightKg", "note"], "dateField": "measuredOn"}
+      },
+      {
+        "model": "PetShare",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "pet": {"relation": "Pet", "onDelete": "Cascade", "inverse": "shares"}, "memberEmail": "email", "canEdit": "boolean=true"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "SHR-", "pad": 5, "start": 1},
+        "unique": [["pet", "memberEmail"]],
+        "api": {"list": "OWNER|FAMILY_MEMBER", "detail": "OWNER|FAMILY_MEMBER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["pet", "memberEmail", "canEdit"], "form": ["pet", "memberEmail", "canEdit"], "search": ["memberEmail"]}
+      },
+      {
+        "model": "Vaccination",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "pet": {"relation": "Pet", "onDelete": "Cascade", "inverse": "vaccinations"}, "vaccine": "string", "dueOn": "date", "givenOn": "date?", "vet": "string?", "batchNumber": "string?", "certificate": "file?", "overdueAt": "datetime?", "doneAt": "datetime?"},
+        "system": ["reference", "overdueAt", "doneAt"],
+        "numbering": {"field": "reference", "prefix": "VAX-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|FAMILY_MEMBER", "detail": "OWNER|FAMILY_MEMBER", "create": "OWNER|FAMILY_MEMBER", "update": "OWNER|FAMILY_MEMBER", "delete": "OWNER|FAMILY_MEMBER"},
+        "ui": {"list": ["pet", "vaccine", "dueOn", "givenOn", "state"], "form": ["pet", "vaccine", "dueOn", "givenOn", "vet", "batchNumber", "certificate"], "search": ["vaccine"], "dateField": "dueOn"}
+      },
+      {
+        "model": "Medicine",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "pet": {"relation": "Pet", "onDelete": "Cascade", "inverse": "medicines"}, "name": "string", "dose": "string", "frequency": {"values": ["DAILY", "TWICE_A_DAY", "WEEKLY", "MONTHLY", "AS_NEEDED"]}, "startsOn": "date=now", "endsOn": "date?", "notes": "text?", "finishedAt": "datetime?"},
+        "system": ["reference", "finishedAt"],
+        "numbering": {"field": "reference", "prefix": "MED-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|FAMILY_MEMBER", "detail": "OWNER|FAMILY_MEMBER", "create": "OWNER|FAMILY_MEMBER", "update": "OWNER|FAMILY_MEMBER", "delete": "OWNER|FAMILY_MEMBER"},
+        "invariants": [
+          {"test": {"$row.endsOn": {"gte": "$row.startsOn"}}, "message": "The end date can't be before the start."}
+        ],
+        "ui": {"list": ["pet", "name", "dose", "frequency", "startsOn", "endsOn", "state"], "form": ["pet", "name", "dose", "frequency", "startsOn", "endsOn", "notes"], "search": ["name"], "dateField": "startsOn"}
+      },
+      {
+        "model": "VetVisit",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "pet": {"relation": "Pet", "onDelete": "Cascade", "inverse": "vetVisits"}, "reason": "string", "visitAt": "datetime", "clinic": "string?", "cost": "money?", "outcome": "text?", "report": "pdf?", "completedAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "VET-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|FAMILY_MEMBER", "detail": "OWNER|FAMILY_MEMBER", "create": "OWNER|FAMILY_MEMBER", "update": "OWNER|FAMILY_MEMBER", "delete": "OWNER|FAMILY_MEMBER"},
+        "ui": {"list": ["pet", "reason", "visitAt", "clinic", "state"], "form": ["pet", "reason", "visitAt", "clinic", "cost", "outcome", "report"], "search": ["reason", "clinic"], "dateField": "visitAt"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "OWNER", "invite": {"by": "OWNER", "roles": "FAMILY_MEMBER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "onest", "mode": "light", "radius": "xl"},
+    "brand": {"name": "PawPal Care", "tagline": "Every jab, dose and visit, kept for the ones who can't ask.", "logoIcon": "PawPrint"},
+    "design": {
+      "colors": {"background": "#F4FBF8", "foreground": "#0A1210", "primary": "#19D3A8", "primaryForeground": "#04110E", "card": "#FFFFFF", "muted": "#E3F4EE", "mutedForeground": "#465A54", "accent": "#007E67", "border": "#C8E4DB", "dark": {
+        "background": "#0A1311",
+        "foreground": "#EDF8F5",
+        "primary": "#3EE6BF",
+        "primaryForeground": "#04110E",
+        "card": "#121D1A",
+        "muted": "#1A2A26",
+        "mutedForeground": "#A3BCB4",
+        "accent": "#3EE6BF",
+        "border": "#27393A"
+      }},
+      "typography": {"heading": "fredoka", "body": "onest"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "deep", "radius": "xl"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"dotLabel": "inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-foreground", "inkPill": "inline-flex items-center justify-center rounded-full bg-primary text-primary-foreground px-6 py-2 font-semibold", "outlinePill": "inline-flex items-center justify-center rounded-full bg-card text-foreground border border-foreground px-6 py-2", "pillChip": "inline-flex rounded-full bg-card text-foreground px-5 py-2 text-sm", "softRow": "flex items-center justify-between gap-6 py-5 border-b border-border", "figureLine": "text-lg text-foreground [&_strong]:font-medium [&_strong]:text-3xl", "pillPanel": "rounded-[40px] bg-card border border-border p-8 md:p-10", "quietNote": "text-sm text-muted-foreground", "petAvatar": "rounded-full overflow-hidden aspect-square bg-muted border-4 border-card shadow-lg", "dueChip": "inline-flex items-center gap-2 rounded-full bg-muted text-foreground px-4 py-1 text-sm font-medium", "pawPanel": "rounded-[32px] bg-card border border-border p-6 md:p-8 shadow-xl", "nextUpBand": "rounded-[32px] bg-primary text-primary-foreground p-6 md:p-8 shadow-xl"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight",
+          "eyebrow": "text-muted-foreground uppercase tracking-widest text-xs"
+        }},
+        "siteHeader": {"variant": "floating", "parts": {
+          "root": "bg-card text-foreground border border-border",
+          "link": "text-foreground font-medium",
+          "brand": "text-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {"control": "rounded-full bg-card border border-border px-6"}},
+        "card": {"variant": "stacked", "parts": {
+          "root": "rounded-[40px] bg-card border border-border",
+          "media": "rounded-full",
+          "title": "text-xl font-medium tracking-tight",
+          "body": "p-8"
+        }},
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "rows", "parts": {"row": "border-b border-border", "cell": "py-4"}},
+        "siteFooter": {"variant": "columns"},
+        "tabs": {"variant": "vertical", "parts": {"tab": "rounded-full font-medium", "panel": "pl-4"}},
+        "calendar": {"variant": "strip", "parts": {"day": "rounded-full font-semibold", "header": "font-semibold"}},
+        "gallery": {"variant": "single", "parts": {"tile": "rounded-[32px] shadow-xl", "image": "rounded-[32px]"}},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "rounded-[24px] bg-primary text-primary-foreground",
+          "day": "font-semibold"
+        }},
+        "chart": {"variant": "bare", "parts": {"bar": "fill-primary", "title": "font-semibold"}},
+        "band": {"parts": {"root": "rounded-[40px]"}},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-medium tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium"}},
+        "accountMenu": {"variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {
+          "link": "text-foreground text-2xl font-medium",
+          "panel": "bg-background text-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-[32px] bg-muted",
+          "card": "rounded-[24px] bg-card shadow-lg"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "rounded-full bg-primary",
+          "row": "border-b border-dashed border-border"
+        }},
+        "attachments": {"variant": "inline", "parts": {"chip": "rounded-full bg-muted", "file": "text-sm"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "rounded-[24px] bg-card shadow-lg",
+          "groupLabel": "font-semibold text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky"},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-card text-foreground border-border"}}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-12 py-16 md:py-24", "narrow": "max-w-2xl mx-auto px-6 py-16 md:py-20"},
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "dashboard", "FAMILY_MEMBER": "pets"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-card/90 border-b border-dashed border-border", "children": [
+            {"el": "div", "class": "flex flex-col items-center gap-3 px-6 py-5 md:px-12", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links", "class": "text-sm"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-8 md:px-12 border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "flex flex-col gap-3 md:flex-row md:items-center md:justify-between", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Every jab, dose and visit, kept for the ones who can't ask."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "app": {"layout": "account", "access": "OWNER|FAMILY_MEMBER", "basePath": "/app", "home": "dashboard", "menu": "app", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-muted", "children": [
+            {"el": "div", "class": "flex items-center gap-3 px-6 py-2", "children": [
+              {"el": "icon", "icon": "PawPrint"},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "signedOut": "links"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "side", "menu": "app"}
+        ],
+        "footer": [
+          {"el": "smallPrint", "variant": "inline", "class": "px-6 py-3 text-xs text-muted-foreground", "note": "Every jab, dose and visit, kept."}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OWNER|FAMILY_MEMBER", "page": "inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "PawPrint"},
+        {"label": "Create account", "page": "sign-up", "icon": "Bone"}
+      ],
+      "byRole": {
+        "OWNER": [
+          {"label": "Your profile", "page": "profile", "icon": "HeartHandshake"},
+          {"label": "Account settings", "page": "settings", "icon": "Settings"},
+          {"label": "Reminders", "page": "inbox", "icon": "BellRing"}
+        ],
+        "FAMILY_MEMBER": [
+          {"label": "Account settings", "page": "settings", "icon": "Settings"},
+          {"label": "Reminders", "page": "inbox", "icon": "BellRing"}
+        ]
+      }
+    }},
+    "footer": {"note": "© PawPal Care"},
+    "menus": {"app": [
+      {"label": "Care", "items": [
+        {"label": "Dashboard", "page": "dashboard", "icon": "LayoutGrid"},
+        {"label": "My pets", "page": "pets", "icon": "PawPrint"},
+        {"label": "Vaccinations", "page": "vaccinations", "icon": "Syringe", "badge": {"entity": "Vaccination", "states": ["OVERDUE"]}},
+        {"label": "Medicines", "page": "medicines", "icon": "Pill"},
+        {"label": "Vet visits", "page": "vet-visits", "icon": "Stethoscope"},
+        {"label": "Weight", "page": "weights", "icon": "Scale"},
+        {"label": "Family sharing", "page": "shares", "icon": "Users", "roles": "OWNER"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"OwnerProfile": {"name": "Owner", "plural": "Owners", "icon": "HeartHandshake"}, "Pet": {"name": "Pet", "plural": "Pets", "icon": "PawPrint"}, "WeightEntry": {"name": "Weigh-in", "plural": "Weigh-ins", "icon": "Scale"}, "PetShare": {"name": "Family share", "plural": "Family sharing", "icon": "Users"}, "Vaccination": {"name": "Vaccination", "plural": "Vaccinations", "icon": "Syringe"}, "Medicine": {"name": "Medicine", "plural": "Medicines", "icon": "Pill"}, "VetVisit": {"name": "Vet visit", "plural": "Vet visits", "icon": "Stethoscope"}},
+      "states": {
+        "vaccinationFlow": {"DUE": {"text": "Due", "tone": "info", "icon": "CalendarClock"}, "OVERDUE": {"text": "Overdue", "tone": "danger", "icon": "AlarmClock"}, "DONE": {"text": "Done", "tone": "success", "icon": "BadgeCheck"}},
+        "vetVisitFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarCheck"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CalendarX"}},
+        "medicineFlow": {"ACTIVE": {"text": "Active", "tone": "primary", "icon": "Pill"}, "FINISHED": {"text": "Finished", "tone": "muted", "icon": "CircleCheck"}}
+      },
+      "enums": {"Pet.species": {"DOG": {"text": "Dog", "icon": "Dog"}, "CAT": {"text": "Cat", "icon": "Cat"}}, "Medicine.frequency": {
+        "DAILY": {"text": "Daily"},
+        "TWICE_A_DAY": {"text": "Twice a day"},
+        "WEEKLY": {"text": "Weekly"},
+        "MONTHLY": {"text": "Monthly"},
+        "AS_NEEDED": {"text": "As needed"}
+      }},
+      "fields": {"Pet.currentWeightKg": "Current weight (kg)", "Pet.photo": "Picture"},
+      "formats": {"Pet.photo": {"image": {"size": "md", "shape": "circle"}}}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "section", "class": "bg-primary text-primary-foreground p-8 md:p-16 flex flex-col justify-between gap-10", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "PawPrint"},
+              {"el": "span", "class": "font-semibold", "text": "PawPal Care"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "div", "class": "text-primary-foreground", "children": [{"el": "use", "view": "pawSeal"}]},
+              {"el": "h1", "class": "ds-display text-display", "text": "Every jab, dose and visit."},
+              {"el": "p", "class": "text-lede max-w-md", "text": "Biscuit's booster, Luna's ear drops, the vet on Thursday. All kept for the ones who can't ask."}
+            ]},
+            {"el": "p", "class": "text-sm", "text": "Overdue jabs first. Nothing slips."}
+          ]},
+          {"el": "section", "class": "p-8 md:p-16 flex flex-col justify-center gap-8 max-w-xl w-full mx-auto", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "Sign in to PawPal Care"},
+              {"el": "p", "class": "@quietNote", "text": "Enter your email and password to reach your pets and dashboard."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@inkPill mt-4", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "div", "class": "border-t border-dashed border-border pt-6 flex flex-col gap-3", "children": [
+              {"el": "h3", "class": "font-semibold", "text": "New to PawPal Care?"},
+              {"el": "p", "class": "@quietNote", "text": "Pet owners without an account can create one in a minute."},
+              {"el": "a", "to": "sign-up", "class": "@outlinePill self-start", "text": "Create an owner account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "section", "class": "nextUpBand rounded-none md:rounded-r-[48px] flex flex-col justify-between gap-12 p-8 md:p-14", "children": [
+            {"el": "a", "to": "sign-in", "class": "inline-flex items-center gap-2 font-semibold", "children": [{"el": "icon", "icon": "PawPrint"}, "PawPal Care"]},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "h2", "class": "text-display font-medium", "text": "A passport for every paw."},
+              {"el": "p", "class": "text-lede opacity-80 max-w-md", "text": "Jabs, doses, vet visits and weigh-ins for each dog and cat, kept in one place and nudged before they slip."}
+            ]},
+            {"el": "p", "class": "text-sm opacity-70", "text": "Every jab, dose and visit, kept for the ones who can't ask."}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center p-6 md:p-14", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title font-medium", "text": "Create your owner account"},
+                {"el": "p", "class": "@quietNote", "text": "Your name, email and a password. You'll land on your dashboard, ready to add your first pet."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create account", "onDone": {"to": "dashboard"}},
+              {"el": "div", "class": "border-t border-dashed border-border pt-6 flex items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "@quietNote", "text": "Already have an account?"},
+                {"el": "a", "to": "sign-in", "class": "@outlinePill", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "app", "path": "/app", "title": "Dashboard", "roles": "OWNER|FAMILY_MEMBER", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-8 lg:grid-cols-5 items-start", "children": [
+          {"el": "div", "class": "lg:col-span-3 flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "h1", "class": "text-display font-medium", "text": "What needs you today"}
+            ]},
+            {"el": "p", "class": "@quietNote", "text": "Jabs, doses and visits for the pets in your household."},
+            {
+              "el": "each",
+              "source": {"entity": "Pet", "limit": 8},
+              "as": "p",
+              "class": "flex flex-wrap gap-4 pt-2",
+              "children": [
+                {"el": "a", "to": {"page": "pet", "params": {"id": "$p.id"}}, "class": "flex flex-col items-center gap-1 w-20", "children": [
+                  {"el": "avatar", "name": "{$p.name}", "size": "xl"},
+                  {"el": "span", "class": "text-sm font-medium", "text": "{$p.name}"}
+                ]}
+              ],
+              "empty": [{"el": "a", "to": "pet-new", "class": "@outlinePill", "text": "Add your first pet"}]
+            }
+          ]},
+          {"el": "div", "class": "lg:col-span-2 @nextUpBand flex flex-col gap-3", "children": [
+            {"el": "p", "class": "text-sm font-bold uppercase tracking-widest", "text": "Next up"},
+            {
+              "el": "each",
+              "source": {"entity": "Vaccination", "filter": {"state": ["DUE", "OVERDUE"]}, "sort": "dueOn:asc", "limit": 1},
+              "as": "v",
+              "children": [
+                {"el": "p", "class": "text-title font-medium", "text": "{$v.vaccine}"},
+                {"el": "p", "text": "{$v.pet.name} · due {date:$v.dueOn}"},
+                {"el": "a", "to": {"page": "vaccination", "params": {"id": "$v.id"}}, "class": "@outlinePill w-fit", "text": "Open jab"}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-title font-medium", "text": "Nothing waiting"},
+                {"el": "p", "text": "Every jab is up to date."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@pawPanel mt-10 flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "To do today"},
+          {"el": "steps", "variant": "checklist", "id": "today", "title": "Things to do today", "items": [
+            {"label": "Give today's medicines", "to": "medicines", "hint": "Check each dose below"},
+            {"label": "Check vaccinations falling due", "to": "vaccinations", "hint": "Mark jabs as given once done"},
+            {"label": "Look at today's vet visits", "to": "vet-visits", "hint": "Complete or cancel them"},
+            {"label": "Log a weigh-in", "to": "weight-new", "hint": "Keep the weight chart current"}
+          ]}
+        ]},
+        {"el": "use", "view": "tearOffEdge"},
+        {"el": "section", "class": "flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Reminders"},
+            {"el": "a", "to": "inbox", "class": "@outlinePill", "text": "Open all reminders"}
+          ]},
+          {"el": "notificationCenter", "variant": "list", "limit": 5, "title": "Reminders"}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-2", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Upcoming vet visits"},
+            {"el": "div", "class": "flex gap-2", "children": [
+              {"el": "a", "to": "vet-visits", "class": "@outlinePill", "text": "All visits"},
+              {"el": "a", "to": "vet-visit-new", "class": "@inkPill", "text": "Add a visit"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "VetVisit", "filter": {"state": ["SCHEDULED"]}, "sort": "visitAt:asc", "limit": 5},
+            "as": "t",
+            "children": [
+              {"el": "div", "class": "@softRow", "children": [
+                {"el": "a", "to": {"page": "vet-visit", "params": {"id": "$t.id"}}, "class": "flex flex-col", "children": [
+                  {"el": "strong", "text": "{$t.pet.name} · {$t.reason}"},
+                  {"el": "span", "class": "@quietNote", "text": "{datetime:$t.visitAt} · {$t.clinic}"}
+                ]},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "button", "action": {"transition": "vetVisitFlow.complete", "record": "$t"}, "class": "@inkPill", "text": "Complete", "unavailable": "disable"},
+                  {"el": "button", "action": {"transition": "vetVisitFlow.cancel", "record": "$t"}, "class": "@outlinePill", "text": "Cancel", "unavailable": "disable"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@quietNote", "text": "No visits booked. Add one when the next check-up is arranged."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-2", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Vaccinations due and overdue"},
+            {"el": "div", "class": "flex gap-2", "children": [
+              {"el": "a", "to": "vaccinations", "class": "@outlinePill", "text": "All vaccinations"},
+              {"el": "a", "to": "vaccination-new", "class": "@inkPill", "text": "Add vaccination"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Vaccination", "filter": {"state": ["OVERDUE", "DUE"]}, "sort": "dueOn:asc", "limit": 6},
+            "as": "v",
+            "children": [
+              {"el": "div", "class": "@softRow", "children": [
+                {"el": "a", "to": {"page": "vaccination", "params": {"id": "$v.id"}}, "class": "flex flex-col", "children": [
+                  {"el": "strong", "text": "{$v.pet.name} · {$v.vaccine}"},
+                  {"el": "span", "class": "@quietNote", "text": "Due {date:$v.dueOn}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "status", "value": "$v.state"},
+                  {"el": "button", "action": {"transition": "vaccinationFlow.markGiven", "record": "$v"}, "class": "@inkPill", "text": "Mark given", "unavailable": "disable"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@quietNote", "text": "No jabs waiting. Add a vaccination to start tracking one."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-2", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Medicines to give"},
+            {"el": "div", "class": "flex gap-2", "children": [
+              {"el": "a", "to": "medicines", "class": "@outlinePill", "text": "All medicines"},
+              {"el": "a", "to": "medicine-new", "class": "@inkPill", "text": "Add medicine"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Medicine", "filter": {"state": ["ACTIVE"]}, "sort": "startsOn:asc", "limit": 8},
+            "as": "m",
+            "children": [
+              {"el": "div", "class": "@softRow", "children": [
+                {"el": "a", "to": {"page": "medicine", "params": {"id": "$m.id"}}, "class": "flex flex-col", "children": [
+                  {"el": "strong", "text": "{$m.pet.name} · {$m.name}"},
+                  {"el": "span", "class": "@quietNote", "text": "{$m.dose} · {$m.frequency} · ends {date:$m.endsOn}"}
+                ]},
+                {"el": "button", "action": {"transition": "medicineFlow.finish", "record": "$m"}, "class": "@outlinePill", "text": "Finish course", "unavailable": "disable"}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@quietNote", "text": "No active medicines. Add one when a course starts."}]
+          }
+        ]}
+      ]},
+      {"id": "pets", "surface": "app", "path": "/app/pets", "title": "My pets", "layout": "wide", "query": {"q": "string", "species": "string"}, "view": [
+        {"el": "section", "class": "grid gap-10", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "pawSeal"},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "text-title font-medium", "text": "What's new for your pets"},
+              {"el": "p", "class": "@quietNote", "text": "Reminders and changes, newest first. Open one to go to its record."}
+            ]}
+          ]},
+          {"el": "div", "class": "@pawPanel", "children": [{"el": "notificationCenter", "variant": "list", "limit": 6, "group": "day"}]},
+          {"el": "use", "view": "tearOffEdge"},
+          {"el": "div", "class": "flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Your pets"},
+            {"el": "a", "to": "pet-new", "roles": "OWNER", "class": "@inkPill", "text": "Add a pet"}
+          ]},
+          {"el": "form", "action": {"query": "pets"}, "class": "flex flex-col gap-3 md:flex-row", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by name", "class": "flex-1 rounded-full border border-border bg-card px-6 py-3"},
+            {"el": "button", "action": "submit", "class": "@inkPill", "text": "Search"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+            {"el": "a", "to": {"page": "pets"}, "class": "@pillChip", "text": "All"},
+            {"el": "a", "to": {"page": "pets", "query": {"species": "DOG"}}, "class": "@pillChip", "text": "Dogs"},
+            {"el": "a", "to": {"page": "pets", "query": {"species": "CAT"}}, "class": "@pillChip", "text": "Cats"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Pet", "sort": "name:asc", "limit": 60, "query": {"q": "$query.q", "speciesFilter": "$query.species"}},
+            "as": "p",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+            "children": [
+              {"el": "card", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.breed} · {$p.species}", "meta": "Born {date:$p.birthDate}", "to": {"page": "pet", "params": {"id": "$p.id"}}}
+            ],
+            "empty": [
+              {"el": "div", "class": "@pillPanel grid gap-4 justify-items-start", "children": [
+                {"el": "use", "view": "pawSeal"},
+                {"el": "h3", "class": "text-lede font-medium", "text": "No pets here yet"},
+                {"el": "p", "class": "@quietNote", "roles": "OWNER", "text": "Add your first dog or cat to start keeping their jabs, medicines and visits."},
+                {"el": "p", "class": "@quietNote", "roles": "FAMILY_MEMBER", "text": "Nothing has been shared with you yet. Ask the owner to share a pet."},
+                {"el": "a", "to": "pet-new", "roles": "OWNER", "class": "@inkPill", "text": "Add a pet"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "pet-new", "surface": "app", "path": "/app/pets/new", "title": "Add a pet", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "div", "class": "grid gap-8", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "pageHeader", "eyebrow": "New profile", "title": "Add a pet", "lead": "A name and a few details are enough to start.", "back": {"to": "pets", "label": "My pets"}},
+          {"el": "form", "create": "Pet", "class": "grid gap-10", "onDone": {"to": {"page": "pet", "params": {"id": "$result.id"}}, "toast": "{$result.name} is added"}, "children": [
+            {"el": "div", "class": "grid gap-5 md:grid-cols-3", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lede font-medium", "text": "About your pet"},
+                {"el": "p", "class": "@quietNote", "text": "Who they are and how to spot them in a crowd."}
+              ]},
+              {"el": "div", "class": "md:col-span-2 grid gap-4", "children": [
+                {"el": "field", "name": "name"},
+                {"el": "field", "name": "photo"},
+                {"el": "field", "name": "species"},
+                {"el": "field", "name": "breed"},
+                {"el": "field", "name": "birthDate"},
+                {"el": "field", "name": "sex"}
+              ]}
+            ]},
+            {"el": "use", "view": "tearOffEdge"},
+            {"el": "div", "class": "grid gap-5 md:grid-cols-3", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lede font-medium", "text": "Health details"},
+                {"el": "p", "class": "@quietNote", "text": "Chip number, allergies and anything a sitter should know."}
+              ]},
+              {"el": "div", "class": "md:col-span-2 grid gap-4", "children": [
+                {"el": "field", "name": "microchip"},
+                {"el": "field", "name": "allergies", "rows": 4}
+              ]}
+            ]},
+            {"el": "error"},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save pet", "pendingText": "Saving…"},
+              {"el": "a", "to": "pets", "class": "@outlinePill", "text": "Cancel"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "pet", "surface": "app", "path": "/app/pets/[id]", "title": "{$page.pet.name}", "layout": "wide", "load": {"pet": {"entity": "Pet", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center gap-6", "children": [
+            {"el": "div", "class": "w-28 h-28 shrink-0 @petAvatar", "children": [
+              {"el": "img", "src": "{$page.pet.photo.url}", "alt": "{$page.pet.name}", "width": 240, "class": "w-full h-full object-cover"}
+            ]},
+            {"el": "div", "class": "flex-1 space-y-2", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "h1", "class": "text-display ds-display", "text": "{$page.pet.name}"},
+              {"el": "p", "class": "text-lede text-muted-foreground", "text": "{$page.pet.species} · {$page.pet.breed} · born {date:$page.pet.birthDate}"},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "span", "class": "@dueChip", "text": "{$page.pet.currentWeightKg} kg now", "when": {"$page.pet.currentWeightKg": {"isNull": false}}},
+                {"el": "span", "class": "@dueChip", "text": "Owner: {$page.pet.owner.displayName}"}
+              ]}
+            ]},
+            {"el": "a", "roles": "OWNER", "to": {"page": "pet-edit", "params": {"id": "$page.pet.id"}}, "class": "@inkPill", "children": [{"el": "icon", "icon": "Pencil"}, "Edit profile"]}
+          ]}
+        ]},
+        {"el": "use", "view": "tearOffEdge"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3 mt-10", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-10", "children": [
+            {"el": "section", "class": "@pawPanel space-y-6", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Weight history"},
+              {
+                "el": "chart",
+                "source": {"entity": "WeightEntry", "filter": {"where": {"pet": "$page.pet"}}, "limit": 100},
+                "date": "measuredOn",
+                "field": "count",
+                "by": "month",
+                "periods": 12,
+                "mark": "line",
+                "title": "Weigh-ins over time",
+                "variant": "bare"
+              },
+              {"el": "form", "action": {"procedure": "logWeight", "record": "$page.pet"}, "fields": ["weightKg", "note"], "columns": 2, "submit": "Log weight", "onDone": {
+                "to": {"page": "pet", "params": {"id": "$page.pet.id"}},
+                "toast": "Weigh-in saved"
+              }},
+              {
+                "el": "each",
+                "source": {"entity": "WeightEntry", "filter": {"where": {"pet": "$page.pet"}}, "sort": "measuredOn:desc", "limit": 5},
+                "as": "w",
+                "empty": [{"el": "p", "class": "@quietNote", "text": "No weigh-ins yet. Log the first one above."}],
+                "children": [
+                  {"el": "a", "to": {"page": "weight-edit", "params": {"id": "$w.id"}}, "class": "@softRow", "children": [
+                    {"el": "span", "text": "{date:$w.measuredOn}"},
+                    {"el": "strong", "text": "{$w.weightKg} kg"}
+                  ]}
+                ]
+              },
+              {"el": "a", "to": "weights", "class": "@quietNote underline", "text": "All weigh-ins"}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title ds-display", "text": "Vaccinations"},
+                {"el": "a", "to": "vaccination-new", "class": "@outlinePill", "text": "Add vaccination"}
+              ]},
+              {"el": "each", "source": {"entity": "Vaccination", "filter": {"where": {"pet": "$page.pet"}}, "sort": "dueOn:asc", "limit": 20}, "as": "v", "empty": [{"el": "p", "class": "@quietNote", "text": "No vaccinations recorded for this pet yet."}], "children": [
+                {"el": "div", "class": "@softRow", "children": [
+                  {"el": "a", "to": {"page": "vaccination", "params": {"id": "$v.id"}}, "class": "flex-1", "children": [
+                    {"el": "strong", "text": "{$v.vaccine}"},
+                    {"el": "span", "class": "@quietNote block", "text": "Due {date:$v.dueOn}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$v.state"}]},
+                  {"el": "button", "action": {"transition": "vaccinationFlow.markGiven", "record": "$v"}, "class": "@outlinePill", "text": "Mark given"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title ds-display", "text": "Medicines"},
+                {"el": "a", "to": "medicine-new", "class": "@outlinePill", "text": "Add medicine"}
+              ]},
+              {"el": "each", "source": {"entity": "Medicine", "filter": {"where": {"pet": "$page.pet"}}, "sort": "startsOn:desc", "limit": 20}, "as": "m", "empty": [{"el": "p", "class": "@quietNote", "text": "No medicines yet."}], "children": [
+                {"el": "div", "class": "@softRow", "children": [
+                  {"el": "a", "to": {"page": "medicine", "params": {"id": "$m.id"}}, "class": "flex-1", "children": [
+                    {"el": "strong", "text": "{$m.name}"},
+                    {"el": "span", "class": "@quietNote block", "text": "{$m.dose} · {$m.frequency} · from {date:$m.startsOn}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$m.state"}]},
+                  {"el": "button", "action": {"transition": "medicineFlow.finish", "record": "$m"}, "class": "@outlinePill", "text": "Finish course"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title ds-display", "text": "Vet visits"},
+                {"el": "a", "to": "vet-visit-new", "class": "@outlinePill", "text": "Book a visit"}
+              ]},
+              {"el": "each", "source": {"entity": "VetVisit", "filter": {"where": {"pet": "$page.pet"}}, "sort": "visitAt:desc", "limit": 20}, "as": "x", "empty": [{"el": "p", "class": "@quietNote", "text": "No vet visits yet."}], "children": [
+                {"el": "div", "class": "@softRow", "children": [
+                  {"el": "a", "to": {"page": "vet-visit", "params": {"id": "$x.id"}}, "class": "flex-1", "children": [
+                    {"el": "strong", "text": "{$x.reason}"},
+                    {"el": "span", "class": "@quietNote block", "text": "{datetime:$x.visitAt} · {$x.clinic}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$x.state"}]},
+                  {"el": "button", "action": {"transition": "vetVisitFlow.complete", "record": "$x"}, "class": "@outlinePill", "text": "Completed"},
+                  {"el": "button", "action": {"transition": "vetVisitFlow.cancel", "record": "$x"}, "class": "@outlinePill", "text": "Cancel"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "@pawPanel space-y-3", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Profile"},
+              {"el": "facts", "record": "$page.pet", "fields": ["species", "breed", "birthDate", "sex", "microchip", "currentWeightKg"], "variant": "list"},
+              {"el": "h3", "class": "font-medium", "text": "Allergies and notes"},
+              {"el": "p", "class": "@quietNote", "text": "{$page.pet.allergies}"},
+              {"el": "attachments", "record": "$page.pet"}
+            ]},
+            {"el": "div", "roles": "OWNER", "class": "@pawPanel space-y-3", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "text-title ds-display", "text": "Family shares"},
+                {"el": "a", "to": "share-new", "class": "@quietNote underline", "text": "Share"}
+              ]},
+              {"el": "each", "source": {"entity": "PetShare", "filter": {"where": {"pet": "$page.pet"}}, "limit": 20}, "as": "s", "empty": [{"el": "p", "class": "@quietNote", "text": "Not shared with anyone yet."}], "children": [
+                {"el": "a", "to": {"page": "share-edit", "params": {"id": "$s.id"}}, "class": "@softRow", "children": [
+                  {"el": "span", "text": "{$s.memberEmail}"},
+                  {"el": "span", "class": "@quietNote", "text": "Can update", "when": {"$s.canEdit": true}}
+                ]}
+              ]},
+              {"el": "a", "to": "shares", "class": "@quietNote underline", "text": "Manage all sharing"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "pet-edit", "surface": "app", "path": "/app/pets/[id]/edit", "title": "Edit pet", "roles": "OWNER", "layout": "wide", "load": {"pet": {"entity": "Pet", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "mb-8 flex items-center gap-4", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "div", "children": [
+            {"el": "a", "to": {"page": "pet", "params": {"id": "$page.pet.id"}}, "class": "@quietNote", "text": "Back to {$page.pet.name}"},
+            {"el": "h1", "class": "text-title", "text": "Edit {$page.pet.name}"}
+          ]}
+        ]},
+        {"el": "form", "edit": "$page.pet", "class": "space-y-10", "onDone": {"to": {"page": "pet", "params": {"id": "$page.pet.id"}}, "toast": "Saved {$result.name}"}, "children": [
+          {"el": "section", "class": "@pawPanel grid gap-8 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "About your pet"},
+              {"el": "p", "class": "@quietNote", "text": "Update the pet's name, picture, species, breed, birth date and sex."}
+            ]},
+            {"el": "div", "class": "grid gap-4 md:grid-cols-2", "children": [
+              {"el": "field", "name": "name"},
+              {"el": "field", "name": "species"},
+              {"el": "field", "name": "breed"},
+              {"el": "field", "name": "birthDate"},
+              {"el": "field", "name": "sex"},
+              {"el": "field", "name": "photo", "wide": true}
+            ]}
+          ]},
+          {"el": "section", "class": "@pawPanel grid gap-8 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Health details"},
+              {"el": "p", "class": "@quietNote", "text": "Update the microchip number and allergies or notes, then save changes."}
+            ]},
+            {"el": "div", "class": "grid gap-4", "children": [
+              {"el": "field", "name": "microchip"},
+              {"el": "field", "name": "allergies", "type": "textarea", "rows": 4},
+              {"el": "error"},
+              {"el": "div", "class": "flex gap-3", "children": [
+                {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save changes", "pendingText": "Saving…"},
+                {"el": "a", "to": {"page": "pet", "params": {"id": "$page.pet.id"}}, "class": "@outlinePill", "text": "Cancel"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "vaccinations", "surface": "app", "path": "/app/vaccinations", "title": "Vaccinations", "layout": "wide", "view": [
+        {"el": "div", "class": "mb-8 flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "pawSeal"},
+            {"el": "h1", "class": "text-title", "text": "Vaccinations"}
+          ]},
+          {"el": "a", "to": "vaccination-new", "class": "@inkPill", "text": "Add vaccination"}
+        ]},
+        {"el": "section", "class": "mb-6", "children": [
+          {"el": "h2", "class": "text-lg font-medium", "text": "Find a vaccination"},
+          {"el": "p", "class": "@quietNote", "text": "Search by vaccine, or filter by state and by pet. Overdue jabs come first."}
+        ]},
+        {"el": "section", "class": "@pawPanel", "children": [
+          {"el": "h2", "class": "sr-only", "text": "All vaccinations"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Vaccination", "sort": "dueOn:asc", "limit": 100},
+            "as": "v",
+            "search": true,
+            "filters": ["state"],
+            "pageSize": 25,
+            "caption": "All vaccinations",
+            "columns": [
+              {"label": "Pet", "value": "{$v.pet}"},
+              {"label": "Vaccine", "value": "{$v.vaccine}", "sort": "vaccine"},
+              {"label": "Due", "value": "{date:$v.dueOn}", "sort": "dueOn", "hide": "sm"},
+              {"label": "Given", "value": "{date:$v.givenOn}", "hide": "md"},
+              {"label": "State", "status": "$v.state"}
+            ],
+            "to": {"page": "vaccination", "params": {"id": "$v.id"}},
+            "rowActions": ["moves"],
+            "empty": "No vaccinations match. Add one to start tracking jabs."
+          },
+          {"el": "div", "class": "mt-6 flex flex-col items-center gap-3 text-center", "children": [
+            {"el": "p", "class": "@quietNote", "text": "No vaccinations yet? Add the first one and we'll remind you when it's due."},
+            {"el": "a", "to": "vaccination-new", "class": "@outlinePill", "text": "Add vaccination"}
+          ]}
+        ]}
+      ]},
+      {"id": "vaccination-new", "surface": "app", "path": "/app/vaccinations/new", "title": "Add vaccination", "layout": "wide", "view": [
+        {"el": "div", "class": "max-w-4xl mx-auto grid gap-10", "children": [
+          {"el": "div", "class": "grid gap-4 justify-items-start", "children": [
+            {"el": "use", "view": "pawSeal"},
+            {"el": "pageHeader", "title": "Add a vaccination", "lead": "Note a jab that is coming up, or one already given.", "back": {"to": "vaccinations", "label": "All vaccinations"}}
+          ]},
+          {"el": "form", "create": "Vaccination", "onDone": {"to": "vaccinations", "toast": "Vaccination added"}, "class": "grid gap-10", "children": [
+            {"el": "section", "class": "@pawPanel grid md:grid-cols-[1fr_2fr] gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title", "text": "Which pet and which vaccine"},
+                {"el": "p", "class": "@quietNote", "text": "Choose the pet and name the vaccine and the date it is due."}
+              ]},
+              {"el": "div", "class": "grid gap-4", "children": [
+                {"el": "field", "name": "pet"},
+                {"el": "field", "name": "vaccine"},
+                {"el": "field", "name": "dueOn"}
+              ]}
+            ]},
+            {"el": "section", "class": "@pawPanel grid md:grid-cols-[1fr_2fr] gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title", "text": "Who gave it and the paperwork"},
+                {"el": "p", "class": "@quietNote", "text": "Record the vet, batch number and attach the certificate if you already have them."}
+              ]},
+              {"el": "div", "class": "grid gap-4", "children": [
+                {"el": "field", "name": "vet"},
+                {"el": "field", "name": "batchNumber"},
+                {"el": "field", "name": "certificate"}
+              ]}
+            ]},
+            {"el": "error"},
+            {"el": "div", "class": "flex justify-end", "children": [
+              {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save vaccination", "pendingText": "Saving…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "vaccination", "surface": "app", "path": "/app/vaccinations/[id]", "title": "{$page.v.vaccine}", "layout": "wide", "load": {"v": {"entity": "Vaccination", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "vaccinations", "class": "@quietNote inline-flex items-center gap-2 mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All vaccinations"]},
+        {"el": "band", "tone": "accent", "pad": "md", "class": "rounded-[32px]", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-6", "children": [
+            {"el": "div", "class": "flex items-center gap-5", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "text-title", "text": "{$page.v.vaccine}"},
+                {"el": "p", "text": "{$page.v.pet.name}"},
+                {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.v.state", "size": "lg"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@quietNote", "text": "Due on"},
+                {"el": "p", "class": "text-title", "text": "{date:$page.v.dueOn}"}
+              ]},
+              {"el": "div", "when": {"$page.v.givenOn": {"isNull": false}}, "children": [
+                {"el": "p", "class": "@quietNote", "text": "Given on"},
+                {"el": "p", "class": "text-title", "text": "{date:$page.v.givenOn}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "tearOffEdge"},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-8", "children": [
+          {"el": "section", "class": "@pawPanel md:col-span-2", "children": [
+            {"el": "h2", "class": "text-lede mb-4", "text": "Vaccination"},
+            {"el": "facts", "record": "$page.v", "fields": [
+              "pet",
+              "vaccine",
+              "dueOn",
+              "givenOn",
+              "vet",
+              "batchNumber",
+              "overdueAt",
+              "doneAt"
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3 mt-6", "children": [
+              {"el": "button", "class": "@inkPill", "action": {"transition": "vaccinationFlow.markGiven", "record": "$page.v"}, "text": "Mark as given", "pendingText": "Saving…", "unavailable": "disable"},
+              {"el": "a", "class": "@outlinePill", "to": {"page": "vaccination-edit", "params": {"id": "$page.v.id"}}, "text": "Edit"},
+              {"el": "a", "class": "@outlinePill", "to": {"page": "pet", "params": {"id": "$page.v.pet.id"}}, "text": "See {$page.v.pet.name}"}
+            ]},
+            {"el": "p", "class": "@quietNote mt-3", "text": "Add the given date in Edit first, then mark it as given."}
+          ]},
+          {"el": "section", "class": "@pawPanel", "children": [
+            {"el": "h2", "class": "text-lede mb-4", "text": "Certificate"},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "v",
+              "sections": [{"title": "Details", "fields": ["certificate", "vet", "batchNumber"]}]
+            }},
+            {"el": "a", "class": "@outlinePill mt-4", "to": {"page": "vaccination-edit", "params": {"id": "$page.v.id"}}, "text": "Attach or replace certificate"}
+          ]}
+        ]}
+      ]},
+      {"id": "vaccination-edit", "surface": "app", "path": "/app/vaccinations/[id]/edit", "title": "Edit vaccination", "layout": "narrow", "load": {"v": {"entity": "Vaccination", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "flex flex-col gap-3 mb-8", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "a", "to": {"page": "vaccination", "params": {"id": "$page.v.id"}}, "class": "quietNote @quietNote", "children": ["Back to {$page.v.vaccine}"]},
+          {"el": "h1", "class": "text-title", "text": "Edit vaccination"}
+        ]},
+        {"el": "form", "edit": "$page.v", "onDone": {"to": {"page": "vaccination", "params": {"id": "$page.v.id"}}, "toast": "Vaccination saved"}, "children": [
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-3", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Vaccine and due date"},
+              {"el": "p", "class": "@quietNote", "text": "Correct the pet, vaccine name and due date."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "pet"},
+              {"el": "field", "name": "vaccine"},
+              {"el": "field", "name": "dueOn"}
+            ]}
+          ]},
+          {"el": "use", "view": "tearOffEdge"},
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-3", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Given and paperwork"},
+              {"el": "p", "class": "@quietNote", "text": "Fill in the given date, who gave it, the batch number and the certificate, then save."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "givenOn"},
+              {"el": "field", "name": "vet"},
+              {"el": "field", "name": "batchNumber"},
+              {"el": "field", "name": "certificate"}
+            ]}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex justify-end mt-6", "children": [
+            {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save vaccination", "pendingText": "Saving…"}
+          ]}
+        ]}
+      ]},
+      {"id": "medicines", "surface": "app", "path": "/app/medicines", "title": "Medicines", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-8", "children": [
+          {"el": "pageHeader", "title": "Medicines", "lead": "What each pet is taking, how much and how often.", "actions": [{"label": "Add medicine", "to": "medicine-new", "icon": "Pill"}]},
+          {"el": "section", "class": "@pawPanel grid gap-6", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+              {"el": "h2", "class": "text-title", "text": "Find a medicine"},
+              {"el": "p", "class": "@quietNote", "text": "Narrow the list by state, pet and how often it is given."}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Medicine", "sort": "startsOn:desc", "limit": 100},
+              "as": "m",
+              "search": true,
+              "filters": ["state", "frequency"],
+              "caption": "Medicines",
+              "columns": [
+                {"label": "Pet", "value": "{$m.pet.name}"},
+                {"label": "Medicine", "value": "{$m.name}"},
+                {"label": "Dose", "value": "{$m.dose}", "hide": "sm"},
+                {"label": "How often", "value": "{$m.frequency}", "hide": "md"},
+                {"label": "Starts", "value": "{date:$m.startsOn}", "hide": "md"},
+                {"label": "Ends", "value": "{date:$m.endsOn}", "hide": "lg"},
+                {"label": "Finished", "value": "{date:$m.finishedAt}", "hide": "lg"},
+                {"label": "State", "status": "$m.state"}
+              ],
+              "to": {"page": "medicine", "params": {"id": "$m.id"}},
+              "empty": "No medicines match. Add the first one to start tracking doses."
+            },
+            {"el": "div", "class": "flex items-center gap-3 @quietNote", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "p", "text": "No medicines yet? Add the first one and it will show up here."},
+              {"el": "a", "to": "medicine-new", "class": "@inkPill", "text": "Add medicine"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "medicine-new", "surface": "app", "path": "/app/medicines/new", "title": "Add medicine", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex flex-col items-center gap-3 text-center mb-10", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "h1", "class": "text-title", "text": "Add a medicine"},
+          {"el": "p", "class": "@quietNote", "text": "Keep doses and courses in one place so nothing gets missed."}
+        ]},
+        {"el": "form", "create": "Medicine", "class": "flex flex-col gap-10", "onDone": {"to": "medicines", "toast": "Medicine saved"}, "children": [
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Pet and medicine"},
+              {"el": "p", "class": "@quietNote", "text": "Choose the pet and name the medicine with its dose."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "pet"},
+              {"el": "field", "name": "name"},
+              {"el": "field", "name": "dose"}
+            ]}
+          ]},
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "How often and when"},
+              {"el": "p", "class": "@quietNote", "text": "Say how often it is given and when the course starts and ends."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "frequency"},
+              {"el": "field", "name": "startsOn"},
+              {"el": "field", "name": "endsOn"}
+            ]}
+          ]},
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Notes"},
+              {"el": "p", "class": "@quietNote", "text": "Add any extra instructions, then save the medicine."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "notes", "rows": 4},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@inkPill self-start", "text": "Save medicine", "pendingText": "Saving…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "medicine", "surface": "app", "path": "/app/medicines/[id]", "title": "{$page.m.name}", "layout": "wide", "load": {"m": {"entity": "Medicine", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "medicines", "class": "inline-flex items-center gap-2 quietNote text-sm text-muted-foreground mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All medicines"]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "class": "rounded-[32px] shadow-xl", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center md:justify-between gap-6", "children": [
+            {"el": "div", "class": "flex items-center gap-5", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title font-medium", "text": "{$page.m.name}"},
+                {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                  {"el": "status", "value": "$page.m.state"},
+                  {"el": "span", "class": "@dueChip", "text": "{$page.m.dose} · {$page.m.frequency}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "action": {"transition": "medicineFlow.finish", "record": "$page.m"}, "text": "Finish course", "pendingText": "Finishing…", "class": "@inkPill"},
+              {"el": "a", "to": {"page": "medicine-edit", "params": {"id": "$page.m.id"}}, "class": "@outlinePill", "text": "Edit"}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "tearOffEdge"},
+        {"el": "section", "class": "@pawPanel mt-6", "children": [
+          {"el": "h2", "class": "text-xl font-medium mb-4", "text": "Details"},
+          {"el": "facts", "variant": "tiles", "items": [
+            {"label": "Pet", "value": "{$page.m.pet}", "icon": "PawPrint"},
+            {"label": "Dose", "value": "{$page.m.dose}", "icon": "Pill"},
+            {"label": "How often", "value": "{$page.m.frequency}", "icon": "Repeat"},
+            {"label": "Starts", "value": "{date:$page.m.startsOn}", "icon": "CalendarCheck"},
+            {"label": "Ends", "value": "{date:$page.m.endsOn}", "icon": "CalendarX"},
+            {"label": "Finished", "value": "{date:$page.m.finishedAt}", "icon": "CircleCheck"}
+          ]},
+          {"el": "div", "class": "mt-6 border-t border-dashed border-border pt-4", "when": {"$page.m.notes": {"isNull": false}}, "children": [
+            {"el": "h3", "class": "font-medium mb-2", "text": "Notes"},
+            {"el": "p", "class": "text-muted-foreground", "text": "{$page.m.notes}"}
+          ]}
+        ]},
+        {"el": "a", "to": "pets", "class": "@outlinePill mt-6", "children": [{"el": "icon", "icon": "PawPrint"}, "See {$page.m.pet}'s profile"]}
+      ]},
+      {"id": "medicine-edit", "surface": "app", "path": "/app/medicines/[id]/edit", "title": "Edit medicine", "layout": "narrow", "load": {"m": {"entity": "Medicine", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "flex flex-col gap-3 items-start", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "a", "to": {"page": "medicine", "params": {"id": "$page.m.id"}}, "class": "@quietNote", "children": ["Back to {$page.m.name}"]},
+          {"el": "h1", "class": "text-title", "text": "Edit {$page.m.name}"}
+        ]},
+        {"el": "form", "edit": "$page.m", "class": "flex flex-col gap-10 mt-10", "onDone": {"to": {"page": "medicine", "params": {"id": "$page.m.id"}}, "toast": "Medicine updated"}, "children": [
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "What they are giving"},
+              {"el": "p", "class": "@quietNote", "text": "Change the medicine's name and dose, and how often it is given."},
+              {"el": "p", "class": "@dueChip mt-3", "text": "For {$page.m.pet}"}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "name"},
+              {"el": "field", "name": "dose"},
+              {"el": "field", "name": "frequency"}
+            ]}
+          ]},
+          {"el": "use", "view": "tearOffEdge"},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Dates and notes"},
+              {"el": "p", "class": "@quietNote", "text": "Adjust when the course starts and ends and update any notes, then save."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "startsOn"},
+              {"el": "field", "name": "endsOn"},
+              {"el": "field", "name": "notes", "rows": 4}
+            ]}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save medicine", "pendingText": "Saving…"},
+            {"el": "a", "to": "medicines", "class": "@outlinePill", "text": "Cancel"}
+          ]}
+        ]}
+      ]},
+      {"id": "vet-visits", "surface": "app", "path": "/app/vet-visits", "title": "Vet visits", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Vet visits", "lead": "Upcoming appointments on the calendar, and what happened at past ones.", "actions": [{"label": "Add a vet visit", "to": "vet-visit-new", "icon": "Plus"}]},
+        {"el": "schedule", "variant": "agenda", "view": "month", "source": {"entity": "VetVisit", "limit": 100}, "start": "visitAt", "minutes": 60, "skip": ["CANCELLED"], "as": "v", "title": "{$v.reason} · {$v.pet.name}", "subtitle": "{$v.clinic}", "to": {"page": "vet-visit", "params": {"id": "$v.id"}}},
+        {"el": "section", "class": "mt-16 flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "text-title", "text": "Past visits"},
+          {"el": "p", "class": "@quietNote", "text": "Completed and cancelled visits, newest first. Open one for its outcome and report."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "VetVisit", "filter": {"state": ["COMPLETED", "CANCELLED"]}, "sort": "visitAt:desc", "limit": 50},
+            "as": "v",
+            "columns": [
+              {"label": "Reason", "value": "{$v.reason}"},
+              {"label": "Pet", "value": "{$v.pet.name}"},
+              {"label": "Date", "value": "{datetime:$v.visitAt}", "hide": "sm"},
+              {"label": "Clinic", "value": "{$v.clinic}", "hide": "md"},
+              {"label": "Cost", "value": "{money:$v.cost}", "align": "end", "hide": "md"},
+              {"label": "Status", "status": "$v.state"}
+            ],
+            "to": {"page": "vet-visit", "params": {"id": "$v.id"}},
+            "empty": "No past visits yet. Completed and cancelled visits will show here."
+          }
+        ]}
+      ]},
+      {"id": "vet-visit-new", "surface": "app", "path": "/app/vet-visits/new", "title": "Add vet visit", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex flex-col gap-3 mb-10", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "pageHeader", "eyebrow": "Vet visits", "lead": "Log an appointment, or a visit that has already happened.", "back": {"to": "vet-visits", "label": "All vet visits"}}
+        ]},
+        {"el": "form", "create": "VetVisit", "onDone": {"to": "vet-visits", "toast": "Vet visit saved"}, "class": "flex flex-col gap-10", "children": [
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-xl font-medium", "text": "Who and when"},
+              {"el": "p", "class": "@quietNote mt-1", "text": "Pick the pet, say why they are going and set the date and time."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "pet"},
+              {"el": "field", "name": "reason"},
+              {"el": "field", "name": "visitAt"},
+              {"el": "field", "name": "clinic"}
+            ]}
+          ]},
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-xl font-medium", "text": "Cost, outcome and report"},
+              {"el": "p", "class": "@quietNote mt-1", "text": "Add the cost, what the vet found and an optional report."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "cost"},
+              {"el": "field", "name": "outcome"},
+              {"el": "field", "name": "report"}
+            ]}
+          ]},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "class": "@inkPill self-start", "text": "Save vet visit", "pendingText": "Saving…"}
+        ]}
+      ]},
+      {"id": "vet-visit", "surface": "app", "path": "/app/vet-visits/[id]", "title": "Vet visit {$page.v.reference}", "layout": "wide", "load": {"v": {"entity": "VetVisit", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "vet-visits", "class": "@quietNote inline-flex items-center gap-2 mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All vet visits"]},
+        {"el": "band", "tone": "accent", "pad": "md", "class": "rounded-[32px] shadow-xl", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-6", "children": [
+            {"el": "div", "class": "flex items-center gap-5", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm", "text": "{$page.v.reference} · {$page.v.pet.name}"},
+                {"el": "h1", "class": "text-title", "text": "{$page.v.reason}"},
+                {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.v.state", "size": "lg"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "action": {"transition": "vetVisitFlow.complete", "record": "$page.v"}, "text": "Mark completed", "pendingText": "Saving…", "class": "@inkPill"},
+              {"el": "button", "action": {"transition": "vetVisitFlow.cancel", "record": "$page.v"}, "text": "Cancel visit", "class": "@outlinePill"},
+              {"el": "a", "to": {"page": "vet-visit-edit", "params": {"id": "$page.v.id"}}, "class": "@outlinePill", "text": "Edit"}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "tearOffEdge"},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-6", "children": [
+          {"el": "section", "class": "@pawPanel md:col-span-2", "children": [
+            {"el": "h2", "class": "text-title mb-4", "text": "Visit"},
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Pet", "value": "{$page.v.pet.name}", "icon": "PawPrint"},
+              {"label": "When", "value": "{datetime:$page.v.visitAt}", "icon": "CalendarClock"},
+              {"label": "Clinic", "value": "{$page.v.clinic}", "icon": "Stethoscope"},
+              {"label": "Cost", "value": "{money:$page.v.cost}", "icon": "Receipt"}
+            ]},
+            {"el": "p", "class": "@quietNote mt-4", "when": {"$page.v.completedAt": {"isNull": false}}, "text": "Completed {datetime:$page.v.completedAt}"},
+            {"el": "p", "class": "@quietNote mt-4", "when": {"$page.v.cancelledAt": {"isNull": false}}, "text": "Cancelled {datetime:$page.v.cancelledAt}"}
+          ]},
+          {"el": "section", "class": "@pawPanel", "children": [
+            {"el": "h2", "class": "text-title mb-3", "text": "Outcome and report"},
+            {"el": "prose", "record": "$page.v", "field": "outcome"},
+            {"el": "p", "class": "@quietNote", "when": {"$page.v.outcome": {"isNull": true}}, "text": "No outcome written yet. Add what the vet said once the visit is done."},
+            {"el": "div", "class": "mt-4", "children": [{"el": "pdfViewer", "record": "$page.v", "field": "report", "height": "60vh"}]},
+            {"el": "a", "to": {"page": "vet-visit-edit", "params": {"id": "$page.v.id"}}, "class": "@outlinePill mt-4", "text": "Add outcome or report"}
+          ]}
+        ]},
+        {"el": "a", "to": {"page": "pet", "params": {"id": "$page.v.pet.id"}}, "class": "@dueChip mt-6", "children": [{"el": "icon", "icon": "PawPrint"}, "Open {$page.v.pet.name}'s page"]}
+      ]},
+      {"id": "vet-visit-edit", "surface": "app", "path": "/app/vet-visits/[id]/edit", "title": "Edit vet visit", "layout": "narrow", "load": {"v": {"entity": "VetVisit", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "flex flex-col gap-3 items-start", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "a", "to": {"page": "vet-visit", "params": {"id": "$page.v.id"}}, "class": "@quietNote", "children": ["Back to the visit"]},
+          {"el": "h1", "class": "text-title", "text": "Edit vet visit"}
+        ]},
+        {"el": "form", "edit": "$page.v", "class": "flex flex-col gap-10 mt-10", "onDone": {"to": {"page": "vet-visit", "params": {"id": "$page.v.id"}}, "toast": "Vet visit updated"}, "children": [
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Visit details"},
+              {"el": "p", "class": "@quietNote", "text": "Change which pet the visit is for, the reason, the date and time, the clinic and the cost."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "pet"},
+              {"el": "field", "name": "reason"},
+              {"el": "field", "name": "visitAt"},
+              {"el": "field", "name": "clinic"},
+              {"el": "field", "name": "cost"}
+            ]}
+          ]},
+          {"el": "use", "view": "tearOffEdge"},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Outcome and report"},
+              {"el": "p", "class": "@quietNote", "text": "Write down what the vet said and attach or replace the visit report."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "outcome", "rows": 5},
+              {"el": "field", "name": "report"}
+            ]}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save visit", "pendingText": "Saving…"},
+            {"el": "a", "to": {"page": "vet-visit", "params": {"id": "$page.v.id"}}, "class": "@outlinePill", "text": "Cancel"}
+          ]}
+        ]}
+      ]},
+      {"id": "weights", "surface": "app", "path": "/app/weight", "title": "Weight", "layout": "wide", "query": {"pet": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Weigh-ins", "title": "Weight", "lead": "Every weigh-in, newest first.", "actions": [{"label": "Log weight", "to": "weight-new", "icon": "Scale"}]},
+        {"el": "section", "class": "flex flex-wrap gap-2 mb-8", "label": "Filter by pet", "children": [
+          {"el": "a", "to": "weights", "class": "@pillChip border border-border", "children": ["All pets"]},
+          {"el": "each", "source": {"entity": "Pet", "sort": "name:asc", "limit": 50}, "as": "p", "children": [
+            {"el": "a", "to": {"page": "weights", "query": {"pet": "$p.id"}}, "class": "@pillChip border border-border", "text": "{$p.name}"}
+          ]}
+        ]},
+        {"el": "section", "class": "@pawPanel", "children": [
+          {
+            "el": "each",
+            "when": {"$query.pet": {"isNull": true}},
+            "tag": "div",
+            "source": {"entity": "WeightEntry", "sort": "measuredOn:desc", "limit": 100},
+            "as": "w",
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-center gap-3 py-8 text-center", "children": [
+                {"el": "use", "view": "pawSeal"},
+                {"el": "p", "text": "No weigh-ins yet. Log the first one to start the chart."},
+                {"el": "a", "to": "weight-new", "class": "@inkPill", "text": "Log weight"}
+              ]}
+            ],
+            "children": [{"el": "use", "view": "weightRow", "with": {"w": "$w"}}]
+          },
+          {
+            "el": "each",
+            "when": {"$query.pet": {"isNull": false}},
+            "tag": "div",
+            "source": {"entity": "WeightEntry", "filter": {"where": {"pet": "$query.pet"}}, "sort": "measuredOn:desc", "limit": 100},
+            "as": "w",
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-center gap-3 py-8 text-center", "children": [
+                {"el": "use", "view": "pawSeal"},
+                {"el": "p", "text": "No weigh-ins for this pet yet."},
+                {"el": "a", "to": "weight-new", "class": "@inkPill", "text": "Log weight"}
+              ]}
+            ],
+            "children": [{"el": "use", "view": "weightRow", "with": {"w": "$w"}}]
+          }
+        ]}
+      ]},
+      {"id": "weight-new", "surface": "app", "path": "/app/weight/new", "title": "Log weight", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex flex-col gap-3 mb-8", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "a", "to": "weights", "class": "@quietNote", "children": ["Back to weight"]},
+          {"el": "h1", "class": "text-title", "text": "Log weight"}
+        ]},
+        {"el": "form", "create": "WeightEntry", "onDone": {"to": "weights", "toast": "Weigh-in logged"}, "children": [
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-3", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Log a weigh-in"},
+              {"el": "p", "class": "@quietNote", "text": "Choose the pet, the date and the weight in kilograms (above zero), add an optional note, then save."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "pet"},
+              {"el": "field", "name": "measuredOn"},
+              {"el": "field", "name": "weightKg"},
+              {"el": "field", "name": "note"}
+            ]}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex justify-end mt-6", "children": [
+            {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save weigh-in", "pendingText": "Saving…"}
+          ]}
+        ]}
+      ]},
+      {"id": "weight-edit", "surface": "app", "path": "/app/weight/[id]/edit", "title": "Edit weigh-in", "layout": "narrow", "load": {"w": {"entity": "WeightEntry", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "flex flex-col items-start gap-3 mb-8", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "pageHeader", "eyebrow": "{$page.w.pet.name}", "title": "Edit weigh-in", "lead": "Correct the date, weight or note, then save.", "back": {"to": "weights", "label": "All weigh-ins"}}
+        ]},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-[200px_1fr] @pawPanel", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-medium", "text": "The weigh-in"},
+            {"el": "p", "class": "@quietNote", "text": "Kilograms, to the nearest 100 g works well."}
+          ]},
+          {"el": "form", "edit": "$page.w", "fields": ["measuredOn", "weightKg", "note"], "submit": "Save weigh-in", "onDone": {"to": "weights", "toast": "Weigh-in updated"}}
+        ]},
+        {"el": "p", "class": "mt-6 @quietNote", "children": [
+          {"el": "a", "to": {"page": "pet", "params": {"id": "$page.w.pet.id"}}, "text": "Back to {$page.w.pet.name}'s profile"}
+        ]}
+      ]},
+      {"id": "shares", "surface": "app", "path": "/app/sharing", "title": "Family sharing", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col gap-3 items-start", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "pageHeader", "eyebrow": "Household", "title": "Who can see your pets", "lead": "Family members you share a pet with can see it, and update it when you allow.", "actions": [{"label": "Share a pet", "to": "share-new", "icon": "UserPlus"}]}
+        ]},
+        {"el": "section", "class": "@pawPanel mt-8", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "PetShare", "sort": "createdAt:desc", "limit": 100},
+            "as": "s",
+            "variant": "rows",
+            "caption": "Family shares",
+            "columns": [
+              {"label": "Pet", "value": "{$s.pet}"},
+              {"label": "Family member", "value": "{$s.memberEmail}"},
+              {"label": "Can update", "value": "{$s.canEdit}", "hide": "sm"}
+            ],
+            "to": {"page": "share-edit", "params": {"id": "$s.id"}},
+            "rowActions": ["edit", "delete"],
+            "search": true,
+            "empty": "Nobody has access yet."
+          },
+          {"el": "p", "class": "@quietNote mt-4", "text": "Open a row to change whether that person can update the pet."}
+        ]},
+        {"el": "each", "source": {"entity": "PetShare", "limit": 1}, "as": "x", "children": [], "empty": [
+          {"el": "div", "class": "@pillPanel mt-8 flex flex-col items-center text-center gap-4", "children": [
+            {"el": "use", "view": "pawSeal"},
+            {"el": "h2", "class": "text-title", "text": "Nobody has access yet"},
+            {"el": "p", "class": "@quietNote max-w-md", "text": "Invite family to see and update your pets: add a share with their email and choose whether they can make changes."},
+            {"el": "a", "class": "@inkPill", "to": "share-new", "text": "Add the first share"}
+          ]}
+        ]}
+      ]},
+      {"id": "share-new", "surface": "app", "path": "/app/sharing/new", "title": "Share a pet", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex flex-col gap-4", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "pageHeader", "eyebrow": "Family sharing", "title": "Share a pet", "lead": "Pick a pet and the family member who should see it.", "back": {"to": "shares", "label": "All shares"}}
+        ]},
+        {"el": "form", "create": "PetShare", "class": "@pawPanel mt-8 flex flex-col gap-8", "onDone": {"to": "shares", "toast": "Shared with {$result.memberEmail}"}, "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title", "text": "Who gets access"},
+              {"el": "p", "class": "@quietNote", "text": "Choose the pet and enter the email your family member signs up with."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [{"el": "field", "name": "pet"}, {"el": "field", "name": "memberEmail"}]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr] border-t border-dashed border-border pt-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title", "text": "What they can do"},
+              {"el": "p", "class": "@quietNote", "text": "Turn this off to let them view the pet without changing anything."}
+            ]},
+            {"el": "field", "name": "canEdit"}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "action": "submit", "class": "@inkPill", "text": "Share this pet", "pendingText": "Sharing…"},
+            {"el": "a", "to": "shares", "class": "@outlinePill", "text": "Cancel"}
+          ]}
+        ]}
+      ]},
+      {"id": "share-edit", "surface": "app", "path": "/app/sharing/[id]/edit", "title": "Edit sharing", "roles": "OWNER", "layout": "wide", "load": {"share": {"entity": "PetShare", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "max-w-4xl mx-auto grid gap-10", "children": [
+          {"el": "div", "class": "grid gap-4 justify-items-start", "children": [
+            {"el": "use", "view": "pawSeal"},
+            {"el": "a", "to": "shares", "class": "quietNote underline", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Family sharing"]},
+            {"el": "h1", "class": "text-title", "text": "Edit sharing"}
+          ]},
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-xl font-medium", "text": "Who this share is for"},
+              {"el": "p", "class": "@quietNote", "text": "The pet and family member you are changing."}
+            ]},
+            {"el": "div", "class": "grid gap-4", "children": [
+              {"el": "div", "class": "@softRow", "children": [
+                {"el": "span", "class": "@quietNote", "text": "Pet"},
+                {"el": "strong", "text": "{$page.share.pet.name}"}
+              ]},
+              {"el": "div", "class": "@softRow", "children": [
+                {"el": "span", "class": "@quietNote", "text": "Family member"},
+                {"el": "strong", "text": "{$page.share.memberEmail}"}
+              ]},
+              {"el": "div", "class": "@softRow", "children": [
+                {"el": "span", "class": "@quietNote", "text": "Can update now"},
+                {"el": "strong", "text": "{$page.share.canEdit}"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "@pawPanel grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-xl font-medium", "text": "Can they update this pet?"},
+              {"el": "p", "class": "@quietNote", "text": "Switch this on to let them add and change records for this pet."}
+            ]},
+            {"el": "form", "edit": "$page.share", "fields": ["canEdit"], "submit": "Save sharing", "onDone": {"to": "shares", "toast": "Sharing updated"}}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "app", "path": "/app/profile", "title": "My profile", "roles": "OWNER", "layout": "wide", "load": {"me": {"principal": "OwnerProfile"}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "default", "label": "Your profile", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center md:justify-between gap-6", "children": [
+            {"el": "div", "class": "flex items-center gap-5", "children": [
+              {"el": "use", "view": "pawSeal"},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "text-display ds-display", "text": "{$page.me.displayName}"},
+                {"el": "p", "class": "@quietNote", "text": "{$page.me.email}"}
+              ]}
+            ]},
+            {"el": "a", "class": "@inkPill", "to": "profile-edit", "children": [{"el": "icon", "icon": "Pencil"}, " Edit profile"]}
+          ]}
+        ]},
+        {"el": "use", "view": "tearOffEdge"},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-2 mt-10", "children": [
+          {"el": "section", "class": "@pawPanel", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Your details"},
+            {"el": "p", "class": "@quietNote mb-4", "text": "How we address you and reach you."},
+            {"el": "facts", "record": "$page.me", "fields": ["displayName", "email", "phone"]},
+            {"el": "a", "class": "@outlinePill mt-6", "to": "profile-edit", "children": ["Change details"]}
+          ]},
+          {"el": "section", "class": "@pawPanel", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Your usual vet"},
+            {"el": "p", "class": "@quietNote mb-4", "text": "Who looks after your pets, and the number to call in an emergency."},
+            {"el": "facts", "record": "$page.me", "fields": ["vetName", "vetPhone"]},
+            {"el": "a", "class": "@outlinePill mt-6", "to": "profile-edit", "children": ["Change vet details"]}
+          ]}
+        ]}
+      ]},
+      {"id": "profile-edit", "surface": "app", "path": "/app/profile/edit", "title": "Edit my profile", "roles": "OWNER", "layout": "narrow", "load": {"me": {"principal": "OwnerProfile"}}, "view": [
+        {"el": "div", "class": "flex flex-col gap-4", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "pageHeader", "eyebrow": "My profile", "title": "Edit my profile", "lead": "Keep your contact details and your vet's number current.", "back": {"to": "profile", "label": "Back to profile"}}
+        ]},
+        {"el": "form", "edit": "$page.me", "class": "@pawPanel mt-8 flex flex-col gap-8", "onDone": {"to": "profile", "toast": "Profile saved"}, "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title", "text": "About you"},
+              {"el": "p", "class": "@quietNote", "text": "Update your name and phone number."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [{"el": "field", "name": "displayName"}, {"el": "field", "name": "phone"}]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[1fr_2fr] border-t border-dashed border-border pt-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title", "text": "Your usual vet"},
+              {"el": "p", "class": "@quietNote", "text": "Your vet's name and phone, then save or cancel back to your profile."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [{"el": "field", "name": "vetName"}, {"el": "field", "name": "vetPhone"}]}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "action": "submit", "class": "@inkPill", "text": "Save profile", "pendingText": "Saving…"},
+            {"el": "a", "to": "profile", "class": "@outlinePill", "text": "Cancel"}
+          ]}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "app", "path": "/app/reminders", "title": "Reminders", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "app", "path": "/app/settings", "title": "Account settings", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex flex-col items-start gap-3 mb-8", "children": [
+          {"el": "use", "view": "pawSeal"},
+          {"el": "pageHeader", "title": "Account settings"}
+        ]},
+        {"el": "section", "class": "@pawPanel mb-6", "children": [
+          {"el": "h2", "class": "text-xl font-medium mb-1", "text": "Your account"},
+          {"el": "p", "class": "@quietNote mb-6", "text": "Change your password and email, turn on two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "@pawPanel", "children": [
+          {"el": "h2", "class": "text-xl font-medium mb-1", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote mb-6", "text": "Sign out any device or browser you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "pawSeal": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 44, "fill": "muted", "stroke": "primary", "strokeWidth": 1.5, "strokeDasharray": "3 4"},
+          {"kind": "ellipse", "cx": 48, "cy": 58, "rx": 16, "ry": 13, "fill": "primary"},
+          {"kind": "circle", "cx": 29, "cy": 43, "r": 6, "fill": "primary"},
+          {"kind": "circle", "cx": 42, "cy": 32, "r": 6, "fill": "primary"},
+          {"kind": "circle", "cx": 54, "cy": 32, "r": 6, "fill": "primary"},
+          {"kind": "circle", "cx": 67, "cy": 43, "r": 6, "fill": "primary"}
+        ]}
+      ],
+      "tearOffEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 4, "y1": 48, "x2": 92, "y2": 48, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "2 6", "round": true},
+          {"kind": "circle", "cx": 4, "cy": 48, "r": 6, "fill": "background", "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 92, "cy": 48, "r": 6, "fill": "background", "stroke": "border", "strokeWidth": 1.5}
+        ]}
+      ],
+      "weightRow": {"params": {"w": {}}, "children": [
+        {"el": "a", "to": {"page": "weight-edit", "params": {"id": "$w.id"}}, "class": "@softRow", "children": [
+          {"el": "span", "class": "flex flex-col", "children": [
+            {"el": "strong", "class": "font-medium", "text": "{$w.pet.name}"},
+            {"el": "span", "class": "@quietNote", "text": "{date:$w.measuredOn}{$w.note}"}
+          ]},
+          {"el": "span", "class": "text-3xl font-medium", "children": [
+            "{decimal:$w.weightKg}",
+            {"el": "small", "class": "@quietNote ml-1", "text": "kg"}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24 text-center flex flex-col items-center gap-6", "children": [
+        {"el": "use", "view": "pawSeal"},
+        {"el": "h1", "class": "text-title", "text": "This page wandered off"},
+        {"el": "p", "class": "@quietNote", "text": "We couldn't find what you were sniffing for. Head back to sign in and pick up the trail."},
+        {"el": "a", "to": "sign-in", "class": "@inkPill", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

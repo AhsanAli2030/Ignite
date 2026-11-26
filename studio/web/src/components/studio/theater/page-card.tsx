@@ -8,8 +8,8 @@
  *   - mapped: its sections, drawn in one by one (what each shows, its buttons);
  *   - written: the writer's draft in the app's own colours and type, filling in (a replay has no drafts: its sections, pulsing);
  *   - checked: a scan passing over it; fixed: an amber edge and how many problems;
- *   - ready: the page as written at once, then its picture from the running app, faded in the moment it has arrived.
- * A page made straight from the plan (a recipe) keeps its kind until its picture: what it was drawn from is almost empty. The area's header and footer is a
+ *   - ready: the page as written at once (its sketch; a page with too little drawn of it, a recipe's, its kind in the app's colours under a light that
+ *     says its picture is being taken), then its picture from the running app, faded in the moment it has arrived. Never the site map's grey wireframe. The area's header and footer is a
  * card too, drawn as the frame its pages share. Props only: the board says everything (its tile), the card draws it.
  */
 import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
@@ -80,12 +80,14 @@ export function laneWords(by: string | null): string | null {
 /** Enough of a sketch to draw: a recipe's is all but empty (its header), a page written from nothing has a few parts. */
 const drawable = (s: readonly Sketch[] | null): s is readonly Sketch[] => !!s && (s.length > 1 || !!s[0]?.c?.length);
 
-/** What the screen shows. */
-type View = 'wire' | 'sections' | 'sketch' | 'shot' | 'chrome';
+/** What the screen shows. `pending`: a ready page with too little drawn of it, waiting for its picture. */
+type View = 'wire' | 'sections' | 'sketch' | 'shot' | 'chrome' | 'pending';
 
 function viewOf(x: PageCardTile, picture: string | null): View {
   if (x.chrome) return 'chrome';
   if (picture) return 'shot';
+  // (ready: what was written, else the page as built waiting for its picture; never what the site map drew of it)
+  if (x.phase === 'ready') return drawable(x.sketch) ? 'sketch' : 'pending';
   if (x.phase === 'drafted') return 'wire';
   // (its writer's draft as it fills in, once there is enough of it to draw over its sections; what was written once it is checked, ready, fixed, stopped)
   if (!x.recipe && drawable(x.sketch) && (x.drafting || (x.phase !== 'writing' && x.phase !== 'planned' && x.phase !== 'mapping' && x.phase !== 'mapped'))) return 'sketch';
@@ -181,17 +183,34 @@ function Chrome({ design }: { design: DesignTokens | null }) {
   );
 }
 
-type Snap = { view: View; x: PageCardTile; picture: string | null; design: DesignTokens | null };
+/**
+ * A ready page with too little drawn of it (a recipe's sketch is all but its header): its kind as a page of the app, in the app's colours (its bar, its
+ * button), not the site map's grey; while its picture is being taken (`snapping`), a light passes over it and it says so.
+ */
+function Pending({ x, design, snapping }: { x: PageCardTile; design: DesignTokens | null; snapping: boolean }) {
+  return (
+    <div className="s-pc-wait" style={sketchVars(design)} data-snapping={snapping || undefined}>
+      <span className="s-pc-wait__bar" aria-hidden="true"><b /><i /><i /><i /><em /></span>
+      <div className="s-pc-wait__page" aria-hidden="true"><KindWire kind={x.kind} /></div>
+      {snapping && <span className="s-pc-wait__words">Taking its picture…</span>}
+    </div>
+  );
+}
+
+type Snap = { view: View; x: PageCardTile; picture: string | null; design: DesignTokens | null; snapping: boolean };
 
 /** What the screen shows of a page, in one view; the picture over what was drawn of it (else its sections, else its kind), faded in once it has arrived. */
 function Screen({ s, loaded, onLoaded }: { s: Snap; loaded: boolean; onLoaded: (src: string) => void }) {
-  const { view, x, picture, design } = s;
+  const { view, x, picture, design, snapping } = s;
   const accent = design?.colors.primary;
   if (view === 'chrome') return <Chrome design={design} />;
   if (view === 'wire') return <Wire x={x} />;
   if (view === 'sections') return <Sections x={x} accent={accent} />;
   if (view === 'sketch' && x.sketch) return <PageSketch sketch={x.sketch as Sketch[]} design={design} />;
-  const drawn: ReactNode = !x.recipe && drawable(x.sketch) ? <PageSketch sketch={x.sketch as Sketch[]} design={design} />
+  if (view === 'pending') return <Pending x={x} design={design} snapping={snapping} />;
+  const ready = x.phase === 'ready';
+  const drawn: ReactNode = (!x.recipe || ready) && drawable(x.sketch) ? <PageSketch sketch={x.sketch as Sketch[]} design={design} />
+    : ready ? <Pending x={x} design={design} snapping={false} />
     : x.sections.length ? <Sections x={x} accent={accent} /> : <Wire x={x} />;
   if (!picture) return drawn;
   return (
@@ -213,7 +232,7 @@ function useViews(now: Snap, reduced: boolean): { cur: Snap; prev: Snap | null }
   const [cur, setCur] = useState(now);
   const [prev, setPrev] = useState<Snap | null>(null);
   if (cur.view !== now.view) { setPrev(reduced ? null : cur); setCur(now); }
-  else if (cur.x !== now.x || cur.picture !== now.picture || cur.design !== now.design) setCur(now);
+  else if (cur.x !== now.x || cur.picture !== now.picture || cur.design !== now.design || cur.snapping !== now.snapping) setCur(now);
   useEffect(() => {
     if (!prev) return;
     const id = window.setTimeout(() => setPrev(null), FADE_MS + 40);
@@ -235,6 +254,8 @@ export type PageCardProps = {
   live: boolean; showing: boolean; pinned: boolean;
   /** Why it can't be shown, a moment after a press. */
   why: string | null;
+  /** The running app's pictures are being taken now: a ready card still waiting for its own says so. */
+  snapping?: boolean;
   /** Technical: who is on it, under it. */
   tech: boolean;
   book: RoleBook;
@@ -257,8 +278,8 @@ function RoleInitial({ role, book }: { role: string; book: RoleBook }) {
 }
 
 /** A page on the board: a small browser window of it. A press on a live one shows it in the live window (again: the window follows the build). */
-export const PageCard = memo(function PageCard({ tile: x, design, picture, i, live, showing, pinned, why, tech, book, flash, reduced, onPress }: PageCardProps) {
-  const { cur, prev } = useViews({ view: viewOf(x, picture), x, picture, design }, reduced);
+export const PageCard = memo(function PageCard({ tile: x, design, picture, i, live, showing, pinned, why, snapping = false, tech, book, flash, reduced, onPress }: PageCardProps) {
+  const { cur, prev } = useViews({ view: viewOf(x, picture), x, picture, design, snapping }, reduced);
   const [loaded, setLoaded] = useState<string | null>(null);
   const busy = x.phase === 'writing' || x.phase === 'checking' || x.phase === 'fixing';
   // what moves over the screen while it is at work: a sheen while it is written or fixed, a scan while it is checked, a sweep while it is mapped
@@ -326,4 +347,4 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
     </article>
   );
 }, (a, b) => a.tile.sig === b.tile.sig && a.tile.key === b.tile.key && a.design === b.design && a.picture === b.picture && a.i === b.i && a.live === b.live && a.showing === b.showing
-  && a.pinned === b.pinned && a.why === b.why && a.tech === b.tech && a.book === b.book && a.flash === b.flash && a.reduced === b.reduced && a.onPress === b.onPress);
+  && a.pinned === b.pinned && a.why === b.why && a.snapping === b.snapping && a.tech === b.tech && a.book === b.book && a.flash === b.flash && a.reduced === b.reduced && a.onPress === b.onPress);

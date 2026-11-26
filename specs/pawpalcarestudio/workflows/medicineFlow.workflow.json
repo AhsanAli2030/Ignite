@@ -1,0 +1,3 @@
+{"kind": "stateMachine", "name": "medicineFlow", "label": "Medicine lifecycle", "subject": "Medicine", "initial": "ACTIVE", "states": ["ACTIVE", "FINISHED"], "final": ["FINISHED"], "transitions": [
+  {"action": "finish", "label": "Finish course", "from": ["ACTIVE"], "to": "FINISHED", "roles": "OWNER|FAMILY_MEMBER", "effects": [{"set": {"finishedAt": "$now"}}]}
+]}

@@ -119,7 +119,7 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 type JourneyResult = { passed?: number; failed?: number; failing?: string[]; error?: string; seconds?: number };
 /** Builder and spec-runner events stored and relayed as they are (`usage`, `session`, `done` are handled apart). */
 const FORWARD = new Set([
-  'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.lead', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
+  'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.lead', 'build.design', 'build.page', 'build.shot', 'build.inapp', 'build.agent', 'reply',
   'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
   'spec.screens', 'spec.direction', 'spec.title', 'spec.say',
   // the app's database, step by step, as the Spec loads it (the Build plays "Database is being created" from it)

@@ -1,10 +1,12 @@
 /**
  * The live window's pages (views/live-window.tsx): which pages of the running app it can show now, as whom, and which one it shows next.
  *
- * A page is live once the photographer took its picture in the running app (`build.shot`: that version of the page is in the app, the dev server
- * compiled it, and it is not the "This page is being written." stub) and it is still ready. `ready` alone is not enough: the page may still be the
- * stub in the app, or a cold compile. Once the run has passed, every ready page with an address is live too (the app was generated whole and
- * checked), so the person can pin any of them; the window only *follows* the pictured ones.
+ * A page is live once it is ready and in the running app as it was written, from when the app answers: the build says which pages the app has after
+ * each round that writes them (`build.inapp`: not the "This page is being written." stub), so a page opens here the moment it is in, while the others
+ * are still written (its route compiles under the window's cover). A run from before that event is live page by page as the photographer pictures it
+ * (`build.shot`: that version is in the app and compiled). `ready` alone is not enough: the page may still be the stub in the app. Once the run has
+ * passed, every ready page with an address is live too (the app was generated whole and checked), so the person can pin any of them; the window only
+ * *follows* the ones that came live during the run.
  *
  * Pure but for `LiveFollow`: the window's follow policy as a small store with its own timers (React reads it with useSyncExternalStore). Following,
  * it shows the newest live page it has not shown, each for `DWELL_MS`, preferring pages the account signed in in the frame can open (so the frame does
@@ -65,6 +67,40 @@ export function appOf(builds: readonly JobEvents[], abs: number): { webUrl: stri
   return null;
 }
 
+/**
+ * The pages the running app has, as the newest build that had started by `abs` told it (its last `build.inapp`), each with when the version it has now
+ * came in (ms since epoch: a page written again comes in anew, `fresh`; one listed again unchanged keeps its time). Null before the build told any.
+ */
+export function inAppOf(builds: readonly JobEvents[], abs: number): ReadonlyMap<string, number> | null {
+  let last: JobEvents | undefined;
+  for (const b of builds) if (b.events.length && atOf(b.events[0]) <= abs) last = b;
+  if (!last) return null;
+  let out: Map<string, number> | null = null;
+  const n = visibleCount(last.events, abs);
+  for (let i = 0; i < n; i++) {
+    const e = last.events[i];
+    if (e.type !== 'build.inapp') continue;
+    const fresh = new Set(e.fresh ?? []), at = atOf(e), next = new Map<string, number>();
+    for (const id of e.pages) next.set(id, !fresh.has(id) && out?.has(id) ? out.get(id)! : at);
+    out = next;
+  }
+  return out;
+}
+
+/** Why the app can't be started yet, as the newest build said it (its "The app can't be started yet: …" note), until the app answers. */
+const BLOCKED = 'The app can’t be started yet: ';
+export function blockedOf(builds: readonly JobEvents[], abs: number): string | null {
+  let last: JobEvents | undefined;
+  for (const b of builds) if (b.events.length && atOf(b.events[0]) <= abs) last = b;
+  if (!last) return null;
+  for (let i = visibleCount(last.events, abs) - 1; i >= 0; i--) {
+    const e = last.events[i];
+    if (e.type === 'build.app') return null;
+    if (e.type === 'note' && (e.text.startsWith(BLOCKED) || e.text.startsWith(BLOCKED.replace('’', "'")))) return e.text.slice(BLOCKED.length).split('. The pages go on')[0];
+  }
+  return null;
+}
+
 /** The roles that may open a page: its own, else its area's access (an owner reference names its role; `public` and the like are none). */
 function rolesOf(p: BuildPage, plan: ScreensPlan | null): string[] {
   const planned = plan?.pages.find((x) => x.id === p.id);
@@ -74,24 +110,30 @@ function rolesOf(p: BuildPage, plan: ScreensPlan | null): string[] {
 }
 
 /**
- * The pages the window can show now, oldest first: each ready page with a picture (at its picture's address), and once the run has passed (`ended`) every
- * other ready page with an address (a record page needs a real id: the pattern alone is no address). A page being written again is not live until its new
- * version is pictured; a version is its picture's address.
+ * The pages the window can show now, oldest first: once the app answers (`appAt`, ms since epoch), each ready page the app has (`inApp`, inAppOf), from
+ * when it came in or the app answered; each ready page with a picture (at its picture's address: a record's real id); and once the run has passed (`ended`)
+ * every other ready page with an address (a record page needs a real id: the pattern alone is no address). A version is when the app got it (a page written
+ * again opens anew, and its picture arriving later doesn't open it twice), else, on a run that never says what the app has, its picture's address.
  */
-export function livePages(shots: readonly LiveShot[], pages: readonly BuildPage[], o: { ended: boolean; plan: ScreensPlan | null }): LivePage[] {
+export function livePages(
+  shots: readonly LiveShot[], pages: readonly BuildPage[],
+  o: { ended: boolean; plan: ScreensPlan | null; inApp?: ReadonlyMap<string, number> | null; appAt?: number | null },
+): LivePage[] {
   const last = new Map<string, LiveShot>();
   for (const s of shots) last.set(s.page, s);   // (the newest picture of each page)
   const out: LivePage[] = [];
   pages.forEach((p, i) => {
     if (p.state && p.state !== 'ready') return;   // (older builds have no states: every page they show is built)
     const s = last.get(p.id);
-    if (!s && !o.ended) return;
+    const since = o.appAt != null ? o.inApp?.get(p.id) : undefined;
+    if (!s && since === undefined && !o.ended) return;
     const planned = o.plan?.pages.find((x) => x.id === p.id);
     const path = s?.path ?? p.shotPath ?? p.path ?? planned?.path ?? null;
     if (!path || !path.startsWith('/') || path.includes('[')) return;
+    const at = since !== undefined ? Math.max(since, o.appAt!) : s ? s.at : Number.MAX_SAFE_INTEGER - pages.length + i;
     out.push({
-      id: p.id, title: p.title, path, as: s?.as, roles: rolesOf(p, o.plan), kind: planned?.kind, v: s?.v ?? `end:${p.id}`,
-      at: s ? s.at : Number.MAX_SAFE_INTEGER - pages.length + i, follow: !!s,
+      id: p.id, title: p.title, path, as: s?.as, roles: rolesOf(p, o.plan), kind: planned?.kind, v: since !== undefined ? `app:${since}` : s?.v ?? `end:${p.id}`,
+      at, follow: since !== undefined || !!s,
     });
   });
   return out.sort((a, b) => a.at - b.at);

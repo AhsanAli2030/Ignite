@@ -1,0 +1,22 @@
+{
+  "kind": "stateMachine",
+  "name": "mealFlow",
+  "label": "Meal lifecycle",
+  "subject": "Meal",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED"],
+  "final": [],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "ADMIN", "pre": {"requireFields": ["dishes"]}, "effects": [
+      {"set": {"publishedAt": "$now"}},
+      {"notify": {"to": {"roles": ["STUDENT"]}, "title": "New menu: {title}", "kind": "meals"}}
+    ]},
+    {"action": "unpublish", "label": "Back to draft", "from": ["PUBLISHED"], "to": "DRAFT", "roles": "ADMIN", "effects": [{"set": {"draftAt": "$now"}}]}
+  ],
+  "procedures": [
+    {"name": "changeMenu", "label": "Change menu", "subject": "Meal", "roles": "ADMIN", "when": ["PUBLISHED"], "input": {"dishes": {"type": "text", "required": true, "label": "New dishes"}}, "steps": [
+      {"set": {"dishes": "$input.dishes"}},
+      {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Menu changed: {title}", "kind": "meals"}}
+    ]}
+  ]
+}

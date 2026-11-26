@@ -1064,6 +1064,8 @@ const appLive = {
   lastFp: '',
   /** a live manifest the generator refused (said once) */
   refusedFp: '',
+  /** The last refusal that was no page's, said once as a note. */
+  wholeSaid: '',
   /** the manifest the running app was last generated from */
   shown: null as Manifest | null,
   /** page id → what the running app shows for it (pageSig) and when that was written */
@@ -1300,6 +1302,13 @@ async function appLiveRound() {
     if (appLive.refusedFp !== fp) {
       appLive.refusedFp = fp;
       log(`live app: not generated yet (${made.verdict.errors[0]?.message ?? 'the generator could not read it'})`);
+      // a refusal that is no page's (the generator's own files, e.g. two files on one path) won't clear as pages are written:
+      // say it once, while the pages go on, instead of only at the end (apexgarage, 2026-11-26)
+      const whole = made.verdict.errors.find((e) => e.owner.kind !== 'page');
+      if (whole && appLive.wholeSaid !== whole.message) {
+        appLive.wholeSaid = whole.message;
+        emit({ type: 'note', text: `The app can't be started yet: ${whole.message}. The pages go on being written; Studio tries again as they come` });
+      }
     }
     return;
   }
@@ -1340,12 +1349,18 @@ async function appLiveRound() {
   appLive.shown = now.m;
   appLive.generatedJson = now.shown;
   const at = Date.now();
+  const fresh: string[] = [];
   for (const id of now.real) {
     const sig = pageSig(now.m, id);
-    if (appLive.generatedAt.get(id)?.sig !== sig) appLive.generatedAt.set(id, { sig, at });
+    if (appLive.generatedAt.get(id)?.sig !== sig) {
+      appLive.generatedAt.set(id, { sig, at });
+      fresh.push(id);
+    }
   }
   for (const id of [...appLive.generatedAt.keys()]) if (!now.real.includes(id)) appLive.generatedAt.delete(id);
   log(`live app: ${how} in ${((Date.now() - t0) / 1000).toFixed(1)} s (planned in ${((t0 - r0) / 1000).toFixed(1)} s) · ${now.real.length} of ${plan.pages.length} pages live`);
+  // the pages the app has now: each ready one is shown live from here on (once the app answers), not only once it is pictured
+  emit({ type: 'build.inapp', pages: now.real, fresh });
   if (!appLive.started) {
     appLive.started = true;
     // the worker shows the app now (following a Spec it is already running: started when the data was loaded)
@@ -1373,6 +1388,8 @@ async function appUp(a: Args) {
   }
   appLive.up = true;
   log('live app: answering');
+  // what it has, said again as it answers (the pages written into it while it started)
+  emit({ type: 'build.inapp', pages: [...appLive.generatedAt.keys()] });
   if (appLive.photo && !appLive.halted) appLive.photos = shooter(a);
   warmRoutes();
   pumpPhotos();

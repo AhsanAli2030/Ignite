@@ -1,0 +1,15 @@
+{"kind": "stateMachine", "name": "vaccinationFlow", "label": "Vaccination lifecycle", "subject": "Vaccination", "initial": "DUE", "states": ["DUE", "OVERDUE", "DONE"], "final": ["DONE"], "transitions": [
+  {
+    "action": "markOverdue",
+    "label": "Mark overdue",
+    "from": ["DUE"],
+    "to": "OVERDUE",
+    "roles": "system",
+    "effects": [
+      {"set": {"overdueAt": "$now"}},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "{vaccine} is overdue", "kind": "vaccinations"}}
+    ],
+    "timeout": {"after": "P1D", "since": "dueOn"}
+  },
+  {"action": "markGiven", "label": "Mark as given", "from": ["DUE", "OVERDUE"], "to": "DONE", "roles": "OWNER|FAMILY_MEMBER", "pre": {"requireFields": ["givenOn"]}, "effects": [{"set": {"doneAt": "$now"}}]}
+]}

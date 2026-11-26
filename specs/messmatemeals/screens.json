@@ -1,0 +1,1515 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; one-click demo accounts for a student and the mess admin; link to sign up for students",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to MessMate",
+            "intent": "Students and the mess admin enter email and password to reach their own home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "demo-accounts",
+            "title": "Try a demo account",
+            "intent": "One-click sign in as a demo student or as the mess admin to look around without typing credentials."
+          },
+          {
+            "id": "new-student",
+            "title": "New here?",
+            "intent": "New hostel students are pointed to create their account.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the mess",
+      "kind": "auth",
+      "about": "Students create their own account with name, email, room number and phone; becomes their student profile",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Create your student account",
+            "intent": "A new student fills in name, email, room number and phone, which become their student profile.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "roomNumber",
+                "phone"
+              ]
+            }
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Returning students go back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-today",
+      "surface": "student",
+      "path": "/student",
+      "title": "Today's meals",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "Today's breakfast, lunch and dinner as large food-photo cards, each with an I'm eating / cancel button that closes 6 hours before serving, then the rest of the week's published menu below",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-meals",
+            "title": "Today's meals",
+            "intent": "See today's breakfast, lunch and dinner as large photo cards and mark or cancel attendance with I'm eating / cancel until 6 hours before serving.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "photo",
+                "title",
+                "mealType",
+                "serveAt",
+                "dishes",
+                "attendingCount"
+              ],
+              "filter": "published meals served today, by serving time"
+            },
+            "links": [
+              "student-meal"
+            ]
+          },
+          {
+            "id": "rest-of-week",
+            "title": "Rest of the week",
+            "intent": "Browse the remaining published meals this week and open one to see its dishes or mark attendance.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "photo",
+                "title",
+                "mealType",
+                "serveAt",
+                "dishes"
+              ],
+              "filter": "published meals served after today until the end of this week, by serving time"
+            },
+            "links": [
+              "student-meal",
+              "student-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-menu",
+      "surface": "student",
+      "path": "/student/menu",
+      "title": "Weekly menu",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Meal",
+      "about": "Published meals as photo cards by day, filter by meal type, open one to see dishes and mark attendance",
+      "lead": "Everything the mess is serving this week",
+      "empty": "No menu has been published yet. Check back once the mess admin posts the week's meals.",
+      "map": {
+        "sections": [
+          {
+            "id": "meal-type-filter",
+            "title": "Filter by meal",
+            "intent": "Narrow the menu to breakfast, lunch or dinner, or see all meals.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "mealType"
+              ],
+              "filter": "published meals only; choices are all, breakfast, lunch, dinner"
+            }
+          },
+          {
+            "id": "menu-by-day",
+            "title": "Menu by day",
+            "intent": "Browse published meals as photo cards grouped by day and open one to see its dishes and mark attendance.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "photo",
+                "title",
+                "mealType",
+                "serveAt",
+                "dishes"
+              ],
+              "filter": "published meals from today onward, grouped by day, ordered by serving time"
+            },
+            "links": [
+              "student-meal"
+            ]
+          },
+          {
+            "id": "menu-empty",
+            "title": "Nothing on the menu yet",
+            "intent": "When no published meal matches the filter, tell the student the menu has not been published yet and offer to clear the filter or check their meals.",
+            "links": [
+              "student-my-meals",
+              "student-today"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-meal",
+      "surface": "student",
+      "path": "/student/menu/[id]",
+      "title": "Meal",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Meal",
+      "about": "One published meal with photo, dishes, serving time and the I'm eating / cancel button",
+      "lead": "What is on the plate and whether you are eating",
+      "map": {
+        "sections": [
+          {
+            "id": "meal-summary",
+            "title": "The meal",
+            "intent": "See the photo, name, meal type and serving time of this published meal.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "photo",
+                "title",
+                "mealType",
+                "serveAt"
+              ],
+              "filter": "this meal, only if published"
+            }
+          },
+          {
+            "id": "meal-dishes",
+            "title": "What's being served",
+            "intent": "Read the dishes on the menu for this meal.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "dishes"
+              ],
+              "filter": "this meal"
+            }
+          },
+          {
+            "id": "meal-attendance",
+            "title": "Are you eating?",
+            "intent": "Mark I'm eating or cancel it; allowed only until 6 hours before serving, and once per meal.",
+            "shows": {
+              "entity": "Attendance",
+              "fields": [
+                "meal.title",
+                "markedAt"
+              ],
+              "filter": "this student's attendance for this meal"
+            },
+            "links": [
+              "student-my-meals",
+              "student-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-my-meals",
+      "surface": "student",
+      "path": "/student/meals",
+      "title": "My meals",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Attendance",
+      "about": "The student's own marked meals, newest first, with a cancel action until 6 hours before serving",
+      "lead": "The meals you have said you will eat",
+      "empty": "You have not marked any meals yet. Open the weekly menu and tap I'm eating.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-marked-meals",
+            "title": "Meals I'm eating",
+            "intent": "See the meals I have marked, newest first, and cancel one while it is still more than 6 hours before serving.",
+            "shows": {
+              "entity": "Attendance",
+              "fields": [
+                "meal.title",
+                "meal.mealType",
+                "meal.serveAt",
+                "markedAt"
+              ],
+              "filter": "this student's own attendance, newest first"
+            },
+            "links": [
+              "student-meal",
+              "student-menu"
+            ]
+          },
+          {
+            "id": "nothing-marked",
+            "title": "No meals marked yet",
+            "intent": "When the student has marked nothing, point them to the menu to pick meals.",
+            "links": [
+              "student-menu",
+              "student-today"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-fees",
+      "surface": "student",
+      "path": "/student/fees",
+      "title": "Monthly fees",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "FeeInvoice",
+      "about": "The student's own monthly fees with amount, due date and state (due, overdue, paid)",
+      "lead": "What you owe the mess and what you have paid",
+      "empty": "No fees have been raised for you yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-fees",
+            "title": "My monthly fees",
+            "intent": "See each monthly fee with its amount, due date and state (due, overdue, paid), and open one for details.",
+            "shows": {
+              "entity": "FeeInvoice",
+              "fields": [
+                "month",
+                "amount",
+                "dueDate",
+                "paidAt",
+                "overdueAt"
+              ],
+              "filter": "this student's own fees, newest month first; unpaid and overdue first"
+            },
+            "links": [
+              "student-fee"
+            ]
+          },
+          {
+            "id": "no-fees",
+            "title": "No fees yet",
+            "intent": "When no fee has been issued to the student, say so and that fees will show here once the admin adds them.",
+            "links": [
+              "student-today"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-fee",
+      "surface": "student",
+      "path": "/student/fees/[id]",
+      "title": "Fee",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "FeeInvoice",
+      "about": "A single monthly fee with amount, due date, state history and paid-on date",
+      "lead": "One month's mess fee and its payment status",
+      "map": {
+        "sections": [
+          {
+            "id": "fee-summary",
+            "title": "This month's fee",
+            "intent": "See what is owed for the month, how much, when it is due and whether it is due, overdue or paid.",
+            "shows": {
+              "entity": "FeeInvoice",
+              "fields": [
+                "reference",
+                "month",
+                "amount",
+                "dueDate",
+                "paidAt",
+                "overdueAt"
+              ],
+              "filter": "this one fee, only if it belongs to the signed-in student"
+            },
+            "links": [
+              "student-fees"
+            ]
+          },
+          {
+            "id": "fee-history",
+            "title": "What happened to this fee",
+            "intent": "Follow the fee's state history: when it was issued, became overdue and was paid.",
+            "shows": {
+              "entity": "FeeInvoice",
+              "fields": [
+                "dueDate",
+                "overdueAt",
+                "paidAt"
+              ],
+              "filter": "this fee's state changes, oldest first"
+            },
+            "links": [
+              "student-inbox"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-feedback",
+      "surface": "student",
+      "path": "/student/feedback",
+      "title": "My feedback",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Feedback",
+      "about": "The student's own feedback with type, subject, rating and state; button to send new feedback",
+      "lead": "Your feedback and complaints, and where each one stands",
+      "empty": "You have not sent any feedback. Tell the mess what you think of a meal.",
+      "map": {
+        "sections": [
+          {
+            "id": "send-feedback",
+            "title": "Send feedback",
+            "intent": "Start a new complaint, suggestion or praise.",
+            "links": [
+              "student-feedback-new"
+            ]
+          },
+          {
+            "id": "my-feedback",
+            "title": "My feedback",
+            "intent": "Review everything the student has sent, with its type, rating and where it stands; open one to read the reply.",
+            "shows": {
+              "entity": "Feedback",
+              "fields": [
+                "subject",
+                "kind",
+                "meal.title",
+                "rating",
+                "inReviewAt",
+                "resolvedAt"
+              ],
+              "filter": "the signed-in student's own feedback, newest first, filterable by type"
+            },
+            "links": [
+              "student-feedback-detail",
+              "student-feedback-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-feedback-new",
+      "surface": "student",
+      "path": "/student/feedback/new",
+      "title": "Send feedback",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "Feedback",
+      "about": "Short form: type, optional meal concerned, subject, message, 1 to 5 rating and an optional photo",
+      "lead": "Tell the mess about a meal or the service",
+      "map": {
+        "sections": [
+          {
+            "id": "what-is-it-about",
+            "title": "What is it about?",
+            "intent": "Choose the kind of feedback and, if it concerns a particular meal, pick that meal.",
+            "shows": {
+              "entity": "Feedback",
+              "fields": [
+                "kind",
+                "meal"
+              ]
+            }
+          },
+          {
+            "id": "your-message",
+            "title": "Tell us more",
+            "intent": "Write a short subject and the message, and give an optional 1 to 5 rating, then send it.",
+            "shows": {
+              "entity": "Feedback",
+              "fields": [
+                "subject",
+                "message",
+                "rating"
+              ]
+            },
+            "links": [
+              "student-feedback"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-feedback-detail",
+      "surface": "student",
+      "path": "/student/feedback/[id]",
+      "title": "Feedback",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Feedback",
+      "about": "One feedback item with its message, rating, state and the admin's reply note when resolved",
+      "lead": "Your message and the admin's answer",
+      "map": {
+        "sections": [
+          {
+            "id": "your-feedback",
+            "title": "Your feedback",
+            "intent": "Read what you sent: type, subject, message, meal concerned and rating.",
+            "shows": {
+              "entity": "Feedback",
+              "fields": [
+                "reference",
+                "kind",
+                "subject",
+                "message",
+                "meal.title",
+                "rating"
+              ]
+            },
+            "links": [
+              "student-feedback"
+            ]
+          },
+          {
+            "id": "where-it-stands",
+            "title": "Where it stands",
+            "intent": "See whether the feedback is new, in review or resolved, and read the admin's reply note once resolved.",
+            "shows": {
+              "entity": "Feedback",
+              "fields": [
+                "inReviewAt",
+                "resolvedAt",
+                "stateNote"
+              ],
+              "filter": "this feedback item only; reply note shown only when resolved"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-profile",
+      "surface": "student",
+      "path": "/student/profile",
+      "title": "Your details",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "StudentProfile",
+      "about": "Edit own student profile: full name, room number, phone, dietary note",
+      "lead": "Your room, phone and dietary notes the kitchen sees",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "My details",
+            "intent": "Student updates their name, room number and phone.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "fullName",
+                "roomNumber",
+                "phone",
+                "email"
+              ],
+              "filter": "the signed-in student's own profile"
+            }
+          },
+          {
+            "id": "dietary-note",
+            "title": "Dietary note",
+            "intent": "Student tells the mess admin about food needs or allergies.",
+            "shows": {
+              "entity": "StudentProfile",
+              "fields": [
+                "dietaryNote"
+              ],
+              "filter": "the signed-in student's own profile"
+            },
+            "links": [
+              "student-today",
+              "student-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-settings",
+      "surface": "student",
+      "path": "/student/settings",
+      "title": "Account settings",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and signed-in sessions",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Account",
+            "intent": "Student changes their password, email and two-step sign-in, or closes the account.",
+            "links": [
+              "student-profile"
+            ]
+          },
+          {
+            "id": "sessions",
+            "title": "Signed-in sessions",
+            "intent": "Student sees where they are signed in and signs out other devices."
+          }
+        ]
+      }
+    },
+    {
+      "id": "student-inbox",
+      "surface": "student",
+      "path": "/student/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "New menus, fee reminders, payments received and answered feedback"
+    },
+    {
+      "id": "admin-today",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Mess today",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Today's breakfast, lunch and dinner each with its headcount, a short list of unpaid and overdue fees, and new complaints waiting for review",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-headcount",
+            "title": "Today's meals and headcount",
+            "intent": "See how many students are eating at breakfast, lunch and dinner today and open a meal.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "title",
+                "mealType",
+                "serveAt",
+                "attendingCount",
+                "publishedAt"
+              ],
+              "filter": "meals served today, by serving time"
+            },
+            "links": [
+              "admin-meal",
+              "admin-headcount"
+            ]
+          },
+          {
+            "id": "fees-to-chase",
+            "title": "Unpaid and overdue fees",
+            "intent": "Spot fees that are due or overdue and record a payment or send a reminder.",
+            "shows": {
+              "entity": "FeeInvoice",
+              "fields": [
+                "student.fullName",
+                "month",
+                "amount",
+                "dueDate",
+                "overdueAt"
+              ],
+              "filter": "fees not yet paid, overdue first then by due date, newest few"
+            },
+            "actions": [
+              "markPaid",
+              "sendReminder"
+            ],
+            "links": [
+              "admin-fee",
+              "admin-fees"
+            ]
+          },
+          {
+            "id": "new-complaints",
+            "title": "New complaints",
+            "intent": "See complaints waiting for review and open them to start a review.",
+            "shows": {
+              "entity": "Feedback",
+              "fields": [
+                "subject",
+                "kind",
+                "student.fullName",
+                "meal.title",
+                "rating"
+              ],
+              "filter": "complaints in the new state, oldest first"
+            },
+            "actions": [
+              "review"
+            ],
+            "links": [
+              "admin-feedback-detail",
+              "admin-feedback"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-menu",
+      "surface": "admin",
+      "path": "/admin/menu",
+      "title": "Weekly menu",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Meal",
+      "about": "All meals as photo cards with state; filter by state and meal type; add, open, publish or return to draft",
+      "lead": "Every meal, draft or published, by day",
+      "empty": "No meals yet. Add the first meal to start the week's menu."
+    },
+    {
+      "id": "admin-meal-new",
+      "surface": "admin",
+      "path": "/admin/menu/new",
+      "title": "New meal",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Meal",
+      "about": "Create a meal: name, type, serving time, dishes and food photo; saved as draft",
+      "lead": "Add a breakfast, lunch or dinner to the menu"
+    },
+    {
+      "id": "admin-meal",
+      "surface": "admin",
+      "path": "/admin/menu/[id]",
+      "title": "Meal",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Meal",
+      "about": "One meal with photo, dishes, Publish / Back to draft, Change menu on a published meal, edit, and the list of students attending",
+      "lead": "The meal, its status and who is eating it"
+    },
+    {
+      "id": "admin-headcount",
+      "surface": "admin",
+      "path": "/admin/headcount",
+      "title": "Headcount",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Attendance",
+      "about": "Upcoming meals grouped by day, each with the attending count and expandable list of student names and rooms",
+      "lead": "How many are eating each upcoming meal",
+      "empty": "Nobody has marked a meal yet.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "headcount-filters",
+            "title": "Which meals",
+            "intent": "Narrow the upcoming meals by day range and meal type before reading the counts.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "serveAt",
+                "mealType"
+              ],
+              "filter": "upcoming meals, filterable by meal type and day"
+            }
+          },
+          {
+            "id": "upcoming-meals",
+            "title": "Upcoming meals by day",
+            "intent": "See each upcoming meal grouped by day with how many students are attending, and expand one to read who is coming.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "title",
+                "mealType",
+                "serveAt",
+                "attendingCount"
+              ],
+              "filter": "published upcoming meals, grouped by day, by serving time"
+            },
+            "links": [
+              "admin-meal"
+            ]
+          },
+          {
+            "id": "attending-students",
+            "title": "Who is attending",
+            "intent": "Expand a meal to read the names and rooms of the students who marked it.",
+            "shows": {
+              "entity": "Attendance",
+              "fields": [
+                "student.fullName",
+                "student.roomNumber",
+                "student.dietaryNote",
+                "markedAt"
+              ],
+              "filter": "attendance for the expanded meal, by student name"
+            },
+            "links": [
+              "admin-student"
+            ]
+          },
+          {
+            "id": "headcount-empty",
+            "title": "No meals coming up",
+            "intent": "When no published meal is upcoming, point the admin to the menu to add or publish one.",
+            "links": [
+              "admin-menu",
+              "admin-meal-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-fees",
+      "surface": "admin",
+      "path": "/admin/fees",
+      "title": "Monthly fees",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "FeeInvoice",
+      "about": "All fees filtered by state and month; record a payment, send a reminder, open one",
+      "lead": "Every student's fee, what is paid and what is late",
+      "empty": "No fees raised yet. Create the month's fees for your students."
+    },
+    {
+      "id": "admin-fee-new",
+      "surface": "admin",
+      "path": "/admin/fees/new",
+      "title": "New fee",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "FeeInvoice",
+      "about": "Choose student, month, amount and due date",
+      "lead": "Raise a monthly fee for a student"
+    },
+    {
+      "id": "admin-fee",
+      "surface": "admin",
+      "path": "/admin/fees/[id]",
+      "title": "Fee",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "FeeInvoice",
+      "about": "A fee with student, amount, due date, state history; Record payment and Send payment reminder actions",
+      "lead": "One fee and its payment status"
+    },
+    {
+      "id": "admin-feedback",
+      "surface": "admin",
+      "path": "/admin/feedback",
+      "title": "Feedback and complaints",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Feedback",
+      "about": "All feedback filtered by type and state, search by subject; open to review or resolve",
+      "lead": "What students are saying, newest complaints first",
+      "empty": "No feedback yet. Messages from students will appear here."
+    },
+    {
+      "id": "admin-feedback-detail",
+      "surface": "admin",
+      "path": "/admin/feedback/[id]",
+      "title": "Feedback",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Feedback",
+      "about": "One feedback item with student, meal, rating, attachments; Start review and Resolve (with a note) actions",
+      "lead": "The message, the meal it is about and your answer"
+    },
+    {
+      "id": "admin-students",
+      "surface": "admin",
+      "path": "/admin/students",
+      "title": "Students",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "StudentProfile",
+      "about": "All students with room and phone; search by name, email or room; open one",
+      "lead": "Every student who eats at the mess",
+      "empty": "No students have joined yet."
+    },
+    {
+      "id": "admin-student-new",
+      "surface": "admin",
+      "path": "/admin/students/new",
+      "title": "Add student",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "StudentProfile",
+      "about": "Create a student profile: name, email, room, phone, dietary note",
+      "lead": "Add a student's mess details by hand"
+    },
+    {
+      "id": "admin-student",
+      "surface": "admin",
+      "path": "/admin/students/[id]",
+      "title": "Student",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "StudentProfile",
+      "about": "One student with dietary note, their fees, marked meals and feedback lists; edit details",
+      "lead": "A student's details, fees, meals and feedback"
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Reports",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Meal headcount per day by breakfast, lunch and dinner, and fees paid, due and overdue per month",
+      "map": {
+        "sections": [
+          {
+            "id": "headcount-per-day",
+            "title": "Headcount per day",
+            "intent": "Compare how many students attended breakfast, lunch and dinner each day.",
+            "shows": {
+              "entity": "Meal",
+              "fields": [
+                "serveAt",
+                "mealType",
+                "title",
+                "attendingCount"
+              ],
+              "filter": "recent and upcoming published meals, grouped by day and meal type"
+            },
+            "links": [
+              "admin-headcount"
+            ]
+          },
+          {
+            "id": "fees-by-month",
+            "title": "Fees by month",
+            "intent": "See per month how much is paid, due and overdue, to know what is still to collect.",
+            "shows": {
+              "entity": "FeeInvoice",
+              "fields": [
+                "month",
+                "amount",
+                "dueDate",
+                "paidAt",
+                "overdueAt"
+              ],
+              "filter": "all fees grouped by month and state (paid, due, overdue)"
+            },
+            "links": [
+              "admin-fees"
+            ]
+          },
+          {
+            "id": "overdue-fees",
+            "title": "Overdue fees",
+            "intent": "Spot students with overdue fees and open them to remind or record a payment.",
+            "shows": {
+              "entity": "FeeInvoice",
+              "fields": [
+                "student.fullName",
+                "month",
+                "amount",
+                "dueDate",
+                "overdueAt"
+              ],
+              "filter": "overdue fees, oldest due date first"
+            },
+            "actions": [
+              "sendReminder",
+              "markPaid"
+            ],
+            "links": [
+              "admin-fee"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "content",
+      "about": "Accounts and invitations for students and admins, with userAdmin",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts-and-invitations",
+            "title": "Student and admin accounts",
+            "intent": "Admin sees every account and invitation for students and admins, invites new people, and manages their access.",
+            "links": [
+              "admin-students"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Account settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and signed-in sessions",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Admin changes their password, email, two-step sign-in, or closes the account.",
+            "actions": []
+          },
+          {
+            "id": "signed-in-sessions",
+            "title": "Signed-in sessions",
+            "intent": "Admin reviews where they are signed in and signs out other sessions."
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "New feedback, overdue fees and other things needing the admin"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "student": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/student",
+      "home": "student-today",
+      "menu": "student"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-today",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|STUDENT",
+      "page": "student-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to the mess",
+          "page": "sign-in",
+          "icon": "Soup"
+        },
+        {
+          "label": "Join as a student",
+          "page": "sign-up",
+          "icon": "Utensils"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "Your details",
+            "page": "student-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "student-settings",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "student-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Account settings",
+            "page": "admin-settings",
+            "icon": "ChefHat"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© MessMate Meals"
+  },
+  "menus": {
+    "student": [
+      {
+        "label": "My mess",
+        "items": [
+          {
+            "label": "Today",
+            "page": "student-today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Menu",
+            "page": "student-menu",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "My meals",
+            "page": "student-my-meals",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Fees",
+            "page": "student-fees",
+            "icon": "Wallet",
+            "badge": {
+              "entity": "FeeInvoice",
+              "states": [
+                "DUE",
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Feedback",
+            "page": "student-feedback",
+            "icon": "MessageSquareText"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Kitchen",
+        "items": [
+          {
+            "label": "Today",
+            "page": "admin-today",
+            "icon": "ChefHat"
+          },
+          {
+            "label": "Menu",
+            "page": "admin-menu",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Headcount",
+            "page": "admin-headcount",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Students",
+        "items": [
+          {
+            "label": "Fees",
+            "page": "admin-fees",
+            "icon": "Wallet",
+            "badge": {
+              "entity": "FeeInvoice",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Feedback",
+            "page": "admin-feedback",
+            "icon": "MessageSquareWarning",
+            "badge": {
+              "entity": "Feedback",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "Students",
+            "page": "admin-students",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Reports",
+            "page": "admin-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "admin-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "StudentProfile": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "Meal": {
+        "name": "Meal",
+        "plural": "Meals",
+        "icon": "UtensilsCrossed"
+      },
+      "Attendance": {
+        "name": "Attendance",
+        "plural": "Attendance",
+        "icon": "CalendarCheck"
+      },
+      "FeeInvoice": {
+        "name": "Monthly fee",
+        "plural": "Monthly fees",
+        "icon": "Wallet"
+      },
+      "Feedback": {
+        "name": "Feedback",
+        "plural": "Feedback",
+        "icon": "MessageSquareText"
+      }
+    },
+    "states": {
+      "mealFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Megaphone"
+        }
+      },
+      "feeInvoiceFlow": {
+        "DUE": {
+          "text": "Due",
+          "tone": "warning",
+          "icon": "Clock"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "icon": "AlarmClock"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      },
+      "feedbackFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "Sparkles"
+        },
+        "IN_REVIEW": {
+          "text": "In review",
+          "tone": "warning",
+          "icon": "Eye"
+        },
+        "RESOLVED": {
+          "text": "Resolved",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Meal.mealType": {
+        "BREAKFAST": {
+          "text": "Breakfast",
+          "icon": "Coffee"
+        },
+        "LUNCH": {
+          "text": "Lunch",
+          "icon": "Sandwich"
+        },
+        "DINNER": {
+          "text": "Dinner",
+          "icon": "Soup"
+        }
+      },
+      "Feedback.kind": {
+        "COMPLAINT": {
+          "text": "Complaint",
+          "icon": "Frown"
+        },
+        "SUGGESTION": {
+          "text": "Suggestion",
+          "icon": "Lightbulb"
+        },
+        "PRAISE": {
+          "text": "Praise",
+          "icon": "ThumbsUp"
+        }
+      }
+    },
+    "fields": {
+      "Meal.attendingCount": "Students attending",
+      "Meal.serveAt": "Served at",
+      "FeeInvoice.dueDate": "Due date",
+      "FeeInvoice.paidAt": "Paid on"
+    },
+    "formats": {
+      "Meal.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "STUDENT": "student-today",
+      "ADMIN": "admin-today"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "StudentProfile": {
+      "api": {
+        "list": "ADMIN|STUDENT",
+        "detail": "ADMIN|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN|STUDENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "roomNumber",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "roomNumber",
+          "phone",
+          "dietaryNote",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "roomNumber"
+        ]
+      },
+      "detail": {
+        "include": {
+          "fees": [
+            "month",
+            "amount",
+            "dueDate",
+            "state"
+          ],
+          "attendances": [
+            "meal",
+            "markedAt"
+          ],
+          "feedbackItems": [
+            "subject",
+            "kind",
+            "state"
+          ]
+        }
+      }
+    },
+    "Meal": {
+      "api": {
+        "list": "ADMIN|STUDENT",
+        "detail": "ADMIN|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "mealType",
+          "serveAt",
+          "state",
+          "attendingCount"
+        ],
+        "form": [
+          "title",
+          "mealType",
+          "serveAt",
+          "dishes",
+          "photo"
+        ],
+        "search": [
+          "title",
+          "dishes"
+        ],
+        "dateField": "serveAt",
+        "filters": {
+          "mealTypeFilter": {
+            "field": "mealType",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "attendances": [
+            "student",
+            "markedAt"
+          ]
+        }
+      }
+    },
+    "Attendance": {
+      "api": {
+        "list": "ADMIN|STUDENT",
+        "detail": "ADMIN|STUDENT",
+        "create": "STUDENT|ADMIN",
+        "update": "ADMIN",
+        "delete": "STUDENT|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "meal",
+          "student",
+          "markedAt"
+        ],
+        "form": [
+          "meal",
+          "student"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "markedAt"
+      }
+    },
+    "FeeInvoice": {
+      "api": {
+        "list": "ADMIN|STUDENT",
+        "detail": "ADMIN|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "month",
+          "amount",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "student",
+          "month",
+          "amount",
+          "dueDate"
+        ],
+        "search": [
+          "month",
+          "reference"
+        ],
+        "dateField": "dueDate"
+      }
+    },
+    "Feedback": {
+      "api": {
+        "list": "ADMIN|STUDENT",
+        "detail": "ADMIN|STUDENT",
+        "create": "STUDENT",
+        "update": "ADMIN|STUDENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "subject",
+          "kind",
+          "student",
+          "rating",
+          "state"
+        ],
+        "form": [
+          "kind",
+          "meal",
+          "subject",
+          "message",
+          "rating"
+        ],
+        "search": [
+          "subject",
+          "message"
+        ],
+        "filters": {
+          "kindFilter": {
+            "field": "kind",
+            "op": "eq"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "student-today",
+    "because": "because students check today's meals and mark attendance first"
+  }
+}

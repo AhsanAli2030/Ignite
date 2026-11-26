@@ -1,0 +1,2202 @@
+{
+  "pages": [
+    {
+      "id": "browse-cars",
+      "surface": "entry",
+      "path": "/",
+      "title": "Browse cars",
+      "kind": "list",
+      "entity": "Car",
+      "about": "Public showcase of published sports cars as big photo cards with maker, year, horsepower and price; search by model, filter by maker, open one to see which shops stock it",
+      "lead": "Every sports car on offer, straight from the makers",
+      "empty": "No cars are published yet. Check back soon.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-car",
+            "title": "Find your sports car",
+            "intent": "Search by model and filter by maker to narrow the showcase.",
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "cars-on-show",
+            "title": "Cars on show",
+            "intent": "Browse published cars as big photo cards and open one to see which shops stock it.",
+            "shows": {
+              "entity": "Car",
+              "fields": [
+                "photo",
+                "model",
+                "company.name",
+                "year",
+                "horsepower",
+                "listPrice"
+              ],
+              "filter": "published cars only (not withdrawn), newest first, matching the search and maker filter"
+            },
+            "links": [
+              "car-public"
+            ]
+          },
+          {
+            "id": "join-apex",
+            "title": "Ready to buy?",
+            "intent": "Invite visitors to sign in or create an account to buy from any shop.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "car-public",
+      "surface": "entry",
+      "path": "/cars/[id]",
+      "title": "Car",
+      "kind": "record",
+      "entity": "Car",
+      "about": "One published car: photo, specs, description, its maker and the shops that stock it with their price and units; a sign-in link to buy",
+      "lead": "Specs, maker and every shop that has it",
+      "map": {
+        "sections": [
+          {
+            "id": "car-overview",
+            "title": "The car",
+            "intent": "See the car's photo, specs and description as a visitor.",
+            "shows": {
+              "entity": "Car",
+              "fields": [
+                "photo",
+                "model",
+                "company.name",
+                "year",
+                "horsepower",
+                "topSpeed",
+                "listPrice",
+                "description"
+              ],
+              "filter": "this published car only"
+            },
+            "links": [
+              "browse-cars"
+            ]
+          },
+          {
+            "id": "shops-stocking",
+            "title": "Where to buy it",
+            "intent": "See which shops stock this car with their price and units, and sign in to buy.",
+            "shows": {
+              "entity": "StockItem",
+              "fields": [
+                "shop.name",
+                "shop.city",
+                "price",
+                "quantity"
+              ],
+              "filter": "stock items for this car with units above zero, cheapest first"
+            },
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form with demo account cards, and a link to create an account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Apex Garage",
+            "intent": "A returning person enters their email and password to sign in and land on their role's home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "demo-accounts",
+            "title": "Try a demo account",
+            "intent": "One card each for an admin, a company, a shop staff member and a customer; pick one to sign in as that role and look around.",
+            "links": [
+              "admin-dashboard",
+              "my-cars",
+              "shop-orders",
+              "car-list"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New here?",
+            "intent": "Points people without an account to create one.",
+            "links": [
+              "sign-up",
+              "browse-cars"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Sign-up where a person chooses to join as a company, shop staff member or customer and fills in their profile details",
+      "map": {
+        "sections": [
+          {
+            "id": "choose-role",
+            "title": "How will you join?",
+            "intent": "The person chooses to join as a company, a shop staff member or a customer, which decides the profile form below."
+          },
+          {
+            "id": "company-details",
+            "title": "Your company",
+            "intent": "A company fills in its profile details and creates the account.",
+            "shows": {
+              "entity": "CompanyProfile",
+              "fields": [
+                "name",
+                "email",
+                "country",
+                "website",
+                "logo"
+              ]
+            }
+          },
+          {
+            "id": "shop-staff-details",
+            "title": "Your details as shop staff",
+            "intent": "A shop staff member fills in their profile details and creates the account.",
+            "shows": {
+              "entity": "ShopStaffProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          {
+            "id": "customer-details",
+            "title": "Your details as a customer",
+            "intent": "A customer fills in their profile details and delivery address and creates the account.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone",
+                "address"
+              ]
+            }
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Sends existing members to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Platform overview",
+      "kind": "dashboard",
+      "about": "Written digest of the platform: live counts of companies, shops, published cars and orders by step, and the orders and shops needing attention first, with links into each list",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "platform-digest",
+            "title": "The platform today",
+            "intent": "Read a written summary of live counts: companies, shops, published cars and orders by step, with links into each list.",
+            "links": [
+              "admin-companies",
+              "admin-shops",
+              "admin-cars",
+              "admin-orders"
+            ]
+          },
+          {
+            "id": "orders-needing-attention",
+            "title": "Orders needing attention",
+            "intent": "See the orders waiting longest on a shop first (placed or confirmed) and open them.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "shop.name",
+                "stockItem.car.model",
+                "quantity",
+                "total"
+              ],
+              "filter": "orders still PLACED or CONFIRMED, oldest first"
+            },
+            "links": [
+              "admin-order",
+              "admin-orders"
+            ]
+          },
+          {
+            "id": "shops-needing-attention",
+            "title": "Shops needing attention",
+            "intent": "Spot shops with no staff or no stock, and open them to fix it.",
+            "shows": {
+              "entity": "Shop",
+              "fields": [
+                "name",
+                "city",
+                "phone"
+              ],
+              "filter": "shops with no staff assigned or no stock items"
+            },
+            "links": [
+              "admin-shop",
+              "admin-shops"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-companies",
+      "surface": "admin",
+      "path": "/admin/companies",
+      "title": "Companies",
+      "kind": "list",
+      "entity": "CompanyProfile",
+      "about": "All car companies: name, country, contact email, website; search by name and open one",
+      "lead": "Every car maker on the platform",
+      "empty": "No companies have joined yet. They appear when a maker signs up."
+    },
+    {
+      "id": "admin-company",
+      "surface": "admin",
+      "path": "/admin/companies/[id]",
+      "title": "Company",
+      "kind": "record",
+      "entity": "CompanyProfile",
+      "about": "One company with its contact details, logo and the cars it lists",
+      "lead": "A maker and everything it lists"
+    },
+    {
+      "id": "admin-cars",
+      "surface": "admin",
+      "path": "/admin/cars",
+      "title": "Cars",
+      "kind": "list",
+      "entity": "Car",
+      "about": "The whole catalogue with maker, year, price and published or withdrawn state; filter by state, search by model",
+      "lead": "Every car listed by any company",
+      "empty": "No cars are listed yet. Companies add them from their own area."
+    },
+    {
+      "id": "admin-car",
+      "surface": "admin",
+      "path": "/admin/cars/[id]",
+      "title": "Car",
+      "kind": "record",
+      "entity": "Car",
+      "about": "One car with specs, photo, state, withdraw or publish again, and the shops that stock it",
+      "lead": "A listing and where it is sold"
+    },
+    {
+      "id": "admin-shops",
+      "surface": "admin",
+      "path": "/admin/shops",
+      "title": "Shops",
+      "kind": "list",
+      "entity": "Shop",
+      "about": "All shops with city and phone; search by name or city, add a new shop",
+      "lead": "Every shop selling on the platform",
+      "empty": "No shops yet. Add the first shop so staff can stock cars."
+    },
+    {
+      "id": "admin-shop",
+      "surface": "admin",
+      "path": "/admin/shops/[id]",
+      "title": "Shop",
+      "kind": "record",
+      "entity": "Shop",
+      "about": "One shop with its address, staff, stock and orders",
+      "lead": "A shop, its people, stock and orders"
+    },
+    {
+      "id": "admin-shop-new",
+      "surface": "admin",
+      "path": "/admin/shops/new",
+      "title": "New shop",
+      "kind": "form",
+      "entity": "Shop",
+      "about": "Create a shop with name, city, address and phone",
+      "lead": "Add a shop so its staff can start stocking cars"
+    },
+    {
+      "id": "admin-shop-edit",
+      "surface": "admin",
+      "path": "/admin/shops/[id]/edit",
+      "title": "Edit shop",
+      "kind": "form",
+      "entity": "Shop",
+      "about": "Change a shop's name, city, address or phone",
+      "lead": "Keep the shop's details right"
+    },
+    {
+      "id": "admin-staff",
+      "surface": "admin",
+      "path": "/admin/staff",
+      "title": "Shop staff",
+      "kind": "list",
+      "entity": "ShopStaffProfile",
+      "about": "Every shop staff member with the shop they work in; search by name, filter by shop",
+      "lead": "Who works in which shop",
+      "empty": "No shop staff yet. They appear when staff sign up or are invited."
+    },
+    {
+      "id": "admin-staff-member",
+      "surface": "admin",
+      "path": "/admin/staff/[id]",
+      "title": "Shop staff member",
+      "kind": "record",
+      "entity": "ShopStaffProfile",
+      "about": "One staff member with contact details and their shop, which an admin can change",
+      "lead": "A staff member and their shop"
+    },
+    {
+      "id": "admin-stock",
+      "surface": "admin",
+      "path": "/admin/stock",
+      "title": "Stock",
+      "kind": "list",
+      "entity": "StockItem",
+      "about": "All stock across shops: car, shop, shop price and units; filter by shop",
+      "lead": "What every shop has on its floor",
+      "empty": "No stock yet. Shop staff add cars to their shop."
+    },
+    {
+      "id": "admin-stock-item",
+      "surface": "admin",
+      "path": "/admin/stock/[id]",
+      "title": "Stock item",
+      "kind": "record",
+      "entity": "StockItem",
+      "about": "One stocked car with shop, price, units and the orders placed against it",
+      "lead": "One car in one shop"
+    },
+    {
+      "id": "admin-orders",
+      "surface": "admin",
+      "path": "/admin/orders",
+      "title": "Orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order with customer, shop, units, unit price and step; filter by step and shop",
+      "lead": "All orders on the platform",
+      "empty": "No orders yet. They appear when customers buy."
+    },
+    {
+      "id": "admin-order",
+      "surface": "admin",
+      "path": "/admin/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its steps timeline, customer, shop, car and delivery notes",
+      "lead": "An order from placed to delivered"
+    },
+    {
+      "id": "admin-customers",
+      "surface": "admin",
+      "path": "/admin/customers",
+      "title": "Customers",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "All customers with contact details; search by name or email",
+      "lead": "Everyone who buys cars here",
+      "empty": "No customers yet. They appear when buyers sign up."
+    },
+    {
+      "id": "admin-customer",
+      "surface": "admin",
+      "path": "/admin/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with contact details, delivery address and their orders",
+      "lead": "A buyer and their orders"
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Sales reports",
+      "kind": "dashboard",
+      "about": "Orders and revenue per shop and per car company, as charts and tables with a period choice",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "period",
+            "title": "Period",
+            "intent": "Choose the period (for example last 7 days, 30 days, this year) that every chart and table below covers.",
+            "links": []
+          },
+          {
+            "id": "orders-by-shop",
+            "title": "Orders and revenue by shop",
+            "intent": "Compare how many orders and how much revenue each shop brings in over the chosen period, and open a shop to dig in.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "shop.name",
+                "quantity",
+                "unitPrice",
+                "total",
+                "stateNote"
+              ],
+              "filter": "orders placed in the chosen period, not cancelled, grouped by shop, busiest first"
+            },
+            "links": [
+              "admin-shop",
+              "admin-orders"
+            ]
+          },
+          {
+            "id": "orders-by-company",
+            "title": "Orders and revenue by car company",
+            "intent": "See which car makers sell most: orders, units and revenue per company over the chosen period.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "stockItem.car.company.name",
+                "stockItem.car.model",
+                "quantity",
+                "total"
+              ],
+              "filter": "orders placed in the chosen period, not cancelled, grouped by the car's company, highest revenue first"
+            },
+            "links": [
+              "admin-company",
+              "admin-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "Accounts and invitations (userAdmin): see every account, invite people, change roles, close accounts",
+      "lead": "Who can sign in, and as what",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "All accounts",
+            "intent": "See every account on the platform and change a person's role or close their account.",
+            "links": [
+              "admin-settings"
+            ]
+          },
+          {
+            "id": "invite",
+            "title": "Invite someone",
+            "intent": "Invite a new person to the platform by email and choose their role."
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications beside a reading pane"
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your password and email, and set up two-step sign-in."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of any of them."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your own admin account."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-cars",
+      "surface": "company",
+      "path": "/company",
+      "title": "My cars",
+      "kind": "list",
+      "entity": "Car",
+      "about": "The company's own cars as photo cards with state, price and how many shops stock each; withdraw or publish again, add a car",
+      "lead": "Your listings and where they are stocked",
+      "empty": "You have no cars listed. Add your first model to put it in front of shops and buyers.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "cars-filter",
+            "title": "Find a car",
+            "intent": "Narrow the company's own cars by published or withdrawn state, or search by model.",
+            "links": [
+              "company-car-new"
+            ]
+          },
+          {
+            "id": "my-car-cards",
+            "title": "My cars",
+            "intent": "Browse the company's own cars as photo cards, withdraw or publish again, and open one; if there are none, invite the person to add their first car.",
+            "shows": {
+              "entity": "Car",
+              "fields": [
+                "photo",
+                "model",
+                "year",
+                "listPrice",
+                "publishedAt",
+                "withdrawnAt"
+              ],
+              "filter": "cars of the signed-in company, newest first, optionally by state or model search"
+            },
+            "actions": [
+              "withdraw",
+              "republish"
+            ],
+            "links": [
+              "company-car",
+              "company-car-new",
+              "company-car-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "company-car",
+      "surface": "company",
+      "path": "/company/cars/[id]",
+      "title": "Car",
+      "kind": "record",
+      "entity": "Car",
+      "about": "One of the company's cars with specs, state moves and the shops that stock it with price and units",
+      "lead": "Your car and the shops selling it"
+    },
+    {
+      "id": "company-car-new",
+      "surface": "company",
+      "path": "/company/cars/new",
+      "title": "List a car",
+      "kind": "form",
+      "entity": "Car",
+      "about": "Add a car: model, year, horsepower, top speed, recommended price, photo, description",
+      "lead": "Publish a new model for shops to stock"
+    },
+    {
+      "id": "company-car-edit",
+      "surface": "company",
+      "path": "/company/cars/[id]/edit",
+      "title": "Edit car",
+      "kind": "form",
+      "entity": "Car",
+      "about": "Change a car's specs, price, photo or description",
+      "lead": "Keep the listing accurate"
+    },
+    {
+      "id": "company-catalogue",
+      "surface": "company",
+      "path": "/company/catalogue",
+      "title": "All cars",
+      "kind": "list",
+      "entity": "Car",
+      "about": "Every published car on the platform, for comparison, read only",
+      "lead": "See what other makers list",
+      "empty": "No cars are published yet."
+    },
+    {
+      "id": "company-shops",
+      "surface": "company",
+      "path": "/company/shops",
+      "title": "Shops",
+      "kind": "list",
+      "entity": "Shop",
+      "about": "Shops on the platform with city and phone",
+      "lead": "Where your cars can be bought",
+      "empty": "No shops yet."
+    },
+    {
+      "id": "company-shop",
+      "surface": "company",
+      "path": "/company/shops/[id]",
+      "title": "Shop",
+      "kind": "record",
+      "entity": "Shop",
+      "about": "One shop with address and the cars it stocks, read only",
+      "lead": "What this shop carries"
+    },
+    {
+      "id": "company-profile",
+      "surface": "company",
+      "path": "/company/profile",
+      "title": "Company profile",
+      "kind": "form",
+      "entity": "CompanyProfile",
+      "about": "Edit the company name, contact email, country, website and logo",
+      "lead": "How your company appears to shops and buyers"
+    },
+    {
+      "id": "company-inbox",
+      "surface": "company",
+      "path": "/company/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications beside a reading pane"
+    },
+    {
+      "id": "company-settings",
+      "surface": "company",
+      "path": "/company/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-details",
+            "title": "Sign-in details",
+            "intent": "Change the account email and password used to sign in.",
+            "links": []
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for extra protection of the company account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review the devices and sessions signed in to this account and sign out any you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "Close the company account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-orders",
+      "surface": "shop",
+      "path": "/shop",
+      "title": "Orders to handle",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Board with a lane per step (placed, confirmed, paid, delivered) of the shop's orders; the next order is drawn large with confirm, mark paid, deliver and cancel (with a note) moves",
+      "lead": "Every order in your shop, step by step",
+      "empty": "No orders waiting. New orders appear here when a customer buys.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "next-order",
+            "title": "Next order to handle",
+            "intent": "The oldest open order drawn large so shop staff can confirm, mark paid, deliver or cancel it with a note.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "stockItem.car.model",
+                "quantity",
+                "unitPrice",
+                "total",
+                "deliveryNote"
+              ],
+              "filter": "the oldest placed or confirmed or paid order of this shop"
+            },
+            "actions": [
+              "confirm",
+              "markPaid",
+              "deliver",
+              "cancelByShop"
+            ],
+            "links": [
+              "shop-order"
+            ]
+          },
+          {
+            "id": "order-board",
+            "title": "Orders by step",
+            "intent": "A lane per step (placed, confirmed, paid, delivered) of this shop's orders; staff scan the lanes and open an order.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "stockItem.car.model",
+                "quantity",
+                "total"
+              ],
+              "filter": "this shop's orders, grouped in lanes placed, confirmed, paid and delivered, newest first"
+            },
+            "actions": [
+              "confirm",
+              "markPaid",
+              "deliver",
+              "cancelByShop"
+            ],
+            "links": [
+              "shop-order",
+              "shop-order-list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-order",
+      "surface": "shop",
+      "path": "/shop/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with a timeline from placed to delivered, move buttons on each step, customer, car, unit price, units, delivery notes",
+      "lead": "Take this order through to delivery"
+    },
+    {
+      "id": "shop-order-list",
+      "surface": "shop",
+      "path": "/shop/orders",
+      "title": "All orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Table of the shop's orders with customer, car, units and step; filter by step, search by number",
+      "lead": "The full order history of your shop",
+      "empty": "No orders yet."
+    },
+    {
+      "id": "shop-stock",
+      "surface": "shop",
+      "path": "/shop/stock",
+      "title": "Shop stock",
+      "kind": "list",
+      "entity": "StockItem",
+      "about": "Cars the shop sells with its price and units in stock; add, edit or remove",
+      "lead": "What your shop has on the floor",
+      "empty": "Nothing stocked yet. Add a car from the catalogue with your price and units."
+    },
+    {
+      "id": "shop-stock-item",
+      "surface": "shop",
+      "path": "/shop/stock/[id]",
+      "title": "Stock item",
+      "kind": "record",
+      "entity": "StockItem",
+      "about": "One stocked car with price, units and the orders placed against it",
+      "lead": "One car in your shop"
+    },
+    {
+      "id": "shop-stock-new",
+      "surface": "shop",
+      "path": "/shop/stock/new",
+      "title": "Stock a car",
+      "kind": "form",
+      "entity": "StockItem",
+      "about": "Choose a car and set the shop price and units",
+      "lead": "Shoppers can buy it as soon as it is saved"
+    },
+    {
+      "id": "shop-stock-edit",
+      "surface": "shop",
+      "path": "/shop/stock/[id]/edit",
+      "title": "Edit stock",
+      "kind": "form",
+      "entity": "StockItem",
+      "about": "Change the shop price or units in stock",
+      "lead": "Keep price and units true"
+    },
+    {
+      "id": "shop-cars",
+      "surface": "shop",
+      "path": "/shop/cars",
+      "title": "Car catalogue",
+      "kind": "list",
+      "entity": "Car",
+      "about": "Cars from every company that the shop could stock, with maker, price and a Stock this car action",
+      "lead": "Cars you can add to your shop",
+      "empty": "No cars are published yet."
+    },
+    {
+      "id": "shop-car",
+      "surface": "shop",
+      "path": "/shop/cars/[id]",
+      "title": "Car",
+      "kind": "record",
+      "entity": "Car",
+      "about": "One car with specs, maker and which shops already stock it",
+      "lead": "Specs and who else sells it"
+    },
+    {
+      "id": "shop-customers",
+      "surface": "shop",
+      "path": "/shop/customers",
+      "title": "Customers",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with contact details and delivery address",
+      "lead": "People who buy from you",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "shop-customer",
+      "surface": "shop",
+      "path": "/shop/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with contact details, delivery address and their orders",
+      "lead": "A buyer and their orders"
+    },
+    {
+      "id": "shop-team",
+      "surface": "shop",
+      "path": "/shop/team",
+      "title": "Team",
+      "kind": "list",
+      "entity": "ShopStaffProfile",
+      "about": "Staff colleagues with their shop and phone",
+      "lead": "Who works in your shop",
+      "empty": "No staff listed."
+    },
+    {
+      "id": "shop-profile",
+      "surface": "shop",
+      "path": "/shop/profile",
+      "title": "Your details",
+      "kind": "form",
+      "entity": "ShopStaffProfile",
+      "about": "Edit your name, email and phone",
+      "lead": "How colleagues reach you"
+    },
+    {
+      "id": "shop-messages",
+      "surface": "shop",
+      "path": "/shop/messages",
+      "title": "Order chats",
+      "kind": "messages",
+      "about": "Conversations with customers about their orders, listed beside the open one"
+    },
+    {
+      "id": "shop-inbox",
+      "surface": "shop",
+      "path": "/shop/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications such as new orders, beside a reading pane"
+    },
+    {
+      "id": "shop-settings",
+      "surface": "shop",
+      "path": "/shop/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-details",
+            "title": "Sign-in details",
+            "intent": "Change the account email and password used to sign in."
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for extra protection of the staff account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review the devices and sessions signed in to this account and sign out any you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "Close the staff account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "car-list",
+      "surface": "customer",
+      "path": "/account",
+      "title": "Cars",
+      "kind": "list",
+      "entity": "Car",
+      "about": "Customer's catalogue of published cars as photo cards with maker, specs and from-price; search and filter by maker, open one to buy",
+      "lead": "Find your next sports car",
+      "empty": "No cars are published yet. Check back soon.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-car",
+            "title": "Find a car",
+            "intent": "Search by model and filter by maker to narrow the catalogue.",
+            "shows": {
+              "entity": "Car",
+              "fields": [
+                "model",
+                "company.name"
+              ],
+              "filter": "search by model, filter by maker"
+            }
+          },
+          {
+            "id": "car-catalogue",
+            "title": "Sports cars for sale",
+            "intent": "Browse published cars as photo cards and open one to pick a shop and buy.",
+            "shows": {
+              "entity": "Car",
+              "fields": [
+                "photo",
+                "model",
+                "company.name",
+                "year",
+                "horsepower",
+                "topSpeed",
+                "listPrice"
+              ],
+              "filter": "published cars, not withdrawn, matching the search and maker"
+            },
+            "links": [
+              "customer-car"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-car",
+      "surface": "customer",
+      "path": "/account/cars/[id]",
+      "title": "Car",
+      "kind": "record",
+      "entity": "Car",
+      "about": "One car with photo gallery, specs and the shops stocking it with price and units; pick a shop and units and Buy this car",
+      "lead": "Pick a shop and buy",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "car-overview",
+            "title": "The car",
+            "intent": "See the car's photo, maker and key specs before deciding to buy.",
+            "shows": {
+              "entity": "Car",
+              "fields": [
+                "photo",
+                "model",
+                "company.name",
+                "year",
+                "horsepower",
+                "topSpeed",
+                "listPrice",
+                "description"
+              ],
+              "filter": "this car only"
+            },
+            "links": [
+              "browse-cars",
+              "car-list"
+            ]
+          },
+          {
+            "id": "shops-stocking",
+            "title": "Shops stocking this car",
+            "intent": "Compare shops by price and units in stock, pick one and the number of units, then buy.",
+            "shows": {
+              "entity": "StockItem",
+              "fields": [
+                "shop.name",
+                "shop.city",
+                "price",
+                "quantity"
+              ],
+              "filter": "stock items for this car with units above zero, cheapest first"
+            },
+            "actions": [
+              "placeOrder"
+            ],
+            "links": [
+              "customer-shop",
+              "my-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "customer",
+      "path": "/account/orders",
+      "title": "My orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's orders with car, shop, units and progress; cancel a placed order",
+      "lead": "Your orders and where they stand",
+      "empty": "You have not bought a car yet. Browse the cars to place your first order.",
+      "map": {
+        "sections": [
+          {
+            "id": "order-filters",
+            "title": "Find an order",
+            "intent": "Narrow the list by progress step so the customer can find an order in flight or a finished one.",
+            "links": []
+          },
+          {
+            "id": "your-orders",
+            "title": "Your orders",
+            "intent": "See every order placed, with its car, shop, units and how far it has got, and cancel one that is still placed.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "stockItem.car.model",
+                "shop.name",
+                "quantity",
+                "unitPrice",
+                "total",
+                "confirmedAt",
+                "paidAt",
+                "deliveredAt",
+                "cancelledAt"
+              ],
+              "filter": "this customer's orders, newest first, optionally narrowed by step"
+            },
+            "actions": [
+              "cancelByCustomer"
+            ],
+            "links": [
+              "my-order"
+            ]
+          },
+          {
+            "id": "no-orders",
+            "title": "No orders yet",
+            "intent": "When the customer has not bought anything, invite them to browse cars and place a first order.",
+            "links": [
+              "car-list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order",
+      "surface": "customer",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with a timeline of its steps, car photo, shop, unit price, units, delivery notes, cancel while placed, and chat with the shop",
+      "lead": "Follow your order to delivery",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the order at a glance: car photo, car, shop, units, unit price and total, and cancel it while it is still placed.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "stockItem.car.photo",
+                "stockItem.car.model",
+                "shop.name",
+                "quantity",
+                "unitPrice",
+                "total",
+                "deliveryNote"
+              ],
+              "filter": "this order"
+            },
+            "actions": [
+              "cancelByCustomer"
+            ],
+            "links": [
+              "customer-car",
+              "customer-shop"
+            ]
+          },
+          {
+            "id": "order-timeline",
+            "title": "Progress",
+            "intent": "Follow the order from placed through confirmed and paid to delivered, or see when and why it was cancelled.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "confirmedAt",
+                "paidAt",
+                "deliveredAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this order"
+            }
+          },
+          {
+            "id": "order-chat",
+            "title": "Chat with the shop",
+            "intent": "Ask the shop about this order and read its replies.",
+            "links": [
+              "customer-messages"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-shops",
+      "surface": "customer",
+      "path": "/account/shops",
+      "title": "Shops",
+      "kind": "list",
+      "entity": "Shop",
+      "about": "Shops with city and phone",
+      "lead": "Where you can buy",
+      "empty": "No shops yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-shop",
+            "title": "Find a shop",
+            "intent": "Search shops by name or city to find where to buy.",
+            "shows": {
+              "entity": "Shop",
+              "fields": [
+                "name",
+                "city"
+              ],
+              "filter": "search by name or city"
+            }
+          },
+          {
+            "id": "shops",
+            "title": "Shops",
+            "intent": "Browse all shops with city and phone and open one to see the cars it stocks.",
+            "shows": {
+              "entity": "Shop",
+              "fields": [
+                "name",
+                "city",
+                "phone"
+              ],
+              "filter": "all shops, by name"
+            },
+            "links": [
+              "customer-shop"
+            ]
+          },
+          {
+            "id": "no-shops",
+            "title": "No shops found",
+            "intent": "Shown when no shop matches the search; the person clears the search or browses cars instead.",
+            "links": [
+              "car-list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-shop",
+      "surface": "customer",
+      "path": "/account/shops/[id]",
+      "title": "Shop",
+      "kind": "record",
+      "entity": "Shop",
+      "about": "One shop with address, phone and the cars it stocks with price",
+      "lead": "What this shop has for sale",
+      "map": {
+        "sections": [
+          {
+            "id": "shop-details",
+            "title": "Shop details",
+            "intent": "See the shop's name, city, address and phone so the customer knows where it is and how to reach it.",
+            "shows": {
+              "entity": "Shop",
+              "fields": [
+                "name",
+                "city",
+                "address",
+                "phone"
+              ]
+            },
+            "links": [
+              "customer-shops"
+            ]
+          },
+          {
+            "id": "cars-in-stock",
+            "title": "Cars in stock",
+            "intent": "See the cars this shop stocks with its price and units, and open one to buy it.",
+            "shows": {
+              "entity": "StockItem",
+              "fields": [
+                "car.photo",
+                "car.model",
+                "car.company.name",
+                "car.year",
+                "price",
+                "quantity"
+              ],
+              "filter": "this shop's stock that is in stock and whose car is published, by car model"
+            },
+            "links": [
+              "customer-car"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-messages",
+      "surface": "customer",
+      "path": "/account/messages",
+      "title": "Order chats",
+      "kind": "messages",
+      "about": "Conversations with shops about orders, listed beside the open one"
+    },
+    {
+      "id": "customer-profile",
+      "surface": "customer",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Edit your name, email, phone and delivery address",
+      "lead": "Where we deliver and how to reach you",
+      "map": {
+        "sections": [
+          {
+            "id": "contact-details",
+            "title": "Your details",
+            "intent": "Edit the name and contact details shops use to reach you.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in customer's own profile"
+            }
+          },
+          {
+            "id": "delivery-address",
+            "title": "Delivery address",
+            "intent": "Set the address your cars are delivered to, then save the profile.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "address"
+              ],
+              "filter": "the signed-in customer's own profile"
+            },
+            "links": [
+              "my-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-inbox",
+      "surface": "customer",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Order updates beside a reading pane"
+    },
+    {
+      "id": "customer-settings",
+      "surface": "customer",
+      "path": "/account/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-security",
+            "title": "Password and email",
+            "intent": "Change the password and sign-in email, and turn two-step sign-in on or off."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of any device you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close the account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-messages",
+      "surface": "admin",
+      "path": "/admin/messages",
+      "title": "Order chats",
+      "kind": "messages",
+      "about": "Conversations on orders across the platform, listed beside the open one"
+    },
+    {
+      "id": "company-messages",
+      "surface": "company",
+      "path": "/company/messages",
+      "title": "Chats",
+      "kind": "messages",
+      "about": "Conversations the company is part of, listed beside the open one"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "browse-cars"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    },
+    "company": {
+      "layout": "console",
+      "access": "COMPANY",
+      "basePath": "/company",
+      "home": "my-cars",
+      "menu": "company"
+    },
+    "shop": {
+      "layout": "console",
+      "access": "SHOP_STAFF",
+      "basePath": "/shop",
+      "home": "shop-orders",
+      "menu": "shop"
+    },
+    "customer": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "car-list",
+      "menu": "customer"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER",
+      "page": "customer-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Gauge"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Your settings",
+            "page": "admin-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "COMPANY": [
+          {
+            "label": "Company profile",
+            "page": "company-profile",
+            "icon": "Factory"
+          },
+          {
+            "label": "Your settings",
+            "page": "company-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "SHOP_STAFF": [
+          {
+            "label": "Your details",
+            "page": "shop-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Your settings",
+            "page": "shop-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "customer-profile",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Your settings",
+            "page": "customer-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Apex Garage",
+    "about": "Sports cars, from the maker to the showroom floor",
+    "columns": [
+      {
+        "title": "Explore",
+        "links": [
+          {
+            "label": "Browse cars",
+            "page": "browse-cars"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Create account",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Platform overview",
+            "page": "admin-dashboard",
+            "icon": "Flag"
+          },
+          {
+            "label": "Sales reports",
+            "page": "admin-reports",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Order chats",
+            "page": "admin-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Companies",
+            "page": "admin-companies",
+            "icon": "Factory"
+          },
+          {
+            "label": "Cars",
+            "page": "admin-cars",
+            "icon": "CarFront"
+          }
+        ]
+      },
+      {
+        "label": "Shops",
+        "items": [
+          {
+            "label": "Shops",
+            "page": "admin-shops",
+            "icon": "Store"
+          },
+          {
+            "label": "Shop staff",
+            "page": "admin-staff",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Stock",
+            "page": "admin-stock",
+            "icon": "Warehouse"
+          }
+        ]
+      },
+      {
+        "label": "Sales",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "admin-orders",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Customers",
+            "page": "admin-customers",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Accounts",
+        "items": [
+          {
+            "label": "People",
+            "page": "admin-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "company": [
+      {
+        "label": "Your cars",
+        "items": [
+          {
+            "label": "My cars",
+            "page": "my-cars",
+            "icon": "CarFront"
+          },
+          {
+            "label": "List a car",
+            "page": "company-car-new",
+            "icon": "CirclePlus"
+          }
+        ]
+      },
+      {
+        "label": "Market",
+        "items": [
+          {
+            "label": "All cars",
+            "page": "company-catalogue",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Shops",
+            "page": "company-shops",
+            "icon": "Store"
+          }
+        ]
+      },
+      {
+        "label": "Inbox",
+        "items": [
+          {
+            "label": "Chats",
+            "page": "company-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "company-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "shop": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Orders to handle",
+            "page": "shop-orders",
+            "icon": "Flag",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "All orders",
+            "page": "shop-order-list",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Order chats",
+            "page": "shop-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "shop-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Shop stock",
+            "page": "shop-stock",
+            "icon": "Warehouse"
+          },
+          {
+            "label": "Car catalogue",
+            "page": "shop-cars",
+            "icon": "CarFront"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "shop-customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Team",
+            "page": "shop-team",
+            "icon": "UsersRound"
+          }
+        ]
+      }
+    ],
+    "customer": [
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Cars",
+            "page": "car-list",
+            "icon": "CarFront"
+          },
+          {
+            "label": "Shops",
+            "page": "customer-shops",
+            "icon": "Store"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Order chats",
+            "page": "customer-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "customer-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CompanyProfile": {
+        "name": "Company",
+        "plural": "Companies",
+        "icon": "Factory"
+      },
+      "Car": {
+        "name": "Car",
+        "plural": "Cars",
+        "icon": "CarFront"
+      },
+      "Shop": {
+        "name": "Shop",
+        "plural": "Shops",
+        "icon": "Store"
+      },
+      "ShopStaffProfile": {
+        "name": "Shop staff member",
+        "plural": "Shop staff",
+        "icon": "UsersRound"
+      },
+      "StockItem": {
+        "name": "Stock item",
+        "plural": "Stock",
+        "icon": "Warehouse"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      }
+    },
+    "states": {
+      "carFlow": {
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order placed",
+          "icon": "ShoppingCart"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "customerText": "Confirmed by the shop",
+          "icon": "CircleCheck"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "warning",
+          "customerText": "Payment received",
+          "icon": "Banknote"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "fields": {
+      "Car.listPrice": "Recommended price",
+      "Car.topSpeed": "Top speed (km/h)",
+      "StockItem.price": "Shop price",
+      "StockItem.quantity": "Units in stock",
+      "Order.unitPrice": "Unit price",
+      "Order.quantity": "Units"
+    },
+    "formats": {
+      "Car.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "CompanyProfile.logo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ADMIN": "admin-dashboard",
+      "COMPANY": "my-cars",
+      "SHOP_STAFF": "shop-orders",
+      "CUSTOMER": "car-list"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CompanyProfile": {
+      "api": {
+        "list": "ADMIN|SHOP_STAFF|COMPANY",
+        "detail": "ADMIN|SHOP_STAFF|COMPANY",
+        "create": "ADMIN|SHOP_STAFF",
+        "update": "ADMIN|SHOP_STAFF|COMPANY",
+        "delete": "ADMIN|SHOP_STAFF"
+      },
+      "ui": {
+        "list": [
+          "logo",
+          "name",
+          "country",
+          "email",
+          "website"
+        ],
+        "form": [
+          "name",
+          "email",
+          "country",
+          "website",
+          "logo",
+          "user"
+        ],
+        "search": [
+          "name",
+          "country"
+        ],
+        "public": [
+          "name",
+          "country",
+          "logo",
+          "website"
+        ]
+      },
+      "detail": {
+        "include": {
+          "cars": [
+            "reference",
+            "model",
+            "year",
+            "listPrice",
+            "state"
+          ]
+        }
+      }
+    },
+    "Car": {
+      "api": {
+        "list": "ADMIN|SHOP_STAFF|CUSTOMER|COMPANY",
+        "detail": "ADMIN|SHOP_STAFF|CUSTOMER|COMPANY",
+        "create": "COMPANY|ADMIN",
+        "update": "COMPANY|ADMIN",
+        "delete": "COMPANY|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "model",
+          "company",
+          "year",
+          "horsepower",
+          "listPrice",
+          "state"
+        ],
+        "form": [
+          "company",
+          "model",
+          "year",
+          "horsepower",
+          "topSpeed",
+          "listPrice",
+          "photo",
+          "description"
+        ],
+        "search": [
+          "model",
+          "reference"
+        ],
+        "public": [
+          "reference",
+          "company",
+          "model",
+          "year",
+          "horsepower",
+          "topSpeed",
+          "listPrice",
+          "photo",
+          "description",
+          "state"
+        ],
+        "filters": {
+          "maxPrice": {
+            "field": "listPrice",
+            "op": "lte"
+          },
+          "minPrice": {
+            "field": "listPrice",
+            "op": "gte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "stockItems": [
+            "shop",
+            "price",
+            "quantity"
+          ]
+        }
+      }
+    },
+    "Shop": {
+      "api": {
+        "list": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER",
+        "detail": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "city",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "city",
+          "address",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "city"
+        ],
+        "public": [
+          "name",
+          "city",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "staff": [
+            "displayName",
+            "phone"
+          ],
+          "stock": [
+            "car",
+            "price",
+            "quantity"
+          ],
+          "orders": [
+            "reference",
+            "customer",
+            "quantity",
+            "state"
+          ]
+        }
+      }
+    },
+    "ShopStaffProfile": {
+      "api": {
+        "list": "ADMIN|SHOP_STAFF",
+        "detail": "ADMIN|SHOP_STAFF",
+        "create": "ADMIN",
+        "update": "ADMIN|SHOP_STAFF",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "shop",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "shop",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      }
+    },
+    "StockItem": {
+      "api": {
+        "list": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER",
+        "detail": "ADMIN|COMPANY|SHOP_STAFF|CUSTOMER",
+        "create": "SHOP_STAFF|ADMIN",
+        "update": "SHOP_STAFF|ADMIN",
+        "delete": "SHOP_STAFF|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "car",
+          "shop",
+          "price",
+          "quantity"
+        ],
+        "form": [
+          "shop",
+          "car",
+          "price",
+          "quantity"
+        ],
+        "search": [
+          "reference"
+        ],
+        "public": [
+          "car",
+          "shop",
+          "price",
+          "quantity"
+        ],
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "customer",
+            "quantity",
+            "state"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "ADMIN|SHOP_STAFF|CUSTOMER",
+        "detail": "ADMIN|SHOP_STAFF|CUSTOMER",
+        "create": "ADMIN|SHOP_STAFF",
+        "update": "ADMIN|SHOP_STAFF|CUSTOMER",
+        "delete": "ADMIN|SHOP_STAFF"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone",
+          "address",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "shop",
+            "quantity",
+            "state"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "ADMIN|SHOP_STAFF|CUSTOMER",
+        "detail": "ADMIN|SHOP_STAFF|CUSTOMER",
+        "create": "ADMIN",
+        "update": "CUSTOMER|ADMIN",
+        "delete": "CUSTOMER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "shop",
+          "stockItem",
+          "quantity",
+          "unitPrice",
+          "state"
+        ],
+        "form": [
+          "quantity",
+          "deliveryNote",
+          "shop",
+          "stockItem"
+        ],
+        "search": [
+          "reference"
+        ],
+        "filters": {}
+      }
+    }
+  },
+  "lead": {
+    "page": "shop-orders",
+    "because": "because shop staff start every shift with orders to handle"
+  }
+}

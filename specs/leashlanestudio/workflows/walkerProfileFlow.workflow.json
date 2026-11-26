@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "walkerProfileFlow", "label": "Walker lifecycle", "subject": "WalkerProfile", "initial": "PENDING", "states": ["PENDING", "APPROVED", "SUSPENDED"], "final": [], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING"], "to": "APPROVED", "roles": "ADMIN", "effects": [{"set": {"approvedAt": "$now"}}]},
+  {"action": "suspend", "label": "Suspend", "from": ["APPROVED"], "to": "SUSPENDED", "roles": "ADMIN", "effects": [{"set": {"suspendedAt": "$now"}}], "ui": {"confirm": "Suspend this walker?", "danger": true}},
+  {"action": "reinstate", "label": "Reinstate", "from": ["SUSPENDED"], "to": "APPROVED", "roles": "ADMIN", "effects": [{"set": {"approvedAt": "$now"}}]}
+]}

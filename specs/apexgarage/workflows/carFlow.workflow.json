@@ -1,0 +1,31 @@
+{"kind": "stateMachine", "name": "carFlow", "label": "Car lifecycle", "subject": "Car", "initial": "PUBLISHED", "states": ["PUBLISHED", "WITHDRAWN"], "final": [], "transitions": [
+  {
+    "action": "withdraw",
+    "label": "Withdraw",
+    "from": ["PUBLISHED"],
+    "to": "WITHDRAWN",
+    "roles": "COMPANY|ADMIN",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.company.user": "$actor.id"}, {"$actor.role": {"in": ["ADMIN"]}}]},
+        "message": "Only the company on this car can do this."
+      }
+    ]},
+    "effects": [{"set": {"withdrawnAt": "$now"}}],
+    "ui": {"confirm": "Withdraw this car from sale?"}
+  },
+  {
+    "action": "republish",
+    "label": "Publish again",
+    "from": ["WITHDRAWN"],
+    "to": "PUBLISHED",
+    "roles": "COMPANY|ADMIN",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.company.user": "$actor.id"}, {"$actor.role": {"in": ["ADMIN"]}}]},
+        "message": "Only the company on this car can do this."
+      }
+    ]},
+    "effects": [{"set": {"publishedAt": "$now"}}]
+  }
+]}

@@ -181,10 +181,13 @@ export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: 
   // --reset-db (user-requested) wipes the dev database; Prisma itself also
   // refuses that from an AI agent without the user's explicit consent.
   console.log(`\n  db: prisma generate · prisma db push${opts.reset ? ' --force-reset' : ''} …`);
-  await Promise.all([
-    inApi(root, ['prisma', 'generate']),
-    inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])]),
+  const t0 = Date.now();
+  const took = (p: Promise<unknown>) => p.then(() => ((Date.now() - t0) / 1000).toFixed(1));
+  const [gen, push] = await Promise.all([
+    took(inApi(root, ['prisma', 'generate'])),
+    took(inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])])),
   ]);
+  console.log(`  db: generated in ${gen} s, pushed in ${push} s`);
   // generated and pushed: the next run with this schema can skip both
   if (hash) writeFileSync(schemaStamp(root), `${hash}\n`);
   if (opts.seed) {
@@ -200,6 +203,27 @@ function ownPrismaClient(root: string, check: boolean): boolean {
   if (r.rewritten.length) console.log(`  prisma: ${check ? 'would point' : 'pointed'} ${r.rewritten.length} base file(s) at the app's own client (src/prisma/client.ts)`);
   for (const f of r.left) console.error(`  ✗ ${f} still imports the shared '@prisma/client'`);
   return r.left.length === 0;
+}
+
+/**
+ * How long each step of a run took, said as one line at its end (`  time: plan 1.2 s · write 0.4 s · …`, steps under 50 ms left out):
+ * Studio's builder reads it from a live round's app:gen, whose first run decides how soon the app answers.
+ */
+function laps() {
+  const steps: [string, number][] = [];
+  let at = Date.now();
+  const t0 = at;
+  return {
+    lap(name: string) {
+      const now = Date.now();
+      steps.push([name, now - at]);
+      at = now;
+    },
+    say() {
+      const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+      console.log(`  time:    ${[...steps.filter(([, ms]) => ms >= 50).map(([n, ms]) => `${n} ${s(ms)}`), `all ${s(Date.now() - t0)}`].join(' · ')}`);
+    },
+  };
 }
 
 /** One line per prune run; the paths kept because they changed since the copy are listed. */
@@ -270,7 +294,9 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
  * its pages) and the database is never reset. Scenarios replay with the build (`app:gen --seed`).
  */
 export async function runAppData(app: string, opts: AppOpts = {}): Promise<number> {
+  const clock = laps();
   const plan = planApp(app, { specDir: opts.spec, scope: 'data' });
+  clock.lap('plan');
   if (!report(plan, false, true) || !('model' in plan)) {
     console.error(`\n✗ fix the spec first (bun run app:check ${app} --scope=data)`);
     return 1;
@@ -281,23 +307,31 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
   if (fresh) {
     const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', APP_WEB_URL: `http://localhost:${opts.webPort ?? model.webPort}`, ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) } });
     if (typeof shell === 'number') return shell;
+    clock.lap('project');
   }
   const result = writeOutputs(plan.files, { root, moduleName: app, force: fresh || opts.force, owner: appOwner(app), partial: true, adopt: (rel) => isPristineChassis(root, rel) });
   printGenResult(app, false, result);
+  clock.lap('write');
   for (const f of pruneStaleUserPins(root, plan.pins)) console.log(`  pin:    identity - User.${f} (stale)`);
   await ensureApiPackages(root, apiPackages(apiEngines(plan.model)));
+  clock.lap('packages');
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  clock.lap('pins');
   if (!ownPrismaClient(root, false)) return 1;
   // --reset-db: a data model the rows already loaded can't take (Studio's Spec stage, as its user approved)
   await dbPushAndSeed(root, { reset: !!opts.resetDb, seed: true });
+  clock.lap('db');
+  clock.say();
   const rows = Object.values(model.seed.catalog ?? {}).reduce((n, r) => n + (Array.isArray(r) ? r.length : 0), 0);
   console.log(`\n✓ ${model.title}: the data model is in its database, with ${model.seed.users?.users.length ?? 0} people and ${rows} rows of demo data`);
   return 0;
 }
 
 export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number> {
+  const clock = laps();
   const plan = planApp(app, { specDir: opts.spec, designFrom: opts.designFrom });
+  clock.lap('plan');
   if (opts.designFrom) console.log(`  design: ${opts.designFrom}'s design and theme, for a preview — \`app:gen ${app}\` puts ${app}'s own back`);
   if (!report(plan, false, true) || !('model' in plan)) return 1;
   const root = join(REPO, 'gen-projects', app);
@@ -315,7 +349,9 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     adopt: (rel) => isPristineChassis(root, rel),
   });
   printGenResult(app, !!opts.check, result);
+  clock.lap('write');
   if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { check: opts.check, gone: result.removed }), !!opts.check);
+  clock.lap('prune');
   if (opts.check) {
     ownPrismaClient(root, true);
     return 0;
@@ -325,18 +361,25 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
   for (const f of pruneStaleUserPins(root, plan.pins)) console.log(`  pin:    identity - User.${f} (stale)`);
   await ensureApiPackages(root, apiPackages(apiEngines(plan.model)));
   await ensureEnginePackages(root, webPackages(webEngines(plan.model)));
+  clock.lap('packages');
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  clock.lap('pins');
   if (!ownPrismaClient(root, false)) return 1;
+  clock.lap('client');
   if (opts.noDb) {
     // the code and the Prisma client only: proof runs and regression sweeps use throwaway databases
     if (opts.resetDb || opts.seed) console.error('  ! --no-db: --reset-db and --seed are ignored');
     console.log('\n  db: prisma generate (--no-db: the database is left as it is) …');
     await inApi(root, ['prisma', 'generate']);
+    clock.lap('prisma');
+    clock.say();
     console.log('  → restart the dev servers to pick up the changes.');
     return 0;
   }
   await dbPushAndSeed(root, { reset: !!opts.resetDb, seed: !!opts.seed || !!opts.resetDb, acceptDataLoss: !!opts.acceptDataLoss });
+  clock.lap('db');
+  clock.say();
   // Scenarios are marker-guarded, so asking again on the same database is a no-op.
   if ((opts.seed || opts.resetDb) && opts.scenarios !== false && plan.model.seed.scenarios?.scenarios.length) {
     const { replayScenarios } = await import('../app/scenarios');

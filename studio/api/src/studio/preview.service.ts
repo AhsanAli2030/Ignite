@@ -2,17 +2,22 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
-import { GEN, GEN_SITES, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
+import { GEN, GEN_SITES, PREVIEW_API_ENTRY, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
 import { alive, killGroup, listening, spawnGroup, waitHttp } from './proc';
 
-/** `welcomed`: its home page photographed and its pages warmed since it started (welcome). */
-type Preview = { slug: string; pid: number; webPort: number; apiPort: number; startedAt: number; lastSeen: number; welcomed?: boolean };
+/**
+ * `pid`: the app's website (an older preview's, and a website's: the whole app); `apiPid`: its API, run apart (start); `slow`: that API started the old
+ * way (nest), after the fast one didn't answer. `welcomed`: its home page photographed and its pages warmed since it started (welcome).
+ */
+type Preview = { slug: string; pid: number; apiPid?: number; slow?: boolean; webPort: number; apiPort: number; startedAt: number; lastSeen: number; welcomed?: boolean };
 
 const IDLE_MS = 30 * 60_000;
 /** How long a port check stands (the project list polls every few seconds). */
 const PROBE_MS = 3_000;
 /** After a failed screenshot, don't try that app again for a while. */
 const SNAP_RETRY_MS = 10 * 60_000;
+/** How long the fast API (preview-api.ts) has to answer before it is started the old way (it boots in 1–7 s; nest type-checks for 20–89 s first). */
+const FAST_API_MS = 25_000;
 
 /**
  * The name people open Studio by: the host of STUDIO_WEB_URL (where Studio's web app runs), and this machine's own "localhost" when that is not set.
@@ -57,8 +62,8 @@ export const previewEnv = (slug: string, kind: 'app' | 'site'): NodeJS.ProcessEn
 };
 
 /**
- * Runs generated apps for the Preview tab: `bun --cwd gen-projects/<slug> dev` on the ports the
- * build reserved. Previews stop after 30 idle minutes (lastSeen moves whenever Studio reads the
+ * Runs generated apps for the Preview tab on the ports the build reserved: its website (`bun --cwd gen-projects/<slug>/web dev`) and its API
+ * (preview-api.ts: under Bun, a few seconds to boot), as `bun --cwd gen-projects/<slug> dev` runs them but for the API's long type-check first. Previews stop after 30 idle minutes (lastSeen moves whenever Studio reads the
  * project) and are stopped with the API. A pid file per preview lets a restarted API re-adopt one
  * that is still running.
  */
@@ -117,6 +122,9 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private forget(slug: string) {
+    // (an app whose website stopped: its API goes with it)
+    const p = this.running.get(slug);
+    if (p?.apiPid && alive(p.apiPid)) void killGroup(p.apiPid);
     this.running.delete(slug);
     rmSync(path.join(previewDir(), `${slug}.json`), { force: true });
   }
@@ -156,11 +164,17 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     const logFile = path.join(previewDir(), `${slug}.log`);
     writeFileSync(logFile, `--- ${new Date().toISOString()} start ${slug} web :${webPort} api :${apiPort}\n`);
     if (!existsSync(path.join(GEN, slug))) return { ok: false, logTail: `gen-projects/${slug} does not exist` };
-    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-projects', slug), 'dev'], { cwd: REPO, log: logFile, env: previewEnv(slug, 'app') });
-    const p: Preview = { slug, pid: child.pid!, webPort, apiPort, startedAt: Date.now(), lastSeen: Date.now() };
+    // its website and its API side by side, each its own group (the API reads api/.env from where it runs, as under `dev`)
+    const env = previewEnv(slug, 'app');
+    const web = spawnGroup('bun', ['--cwd', path.join('gen-projects', slug, 'web'), 'dev'], { cwd: REPO, log: logFile, env });
+    const api = spawnGroup('bun', [PREVIEW_API_ENTRY], { cwd: path.join(GEN, slug, 'api'), log: logFile, env });
+    const p: Preview = { slug, pid: web.child.pid!, apiPid: api.child.pid!, webPort, apiPort, startedAt: Date.now(), lastSeen: Date.now() };
     this.running.set(slug, p);
-    writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));
-    const ok = await this.answers(webPort, apiPort, opts.timeoutMs ?? 4 * 60_000, () => !!opts.stop?.() || !alive(p.pid));
+    this.save(p);
+    const ms = opts.timeoutMs ?? 4 * 60_000;
+    const stopped = () => !!opts.stop?.() || !alive(p.pid) || this.running.get(slug) !== p;
+    const webUp = waitHttp(`http://localhost:${webPort}/`, ms, stopped);
+    const ok = (await this.apiUp(p, logFile, ms, stopped)) && (await webUp);
     if (!ok) {
       const tail = this.logTail(slug);
       await this.stop(slug);
@@ -169,6 +183,32 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     this.probes.delete(webPort);
     if (opts.welcome !== false) this.welcome(slug);
     return { ok: true, logTail: '' };
+  }
+
+  private save(p: Preview) {
+    writeFileSync(path.join(previewDir(), `${p.slug}.json`), JSON.stringify(p));
+  }
+
+  /**
+   * The app's API answers within `ms`: the fast one (preview-api.ts) within FAST_API_MS, else (it stopped, or is still silent) the old way, the API half of
+   * the app's own `dev` (its Prisma client generated, then `nest start --watch`), for the rest of the time. Its website goes on compiling meanwhile.
+   */
+  private async apiUp(p: Preview, logFile: string, ms: number, stopped: () => boolean): Promise<boolean> {
+    const health = `http://localhost:${p.apiPort}/apis/v1/health`;
+    const until = Date.now() + ms;
+    const t0 = Date.now();
+    if (await waitHttp(health, Math.min(ms, FAST_API_MS), () => stopped() || !alive(p.apiPid))) {
+      this.log.log(`${p.slug}: API answering in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      return true;
+    }
+    if (stopped()) return false;
+    this.log.warn(`${p.slug}: the fast API ${alive(p.apiPid) ? `didn't answer in ${FAST_API_MS / 1000} s` : 'stopped'}: started with nest instead`);
+    await killGroup(p.apiPid, 2000);
+    const slow = spawnGroup('sh', ['-c', 'bun run prisma:generate && bun run start:dev'], { cwd: path.join(GEN, p.slug, 'api'), log: logFile, env: previewEnv(p.slug, 'app') });
+    p.apiPid = slow.child.pid!;
+    p.slow = true;
+    this.save(p);
+    return waitHttp(health, Math.max(0, until - Date.now()), () => stopped() || !alive(p.apiPid));
   }
 
   /** The app's API and website both answer within `ms`, waited for side by side (the home page compiles while the API compiles). */
@@ -241,7 +281,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
   async stop(slug: string) {
     const p = this.running.get(slug);
     if (!p) return;
-    await killGroup(p.pid);
+    await Promise.all([killGroup(p.pid), killGroup(p.apiPid)]);
     this.forget(slug);
     this.probes.delete(p.webPort);
   }

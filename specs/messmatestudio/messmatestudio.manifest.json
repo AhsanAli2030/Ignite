@@ -1,0 +1,1506 @@
+{
+  "version": 2,
+  "app": {"name": "messmatestudio", "title": "MessMate", "description": "Runs a shared dining mess: the manager plans daily menus, members book or skip meals, and monthly meal bills are tracked.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5886, "apiPort": 5887}},
+  "backend": {
+    "roles": [
+      {"name": "MANAGER", "label": "Mess manager", "staff": true, "description": "Plans menus, tracks attendance and issues monthly bills."},
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Books or skips meals and checks their monthly bill."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "MealBooking", "via": "member"},
+        {"entity": "MonthlyBill", "via": "member"},
+        {"entity": "BillLine", "through": "bill"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "DailyMenu",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "serviceDate": "date", "mealType": {"values": ["BREAKFAST", "LUNCH", "DINNER"]}, "dishes": "text", "price": "money", "mealTime": "datetime", "cutoffAt": "datetime", "photo": "image?", "publishedAt": "datetime?", "closedAt": "datetime?"},
+        "system": ["reference", "publishedAt", "closedAt"],
+        "numbering": {"field": "reference", "prefix": "MNU-", "pad": 5, "start": 1},
+        "unique": [["serviceDate", "mealType"]],
+        "api": {"list": "MANAGER|MEMBER", "detail": "MANAGER|MEMBER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["reference", "serviceDate", "mealType", "price", "cutoffAt", "state"], "form": ["serviceDate", "mealType", "dishes", "price", "mealTime", "cutoffAt", "photo"], "search": ["reference", "dishes"], "dateField": "serviceDate"},
+        "detail": {"include": {"bookings": ["reference", "member", "state"]}}
+      },
+      {
+        "model": "MemberProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "roomNumber": "string?", "dietary": "string[]"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "MEM-", "pad": 5, "start": 1},
+        "api": {"list": "MANAGER|MEMBER", "detail": "MANAGER|MEMBER", "create": "MANAGER", "update": "MANAGER|MEMBER", "delete": "MANAGER"},
+        "ui": {"list": ["reference", "fullName", "roomNumber", "phone", "email"], "form": ["fullName", "email", "phone", "roomNumber", "dietary", "user"], "search": ["fullName", "roomNumber", "email"]},
+        "detail": {"include": {
+          "bookings": ["reference", "menu", "state"],
+          "bills": ["reference", "month", "state", "dueDate"]
+        }}
+      },
+      {
+        "model": "MealBooking",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "bookings"}, "menu": {"relation": "DailyMenu", "onDelete": "Restrict", "inverse": "bookings"}, "price": "money?", "note": "string?", "skippedAt": "datetime?", "bookedAt": "datetime?", "attendedAt": "datetime?", "noShowAt": "datetime?"},
+        "system": ["reference", "price", "skippedAt", "bookedAt", "attendedAt", "noShowAt"],
+        "numbering": {"field": "reference", "prefix": "BKG-", "pad": 5, "start": 1},
+        "unique": [["member", "menu"]],
+        "api": {"list": "MANAGER|MEMBER", "detail": "MANAGER|MEMBER", "update": "MANAGER|MEMBER", "delete": "MEMBER"},
+        "ui": {"list": ["reference", "member", "menu", "price", "state"], "form": ["note"], "search": ["reference"]}
+      },
+      {
+        "model": "MonthlyBill",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "bills"}, "month": "string", "mealsTaken": {"count": "lines"}, "amount": {"sum": "lines.amount"}, "dueDate": "date", "paidAt": "datetime?", "paymentNote": "string?", "issuedAt": "datetime?", "overdueAt": "datetime?"},
+        "system": ["reference", "paidAt", "issuedAt", "overdueAt"],
+        "numbering": {"field": "reference", "prefix": "BILL-", "pad": 5, "start": 1},
+        "unique": [["member", "month"]],
+        "api": {"list": "MANAGER|MEMBER", "detail": "MANAGER|MEMBER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["reference", "member", "month", "dueDate", "state"], "form": ["member", "month", "dueDate", "paymentNote"], "search": ["reference", "month"], "dateField": "dueDate"},
+        "detail": {"include": {"lines": ["description", "amount"]}}
+      },
+      {
+        "model": "BillLine",
+        "fields": {
+          "bill": {"relation": "MonthlyBill", "onDelete": "Cascade", "inverse": "lines"},
+          "booking": {"relation": "MealBooking", "onDelete": "SetNull", "optional": true, "inverse": "billLines"},
+          "description": "string",
+          "amount": "money"
+        },
+        "api": {"list": "MANAGER|MEMBER", "detail": "MANAGER|MEMBER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["bill", "description", "amount"], "form": ["bill", "booking", "description", "amount"], "search": ["description"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": {"by": "MANAGER", "roles": "MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "MANAGER"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "dm-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "MessMate", "tagline": "Every meal counted, every bill fair", "logoIcon": "UtensilsCrossed"},
+    "design": {
+      "colors": {"background": "#D9EDF3", "foreground": "#06232C", "primary": "#0B6A8F", "primaryForeground": "#FFFFFF", "card": "#F1F9FB", "muted": "#C3E0EA", "mutedForeground": "#35596A", "accent": "#0A78A3", "border": "#85B2C2", "dark": {
+        "background": "#061B24",
+        "foreground": "#DCEFF5",
+        "primary": "#5BC6E8",
+        "primaryForeground": "#03212B",
+        "card": "#0B2833",
+        "muted": "#10353F",
+        "mutedForeground": "#98C2CF",
+        "accent": "#45B8DE",
+        "border": "#26505F"
+      }},
+      "typography": {"heading": "outfit", "body": "dm-sans", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "crisp", "radius": "xl"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "styles": {"hairlineBar": "border-b border-border text-foreground", "staffBar": "border-b border-border text-foreground", "deskStrip": "border-t border-border px-4 py-1.5 text-xs text-muted-foreground tabular-nums sm:px-6", "sectionRule": "border-t border-border py-8", "openingSplit": "grid items-end gap-6 lg:grid-cols-12", "openingWords": "lg:col-span-5", "openingRecord": "lg:col-span-7", "openingLine": "text-4xl font-bold leading-[1.02] tracking-tight text-foreground md:text-6xl", "nextRecordCard": "rounded-t-[3rem] rounded-b-xl border border-foreground bg-card p-6 shadow-[4px_4px_0_0_var(--ds-foreground)]", "smallLabel": "text-xs font-medium text-muted-foreground", "timeFigure": "text-2xl font-bold leading-none tabular-nums tracking-tight text-foreground", "priceFigure": "font-bold tabular-nums text-foreground", "columnBoard": "grid gap-4 md:grid-cols-2 xl:grid-cols-4", "boardColumn": "flex min-w-0 flex-col gap-2 border-t-2 border-primary pt-2", "columnHeading": "flex items-baseline justify-between text-base font-bold tracking-tight text-foreground", "columnCount": "text-2xl font-bold leading-none tabular-nums text-primary", "markCard": "rounded-t-[1.75rem] rounded-b-lg border border-foreground bg-card px-4 pb-3 pt-4 shadow-[3px_3px_0_0_var(--ds-foreground)]", "markCardAlert": "@markCard border-2", "alertFlag": "inline-flex items-center gap-1 rounded-full bg-foreground px-2.5 py-0.5 text-xs font-semibold text-background", "pillRack": "flex flex-wrap gap-2", "openPill": "inline-flex items-center rounded-full border border-foreground px-4 py-1.5 text-sm font-semibold tabular-nums text-foreground hover:bg-muted", "pickedPill": "inline-flex items-center rounded-full bg-foreground px-4 py-1.5 text-sm font-bold tabular-nums text-background", "titledShelf": "grid gap-4 border-t border-border py-6 md:grid-cols-[15rem_1fr] md:gap-8", "shelfTitle": "text-lg font-bold tracking-tight text-foreground", "shelfHelp": "mt-1 text-sm text-muted-foreground", "historySpine": "mx-auto flex max-w-2xl flex-col border-l-2 border-primary pl-6", "historyStep": "relative border-b border-border py-4", "historyStepActions": "mt-3 flex flex-wrap gap-2", "alertNote": "border-l-2 border-accent pl-3 text-sm text-foreground", "signInPanel": "flex min-h-[40vh] flex-col justify-end bg-primary p-8 text-primary-foreground lg:min-h-screen lg:p-12", "signInLine": "text-5xl font-bold leading-[0.98] tracking-tight md:text-7xl", "signInForm": "flex items-center justify-center bg-background p-8", "nameplate": "block whitespace-nowrap text-[13.5vw] font-bold leading-[0.85] tracking-tighter text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-3xl font-bold tracking-tight text-foreground",
+          "eyebrow": "text-sm font-medium normal-case tracking-normal text-muted-foreground",
+          "lead": "text-base text-muted-foreground",
+          "root": "border-b border-border pb-4"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-semibold text-foreground",
+          "control": "rounded-2xl border-border bg-card text-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "error": "text-xs font-semibold text-accent"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "rounded-t-[1.75rem] rounded-b-lg border border-foreground bg-card text-card-foreground",
+          "title": "text-base font-bold tracking-tight",
+          "meta": "text-xs text-muted-foreground",
+          "price": "font-bold tabular-nums"
+        }},
+        "status": {"variant": "pill", "parts": {"text": "text-xs font-semibold"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "icon": "text-primary",
+          "title": "text-lg font-bold tracking-tight text-foreground",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs font-semibold text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "text-sm tabular-nums text-foreground",
+          "empty": "text-sm text-muted-foreground"
+        }},
+        "siteFooter": {"variant": "bigBrand", "parts": {
+          "wordmark": "font-bold tracking-tighter text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"tab": "text-sm font-semibold", "count": "font-bold tabular-nums"}},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "rounded-full font-medium tabular-nums",
+          "month": "font-bold tracking-tight",
+          "header": "font-bold tracking-tight"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "rounded-xl border border-foreground",
+          "caption": "text-xs text-muted-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "rounded-lg bg-primary text-primary-foreground",
+          "laneHead": "text-sm font-semibold text-foreground"
+        }},
+        "filters": {"variant": "bar", "parts": {"pill": "rounded-full text-sm font-semibold"}},
+        "chart": {"variant": "split", "parts": {"title": "font-bold tracking-tight text-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "ruled", "parts": {
+          "label": "text-xs font-medium text-muted-foreground",
+          "value": "font-bold tabular-nums tracking-tight text-foreground"
+        }},
+        "timeline": {"variant": "line", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"mark": "text-primary", "wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "pill", "parts": {
+          "link": "text-sm font-semibold text-foreground",
+          "badge": "font-bold tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"face": "bg-foreground font-bold text-background", "link": "text-xl font-semibold text-foreground", "who": "text-sm font-semibold", "item": "text-base"},
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "themeToggle": {"variant": "icon", "parts": {"icon": "text-muted-foreground"}},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-background text-foreground",
+          "link": "text-base font-semibold text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "border-t-2 border-foreground",
+          "card": "rounded-xl border border-foreground bg-card",
+          "columnTitle": "font-bold tracking-tight"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "barName": "text-xs font-semibold text-foreground"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "rounded-xl border border-foreground bg-card",
+          "itemTitle": "font-bold tracking-tight",
+          "time": "text-xs tabular-nums text-muted-foreground"
+        }},
+        "headerBar": {"variant": "static", "parts": {"root": "text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-background text-foreground"}},
+        "footerLinks": {"variant": "inline", "parts": {"line": "text-sm text-muted-foreground hover:text-foreground"}}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 py-6 sm:px-6", "narrow": "mx-auto w-full max-w-4xl px-4 py-6 sm:px-6"},
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"MANAGER": "todays-meals", "MEMBER": "my-meals"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-4xl flex-col items-center gap-2 px-4 pt-3 sm:px-6", "children": [
+              {"el": "div", "class": "flex w-full justify-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]},
+              {"el": "brand", "variant": "name", "class": "text-3xl"},
+              {"el": "div", "class": "@deskStrip w-full text-center", "text": "Breakfast · Lunch · Dinner — one register"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@sectionRule mx-auto w-full max-w-4xl px-4 sm:px-6", "children": [
+            {"el": "div", "class": "flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "smallPrint", "variant": "inline", "note": "Every meal counted, every bill fair"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "MANAGER", "basePath": "/desk", "home": "todays-meals", "menu": "desk", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground",
+        "main": "mx-auto w-full max-w-3xl px-4 py-6 sm:px-6",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@staffBar", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-3xl flex-col items-center gap-3 px-4 pb-3 pt-3 sm:px-6", "children": [
+              {"el": "div", "class": "flex w-full items-center justify-between", "children": [
+                {"el": "span", "class": "w-16", "text": ""},
+                {"el": "brand", "variant": "inline"},
+                {"el": "div", "class": "flex w-16 justify-end", "children": [
+                  {"el": "accountMenu", "variant": "text", "label": "Account", "panel": "sheet", "side": "right"}
+                ]}
+              ]},
+              {"el": "navLinks", "menu": "desk", "variant": "pill", "phone": "scroll", "label": "Desk", "class": "w-full justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@deskStrip text-center", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Every meal counted, every bill fair"}
+          ]}
+        ]
+      }},
+      "me": {"layout": "account", "access": "MEMBER", "basePath": "/me", "home": "my-meals", "menu": "me", "chrome": {
+        "frame": "topbar",
+        "class": "bg-background",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@hairlineBar", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-4 px-4 py-2 sm:px-6", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "variant": "plain", "menu": "me", "label": "My mess", "class": "justify-self-center"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in to MessMate"},
+                {"el": "mobileNav", "variant": "sheet", "menu": "me", "show": "phone", "side": "left", "label": "Menu", "theme": true}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@deskStrip flex items-center justify-between gap-2", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Book or skip a meal before its cutoff."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "MANAGER|MEMBER", "page": "member-notifications"}, "account": {
+      "signedOut": [{"label": "Sign in to MessMate", "page": "sign-in", "icon": "UtensilsCrossed"}],
+      "byRole": {
+        "MANAGER": [
+          {"label": "Your settings", "page": "desk-settings", "icon": "ChefHat"},
+          {"label": "Notifications", "page": "desk-notifications", "icon": "BellRing"},
+          {"label": "People", "page": "people", "icon": "UsersRound"}
+        ],
+        "MEMBER": [
+          {"label": "Your details", "page": "my-profile", "icon": "IdCard"},
+          {"label": "Your settings", "page": "member-settings", "icon": "KeyRound"},
+          {"label": "Notifications", "page": "member-notifications", "icon": "BellRing"}
+        ]
+      }
+    }},
+    "footer": {"note": "MessMate · the mess, kept in order"},
+    "menus": {
+      "desk": [
+        {"label": "Run the mess", "items": [
+          {"label": "Today", "page": "todays-meals", "icon": "Soup"},
+          {"label": "Menus", "page": "menus", "icon": "BookOpenText"},
+          {"label": "Bookings", "page": "bookings", "icon": "ClipboardCheck", "badge": {"entity": "MealBooking", "states": ["BOOKED"]}},
+          {"label": "Members", "page": "members", "icon": "Users"},
+          {"label": "Bills", "page": "bills", "icon": "Receipt", "badge": {"entity": "MonthlyBill", "states": ["OVERDUE"]}},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"}
+        ]}
+      ],
+      "me": [
+        {"label": "My mess", "items": [
+          {"label": "My meals", "page": "my-meals", "icon": "Soup"},
+          {"label": "Menus", "page": "member-menus", "icon": "BookOpenText"},
+          {"label": "Bookings", "page": "my-bookings", "icon": "CalendarCheck"},
+          {"label": "Bills", "page": "my-bills", "icon": "Receipt", "badge": {"entity": "MonthlyBill", "states": ["ISSUED", "OVERDUE"]}}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"DailyMenu": {"name": "Menu", "plural": "Menus", "icon": "BookOpenText"}, "MemberProfile": {"name": "Member", "plural": "Members", "icon": "Users"}, "MealBooking": {"name": "Booking", "plural": "Bookings", "icon": "ClipboardCheck"}, "MonthlyBill": {"name": "Bill", "plural": "Bills", "icon": "Receipt"}, "BillLine": {"name": "Charged meal", "plural": "Charged meals", "icon": "ListChecks"}},
+      "states": {
+        "dailyMenuFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "PUBLISHED": {"text": "Open for booking", "tone": "success", "icon": "Megaphone"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}},
+        "mealBookingFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "SKIPPED": {"text": "Skipped", "tone": "muted", "icon": "SkipForward"}, "ATTENDED": {"text": "Ate", "tone": "success", "icon": "Utensils"}, "NO_SHOW": {"text": "Did not come", "tone": "danger", "icon": "UserX"}},
+        "monthlyBillFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "ISSUED": {"text": "Issued", "tone": "info", "icon": "Send"}, "OVERDUE": {"text": "Overdue", "tone": "danger", "icon": "AlarmClock"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}}
+      },
+      "enums": {"DailyMenu.mealType": {
+        "BREAKFAST": {"text": "Breakfast", "icon": "Coffee"},
+        "LUNCH": {"text": "Lunch", "icon": "Sandwich"},
+        "DINNER": {"text": "Dinner", "icon": "Moon"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "relative flex min-h-screen items-center justify-center p-4 sm:p-8", "children": [
+          {"el": "img", "src": "unsplash:1414235077428-338989a2e8c0", "alt": "A long dining hall table set for a meal", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "section", "class": "@markCard relative w-full max-w-md p-6 sm:p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "trayCompartments"},
+              {"el": "p", "class": "@smallLabel", "text": "MessMate"}
+            ]},
+            {"el": "h1", "class": "mt-4 text-3xl font-bold tracking-tight text-foreground", "text": "Sign in"},
+            {"el": "p", "class": "@shelfHelp", "text": "Managers and members enter their email and password to reach their desk or their meals."},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "mt-6 flex flex-col gap-4", "children": [
+              {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "w-full", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "div", "class": "@sectionRule mt-6 pb-0 text-sm", "children": [
+              {"el": "p", "class": "font-bold text-foreground", "text": "New to the mess?"},
+              {"el": "p", "class": "@shelfHelp", "children": [
+                "Register as a member to book and skip meals. ",
+                {"el": "a", "to": "sign-up", "class": "font-semibold text-primary underline", "text": "Join the mess"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join the mess", "layout": "auth", "view": [
+        {"el": "main", "class": "relative flex min-h-screen items-center justify-center p-4 sm:p-8", "children": [
+          {"el": "img", "src": "unsplash:1414235077428-338989a2e8c0", "alt": "A long dining hall table set for a meal", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "section", "class": "@markCard relative w-full max-w-md p-6 sm:p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "trayCompartments"},
+              {"el": "p", "class": "@smallLabel", "text": "MessMate"}
+            ]},
+            {"el": "h1", "class": "mt-4 text-3xl font-bold tracking-tight text-foreground", "text": "Join the mess"},
+            {"el": "p", "class": "@shelfHelp", "text": "Enter your name, email, room and a password. Once you are in, you can book or skip meals until each one's cutoff."},
+            {"el": "form", "action": {"auth": "register"}, "class": "mt-6 flex flex-col gap-4", "onDone": {"to": "my-meals", "toast": "You're in. Pick your first meal."}},
+            {"el": "div", "class": "@sectionRule mt-6 pb-0 text-sm", "children": [
+              {"el": "p", "class": "@shelfHelp", "children": [
+                "Already a member? ",
+                {"el": "a", "to": "sign-in", "class": "font-semibold text-primary underline", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "todays-meals", "surface": "desk", "path": "/desk", "title": "Today's meals", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "div", "class": "@openingSplit pb-6", "children": [
+          {"el": "div", "class": "@openingWords", "children": [
+            {"el": "h1", "class": "@openingLine", "text": "Today's meals"},
+            {"el": "p", "class": "@shelfHelp", "text": "Find a member, then mark who ate."},
+            {"el": "div", "class": "@pillRack mt-3", "children": [
+              {"el": "a", "class": "@pickedPill", "to": "menu-new", "text": "Plan a menu"},
+              {"el": "a", "class": "@openPill", "to": "menus", "text": "Menus"},
+              {"el": "a", "class": "@openPill", "to": "bookings", "text": "Bookings"},
+              {"el": "a", "class": "@openPill", "to": "bills", "text": "Bills"}
+            ]}
+          ]},
+          {"el": "div", "class": "@openingRecord", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "MemberProfile", "sort": "fullName:asc", "limit": 4},
+              "as": "p",
+              "search": true,
+              "pageSize": 4,
+              "variant": "rows",
+              "caption": "Search members by name, room or email",
+              "empty": "No member matches. Add them from the Members page.",
+              "columns": [
+                {"label": "Member", "value": "{$p.fullName}"},
+                {"label": "Room", "value": "{$p.roomNumber}", "hide": "sm"}
+              ],
+              "to": {"page": "member-detail", "params": {"id": "$p.id"}}
+            }
+          ]}
+        ]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "waiting to be marked", "entity": "MealBooking", "state": ["BOOKED"], "to": {"page": "bookings"}},
+          {"label": "ate", "entity": "MealBooking", "state": ["ATTENDED"]},
+          {"label": "overdue bills", "entity": "MonthlyBill", "state": ["OVERDUE"], "to": {"page": "bills"}}
+        ]},
+        {"el": "section", "class": "@sectionRule mt-6", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "trayCompartments"},
+            {"el": "h2", "class": "@shelfTitle", "text": "On the tray today"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col gap-6",
+            "as": "m",
+            "source": {"entity": "DailyMenu", "range": {"days": 1}, "sort": "mealTime:asc", "limit": 10},
+            "empty": [
+              {"el": "emptyState", "icon": "UtensilsCrossed", "title": "No menu planned for today", "text": "Plan breakfast, lunch or dinner and publish it so members can book.", "action": {"label": "Plan a menu", "to": "menu-new"}}
+            ],
+            "children": [
+              {"el": "article", "class": "@markCard", "children": [
+                {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-2", "children": [
+                  {"el": "a", "to": {"page": "menu-detail", "params": {"id": "$m.id"}}, "class": "@columnHeading gap-3", "children": [
+                    {"el": "span", "text": "{$m.mealType}"},
+                    {"el": "span", "class": "@timeFigure", "text": "{time:$m.mealTime}"}
+                  ]},
+                  {"el": "status", "value": "$m.state"}
+                ]},
+                {"el": "p", "class": "mt-2 text-sm text-foreground", "text": "{$m.dishes}"},
+                {"el": "p", "class": "@smallLabel mt-1", "text": "{money:$m.price} per meal · booking closes {datetime:$m.cutoffAt}"},
+                {"el": "div", "class": "mt-4 grid grid-cols-3 gap-3 border-t border-border pt-3", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@smallLabel", "text": "Booked"},
+                    {"el": "p", "class": "@timeFigure", "children": [
+                      {"el": "stat", "source": {
+                        "entity": "MealBooking",
+                        "filter": {"state": ["BOOKED"], "where": {"menu": "$m"}}
+                      }}
+                    ]}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@smallLabel", "text": "Skipped"},
+                    {"el": "p", "class": "@timeFigure", "children": [
+                      {"el": "stat", "source": {
+                        "entity": "MealBooking",
+                        "filter": {"state": ["SKIPPED"], "where": {"menu": "$m"}}
+                      }}
+                    ]}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@smallLabel", "text": "Ate"},
+                    {"el": "p", "class": "@timeFigure", "children": [
+                      {"el": "stat", "source": {
+                        "entity": "MealBooking",
+                        "filter": {"state": ["ATTENDED"], "where": {"menu": "$m"}}
+                      }}
+                    ]}
+                  ]}
+                ]},
+                {"el": "div", "class": "@historyStepActions", "children": [
+                  {"el": "button", "action": {"transition": "dailyMenuFlow.publish", "record": "$m"}, "text": "Publish", "pendingText": "Publishing…"},
+                  {"el": "button", "action": {"transition": "dailyMenuFlow.close", "record": "$m"}, "text": "Close booking", "pendingText": "Closing…"}
+                ]},
+                {"el": "h3", "class": "@smallLabel mt-4", "text": "Who is eating"},
+                {"el": "each", "tag": "ul", "class": "mt-1 flex flex-col", "as": "b", "source": {"entity": "MealBooking", "filter": {"state": ["BOOKED"], "where": {"menu": "$m"}}, "limit": 100}, "empty": [{"el": "p", "class": "@shelfHelp", "text": "Nobody waiting to be marked for this meal."}], "children": [
+                  {"el": "li", "class": "flex flex-wrap items-center justify-between gap-2 border-t border-border py-2", "children": [
+                    {"el": "a", "to": {"page": "booking-detail", "params": {"id": "$b.id"}}, "class": "text-sm font-medium text-foreground", "text": "{$b.member} · {$b.reference}"},
+                    {"el": "span", "class": "flex gap-2", "children": [
+                      {"el": "button", "action": {"transition": "mealBookingFlow.attend", "record": "$b"}, "text": "Ate", "pendingText": "Saving…"},
+                      {"el": "button", "action": {"transition": "mealBookingFlow.noShow", "record": "$b"}, "text": "Did not come", "pendingText": "Saving…"}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "menus", "surface": "desk", "path": "/desk/menus", "title": "Menus", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every meal the mess plans to serve, day by day", "actions": [{"label": "New daily menu", "to": "menu-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DailyMenu",
+          "search": true,
+          "sort": "serviceDate:desc",
+          "rowLink": {"page": "menu-detail"},
+          "empty": "No menus planned yet. Add the first menu for a day.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Open for booking", "state": ["PUBLISHED"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ],
+          "facets": ["mealType"]
+        }}
+      ]},
+      {"id": "menu-new", "surface": "desk", "path": "/desk/menus/new", "title": "Plan a menu", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "menus", "label": "Menus"}},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "The details of this daily menu."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "DailyMenu",
+              "mode": "create",
+              "fields": ["serviceDate", "mealType", "dishes", "price", "mealTime", "cutoffAt", "photo"],
+              "onSuccess": {"page": "menus"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "menu-detail", "surface": "desk", "path": "/desk/menus/[id]", "title": "Menu", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "DailyMenu", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "menus", "label": "Menus"}, "title": "{$page.r.reference}", "lead": "What is served, and who is coming", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "dailyMenuFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "bookings",
+            "columns": ["reference", "member", "state"],
+            "title": "Bookings"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "dailyMenuFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "bookings", "surface": "desk", "path": "/desk/bookings", "title": "Bookings and attendance", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who booked each meal and who actually ate"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MealBooking",
+          "search": true,
+          "rowLink": {"page": "booking-detail"},
+          "empty": "No bookings yet. They appear once members book published meals.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Booked", "state": ["BOOKED"]},
+            {"label": "Skipped", "state": ["SKIPPED"]},
+            {"label": "Ate", "state": ["ATTENDED"]},
+            {"label": "Did not come", "state": ["NO_SHOW"]}
+          ]
+        }}
+      ]},
+      {"id": "booking-detail", "surface": "desk", "path": "/desk/bookings/[id]", "title": "Booking", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "MealBooking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bookings", "label": "Bookings and attendance"}, "title": "{$page.r.reference}", "lead": "One member's booking for one meal", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "mealBookingFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "mealBookingFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "members", "surface": "desk", "path": "/desk/members", "title": "Members", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who eats at the mess", "actions": [{"label": "New member profile", "to": "member-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MemberProfile",
+          "search": true,
+          "rowLink": {"page": "member-detail"},
+          "empty": "No members yet. Add one or invite them to join."
+        }}
+      ]},
+      {"id": "member-new", "surface": "desk", "path": "/desk/members/new", "title": "Add a member", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "members", "label": "Members"}},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "The details of this member profile."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MemberProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "phone", "roomNumber", "dietary", "user"],
+              "onSuccess": {"page": "members"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "member-detail", "surface": "desk", "path": "/desk/members/[id]", "title": "Member", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "members", "label": "Members"}, "title": "{$page.r.fullName}", "lead": "Details, bookings and bills of one member"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "bookings",
+            "columns": ["reference", "menu", "state"],
+            "title": "Bookings"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "bills",
+            "columns": ["reference", "month", "state", "dueDate"],
+            "title": "Bills"
+          }}
+        ]}
+      ]},
+      {"id": "bills", "surface": "desk", "path": "/desk/bills", "title": "Bills", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every member's monthly bill and whether it is paid", "actions": [{"label": "New monthly bill", "to": "bill-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MonthlyBill",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "bill-detail"},
+          "empty": "No bills yet. Create a bill for a member and month.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Issued", "state": ["ISSUED"]},
+            {"label": "Overdue", "state": ["OVERDUE"]},
+            {"label": "Paid", "state": ["PAID"]}
+          ]
+        }}
+      ]},
+      {"id": "bill-new", "surface": "desk", "path": "/desk/bills/new", "title": "Create a bill", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "bills", "label": "Bills"}},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "The details of this monthly bill."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MonthlyBill",
+              "mode": "create",
+              "fields": ["member", "month", "dueDate", "paymentNote"],
+              "onSuccess": {"page": "bills"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "bill-detail", "surface": "desk", "path": "/desk/bills/[id]", "title": "Bill", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "MonthlyBill", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bills", "label": "Bills"}, "title": "{$page.r.reference}", "lead": "The meals charged and where the payment stands", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "monthlyBillFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["description", "amount"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "monthlyBillFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "bill-lines", "surface": "desk", "path": "/desk/bill-lines", "title": "Bill lines", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Each meal charged on a bill"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "BillLine",
+          "search": true,
+          "rowLink": {"page": "bill-line-detail"},
+          "empty": "No charged meals yet. Lines are added to draft bills."
+        }}
+      ]},
+      {"id": "bill-line-detail", "surface": "desk", "path": "/desk/bill-lines/[id]", "title": "Bill line", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "BillLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bill-lines", "label": "Bill lines"}, "title": "{$page.r.id}", "lead": "One meal charged on a bill"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "reports", "surface": "desk", "path": "/desk/reports", "title": "Reports", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Meals and money", "lead": "What was booked, eaten and missed, and what has been billed and paid."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Booked", "entity": "MealBooking", "state": ["BOOKED"], "to": {"page": "bookings"}},
+          {"label": "Ate", "entity": "MealBooking", "state": ["ATTENDED"]},
+          {"label": "Did not come", "entity": "MealBooking", "state": ["NO_SHOW"]},
+          {"label": "Skipped", "entity": "MealBooking", "state": ["SKIPPED"]},
+          {"label": "Overdue bills", "entity": "MonthlyBill", "state": ["OVERDUE"], "to": {"page": "bills"}},
+          {"label": "Paid bills", "entity": "MonthlyBill", "state": ["PAID"]}
+        ]},
+        {"el": "section", "class": "@sectionRule mt-6 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Meals per day"},
+            {"el": "p", "class": "@shelfHelp", "text": "Booked, ate and did not come for each day and meal, newest first."},
+            {
+              "el": "dataTable",
+              "source": {"entity": "DailyMenu", "sort": "serviceDate:desc", "limit": 30},
+              "as": "m",
+              "caption": "Menus by day and meal",
+              "empty": "No menus planned yet. Plan one from Menus.",
+              "columns": [
+                {"label": "Date", "value": "{date:$m.serviceDate}", "sort": "serviceDate"},
+                {"label": "Meal", "value": "{$m.mealType}"},
+                {"label": "Price", "value": "{money:$m.price}", "align": "end", "hide": "sm"},
+                {"label": "State", "status": "$m.state"}
+              ],
+              "to": {"page": "menu-detail", "params": {"id": "$m.id"}}
+            },
+            {"el": "a", "class": "text-sm font-semibold text-primary", "to": "bookings", "text": "Open bookings and attendance"}
+          ]},
+          {"el": "div", "class": "lg:col-span-5 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Booking outcomes"},
+            {"el": "chart", "type": "bars", "source": {"entity": "MealBooking", "limit": 100}, "group": "state", "title": "Bookings by outcome", "variant": "bare"},
+            {"el": "a", "class": "text-sm font-semibold text-primary", "to": "menus", "text": "Open menus"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-5 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Billed, paid and overdue"},
+            {"el": "p", "class": "@shelfHelp", "text": "Where every bill stands, so you can see what is still owed."},
+            {"el": "chart", "type": "bars", "source": {"entity": "MonthlyBill", "limit": 100}, "group": "state", "title": "Bills by state", "variant": "bare"}
+          ]},
+          {"el": "div", "class": "lg:col-span-7 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Bills by month"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "MonthlyBill", "sort": "month:desc", "limit": 50},
+              "as": "b",
+              "caption": "Monthly bills",
+              "empty": "No bills yet. Create a bill to start the month.",
+              "columns": [
+                {"label": "Month", "value": "{$b.month}", "sort": "month"},
+                {"label": "Member", "value": "{$b.member}", "hide": "sm"},
+                {"label": "Amount due", "value": "{money:$b.amount}", "align": "end"},
+                {"label": "Due", "value": "{date:$b.dueDate}", "hide": "md"},
+                {"label": "State", "status": "$b.state"}
+              ],
+              "to": {"page": "bill-detail", "params": {"id": "$b.id"}}
+            },
+            {"el": "a", "class": "text-sm font-semibold text-primary", "to": "bills", "text": "Open all bills"}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Everyone with an account at the mess. Invite a new manager or member, or close an account that is no longer needed."},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Accounts"},
+            {"el": "p", "class": "@shelfHelp", "text": "Search by name or email. Change a role or close an account from its row."}
+          ]},
+          {"el": "div", "children": [{"el": "userAdmin", "variant": "table"}]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Invitations"},
+            {"el": "p", "class": "@shelfHelp", "text": "Invite managers and members by email. Pending invitations are listed with the account list."}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "p", "class": "text-sm text-foreground", "text": "Each invitation is an emailed link to choose a password. Use Invite in the account list above to send one."},
+            {"el": "a", "to": "members", "class": "@openPill w-fit", "children": [{"el": "icon", "icon": "Users"}, "See the members list"]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Your settings", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Mess manager", "title": "Your settings", "lead": "Your sign-in, your devices and your account."},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Password and email"},
+            {"el": "p", "class": "@shelfHelp", "text": "Change the password and the address you sign in with."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile"]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Two-step sign-in"},
+            {"el": "p", "class": "@shelfHelp", "text": "Ask for a code from an authenticator app each time you sign in."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["security"]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Signed-in devices"},
+            {"el": "p", "class": "@shelfHelp", "text": "Sign out any device you do not recognise."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Close account"},
+            {"el": "p", "class": "@shelfHelp", "text": "You confirm before anything is closed."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "MANAGER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-meals", "surface": "me", "path": "/me", "title": "My meals", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "section", "class": "@openingSplit pb-6", "children": [
+          {"el": "div", "class": "@openingWords", "children": [
+            {"el": "p", "class": "@smallLabel", "text": "Hello, {$user.firstName}"},
+            {"el": "h1", "class": "@openingLine", "text": "My meals"}
+          ]},
+          {"el": "div", "class": "@openingRecord", "children": [
+            {"el": "figures", "variant": "ruled", "items": [
+              {"label": "Open for booking", "entity": "DailyMenu", "state": ["PUBLISHED"], "to": {"page": "member-menus"}},
+              {"label": "Booked", "entity": "MealBooking", "state": ["BOOKED"], "to": {"page": "my-bookings"}},
+              {"label": "Skipped", "entity": "MealBooking", "state": ["SKIPPED"]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between pb-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Upcoming meals"},
+            {"el": "a", "to": "member-menus", "class": "@smallLabel underline", "text": "All menus"}
+          ]},
+          {
+            "el": "each",
+            "as": "day",
+            "groupBy": {"day": "serviceDate"},
+            "source": {"entity": "DailyMenu", "filter": {"state": ["PUBLISHED"]}, "range": {"days": 14}, "sort": "serviceDate:asc", "limit": 60},
+            "empty": [
+              {"el": "div", "class": "py-6", "children": [
+                {"el": "p", "class": "@shelfTitle", "text": "No meals are open for booking"},
+                {"el": "p", "class": "@shelfHelp", "text": "The manager hasn't published a menu yet. Check back soon."}
+              ]}
+            ],
+            "children": [
+              {"el": "h3", "class": "@columnHeading pt-4", "children": [{"el": "span", "text": "{weekday:$day.date}, {day:$day.date}"}]},
+              {"el": "each", "tag": "ul", "source": "$day.items", "as": "m", "children": [
+                {"el": "li", "class": "flex flex-wrap items-center gap-4 border-b border-border py-3", "children": [
+                  {"el": "a", "to": {"page": "member-menu-detail", "params": {"id": "$m.id"}}, "class": "min-w-0 flex-1", "children": [
+                    {"el": "span", "class": "block font-bold text-foreground", "text": "{$m.mealType} · {time:$m.mealTime}"},
+                    {"el": "span", "class": "@shelfHelp block truncate", "text": "{$m.dishes}"}
+                  ]},
+                  {"el": "div", "class": "text-right", "children": [
+                    {"el": "p", "class": "@priceFigure", "text": "{money:$m.price}"},
+                    {"el": "p", "class": "@smallLabel", "text": "Book by {datetime:$m.cutoffAt}"}
+                  ]},
+                  {"el": "form", "action": {"procedure": "bookMeal"}, "initial": {"menu": "$m.id"}, "submit": "Book", "onDone": {"toast": "Meal booked"}}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between pb-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "My current bookings"},
+            {"el": "a", "to": "my-bookings", "class": "@smallLabel underline", "text": "All bookings"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "MealBooking", "filter": {"state": ["BOOKED", "SKIPPED"]}, "sort": "createdAt:desc", "limit": 8},
+            "as": "b",
+            "empty": [
+              {"el": "div", "class": "py-6", "children": [
+                {"el": "p", "class": "@shelfTitle", "text": "Nothing booked yet"},
+                {"el": "p", "class": "@shelfHelp", "text": "Pick a meal above and press Book."}
+              ]}
+            ],
+            "children": [
+              {"el": "li", "class": "flex flex-wrap items-center gap-4 border-b border-border py-3", "children": [
+                {"el": "a", "to": {"page": "my-booking-detail", "params": {"id": "$b.id"}}, "class": "min-w-0 flex-1", "children": [
+                  {"el": "span", "class": "block font-bold text-foreground", "text": "{$b.menu}"},
+                  {"el": "span", "class": "@priceFigure block", "text": "{money:$b.price}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$b.state"}]},
+                {"el": "button", "when": {"$b.state": "BOOKED"}, "action": {"transition": "mealBookingFlow.skip", "record": "$b"}, "text": "Skip", "pendingText": "Skipping…"},
+                {"el": "button", "when": {"$b.state": "SKIPPED"}, "action": {"transition": "mealBookingFlow.rebook", "record": "$b"}, "text": "Book again", "pendingText": "Booking…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "member-menus", "surface": "me", "path": "/me/menus", "title": "Menus", "roles": "MEMBER", "layout": "wide", "query": {"mealType": {"of": "DailyMenu.mealType"}}, "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "div", "class": "w-16 shrink-0", "children": [{"el": "use", "view": "trayCompartments"}]},
+          {"el": "pageHeader", "eyebrow": "Open for booking", "lead": "Upcoming meals, what is served and when booking closes."}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Find a meal"},
+          {"el": "div", "class": "@pillRack mt-3", "children": [
+            {"el": "a", "to": {"page": "member-menus"}, "class": "@openPill", "classIf": [{"when": {"$query.mealType": {"isNull": true}}, "class": "@pickedPill"}], "text": "All meals"},
+            {"el": "a", "to": {"page": "member-menus", "query": {"mealType": "BREAKFAST"}}, "class": "@openPill", "classIf": [{"when": {"$query.mealType": "BREAKFAST"}, "class": "@pickedPill"}], "text": "Breakfast"},
+            {"el": "a", "to": {"page": "member-menus", "query": {"mealType": "LUNCH"}}, "class": "@openPill", "classIf": [{"when": {"$query.mealType": "LUNCH"}, "class": "@pickedPill"}], "text": "Lunch"},
+            {"el": "a", "to": {"page": "member-menus", "query": {"mealType": "DINNER"}}, "class": "@openPill", "classIf": [{"when": {"$query.mealType": "DINNER"}, "class": "@pickedPill"}], "text": "Dinner"}
+          ]}
+        ]},
+        {"el": "section", "class": "pb-8", "children": [
+          {"el": "h2", "class": "@shelfTitle mb-2", "text": "Published menus"},
+          {
+            "el": "each",
+            "tag": "div",
+            "when": {"$query.mealType": {"isNull": true}},
+            "source": {"entity": "DailyMenu", "filter": {"state": ["PUBLISHED"]}, "range": {"days": 30}, "sort": "serviceDate:asc", "limit": 100},
+            "as": "m",
+            "children": [{"el": "use", "view": "memberMenuRow", "with": {"m": "$m"}}],
+            "empty": [{"el": "use", "view": "memberMenusEmpty"}]
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "when": {"$query.mealType": "BREAKFAST"},
+            "source": {"entity": "DailyMenu", "filter": {"state": ["PUBLISHED"], "where": {"mealType": "BREAKFAST"}}, "range": {"days": 30}, "sort": "serviceDate:asc", "limit": 100},
+            "as": "m",
+            "children": [{"el": "use", "view": "memberMenuRow", "with": {"m": "$m"}}],
+            "empty": [{"el": "use", "view": "memberMenusEmpty"}]
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "when": {"$query.mealType": "LUNCH"},
+            "source": {"entity": "DailyMenu", "filter": {"state": ["PUBLISHED"], "where": {"mealType": "LUNCH"}}, "range": {"days": 30}, "sort": "serviceDate:asc", "limit": 100},
+            "as": "m",
+            "children": [{"el": "use", "view": "memberMenuRow", "with": {"m": "$m"}}],
+            "empty": [{"el": "use", "view": "memberMenusEmpty"}]
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "when": {"$query.mealType": "DINNER"},
+            "source": {"entity": "DailyMenu", "filter": {"state": ["PUBLISHED"], "where": {"mealType": "DINNER"}}, "range": {"days": 30}, "sort": "serviceDate:asc", "limit": 100},
+            "as": "m",
+            "children": [{"el": "use", "view": "memberMenuRow", "with": {"m": "$m"}}],
+            "empty": [{"el": "use", "view": "memberMenusEmpty"}]
+          }
+        ]}
+      ]},
+      {"id": "member-menu-detail", "surface": "me", "path": "/me/menus/[id]", "title": "Menu {$page.menu.reference}", "roles": "MEMBER", "layout": "narrow", "load": {"menu": {"entity": "DailyMenu", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "member-menus", "class": "smallLabel inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All menus"]},
+        {"el": "section", "class": "mt-4 flex items-center gap-4", "children": [
+          {"el": "use", "view": "trayCompartments"},
+          {"el": "div", "children": [
+            {"el": "h1", "class": "text-3xl font-bold tracking-tight text-foreground md:text-4xl", "text": "{$page.menu.mealType}, {date:$page.menu.serviceDate}"},
+            {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.menu.state"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "sectionRule mt-6", "children": [
+          {"el": "img", "src": "{$page.menu.photo.url}", "alt": "{$page.menu.dishes}", "width": 900, "class": "mb-6 aspect-[16/9] w-full rounded-lg object-cover", "when": {"$page.menu.photo": {"isNull": false}}},
+          {"el": "p", "class": "text-xl font-semibold leading-snug text-foreground", "text": "{$page.menu.dishes}"},
+          {"el": "dl", "class": "mt-6 divide-y divide-border border-y border-border", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between py-3", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Price per meal"},
+              {"el": "dd", "class": "priceFigure text-2xl", "text": "{money:$page.menu.price}"}
+            ]},
+            {"el": "div", "class": "flex items-baseline justify-between py-3", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Served at"},
+              {"el": "dd", "class": "timeFigure", "text": "{time:$page.menu.mealTime}"}
+            ]},
+            {"el": "div", "class": "flex items-baseline justify-between py-3", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Booking closes"},
+              {"el": "dd", "class": "timeFigure", "text": "{date:$page.menu.cutoffAt} {time:$page.menu.cutoffAt}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "sectionRule", "children": [
+          {"el": "h2", "class": "shelfTitle", "text": "My booking for this meal"},
+          {
+            "el": "each",
+            "source": {"entity": "MealBooking", "filter": {"where": {"menu": "$page.menu"}}, "limit": 1},
+            "as": "b",
+            "empty": [
+              {"el": "p", "class": "shelfHelp mb-4", "text": "You have not booked this meal. Booking is open until it closes, and you are charged the price above."},
+              {"el": "form", "action": {"procedure": "bookMeal"}, "initial": {"menu": "$page.menu"}, "submit": "Book this meal", "onDone": {"to": "my-bookings", "toast": "Meal booked."}, "when": {"$page.menu.state": "PUBLISHED"}},
+              {"el": "p", "class": "alertNote", "text": "This meal is not open for booking.", "when": {"$page.menu.state": ["DRAFT", "CLOSED"]}}
+            ],
+            "children": [
+              {"el": "div", "class": "markCard mt-3", "children": [
+                {"el": "div", "class": "flex items-center justify-between", "children": [
+                  {"el": "strong", "class": "priceFigure", "text": "{$b.reference}"},
+                  {"el": "status", "value": "$b.state"}
+                ]},
+                {"el": "dl", "class": "mt-3 divide-y divide-border", "children": [
+                  {"el": "div", "class": "flex justify-between py-2", "children": [
+                    {"el": "dt", "class": "smallLabel", "text": "Price"},
+                    {"el": "dd", "class": "priceFigure", "text": "{money:$b.price}"}
+                  ]},
+                  {
+                    "el": "div",
+                    "class": "flex justify-between py-2",
+                    "children": [
+                      {"el": "dt", "class": "smallLabel", "text": "Booked on"},
+                      {"el": "dd", "class": "tabular-nums text-sm", "text": "{datetime:$b.bookedAt}"},
+                      ""
+                    ],
+                    "when": {"$b.bookedAt": {"isNull": false}}
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex justify-between py-2",
+                    "children": [
+                      {"el": "dt", "class": "smallLabel", "text": "Skipped on"},
+                      {"el": "dd", "class": "tabular-nums text-sm", "text": "{datetime:$b.skippedAt}"}
+                    ],
+                    "when": {"$b.skippedAt": {"isNull": false}}
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex justify-between py-2",
+                    "children": [
+                      {"el": "dt", "class": "smallLabel", "text": "Note"},
+                      {"el": "dd", "class": "text-sm", "text": "{$b.note}"}
+                    ],
+                    "when": {"$b.note": {"isNull": false}}
+                  }
+                ]},
+                {"el": "div", "class": "historyStepActions", "children": [
+                  {"el": "button", "action": {"transition": "mealBookingFlow.skip", "record": "$b"}, "text": "Skip this meal", "pendingText": "Skipping…"},
+                  {"el": "button", "action": {"transition": "mealBookingFlow.rebook", "record": "$b"}, "text": "Book again", "pendingText": "Booking…"},
+                  {"el": "a", "to": {"page": "my-booking-detail", "params": {"id": "$b.id"}}, "class": "openPill", "text": "Open booking"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-bookings", "surface": "me", "path": "/me/bookings", "title": "My bookings", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My mess", "lead": "Skip or book again until each meal's booking closes."},
+        {"el": "tabs", "variant": "segmented", "param": "state", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {"el": "each", "tag": "div", "source": {"entity": "MealBooking", "sort": "createdAt:desc", "limit": 100}, "as": "b", "children": [{"el": "use", "view": "memberBookingRow", "with": {"b": "$b"}}], "empty": [{"el": "use", "view": "memberBookingsEmpty"}]}
+          ]},
+          {"id": "booked", "label": "Booked", "children": [
+            {"el": "each", "tag": "div", "source": {"entity": "MealBooking", "filter": {"state": ["BOOKED"]}, "sort": "createdAt:desc", "limit": 100}, "as": "b", "children": [{"el": "use", "view": "memberBookingRow", "with": {"b": "$b"}}], "empty": [
+              {"el": "use", "view": "memberBookingsEmpty"}
+            ]}
+          ]},
+          {"id": "skipped", "label": "Skipped", "children": [
+            {"el": "each", "tag": "div", "source": {"entity": "MealBooking", "filter": {"state": ["SKIPPED"]}, "sort": "createdAt:desc", "limit": 100}, "as": "b", "children": [{"el": "use", "view": "memberBookingRow", "with": {"b": "$b"}}], "empty": [
+              {"el": "use", "view": "memberBookingsEmpty"}
+            ]}
+          ]},
+          {"id": "ate", "label": "Ate", "children": [
+            {"el": "each", "tag": "div", "source": {"entity": "MealBooking", "filter": {"state": ["ATTENDED"]}, "sort": "createdAt:desc", "limit": 100}, "as": "b", "children": [{"el": "use", "view": "memberBookingRow", "with": {"b": "$b"}}], "empty": [
+              {"el": "use", "view": "memberBookingsEmpty"}
+            ]}
+          ]},
+          {"id": "noshow", "label": "Did not come", "children": [
+            {"el": "each", "tag": "div", "source": {"entity": "MealBooking", "filter": {"state": ["NO_SHOW"]}, "sort": "createdAt:desc", "limit": 100}, "as": "b", "children": [{"el": "use", "view": "memberBookingRow", "with": {"b": "$b"}}], "empty": [
+              {"el": "use", "view": "memberBookingsEmpty"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "my-booking-detail",
+        "surface": "me",
+        "path": "/me/bookings/[id]",
+        "title": "Booking {$page.b.reference}",
+        "roles": "MEMBER",
+        "layout": "narrow",
+        "load": {"b": {"entity": "MealBooking", "by": {"id": "$params.id"}}, "m": {"entity": "DailyMenu", "by": {"id": "$page.b.menu.id"}}},
+        "view": [
+          {"el": "a", "to": "my-bookings", "class": "smallLabel inline-flex items-center gap-1 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my bookings"]},
+          {"el": "section", "class": "@markCard mt-4 flex flex-col gap-5", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "{$page.b.reference}"},
+                {"el": "h1", "class": "text-3xl font-bold tracking-tight text-foreground", "text": "{$page.m.mealType} on {date:$page.m.serviceDate}"}
+              ]},
+              {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "audience": "customer"}]}
+            ]},
+            {"el": "dl", "class": "flex flex-col", "children": [
+              {"el": "div", "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Served at"},
+                {"el": "dd", "class": "@timeFigure", "text": "{time:$page.m.mealTime}"}
+              ]},
+              {"el": "div", "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Dishes"},
+                {"el": "dd", "class": "text-right text-sm text-foreground", "text": "{$page.m.dishes}"}
+              ]},
+              {"el": "div", "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Price"},
+                {"el": "dd", "class": "@priceFigure", "text": "{money:$page.b.price}"}
+              ]},
+              {"el": "div", "when": {"$page.b.note": {"isNull": false}}, "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Note"},
+                {"el": "dd", "class": "text-sm text-foreground", "text": "{$page.b.note}"}
+              ]},
+              {"el": "div", "when": {"$page.b.bookedAt": {"isNull": false}}, "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Booked"},
+                {"el": "dd", "class": "text-sm tabular-nums", "text": "{datetime:$page.b.bookedAt}"}
+              ]},
+              {"el": "div", "when": {"$page.b.skippedAt": {"isNull": false}}, "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Skipped"},
+                {"el": "dd", "class": "text-sm tabular-nums", "text": "{datetime:$page.b.skippedAt}"}
+              ]},
+              {"el": "div", "when": {"$page.b.attendedAt": {"isNull": false}}, "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Ate"},
+                {"el": "dd", "class": "text-sm tabular-nums", "text": "{datetime:$page.b.attendedAt}"}
+              ]},
+              {"el": "div", "when": {"$page.b.noShowAt": {"isNull": false}}, "class": "flex justify-between gap-4 border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Did not come"},
+                {"el": "dd", "class": "text-sm tabular-nums", "text": "{datetime:$page.b.noShowAt}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-2 border-t border-border pt-4", "children": [
+              {"el": "button", "action": {"transition": "mealBookingFlow.skip", "record": "$page.b"}, "text": "Skip this meal", "pendingText": "Skipping…"},
+              {"el": "button", "action": {"transition": "mealBookingFlow.rebook", "record": "$page.b"}, "text": "Book again", "pendingText": "Booking…"},
+              {"el": "a", "to": {"page": "member-menu-detail", "params": {"id": "$page.b.menu.id"}}, "class": "@openPill", "text": "See the menu"}
+            ]}
+          ]},
+          {"el": "section", "class": "@titledShelf mt-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Booking cutoff"},
+              {"el": "p", "class": "@shelfHelp", "text": "Skip or book again only before this time."}
+            ]},
+            {"el": "dl", "class": "flex flex-col", "children": [
+              {"el": "div", "class": "flex justify-between gap-4 border-b border-border py-2", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Booking closes"},
+                {"el": "dd", "class": "@timeFigure", "text": "{datetime:$page.m.cutoffAt}"}
+              ]},
+              {"el": "div", "class": "flex justify-between gap-4 border-b border-border py-2", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Meal"},
+                {"el": "dd", "class": "text-sm", "text": "{$page.m.mealType} · {date:$page.m.serviceDate} · {time:$page.m.mealTime}"}
+              ]},
+              {"el": "div", "class": "flex justify-between gap-4 border-b border-border py-2", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Price per meal"},
+                {"el": "dd", "class": "@priceFigure", "text": "{money:$page.m.price}"}
+              ]},
+              {"el": "a", "to": {"page": "member-menu-detail", "params": {"id": "$page.b.menu.id"}}, "class": "mt-3 text-sm font-semibold text-primary", "text": "Open the full menu"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "my-bills", "surface": "me", "path": "/me/bills", "title": "My bills", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My bills", "lead": "One bill a month for the meals you ate. Open a bill to see each meal charged."},
+        {"el": "tabs", "param": "tab", "variant": "segmented", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "MonthlyBill", "sort": "month:desc", "limit": 100},
+              "as": "b",
+              "search": true,
+              "caption": "My bills",
+              "empty": "No bills yet. Your first bill appears once the manager prepares it at month end.",
+              "columns": [
+                {"label": "Month", "value": "{$b.month}", "sort": "month"},
+                {"label": "Reference", "value": "{$b.reference}", "hide": "sm"},
+                {"label": "Meals", "value": "{$b.mealsTaken}", "align": "end", "hide": "sm"},
+                {"label": "Amount due", "value": "{money:$b.amount}", "align": "end"},
+                {"label": "Due", "value": "{date:$b.dueDate}", "hide": "md"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "my-bill-detail", "params": {"id": "$b.id"}}
+            }
+          ]},
+          {"id": "issued", "label": "Issued", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "MonthlyBill", "filter": {"state": ["ISSUED"]}, "sort": "month:desc", "limit": 100},
+              "as": "b",
+              "caption": "Issued bills",
+              "empty": "Nothing waiting to be paid.",
+              "columns": [
+                {"label": "Month", "value": "{$b.month}"},
+                {"label": "Meals", "value": "{$b.mealsTaken}", "align": "end", "hide": "sm"},
+                {"label": "Amount due", "value": "{money:$b.amount}", "align": "end"},
+                {"label": "Due", "value": "{date:$b.dueDate}", "hide": "md"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "my-bill-detail", "params": {"id": "$b.id"}}
+            }
+          ]},
+          {"id": "overdue", "label": "Overdue", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "MonthlyBill", "filter": {"state": ["OVERDUE"]}, "sort": "month:desc", "limit": 100},
+              "as": "b",
+              "caption": "Overdue bills",
+              "empty": "No overdue bills. You are up to date.",
+              "columns": [
+                {"label": "Month", "value": "{$b.month}"},
+                {"label": "Meals", "value": "{$b.mealsTaken}", "align": "end", "hide": "sm"},
+                {"label": "Amount due", "value": "{money:$b.amount}", "align": "end"},
+                {"label": "Was due", "value": "{date:$b.dueDate}", "hide": "md"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "my-bill-detail", "params": {"id": "$b.id"}}
+            }
+          ]},
+          {"id": "paid", "label": "Paid", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "MonthlyBill", "filter": {"state": ["PAID"]}, "sort": "month:desc", "limit": 100},
+              "as": "b",
+              "caption": "Paid bills",
+              "empty": "No paid bills yet.",
+              "columns": [
+                {"label": "Month", "value": "{$b.month}"},
+                {"label": "Meals", "value": "{$b.mealsTaken}", "align": "end", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$b.amount}", "align": "end"},
+                {"label": "Paid on", "value": "{date:$b.paidAt}", "hide": "md"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "my-bill-detail", "params": {"id": "$b.id"}}
+            }
+          ]}
+        ]},
+        {"el": "p", "class": "@shelfHelp", "children": [
+          {"el": "a", "to": "my-bill-lines", "class": "underline", "text": "See every meal charged to you"}
+        ]}
+      ]},
+      {"id": "my-bill-detail", "surface": "me", "path": "/me/bills/[id]", "title": "Bill {$page.bill.reference}", "roles": "MEMBER", "layout": "narrow", "load": {"bill": {"entity": "MonthlyBill", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "my-bills", "class": "smallLabel inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my bills"]},
+        {"el": "section", "class": "mt-4 flex flex-col gap-6", "children": [
+          {"el": "header", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "smallLabel", "text": "{$page.bill.reference}"},
+              {"el": "h1", "class": "text-4xl font-bold tracking-tight text-foreground", "text": "Bill for {$page.bill.month}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.bill.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]},
+          {"el": "div", "class": "markCard flex flex-wrap items-end justify-between gap-4", "classIf": [{"when": {"$page.bill.state": "OVERDUE"}, "class": "markCardAlert"}], "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "smallLabel", "text": "Amount due"},
+              {"el": "p", "class": "text-4xl font-bold tabular-nums text-foreground", "text": "{money:$page.bill.amount}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "smallLabel", "text": "Meals taken"},
+              {"el": "p", "class": "timeFigure", "text": "{$page.bill.mealsTaken}"}
+            ]},
+            {"el": "span", "class": "alertFlag", "when": {"$page.bill.state": "OVERDUE"}, "children": [{"el": "icon", "icon": "AlarmClock"}, "Overdue"]}
+          ]},
+          {"el": "dl", "class": "sectionRule", "children": [
+            {"el": "div", "class": "flex justify-between border-b border-border py-2", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Month"},
+              {"el": "dd", "class": "font-semibold text-foreground", "text": "{$page.bill.month}"}
+            ]},
+            {"el": "div", "class": "flex justify-between border-b border-border py-2", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Issued"},
+              {"el": "dd", "class": "font-semibold tabular-nums text-foreground", "text": "{date:$page.bill.issuedAt}", "when": {"$page.bill.issuedAt": {"isNull": false}}},
+              {"el": "dd", "class": "text-muted-foreground", "text": "Not issued yet", "when": {"$page.bill.issuedAt": {"isNull": true}}}
+            ]},
+            {"el": "div", "class": "flex justify-between border-b border-border py-2", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Due date"},
+              {"el": "dd", "class": "font-semibold tabular-nums text-foreground", "text": "{date:$page.bill.dueDate}"}
+            ]},
+            {"el": "div", "class": "flex justify-between border-b border-border py-2", "when": {"$page.bill.overdueAt": {"isNull": false}}, "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Marked overdue"},
+              {"el": "dd", "class": "font-bold tabular-nums text-foreground", "text": "{date:$page.bill.overdueAt}"}
+            ]},
+            {"el": "div", "class": "flex justify-between border-b border-border py-2", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Paid on"},
+              {"el": "dd", "class": "font-semibold tabular-nums text-foreground", "text": "{date:$page.bill.paidAt}", "when": {"$page.bill.paidAt": {"isNull": false}}},
+              {"el": "dd", "class": "text-muted-foreground", "text": "Not paid yet", "when": {"$page.bill.paidAt": {"isNull": true}}}
+            ]}
+          ]},
+          {"el": "section", "class": "titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "shelfTitle", "text": "Meals charged"},
+              {"el": "p", "class": "shelfHelp", "text": "Open a meal to see its price and booking."}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "BillLine", "filter": {"where": {"bill": "$page.bill"}}, "limit": 100},
+              "as": "l",
+              "empty": [
+                {"el": "div", "class": "flex flex-col items-start gap-2", "children": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No meals are charged on this bill yet. Check back once it is issued."}
+                ]}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-border", "children": [
+                  {"el": "a", "to": {"page": "my-bill-line-detail", "params": {"id": "$l.id"}}, "class": "flex items-center justify-between gap-4 py-3 hover:bg-muted", "children": [
+                    {"el": "span", "class": "font-medium text-foreground", "text": "{$l.description}"},
+                    {"el": "span", "class": "priceFigure", "text": "{money:$l.amount}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "shelfTitle", "text": "Payment"},
+              {"el": "p", "class": "shelfHelp", "text": "Where this bill stands."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "text-foreground", "when": {"$page.bill.state": "PAID"}, "text": "Paid in full on {date:$page.bill.paidAt}."},
+              {"el": "p", "class": "text-foreground", "when": {"$page.bill.state": "ISSUED"}, "text": "Payment is due by {date:$page.bill.dueDate}."},
+              {"el": "p", "class": "alertNote", "when": {"$page.bill.state": "OVERDUE"}, "text": "This bill was due on {date:$page.bill.dueDate} and is overdue. Pay the mess manager."},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.bill.state": "DRAFT"}, "text": "The manager has not issued this bill yet."},
+              {"el": "p", "class": "text-sm text-foreground", "when": {"$page.bill.paymentNote": {"isNull": false}}, "text": "Note: {$page.bill.paymentNote}"},
+              {"el": "div", "when": {"$page.bill.state": "PAID"}, "children": [{"el": "use", "view": "punchedCoupon"}]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "my-bill-line-detail",
+        "surface": "me",
+        "path": "/me/bill-lines/[id]",
+        "title": "Charged meal",
+        "roles": "MEMBER",
+        "layout": "narrow",
+        "load": {"line": {"entity": "BillLine", "by": {"id": "$params.id"}}, "bill": {"entity": "MonthlyBill", "by": {"id": "$page.line.bill"}}, "booking": {"entity": "MealBooking", "by": {"id": "$page.line.booking"}}},
+        "view": [
+          {"el": "a", "to": "my-bill-lines", "class": "smallLabel inline-flex items-center gap-1 text-sm text-muted-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All charged meals"]},
+          {"el": "section", "class": "@markCard mt-4 flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "Meal charged"},
+                {"el": "h1", "class": "text-3xl font-bold tracking-tight text-foreground", "text": "{$page.line.description}"}
+              ]},
+              {"el": "p", "class": "@timeFigure", "text": "{money:$page.line.amount}"}
+            ]},
+            {"el": "dl", "class": "flex flex-col", "children": [
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Bill month"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{$page.bill.month}"}
+              ]},
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Bill due"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{date:$page.bill.dueDate}"}
+              ]},
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Price"},
+                {"el": "dd", "class": "@priceFigure", "text": "{money:$page.line.amount}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+              {"el": "a", "to": {"page": "my-bill-detail", "params": {"id": "$page.line.bill"}}, "class": "@openPill", "text": "Open the bill"},
+              {"el": "a", "to": "my-bill-lines", "class": "@openPill", "text": "All charged meals"}
+            ]}
+          ]},
+          {"el": "section", "class": "@sectionRule mt-8", "when": {"$page.line.booking": {"isNull": false}}, "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Your booking"},
+            {"el": "p", "class": "@shelfHelp", "text": "The booking behind this charge."},
+            {"el": "dl", "class": "mt-3 flex flex-col", "children": [
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Reference"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{$page.booking.reference}"}
+              ]},
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Meal"},
+                {"el": "dd", "class": "font-bold", "text": "{$page.booking.menu}"}
+              ]},
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Status"},
+                {"el": "dd", "children": [{"el": "status", "value": "$page.booking.state"}]}
+              ]},
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Price"},
+                {"el": "dd", "class": "@priceFigure", "text": "{money:$page.booking.price}"}
+              ]},
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Booked"},
+                {"el": "dd", "class": "tabular-nums", "text": "{datetime:$page.booking.bookedAt}"}
+              ]},
+              {"el": "div", "class": "flex justify-between border-t border-border py-3", "when": {"$page.booking.attendedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@smallLabel", "text": "Ate"},
+                {"el": "dd", "class": "tabular-nums", "text": "{datetime:$page.booking.attendedAt}"}
+              ]}
+            ]},
+            {"el": "a", "to": {"page": "my-booking-detail", "params": {"id": "$page.line.booking"}}, "class": "@openPill mt-3", "text": "Open the booking"}
+          ]}
+        ]
+      },
+      {"id": "my-bill-lines", "surface": "me", "path": "/me/bill-lines", "title": "Charged meals", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Charged meals", "lead": "Every meal charged to you, across all your bills."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "BillLine", "limit": 100},
+          "as": "l",
+          "search": true,
+          "caption": "Meals charged to me",
+          "empty": "No meals charged yet.",
+          "columns": [
+            {"label": "Meal", "value": "{$l.description}"},
+            {"label": "Bill", "value": "{$l.bill.reference}", "hide": "md"},
+            {"label": "Price", "value": "{money:$l.amount}", "align": "end"}
+          ],
+          "to": {"page": "my-bill-line-detail", "params": {"id": "$l.id"}}
+        },
+        {"el": "each", "source": {"entity": "BillLine", "limit": 1}, "as": "x", "children": [], "empty": [
+          {"el": "emptyState", "icon": "Receipt", "title": "Nothing charged yet", "text": "Charges appear once a bill is prepared for you. Check your bookings or your bills.", "action": {"label": "See my bookings", "to": "my-bookings"}},
+          {"el": "p", "children": [{"el": "a", "to": "my-bills", "class": "underline", "text": "Go to my bills"}]}
+        ]}
+      ]},
+      {"id": "my-profile", "surface": "me", "path": "/me/profile", "title": "Your details", "roles": "MEMBER", "layout": "wide", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "What the mess knows about you: your name, room and what you can eat."},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "My details"},
+            {"el": "p", "class": "@shelfHelp", "text": "Edit my name, phone and room number. Your email is changed in your settings."}
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-[1fr_16rem]", "children": [
+            {"el": "form", "edit": "$page.me", "fields": ["fullName", "phone", "roomNumber"], "columns": 2, "submit": "Save details", "onDone": {"to": "my-meals", "toast": "Details saved"}},
+            {"el": "p", "class": "@alertNote", "text": "Managers see your name and room when they mark who ate. Saving takes you back to your meals."}
+          ]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Dietary needs"},
+            {"el": "p", "class": "@shelfHelp", "text": "Add or remove what you cannot eat, so the mess knows."}
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-[1fr_16rem]", "children": [
+            {"el": "form", "edit": "$page.me", "fields": ["dietary"], "submit": "Save dietary needs", "onDone": {"to": "my-meals", "toast": "Dietary needs saved"}},
+            {"el": "p", "class": "@alertNote", "text": "Type a need such as vegetarian or no nuts and add it to the list."}
+          ]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Account"},
+            {"el": "p", "class": "@shelfHelp", "text": "Password and email live in your settings."}
+          ]},
+          {"el": "div", "class": "@pillRack", "children": [
+            {"el": "a", "class": "@openPill", "to": "member-settings", "text": "Your settings"},
+            {"el": "a", "class": "@openPill", "to": "my-meals", "text": "Back to my meals"}
+          ]}
+        ]}
+      ]},
+      {"id": "member-settings", "surface": "me", "path": "/me/settings", "title": "Your settings", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Sign-in, security and your account."},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Password and email"},
+            {"el": "p", "class": "@shelfHelp", "text": "Change my password and the email I sign in with."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile"]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Two-step sign-in"},
+            {"el": "p", "class": "@shelfHelp", "text": "Turn two-step sign-in on or off for my account."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["security"]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Signed-in devices"},
+            {"el": "p", "class": "@shelfHelp", "text": "See where I'm signed in and sign out devices I don't recognise."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Close my account"},
+            {"el": "p", "class": "@shelfHelp", "text": "Close my account permanently after confirming."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "member-notifications", "surface": "me", "path": "/me/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "trayCompartments": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 6, "y": 20, "width": 84, "height": 56, "rx": 10, "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "rect", "x": 14, "y": 28, "width": 22, "height": 40, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "rect", "x": 40, "y": 28, "width": 22, "height": 40, "rx": 6, "fill": "mark"},
+          {"kind": "rect", "x": 66, "y": 28, "width": 16, "height": 40, "rx": 6, "fill": "none", "stroke": "foreground", "strokeWidth": 3}
+        ]}
+      ],
+      "punchedCoupon": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 24, "width": 76, "height": 48, "rx": 8, "fill": "card", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 62, "y1": 24, "x2": 62, "y2": 72, "stroke": "foreground", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "circle", "cx": 36, "cy": 48, "r": 9, "fill": "background", "stroke": "primary", "strokeWidth": 3},
+          {"kind": "circle", "cx": 74, "cy": 48, "r": 4, "fill": "mark"}
+        ]}
+      ],
+      "memberMenuRow": {"params": {"m": {}}, "children": [
+        {"el": "article", "class": "grid gap-3 border-t border-border py-5 md:grid-cols-[9rem_1fr_auto] md:items-center", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@timeFigure", "text": "{time:$m.mealTime}"},
+            {"el": "p", "class": "@smallLabel", "text": "{weekday:$m.serviceDate} {day:$m.serviceDate} · {$m.mealType}"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "a", "to": {"page": "member-menu-detail", "params": {"id": "$m.id"}}, "class": "font-bold text-foreground hover:underline", "text": "{$m.dishes}"},
+            {"el": "p", "class": "@smallLabel", "text": "Booking closes {datetime:$m.cutoffAt}"}
+          ]},
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "span", "class": "@priceFigure", "text": "{money:$m.price}"},
+            {"el": "form", "action": {"procedure": "bookMeal"}, "initial": {"menu": "$m"}, "submit": "Book", "onDone": {"to": "my-bookings", "toast": "Meal booked"}}
+          ]}
+        ]}
+      ]},
+      "memberBookingRow": {"params": {"b": {}}, "children": [
+        {"el": "article", "class": "grid gap-3 border-t border-border py-5 md:grid-cols-[9rem_1fr_auto] md:items-center", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@timeFigure", "text": "{$b.menu.reference}"},
+            {"el": "p", "class": "@smallLabel", "text": "Booked meal"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+            {"el": "status", "value": "$b.state"},
+            {"el": "a", "to": {"page": "my-booking-detail", "params": {"id": "$b.id"}}, "class": "text-sm font-medium text-foreground underline", "text": "{$b.reference}"},
+            {"el": "a", "to": {"page": "member-menu-detail", "params": {"id": "$b.menu.id"}}, "class": "text-sm text-muted-foreground hover:underline", "text": "See the menu"},
+            {"el": "span", "class": "@priceFigure", "text": "{money:$b.price}"}
+          ]},
+          {"el": "div", "class": "flex gap-2", "children": [
+            {"el": "button", "action": {"transition": "mealBookingFlow.skip", "record": "$b"}, "text": "Skip meal", "pendingText": "Skipping…"},
+            {"el": "button", "action": {"transition": "mealBookingFlow.rebook", "record": "$b"}, "text": "Book again", "pendingText": "Booking…"}
+          ]}
+        ]}
+      ]},
+      "memberMenusEmpty": [
+        {"el": "div", "class": "flex items-center gap-4 border-t border-border py-8", "children": [
+          {"el": "div", "class": "w-14 shrink-0", "children": [{"el": "use", "view": "trayCompartments"}]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-bold text-foreground", "text": "No meals are open for booking."},
+            {"el": "p", "class": "@smallLabel", "text": "Check back later, or clear the filter to see every meal."},
+            {"el": "a", "to": "my-meals", "class": "text-sm font-medium underline", "text": "Back to my meals"}
+          ]}
+        ]}
+      ],
+      "memberBookingsEmpty": [
+        {"el": "div", "class": "flex items-center gap-4 border-t border-border py-8", "children": [
+          {"el": "div", "class": "w-14 shrink-0", "children": [{"el": "use", "view": "punchedCoupon"}]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-bold text-foreground", "text": "Nothing booked here yet."},
+            {"el": "a", "to": "member-menus", "class": "text-sm font-medium underline", "text": "Pick a meal from the published menus"}
+          ]}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-16 sm:px-6", "children": [
+        {"el": "use", "view": "trayCompartments"},
+        {"el": "h1", "class": "text-4xl font-bold tracking-tight text-foreground md:text-6xl", "text": "This page isn't on the menu"},
+        {"el": "p", "class": "text-sm text-muted-foreground", "text": "The address may be old or mistyped. Head back and sign in to see today's meals."},
+        {"el": "a", "to": "sign-in", "class": "@openPill w-fit", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

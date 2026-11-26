@@ -1,0 +1,36 @@
+{
+  "kind": "stateMachine",
+  "name": "feeInvoiceFlow",
+  "label": "Monthly fee lifecycle",
+  "subject": "FeeInvoice",
+  "initial": "DUE",
+  "states": ["DUE", "OVERDUE", "PAID"],
+  "final": ["PAID"],
+  "transitions": [
+    {
+      "action": "markOverdue",
+      "label": "Mark overdue",
+      "from": ["DUE"],
+      "to": "OVERDUE",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdueAt": "$now"}},
+        {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Your {month} mess fee is overdue", "kind": "feeInvoices"}}
+      ],
+      "timeout": {"after": "P1D", "since": "dueDate"}
+    },
+    {"action": "markPaid", "label": "Record payment", "from": ["DUE", "OVERDUE"], "to": "PAID", "roles": "ADMIN", "effects": [
+      {"set": {"paidAt": "$now"}},
+      {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Payment received for {month}", "kind": "feeInvoices"}}
+    ]}
+  ],
+  "procedures": [
+    {"name": "sendReminder", "label": "Send payment reminder", "subject": "FeeInvoice", "roles": "ADMIN", "when": ["DUE", "OVERDUE"], "steps": [
+      {"notify": {
+        "to": "$row.student.user",
+        "title": "Reminder: your {month} mess fee is unpaid",
+        "kind": "feeInvoices"
+      }}
+    ]}
+  ]
+}

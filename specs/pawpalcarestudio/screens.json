@@ -1,0 +1,1941 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to PawPal Care with email and password; link to create an owner account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawPal Care",
+            "intent": "Enter email and password to reach your pets and dashboard.",
+            "links": [
+              "dashboard",
+              "pets"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New to PawPal Care?",
+            "intent": "Pet owners without an account go on to create an owner account.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "A pet owner registers with name, email and password and lands on their dashboard",
+      "map": {
+        "sections": [
+          {
+            "id": "owner-details",
+            "title": "Create your owner account",
+            "intent": "A pet owner enters name, email and password to register and land on their dashboard.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "displayName",
+                "email"
+              ]
+            },
+            "links": [
+              "dashboard"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Return to sign in if you already registered.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard",
+      "surface": "app",
+      "path": "/app",
+      "title": "Dashboard",
+      "roles": "OWNER|FAMILY_MEMBER",
+      "kind": "dashboard",
+      "about": "What is coming up: upcoming vet visits, vaccinations due and overdue, active medicines to give, a bell with in-app reminders (notificationCenter) and a to-do checklist (checklist) of things to do today",
+      "custom": true,
+      "components": [
+        "notificationCenter",
+        "checklist"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-checklist",
+            "title": "To do today",
+            "intent": "Work through the things to do today: give medicines, vaccinations falling due, and visits today.",
+            "actions": [
+              "markGiven",
+              "finish",
+              "complete"
+            ],
+            "links": [
+              "vaccination",
+              "medicine",
+              "vet-visit"
+            ]
+          },
+          {
+            "id": "reminders",
+            "title": "Reminders",
+            "intent": "See the bell with in-app reminders for overdue vaccinations and upcoming visits, and open the full list.",
+            "links": [
+              "inbox"
+            ]
+          },
+          {
+            "id": "upcoming-vet-visits",
+            "title": "Upcoming vet visits",
+            "intent": "See the next scheduled vet visits and open one or add a new one.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "pet.name",
+                "reason",
+                "visitAt",
+                "clinic"
+              ],
+              "filter": "scheduled visits from now on, soonest first"
+            },
+            "actions": [
+              "complete",
+              "cancel"
+            ],
+            "links": [
+              "vet-visit",
+              "vet-visits",
+              "vet-visit-new"
+            ]
+          },
+          {
+            "id": "vaccinations-due",
+            "title": "Vaccinations due and overdue",
+            "intent": "Spot jabs that are overdue or coming due and open them to mark as given.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet.name",
+                "vaccine",
+                "dueOn",
+                "overdueAt"
+              ],
+              "filter": "not yet given (due or overdue), overdue first then by due date"
+            },
+            "actions": [
+              "markGiven"
+            ],
+            "links": [
+              "vaccination",
+              "vaccinations",
+              "vaccination-new"
+            ]
+          },
+          {
+            "id": "active-medicines",
+            "title": "Medicines to give",
+            "intent": "See active medicines per pet with dose and how often, and finish a course.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "pet.name",
+                "name",
+                "dose",
+                "frequency",
+                "endsOn"
+              ],
+              "filter": "active medicines (not finished), by pet"
+            },
+            "actions": [
+              "finish"
+            ],
+            "links": [
+              "medicine",
+              "medicines",
+              "medicine-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pets",
+      "surface": "app",
+      "path": "/app/pets",
+      "title": "My pets",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "Every pet as a card with picture, name, age and breed; search by name, filter by species, open one, add a pet (owners)",
+      "lead": "Every dog and cat you look after, at a glance",
+      "empty": "No pets yet. Add your first dog or cat to start keeping their records.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-pets",
+            "title": "Find a pet",
+            "intent": "Search pets by name and filter by species (dogs or cats).",
+            "links": [
+              "pet-new"
+            ]
+          },
+          {
+            "id": "pet-cards",
+            "title": "Your pets",
+            "intent": "Browse every pet as a card and open one; owners add a pet from here.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "birthDate",
+                "breed",
+                "species"
+              ],
+              "filter": "pets this person owns or has been shared, matching search and species, by name"
+            },
+            "links": [
+              "pet",
+              "pet-new"
+            ]
+          },
+          {
+            "id": "no-pets",
+            "title": "No pets yet",
+            "intent": "When the list is empty, owners are invited to add their first pet; family members are told nothing has been shared yet.",
+            "links": [
+              "pet-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pet-new",
+      "surface": "app",
+      "path": "/app/pets/new",
+      "title": "Add a pet",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Create a pet: name, picture, species, breed, birth date, sex, microchip, allergies and notes",
+      "lead": "Tell us about your dog or cat",
+      "map": {
+        "sections": [
+          {
+            "id": "pet-profile",
+            "title": "About your pet",
+            "intent": "Fill in the pet's name, picture, species, breed, birth date and sex to create the profile.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "photo",
+                "species",
+                "breed",
+                "birthDate",
+                "sex"
+              ]
+            },
+            "links": [
+              "pets"
+            ]
+          },
+          {
+            "id": "pet-health-notes",
+            "title": "Health details",
+            "intent": "Add the microchip number and any allergies or notes, then save the pet.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "microchip",
+                "allergies"
+              ]
+            },
+            "links": [
+              "pets",
+              "pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pet",
+      "surface": "app",
+      "path": "/app/pets/[id]",
+      "title": "Pet",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One pet: profile, notes, a weight history line chart over time (lineChart), and lists of vaccinations, medicines, vet visits and family shares, with a Log weight action",
+      "lead": "Everything about this pet in one place",
+      "custom": true,
+      "components": [
+        "lineChart"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "pet-profile",
+            "title": "Profile",
+            "intent": "Read the pet's details and notes; owners edit the profile.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "breed",
+                "birthDate",
+                "sex",
+                "microchip",
+                "allergies",
+                "currentWeightKg",
+                "owner.displayName"
+              ]
+            },
+            "actions": [
+              "logWeight"
+            ],
+            "links": [
+              "pet-edit"
+            ]
+          },
+          {
+            "id": "weight-history",
+            "title": "Weight history",
+            "intent": "Follow the pet's weight over time on a line chart and log a new weigh-in.",
+            "shows": {
+              "entity": "WeightEntry",
+              "fields": [
+                "measuredOn",
+                "weightKg",
+                "note"
+              ],
+              "filter": "this pet's weigh-ins, oldest to newest"
+            },
+            "actions": [
+              "logWeight"
+            ],
+            "links": [
+              "weights",
+              "weight-new",
+              "weight-edit"
+            ]
+          },
+          {
+            "id": "pet-vaccinations",
+            "title": "Vaccinations",
+            "intent": "See this pet's vaccinations and their state, and add one.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "vaccine",
+                "dueOn",
+                "givenOn",
+                "overdueAt"
+              ],
+              "filter": "this pet's vaccinations, by due date"
+            },
+            "actions": [
+              "markGiven"
+            ],
+            "links": [
+              "vaccination",
+              "vaccination-new"
+            ]
+          },
+          {
+            "id": "pet-medicines",
+            "title": "Medicines",
+            "intent": "See this pet's medicines with dose and frequency, and add one.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "name",
+                "dose",
+                "frequency",
+                "startsOn",
+                "endsOn",
+                "finishedAt"
+              ],
+              "filter": "this pet's medicines, active first"
+            },
+            "actions": [
+              "finish"
+            ],
+            "links": [
+              "medicine",
+              "medicine-new"
+            ]
+          },
+          {
+            "id": "pet-vet-visits",
+            "title": "Vet visits",
+            "intent": "See this pet's past and upcoming vet visits, and book one.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "visitAt",
+                "reason",
+                "clinic",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "this pet's visits, newest first"
+            },
+            "actions": [
+              "complete",
+              "cancel"
+            ],
+            "links": [
+              "vet-visit",
+              "vet-visit-new"
+            ]
+          },
+          {
+            "id": "pet-shares",
+            "title": "Family shares",
+            "intent": "Owners see who this pet is shared with and manage access.",
+            "shows": {
+              "entity": "PetShare",
+              "fields": [
+                "memberEmail",
+                "canEdit"
+              ],
+              "filter": "shares of this pet"
+            },
+            "links": [
+              "shares",
+              "share-new",
+              "share-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pet-edit",
+      "surface": "app",
+      "path": "/app/pets/[id]/edit",
+      "title": "Edit pet",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Edit a pet's profile, picture and notes",
+      "lead": "Update this pet's details",
+      "map": {
+        "sections": [
+          {
+            "id": "pet-profile",
+            "title": "About your pet",
+            "intent": "Update the pet's name, picture, species, breed, birth date and sex.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "photo",
+                "species",
+                "breed",
+                "birthDate",
+                "sex"
+              ]
+            },
+            "links": [
+              "pet"
+            ]
+          },
+          {
+            "id": "pet-health-notes",
+            "title": "Health details",
+            "intent": "Update the microchip number and allergies or notes, then save changes.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "microchip",
+                "allergies"
+              ]
+            },
+            "links": [
+              "pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vaccinations",
+      "surface": "app",
+      "path": "/app/vaccinations",
+      "title": "Vaccinations",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "All vaccinations across pets with due date and state; filter by state and pet, search by vaccine",
+      "lead": "Every jab across your pets and when it is due",
+      "empty": "No vaccinations recorded. Add one to be reminded before it is due.",
+      "map": {
+        "sections": [
+          {
+            "id": "vaccination-filters",
+            "title": "Find a vaccination",
+            "intent": "Search by vaccine and filter by state (due, overdue, done) and by pet to narrow the list.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "vaccine",
+                "pet.name",
+                "overdueAt",
+                "doneAt"
+              ]
+            }
+          },
+          {
+            "id": "all-vaccinations",
+            "title": "All vaccinations",
+            "intent": "See every vaccination across pets with its due date and state, and open one.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet.name",
+                "vaccine",
+                "dueOn",
+                "givenOn",
+                "overdueAt",
+                "doneAt"
+              ],
+              "filter": "all vaccinations across the person's pets, overdue first, then by due date"
+            },
+            "actions": [
+              "markGiven"
+            ],
+            "links": [
+              "vaccination",
+              "vaccination-new"
+            ]
+          },
+          {
+            "id": "no-vaccinations",
+            "title": "No vaccinations yet",
+            "intent": "When nothing matches or none exist, invite the person to add a vaccination.",
+            "links": [
+              "vaccination-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vaccination-new",
+      "surface": "app",
+      "path": "/app/vaccinations/new",
+      "title": "Add vaccination",
+      "kind": "form",
+      "entity": "Vaccination",
+      "about": "Create a vaccination: pet, vaccine, due date, who gave it, batch number, certificate",
+      "lead": "Record a vaccine a pet needs or has had",
+      "map": {
+        "sections": [
+          {
+            "id": "vaccination-details",
+            "title": "Which pet and which vaccine",
+            "intent": "Choose the pet and name the vaccine and the date it is due.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet",
+                "vaccine",
+                "dueOn"
+              ]
+            }
+          },
+          {
+            "id": "vaccination-given-by",
+            "title": "Who gave it and the paperwork",
+            "intent": "Record the vet, batch number and attach the certificate if you already have them.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "vet",
+                "batchNumber",
+                "certificate"
+              ]
+            },
+            "links": [
+              "vaccinations"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vaccination",
+      "surface": "app",
+      "path": "/app/vaccinations/[id]",
+      "title": "Vaccination",
+      "kind": "record",
+      "entity": "Vaccination",
+      "about": "Vaccination details, certificate, and Mark as given move once the given date is filled in",
+      "lead": "One vaccination and where it stands",
+      "map": {
+        "sections": [
+          {
+            "id": "vaccination-summary",
+            "title": "Vaccination",
+            "intent": "See which pet, which vaccine, when it is due, its state and whether it has been given, and mark it as given once the given date is filled in.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet.name",
+                "vaccine",
+                "dueOn",
+                "givenOn",
+                "vet",
+                "batchNumber",
+                "overdueAt",
+                "doneAt"
+              ]
+            },
+            "actions": [
+              "markGiven"
+            ],
+            "links": [
+              "vaccination-edit",
+              "pet",
+              "vaccinations"
+            ]
+          },
+          {
+            "id": "vaccination-certificate",
+            "title": "Certificate",
+            "intent": "Open or download the vaccination certificate that was attached.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "certificate",
+                "vet",
+                "batchNumber"
+              ]
+            },
+            "links": [
+              "vaccination-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vaccination-edit",
+      "surface": "app",
+      "path": "/app/vaccinations/[id]/edit",
+      "title": "Edit vaccination",
+      "kind": "form",
+      "entity": "Vaccination",
+      "about": "Edit a vaccination, including the given date",
+      "lead": "Change the details of this vaccination",
+      "map": {
+        "sections": [
+          {
+            "id": "vaccination-edit-details",
+            "title": "Vaccine and due date",
+            "intent": "Correct the pet, vaccine name and due date.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet",
+                "vaccine",
+                "dueOn"
+              ]
+            }
+          },
+          {
+            "id": "vaccination-edit-given",
+            "title": "Given and paperwork",
+            "intent": "Fill in the given date, who gave it, the batch number and the certificate, then save.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "givenOn",
+                "vet",
+                "batchNumber",
+                "certificate"
+              ]
+            },
+            "links": [
+              "vaccination"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "medicines",
+      "surface": "app",
+      "path": "/app/medicines",
+      "title": "Medicines",
+      "kind": "list",
+      "entity": "Medicine",
+      "about": "Active and finished medicines per pet with dose and how often; filter by state, pet and frequency",
+      "lead": "What each pet takes, active and finished",
+      "empty": "No medicines yet. Add a treatment to keep track of doses.",
+      "map": {
+        "sections": [
+          {
+            "id": "medicine-filters",
+            "title": "Find a medicine",
+            "intent": "Narrow the list by state, pet and how often it is given.",
+            "actions": [],
+            "links": [
+              "medicine-new"
+            ]
+          },
+          {
+            "id": "medicine-list",
+            "title": "Medicines",
+            "intent": "See each pet's active and finished medicines with dose and frequency, and open one.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "pet.name",
+                "name",
+                "dose",
+                "frequency",
+                "startsOn",
+                "endsOn",
+                "finishedAt"
+              ],
+              "filter": "medicines for the pets this person can see, active first, then by start date newest first; narrowed by the state, pet and frequency filters"
+            },
+            "links": [
+              "medicine",
+              "medicine-new"
+            ]
+          },
+          {
+            "id": "no-medicines",
+            "title": "No medicines yet",
+            "intent": "When nothing matches, explain there are no medicines and invite adding the first one.",
+            "links": [
+              "medicine-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "medicine-new",
+      "surface": "app",
+      "path": "/app/medicines/new",
+      "title": "Add medicine",
+      "kind": "form",
+      "entity": "Medicine",
+      "about": "Create a medicine: pet, name, dose, how often, start and end dates, notes",
+      "lead": "Record a medicine or treatment",
+      "map": {
+        "sections": [
+          {
+            "id": "which-medicine",
+            "title": "Pet and medicine",
+            "intent": "Choose the pet and name the medicine with its dose.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "pet",
+                "name",
+                "dose"
+              ]
+            }
+          },
+          {
+            "id": "schedule",
+            "title": "How often and when",
+            "intent": "Say how often it is given and when the course starts and ends.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "frequency",
+                "startsOn",
+                "endsOn"
+              ]
+            }
+          },
+          {
+            "id": "medicine-notes",
+            "title": "Notes",
+            "intent": "Add any extra instructions, then save the medicine.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "notes"
+              ]
+            },
+            "links": [
+              "medicines"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "medicine",
+      "surface": "app",
+      "path": "/app/medicines/[id]",
+      "title": "Medicine",
+      "kind": "record",
+      "entity": "Medicine",
+      "about": "Medicine details with a Finish course move",
+      "lead": "One medicine and its course",
+      "map": {
+        "sections": [
+          {
+            "id": "medicine-summary",
+            "title": "Medicine",
+            "intent": "Read the medicine's details and finish the course when it is done.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "name",
+                "pet.name",
+                "dose",
+                "frequency",
+                "startsOn",
+                "endsOn",
+                "notes",
+                "finishedAt"
+              ]
+            },
+            "actions": [
+              "medicineFlow.finish"
+            ],
+            "links": [
+              "medicine-edit",
+              "medicines",
+              "pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "medicine-edit",
+      "surface": "app",
+      "path": "/app/medicines/[id]/edit",
+      "title": "Edit medicine",
+      "kind": "form",
+      "entity": "Medicine",
+      "about": "Edit dose, frequency, dates and notes",
+      "lead": "Change this medicine",
+      "map": {
+        "sections": [
+          {
+            "id": "medicine-details",
+            "title": "What they are giving",
+            "intent": "Change the medicine's name and dose, and how often it is given.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "pet.name",
+                "name",
+                "dose",
+                "frequency"
+              ],
+              "filter": "the medicine being edited"
+            },
+            "links": [
+              "medicine"
+            ]
+          },
+          {
+            "id": "medicine-dates-notes",
+            "title": "Dates and notes",
+            "intent": "Adjust when the course starts and ends and update any notes, then save.",
+            "shows": {
+              "entity": "Medicine",
+              "fields": [
+                "startsOn",
+                "endsOn",
+                "notes"
+              ],
+              "filter": "the medicine being edited"
+            },
+            "links": [
+              "medicine",
+              "medicines"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-visits",
+      "surface": "app",
+      "path": "/app/vet-visits",
+      "title": "Vet visits",
+      "kind": "list",
+      "entity": "VetVisit",
+      "about": "Upcoming appointments on a calendar (eventCalendar) with a list of past visits beneath; open a visit or add one",
+      "lead": "Appointments coming up and visits gone by",
+      "empty": "No vet visits yet. Book one in and add it here.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-calendar",
+            "title": "Upcoming appointments",
+            "intent": "See scheduled vet visits on a calendar and open one, or add a new visit.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "reason",
+                "pet.name",
+                "visitAt",
+                "clinic"
+              ],
+              "filter": "scheduled visits from today onward, by date and time"
+            },
+            "actions": [],
+            "links": [
+              "vet-visit",
+              "vet-visit-new"
+            ]
+          },
+          {
+            "id": "past-visits",
+            "title": "Past visits",
+            "intent": "Look back at completed and cancelled visits and open one for its outcome and report.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "reason",
+                "pet.name",
+                "visitAt",
+                "clinic",
+                "cost",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "visits that are completed, cancelled or dated in the past, newest first"
+            },
+            "links": [
+              "vet-visit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-visit-new",
+      "surface": "app",
+      "path": "/app/vet-visits/new",
+      "title": "Add vet visit",
+      "kind": "form",
+      "entity": "VetVisit",
+      "about": "Create a vet visit: pet, reason, date and time, clinic, cost, outcome, report",
+      "lead": "Note an appointment or a past visit",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-when-who",
+            "title": "Who and when",
+            "intent": "Pick the pet, say why they are going and set the date and time of the visit.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "pet",
+                "reason",
+                "visitAt",
+                "clinic"
+              ]
+            }
+          },
+          {
+            "id": "visit-cost-outcome",
+            "title": "Cost, outcome and report",
+            "intent": "Add the cost, what the vet found and an optional report, then save the visit.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "cost",
+                "outcome",
+                "report"
+              ]
+            },
+            "links": [
+              "vet-visits"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-visit",
+      "surface": "app",
+      "path": "/app/vet-visits/[id]",
+      "title": "Vet visit",
+      "kind": "record",
+      "entity": "VetVisit",
+      "about": "Visit details, outcome and report, with Mark completed and Cancel moves",
+      "lead": "One visit to the vet",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-summary",
+            "title": "Visit",
+            "intent": "See which pet is going, why, when and where, and whether the visit is scheduled, completed or cancelled; mark it completed or cancel it.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "reference",
+                "pet.name",
+                "reason",
+                "visitAt",
+                "clinic",
+                "cost",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "the visit being viewed"
+            },
+            "actions": [
+              "complete",
+              "cancel"
+            ],
+            "links": [
+              "vet-visit-edit",
+              "vet-visits",
+              "pet"
+            ]
+          },
+          {
+            "id": "visit-outcome-report",
+            "title": "Outcome and report",
+            "intent": "Read what the vet said and open the attached report.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "outcome",
+                "report"
+              ],
+              "filter": "the visit being viewed"
+            },
+            "links": [
+              "vet-visit-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-visit-edit",
+      "surface": "app",
+      "path": "/app/vet-visits/[id]/edit",
+      "title": "Edit vet visit",
+      "kind": "form",
+      "entity": "VetVisit",
+      "about": "Edit the visit's details, outcome and report",
+      "lead": "Change this visit",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-details",
+            "title": "Visit details",
+            "intent": "Change which pet the visit is for, the reason, the date and time, the clinic and the cost.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "pet.name",
+                "reason",
+                "visitAt",
+                "clinic",
+                "cost"
+              ],
+              "filter": "the visit being edited"
+            }
+          },
+          {
+            "id": "outcome-and-report",
+            "title": "Outcome and report",
+            "intent": "Write down what the vet said and attach or replace the visit report.",
+            "shows": {
+              "entity": "VetVisit",
+              "fields": [
+                "outcome",
+                "report"
+              ],
+              "filter": "the visit being edited"
+            },
+            "links": [
+              "vet-visit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "weights",
+      "surface": "app",
+      "path": "/app/weight",
+      "title": "Weight",
+      "kind": "list",
+      "entity": "WeightEntry",
+      "about": "Weigh-ins newest first with date, weight and note; filter by pet",
+      "lead": "Weigh-ins over time for each pet",
+      "empty": "No weigh-ins yet. Log your pet's weight to see how it changes.",
+      "map": {
+        "sections": [
+          {
+            "id": "weight-filter",
+            "title": "Filter by pet",
+            "intent": "Pick a pet to see only its weigh-ins, or clear the filter to see all pets.",
+            "links": [
+              "weight-new"
+            ]
+          },
+          {
+            "id": "weigh-ins",
+            "title": "Weigh-ins",
+            "intent": "Read weigh-ins newest first and open one to edit it, or add a new weigh-in; when none exist, invite the person to log the first one.",
+            "shows": {
+              "entity": "WeightEntry",
+              "fields": [
+                "measuredOn",
+                "pet.name",
+                "weightKg",
+                "note"
+              ],
+              "filter": "weigh-ins for the pets this person can see, newest first, narrowed by the chosen pet"
+            },
+            "links": [
+              "weight-new",
+              "weight-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "weight-new",
+      "surface": "app",
+      "path": "/app/weight/new",
+      "title": "Log weight",
+      "kind": "form",
+      "entity": "WeightEntry",
+      "about": "Create a weigh-in: pet, date, weight in kg, note",
+      "lead": "Add a weigh-in for a pet",
+      "map": {
+        "sections": [
+          {
+            "id": "weigh-in-form",
+            "title": "Log a weigh-in",
+            "intent": "Choose the pet, the date and the weight in kilograms (above zero), add an optional note, then save.",
+            "shows": {
+              "entity": "WeightEntry",
+              "fields": [
+                "pet.name",
+                "measuredOn",
+                "weightKg",
+                "note"
+              ]
+            },
+            "links": [
+              "weights"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "weight-edit",
+      "surface": "app",
+      "path": "/app/weight/[id]/edit",
+      "title": "Edit weigh-in",
+      "kind": "form",
+      "entity": "WeightEntry",
+      "about": "Edit a weigh-in's date, weight and note",
+      "lead": "Correct this weigh-in",
+      "map": {
+        "sections": [
+          {
+            "id": "weigh-in-details",
+            "title": "Edit weigh-in",
+            "intent": "Correct the date, weight in kg and note of an existing weigh-in, then save.",
+            "shows": {
+              "entity": "WeightEntry",
+              "fields": [
+                "pet.name",
+                "measuredOn",
+                "weightKg",
+                "note"
+              ],
+              "filter": "the weigh-in being edited"
+            },
+            "links": [
+              "weights",
+              "pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shares",
+      "surface": "app",
+      "path": "/app/sharing",
+      "title": "Family sharing",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "PetShare",
+      "about": "Every share: pet, family member email and whether they can update; add or remove shares",
+      "lead": "Who in your family can see and update each pet",
+      "empty": "Nothing shared yet. Share a pet so family can help look after it.",
+      "map": {
+        "sections": [
+          {
+            "id": "all-shares",
+            "title": "Family shares",
+            "intent": "See who each pet is shared with and whether they can update it; add a share or remove one.",
+            "shows": {
+              "entity": "PetShare",
+              "fields": [
+                "pet.name",
+                "memberEmail",
+                "canEdit"
+              ],
+              "filter": "every share on this owner's pets, by pet name"
+            },
+            "links": [
+              "share-new",
+              "share-edit",
+              "pet"
+            ]
+          },
+          {
+            "id": "no-shares",
+            "title": "Nobody has access yet",
+            "intent": "When there are no shares, explain that family can be invited to see and update pets, and offer to add the first share.",
+            "links": [
+              "share-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "share-new",
+      "surface": "app",
+      "path": "/app/sharing/new",
+      "title": "Share a pet",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "PetShare",
+      "about": "Create a share: pet, family member email, can update",
+      "lead": "Let a family member see a pet",
+      "map": {
+        "sections": [
+          {
+            "id": "share-details",
+            "title": "Share a pet",
+            "intent": "Choose a pet, enter the family member's email and decide whether they can update the pet, then save.",
+            "shows": {
+              "entity": "PetShare",
+              "fields": [
+                "pet",
+                "memberEmail",
+                "canEdit"
+              ]
+            },
+            "links": [
+              "shares"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "share-edit",
+      "surface": "app",
+      "path": "/app/sharing/[id]/edit",
+      "title": "Edit sharing",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "PetShare",
+      "about": "Edit whether the family member can update the pet",
+      "lead": "Change what this person may do",
+      "map": {
+        "sections": [
+          {
+            "id": "share-summary",
+            "title": "Who this share is for",
+            "intent": "Show which pet is shared and with which family member so the owner knows what they are changing.",
+            "shows": {
+              "entity": "PetShare",
+              "fields": [
+                "pet.name",
+                "memberEmail",
+                "canEdit"
+              ],
+              "filter": "the share being edited"
+            }
+          },
+          {
+            "id": "share-permission",
+            "title": "Can they update this pet?",
+            "intent": "Owner switches whether the family member can update the pet, then saves.",
+            "shows": {
+              "entity": "PetShare",
+              "fields": [
+                "canEdit"
+              ],
+              "filter": "the share being edited"
+            },
+            "links": [
+              "shares"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "profile",
+      "surface": "app",
+      "path": "/app/profile",
+      "title": "My profile",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "Your name, email, phone, usual vet and emergency phone, with an edit button",
+      "lead": "Your contact details and usual vet",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Read your name, email and phone, and open the edit form.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in owner's own profile"
+            },
+            "links": [
+              "profile-edit"
+            ]
+          },
+          {
+            "id": "your-vet",
+            "title": "Your usual vet",
+            "intent": "See your usual vet and the emergency phone number to call.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "vetName",
+                "vetPhone"
+              ],
+              "filter": "the signed-in owner's own profile"
+            },
+            "links": [
+              "profile-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "profile-edit",
+      "surface": "app",
+      "path": "/app/profile/edit",
+      "title": "Edit my profile",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Edit name, phone, usual vet and vet phone",
+      "lead": "Keep your details and vet up to date",
+      "map": {
+        "sections": [
+          {
+            "id": "about-you",
+            "title": "About you",
+            "intent": "Update your name and phone number.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "displayName",
+                "phone"
+              ],
+              "filter": "the signed-in owner's own profile"
+            }
+          },
+          {
+            "id": "usual-vet",
+            "title": "Your usual vet",
+            "intent": "Update your vet's name and phone, then save or cancel back to your profile.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "vetName",
+                "vetPhone"
+              ],
+              "filter": "the signed-in owner's own profile"
+            },
+            "links": [
+              "profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inbox",
+      "surface": "app",
+      "path": "/app/reminders",
+      "title": "Reminders",
+      "kind": "inbox",
+      "about": "Your in-app reminders: overdue vaccinations and upcoming vet visits or jabs, newest first, mark as read"
+    },
+    {
+      "id": "settings",
+      "surface": "app",
+      "path": "/app/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password and email, turn on two-step sign-in, or close your account.",
+            "actions": []
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "See the devices and browsers signed in to your account and sign out any you don't recognise.",
+            "actions": []
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "app": {
+      "layout": "account",
+      "access": "OWNER|FAMILY_MEMBER",
+      "basePath": "/app",
+      "home": "dashboard",
+      "menu": "app"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER|FAMILY_MEMBER",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        },
+        {
+          "label": "Create account",
+          "page": "sign-up",
+          "icon": "Bone"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "HeartHandshake"
+          },
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "Reminders",
+            "page": "inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "FAMILY_MEMBER": [
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "Reminders",
+            "page": "inbox",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawPal Care"
+  },
+  "menus": {
+    "app": [
+      {
+        "label": "Care",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "My pets",
+            "page": "pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Vaccinations",
+            "page": "vaccinations",
+            "icon": "Syringe",
+            "badge": {
+              "entity": "Vaccination",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Medicines",
+            "page": "medicines",
+            "icon": "Pill"
+          },
+          {
+            "label": "Vet visits",
+            "page": "vet-visits",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Weight",
+            "page": "weights",
+            "icon": "Scale"
+          },
+          {
+            "label": "Family sharing",
+            "page": "shares",
+            "icon": "Users",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "OwnerProfile": {
+        "name": "Owner",
+        "plural": "Owners",
+        "icon": "HeartHandshake"
+      },
+      "Pet": {
+        "name": "Pet",
+        "plural": "Pets",
+        "icon": "PawPrint"
+      },
+      "WeightEntry": {
+        "name": "Weigh-in",
+        "plural": "Weigh-ins",
+        "icon": "Scale"
+      },
+      "PetShare": {
+        "name": "Family share",
+        "plural": "Family sharing",
+        "icon": "Users"
+      },
+      "Vaccination": {
+        "name": "Vaccination",
+        "plural": "Vaccinations",
+        "icon": "Syringe"
+      },
+      "Medicine": {
+        "name": "Medicine",
+        "plural": "Medicines",
+        "icon": "Pill"
+      },
+      "VetVisit": {
+        "name": "Vet visit",
+        "plural": "Vet visits",
+        "icon": "Stethoscope"
+      }
+    },
+    "states": {
+      "vaccinationFlow": {
+        "DUE": {
+          "text": "Due",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "icon": "AlarmClock"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      },
+      "vetVisitFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CalendarX"
+        }
+      },
+      "medicineFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "primary",
+          "icon": "Pill"
+        },
+        "FINISHED": {
+          "text": "Finished",
+          "tone": "muted",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Pet.species": {
+        "DOG": {
+          "text": "Dog",
+          "icon": "Dog"
+        },
+        "CAT": {
+          "text": "Cat",
+          "icon": "Cat"
+        }
+      },
+      "Medicine.frequency": {
+        "DAILY": {
+          "text": "Daily"
+        },
+        "TWICE_A_DAY": {
+          "text": "Twice a day"
+        },
+        "WEEKLY": {
+          "text": "Weekly"
+        },
+        "MONTHLY": {
+          "text": "Monthly"
+        },
+        "AS_NEEDED": {
+          "text": "As needed"
+        }
+      }
+    },
+    "fields": {
+      "Pet.currentWeightKg": "Current weight (kg)",
+      "Pet.photo": "Picture"
+    },
+    "formats": {
+      "Pet.photo": {
+        "image": {
+          "size": "md",
+          "shape": "circle"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "dashboard",
+      "FAMILY_MEMBER": "pets"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "OwnerProfile": {
+      "api": {
+        "list": "OWNER|FAMILY_MEMBER",
+        "detail": "OWNER|FAMILY_MEMBER",
+        "update": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone",
+          "vetName"
+        ],
+        "form": [
+          "displayName",
+          "phone",
+          "vetName",
+          "vetPhone"
+        ]
+      }
+    },
+    "Pet": {
+      "api": {
+        "list": "OWNER|FAMILY_MEMBER",
+        "detail": "OWNER|FAMILY_MEMBER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "species",
+          "breed",
+          "birthDate",
+          "currentWeightKg"
+        ],
+        "form": [
+          "name",
+          "photo",
+          "species",
+          "breed",
+          "birthDate",
+          "sex",
+          "microchip",
+          "allergies"
+        ],
+        "search": [
+          "name",
+          "breed"
+        ],
+        "filters": {
+          "speciesFilter": {
+            "field": "species",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "weights": [
+            "measuredOn",
+            "weightKg",
+            "note"
+          ],
+          "vaccinations": [
+            "vaccine",
+            "dueOn",
+            "givenOn",
+            "state"
+          ],
+          "medicines": [
+            "name",
+            "dose",
+            "frequency",
+            "state"
+          ],
+          "vetVisits": [
+            "reason",
+            "visitAt",
+            "clinic",
+            "state"
+          ],
+          "shares": [
+            "memberEmail",
+            "canEdit"
+          ]
+        }
+      }
+    },
+    "WeightEntry": {
+      "api": {
+        "list": "OWNER|FAMILY_MEMBER",
+        "detail": "OWNER|FAMILY_MEMBER",
+        "create": "OWNER|FAMILY_MEMBER",
+        "update": "OWNER|FAMILY_MEMBER",
+        "delete": "OWNER|FAMILY_MEMBER"
+      },
+      "ui": {
+        "list": [
+          "pet",
+          "measuredOn",
+          "weightKg",
+          "note"
+        ],
+        "form": [
+          "pet",
+          "measuredOn",
+          "weightKg",
+          "note"
+        ],
+        "dateField": "measuredOn"
+      }
+    },
+    "PetShare": {
+      "api": {
+        "list": "OWNER|FAMILY_MEMBER",
+        "detail": "OWNER|FAMILY_MEMBER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "pet",
+          "memberEmail",
+          "canEdit"
+        ],
+        "form": [
+          "pet",
+          "memberEmail",
+          "canEdit"
+        ],
+        "search": [
+          "memberEmail"
+        ]
+      }
+    },
+    "Vaccination": {
+      "api": {
+        "list": "OWNER|FAMILY_MEMBER",
+        "detail": "OWNER|FAMILY_MEMBER",
+        "create": "OWNER|FAMILY_MEMBER",
+        "update": "OWNER|FAMILY_MEMBER",
+        "delete": "OWNER|FAMILY_MEMBER"
+      },
+      "ui": {
+        "list": [
+          "pet",
+          "vaccine",
+          "dueOn",
+          "givenOn",
+          "state"
+        ],
+        "form": [
+          "pet",
+          "vaccine",
+          "dueOn",
+          "givenOn",
+          "vet",
+          "batchNumber",
+          "certificate"
+        ],
+        "search": [
+          "vaccine"
+        ],
+        "dateField": "dueOn"
+      }
+    },
+    "Medicine": {
+      "api": {
+        "list": "OWNER|FAMILY_MEMBER",
+        "detail": "OWNER|FAMILY_MEMBER",
+        "create": "OWNER|FAMILY_MEMBER",
+        "update": "OWNER|FAMILY_MEMBER",
+        "delete": "OWNER|FAMILY_MEMBER"
+      },
+      "ui": {
+        "list": [
+          "pet",
+          "name",
+          "dose",
+          "frequency",
+          "startsOn",
+          "endsOn",
+          "state"
+        ],
+        "form": [
+          "pet",
+          "name",
+          "dose",
+          "frequency",
+          "startsOn",
+          "endsOn",
+          "notes"
+        ],
+        "search": [
+          "name"
+        ],
+        "dateField": "startsOn"
+      }
+    },
+    "VetVisit": {
+      "api": {
+        "list": "OWNER|FAMILY_MEMBER",
+        "detail": "OWNER|FAMILY_MEMBER",
+        "create": "OWNER|FAMILY_MEMBER",
+        "update": "OWNER|FAMILY_MEMBER",
+        "delete": "OWNER|FAMILY_MEMBER"
+      },
+      "ui": {
+        "list": [
+          "pet",
+          "reason",
+          "visitAt",
+          "clinic",
+          "state"
+        ],
+        "form": [
+          "pet",
+          "reason",
+          "visitAt",
+          "clinic",
+          "cost",
+          "outcome",
+          "report"
+        ],
+        "search": [
+          "reason",
+          "clinic"
+        ],
+        "dateField": "visitAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "dashboard",
+    "because": "because owners check what is due for their pets first"
+  }
+}

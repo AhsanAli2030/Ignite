@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "dailyMenuFlow", "label": "Daily menu lifecycle", "subject": "DailyMenu", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "MANAGER", "pre": {"requireFields": ["dishes", "price"]}, "effects": [{"set": {"publishedAt": "$now"}}]},
+  {"action": "close", "label": "Close booking", "from": ["PUBLISHED"], "to": "CLOSED", "roles": "MANAGER", "effects": [{"set": {"closedAt": "$now"}}]}
+]}

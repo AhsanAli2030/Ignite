@@ -1912,11 +1912,13 @@ export function emitAppApi(model: AppModel, d: Diagnostics): EmitFile[] {
     controllers.push(`${e.name}Controller:${kebab(e.name)}.controller`);
   }
   if (model.entities.some((e) => e.ui.public.length)) {
-    push(`${base}/controllers/shop.controller.ts`, shopController(model));
-    controllers.push(`${pascal(model.name)}ShopController:shop.controller`);
+    // the storefront's and the app's own controllers carry a dot in their file names, which an entity's kebab name never has,
+    // so an entity called Shop or App can't land on the same file (apexgarage, 2026-11-26: "shop.controller.ts: emitted twice")
+    push(`${base}/controllers/shop.public.controller.ts`, shopController(model));
+    controllers.push(`${pascal(model.name)}ShopController:shop.public.controller`);
   }
-  push(`${base}/controllers/app.controller.ts`, appController(model));
-  controllers.push(`${pascal(model.name)}AppController:app.controller`);
+  push(`${base}/controllers/app.root.controller.ts`, appController(model));
+  controllers.push(`${pascal(model.name)}AppController:app.root.controller`);
   push(`${base}/${model.name}.module.ts`, moduleFile(model, controllers));
   void lowerFirst;
   void zodForInput;

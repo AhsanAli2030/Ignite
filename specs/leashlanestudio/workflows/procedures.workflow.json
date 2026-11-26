@@ -1,0 +1,21 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookWalk",
+    "label": "Book a walk",
+    "roles": "OWNER",
+    "input": {"dog": {"type": "ref", "entity": "Dog", "required": true, "label": "Dog"}, "walker": {"type": "ref", "entity": "WalkerProfile", "required": true, "label": "Walker"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "durationMinutes": {"type": "int", "required": true, "label": "Length (minutes)"}, "pickupNotes": {"type": "text", "label": "Pick-up notes"}},
+    "steps": [
+      {"find": "WalkerProfile", "id": "$input.walker", "as": "w"},
+      {"assert": {"$w.state": "APPROVED"}, "message": "That walker is not approved yet."},
+      {
+        "create": "Walk",
+        "data": {"dog": "$input.dog", "owner": "$actor.ownerProfile.id", "price": {"mulDiv": ["$w.hourlyRate", "$input.durationMinutes", 60], "round": "halfUp"}, "walker": "$input.walker", "startsAt": "$input.startsAt", "pickupNotes": "$input.pickupNotes", "durationMinutes": "$input.durationMinutes"},
+        "as": "made"
+      },
+      {"create": "Payment", "data": {"walk": "$made.id", "amount": "$made.price", "walker": "$input.walker"}},
+      {"notify": {"to": "$w.user", "title": "New walk request"}}
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Walk requested. Payment is held until the walk is done."}
+  }
+]}

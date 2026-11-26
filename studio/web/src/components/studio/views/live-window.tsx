@@ -25,7 +25,7 @@ import { useChange } from '@/components/studio/thread/change';
 import { useAnswering, useBridge } from '@/components/studio/workspace/bridge';
 import type { Project } from '@/lib/mock/studio/schemas';
 import { buildsSeen } from '@/lib/studio/theater/fold';
-import { LiveFollow, appOf, livePages, needOf, shotsOf, type LivePage, type Need } from '@/lib/studio/theater/live-pages';
+import { LiveFollow, appOf, blockedOf, inAppOf, livePages, needOf, shotsOf, type LivePage, type Need } from '@/lib/studio/theater/live-pages';
 import { roleBook, roleVars, toneOf, type RoleBook } from '@/lib/studio/theater/roles';
 import { cn } from '@/lib/utils';
 import type { BuildStage } from './build-canvas';
@@ -61,6 +61,8 @@ export type LiveWindowState = {
   /** How the run stands at the theater's moment (null before its events are on the page), and whether it is a replay. */
   over: 'running' | 'ready' | 'stopped' | 'failed' | null;
   replay: boolean;
+  /** Why the app can't be started yet, as the build said it (the generator refused the app as a whole), until it answers; else null. */
+  blocked: string | null;
   /** The app's name, for the window's words. */
   name: string;
   /** The project's roles in colour order (the avatars' colours). */
@@ -98,10 +100,16 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   const shots = useMemo(() => (builds ? shotsOf(builds, cut) : NO_PAGES), [builds, count]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
   const app = useMemo(() => (builds ? appOf(builds, cut) : null), [builds, count]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
+  const blocked = useMemo(() => (builds ? blockedOf(builds, cut) : null), [builds, count]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
+  const inApp = useMemo(() => (builds ? inAppOf(builds, cut) : null), [builds, count]);
   const over = th ? th.end.kind : null;
   const plan = th?.spec.screens ?? null;
   const pages = th?.build?.pages;
-  const live = useMemo(() => livePages(shots, pages ?? NO_PAGES, { ended: over === 'ready', plan }), [shots, pages, over, plan]);
+  // (a ready page is live as soon as the app answering has it, before its picture)
+  const appAt = app?.at ?? null;
+  const live = useMemo(() => livePages(shots, pages ?? NO_PAGES, { ended: over === 'ready', plan, inApp, appAt }), [shots, pages, over, plan, inApp, appAt]);
   const brief: Brief | null = stage.brief ?? th?.brief ?? null;
   const book = useMemo(() => roleBook(brief), [brief]);
   const demo = th?.spec.seed?.demo;
@@ -129,8 +137,8 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   }, [pages, plan]);
   return useMemo(() => ({
     webUrl, live: ids, showing: snap.showing, pinned: snap.pinned, pin: follow.pin, logins,
-    pages: live, opening: snap.opening, paused: snap.paused, link, pageOf, over, replay: !!th && th.mode !== 'live', name: project.name, roles: book,
-  }), [webUrl, ids, snap, follow, logins, live, link, pageOf, over, th, project.name, book]);
+    pages: live, opening: snap.opening, paused: snap.paused, link, pageOf, over, replay: !!th && th.mode !== 'live', blocked, name: project.name, roles: book,
+  }), [webUrl, ids, snap, follow, logins, live, link, pageOf, over, th, blocked, project.name, book]);
 }
 
 /* ---------- the window ---------- */
@@ -263,13 +271,14 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
   }, [target, key, opening, up, arrived, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, canSign, failed, silent, srcPath, base, gen]);
 
   // the cover waits for the page at most OPEN_MS, then shows the frame as it is (a page that redirects, an app that never says where it is)
+  // (timed from when that page, in that version, began opening: not again each time the live pages are worked out, as they are at every event of a build)
   const waiting = !!live.showing && live.opening && up !== false;
-  const showingId = live.showing;
+  const showingId = live.showing, aimed = !!target;
   useEffect(() => {
-    if (!showingId || !waiting || !target) return;
+    if (!showingId || !waiting || !aimed) return;
     const t = setTimeout(() => link.shown(showingId), OPEN_MS);
     return () => clearTimeout(t);
-  }, [showingId, key, waiting, target, link]);
+  }, [showingId, key, waiting, aimed, link]);
 
   /* ---- the person moving around in the frame: following waits (a click into it takes the window's focus; a move Studio did not ask for) ---- */
   const landing = useRef(true);
@@ -432,7 +441,7 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
             </div>
           )}
         </div>
-        {state === 'none' && <Waiting name={live.name} over={live.over} replay={live.replay} ready={pagesReady} />}
+        {state === 'none' && <Waiting name={live.name} over={live.over} replay={live.replay} ready={pagesReady} blocked={live.blocked} />}
       </div>
     </section>
   );
@@ -442,7 +451,7 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
  * Before the app runs: a calm sketch of a window, the pages to come. Once pages are ready (the app is not answering yet: it starts after them) it says the app
  * is starting, not that it waits for the first page.
  */
-function Waiting({ name, over, replay, ready }: { name: string; over: LiveWindowState['over']; replay: boolean; ready: number }) {
+function Waiting({ name, over, replay, ready, blocked }: { name: string; over: LiveWindowState['over']; replay: boolean; ready: number; blocked: string | null }) {
   const stopped = !replay && (over === 'stopped' || over === 'failed');
   const pages = `${ready} ${ready === 1 ? 'page is' : 'pages are'}`;
   return (
@@ -452,7 +461,7 @@ function Waiting({ name, over, replay, ready }: { name: string; over: LiveWindow
         <span className="s-lw__sketch-body"><i /><i /><i /><i /></span>
       </div>
       <b>{stopped ? `${name} didn’t start` : ready > 0 ? `${name} is starting` : 'The app starts as soon as the first page is written'}</b>
-      <span>{stopped ? 'The build stopped before the app was running' : ready > 0 ? `${pages} ready: each opens here, live, as soon as the app answers` : 'Then each page opens here, live, the moment it is ready'}</span>
+      <span>{blocked ? `It can’t start yet: ${blocked}` : stopped ? 'The build stopped before the app was running' : ready > 0 ? `${pages} ready: each opens here, live, as soon as the app answers` : 'Then each page opens here, live, the moment it is ready'}</span>
     </div>
   );
 }

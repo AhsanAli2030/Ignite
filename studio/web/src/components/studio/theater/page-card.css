@@ -135,6 +135,26 @@
 }
 .s-pc-chrome__foot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; height: 22px; padding: 0 12px; border-top: 1px solid color-mix(in oklab, var(--sk-border) 80%, transparent); }
 
+/* ready, with too little drawn of it (a recipe): its kind as a page of the app, in the app's colours; a light passing over it while its picture is taken */
+.s-pc-wait { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--sk-bg); overflow: hidden; }
+.s-pc-wait__bar { display: flex; align-items: center; gap: 7px; flex: none; height: 20px; padding: 0 10px; background: color-mix(in oklab, var(--sk-card) 62%, var(--sk-bg)); border-bottom: 1px solid color-mix(in oklab, var(--sk-border) 80%, transparent); }
+.s-pc-wait__bar > b { width: 26px; height: 5px; margin-right: 6px; border-radius: 3px; background: var(--sk-fg); opacity: .85; }
+.s-pc-wait__bar > i { width: 16px; height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--sk-mfg) 42%, transparent); }
+.s-pc-wait__bar > em { width: 26px; height: 9px; margin-left: auto; border-radius: min(4px, var(--sk-radius)); background: var(--sk-pr); }
+.s-pc-wait__page { flex: none; padding: 10px 12px 0; color: var(--sk-fg); }
+.s-pc-wait__page :is(.bg-muted-foreground\/20, .bg-muted-foreground\/10) { background: color-mix(in oklab, var(--sk-mfg) 22%, transparent); }
+.s-pc-wait__page .bg-muted-foreground\/45 { background: color-mix(in oklab, var(--sk-fg) 45%, transparent); }
+.s-pc-wait__page .border-border { border-color: color-mix(in oklab, var(--sk-border) 90%, transparent); }
+.s-pc-wait__words {
+  margin: auto 0 0; padding: 0 12px 9px; font: 500 10.5px/14px var(--font-sans); color: var(--sk-mfg);
+  animation: s-pc-breathe 1.4s var(--ease-in-out) infinite alternate;
+}
+.s-pc-wait[data-snapping]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(102deg, transparent 32%, color-mix(in oklab, var(--sk-fg) 9%, transparent) 50%, transparent 68%) no-repeat; background-size: 260% 100%;
+  animation: s-pc-sheen 2.2s var(--ease-in-out) infinite;
+}
+
 /* ready: its picture from the running app over what was drawn of it, faded in once it has arrived (cover, from its top) */
 .s-pc-shot, .s-pc-shot__under { position: absolute; inset: 0; }
 .s-pc-shot__img {
@@ -270,10 +290,12 @@
 [data-motion="reduce"] .s-pc :is(.s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *) { animation: none !important; }
 [data-motion="reduce"] :is(.s-pc, .s-pc__glow, .s-pc__dots > i, .s-pc-shot__img, .s-pc__line > i) { transition: none !important; }
 [data-motion="reduce"] .s-pc .s-pc-shot__img { transform: none; }
+[data-motion="reduce"] .s-pc .s-pc-wait::after, [data-motion="reduce"] .s-pc .s-pc-wait__words { animation: none !important; }
 [data-motion="reduce"] .s-pc .s-pc__line:not([data-known]) > i { width: 100%; opacity: .5; }
 @media (prefers-reduced-motion: reduce) {
   .s-pc, .s-pc :is(.s-pc-pill, .s-pc__words, .s-pc__line) { animation: s-pc-fade 200ms ease both !important; }
-  .s-pc :is(.s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc__fx) { animation: none !important; }
+  .s-pc .s-pc-wait::after { animation: none !important; }
+  .s-pc :is(.s-pc-wait__words, .s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc__fx) { animation: none !important; }
   .s-pc, .s-pc :is(.s-pc__glow, .s-pc__dots > i, .s-pc-shot__img, .s-pc__line > i) { transition: none !important; }
   .s-pc .s-pc-shot__img { transform: none; }
   .s-pc .s-pc__line:not([data-known]) > i { width: 100%; opacity: .5; }

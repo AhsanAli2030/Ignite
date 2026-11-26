@@ -1,0 +1,18 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookMeal",
+    "label": "Book a meal",
+    "roles": "MEMBER",
+    "input": {"menu": {"type": "ref", "entity": "DailyMenu", "required": true, "label": "Meal"}},
+    "steps": [
+      {"find": "DailyMenu", "id": "$input.menu", "as": "m"},
+      {"assert": {"$m.state": "PUBLISHED"}, "message": "This meal is not open for booking."},
+      {
+        "create": "MealBooking",
+        "data": {"menu": "$input.menu", "price": "$m.price", "member": "$actor.memberProfile.id"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

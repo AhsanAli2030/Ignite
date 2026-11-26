@@ -262,6 +262,12 @@ export type JobEvent =
    */
   | { type: 'build.live' }
   /**
+   * The pages the running app has now as they were written (not "This page is being written."), told after each round that put pages into it and
+   * when it first answers: a ready page is shown live from here on, before its picture. `fresh`: the pages whose version in the app is new in this
+   * round (a page fixed and written again opens anew). Older runs send none: their pages are live once pictured.
+   */
+  | { type: 'build.inapp'; pages: string[]; fresh?: string[] }
+  /**
    * A change's answer to the person, in their words. `needsSpec`: the request needs a change to the data
    * model, which belongs on the Spec page (nothing was changed); `unchanged`: it left the app as it was;
    * `title`: a short name for the change (3–6 words), on its card in the Preview's chat.

@@ -1,0 +1,24 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "placeOrder",
+    "label": "Buy this car",
+    "roles": "CUSTOMER",
+    "input": {"stockItem": {"type": "ref", "entity": "StockItem", "required": true, "label": "Car in stock"}, "quantity": {
+      "type": "int",
+      "required": true,
+      "label": "Units"
+    }},
+    "steps": [
+      {"find": "StockItem", "id": "$input.stockItem", "as": "s"},
+      {"assert": {"$s.quantity": {"gte": "$input.quantity"}}, "message": "Not enough units in stock."},
+      {
+        "create": "Order",
+        "data": {"shop": "$s.shop", "customer": "$actor.customerProfile.id", "quantity": "$input.quantity", "stockItem": "$s.id", "unitPrice": "$s.price"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["SHOP_STAFF"]}, "title": "New order received"}}
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Order placed"}
+  }
+]}

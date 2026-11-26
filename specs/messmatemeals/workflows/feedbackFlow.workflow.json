@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "feedbackFlow", "label": "Feedback lifecycle", "subject": "Feedback", "initial": "NEW", "states": ["NEW", "IN_REVIEW", "RESOLVED"], "final": ["RESOLVED"], "transitions": [
+  {"action": "review", "label": "Start review", "from": ["NEW"], "to": "IN_REVIEW", "roles": "ADMIN", "effects": [{"set": {"inReviewAt": "$now"}}]},
+  {"action": "resolve", "label": "Resolve", "from": ["NEW", "IN_REVIEW"], "to": "RESOLVED", "roles": "ADMIN", "pre": {"requireNote": true}, "effects": [
+    {"set": {"resolvedAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["STUDENT"]}, "title": "Your feedback {subject} was answered", "kind": "feedbacks"}}
+  ]}
+]}

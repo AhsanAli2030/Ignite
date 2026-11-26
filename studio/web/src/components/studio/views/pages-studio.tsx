@@ -524,6 +524,8 @@ type CellProps = {
   tile: BoardTile; i: number; live: boolean; showing: boolean; pinned: boolean; why: string | null; tech: boolean; book: RoleBook;
   /** The app's look the cards' sketches are drawn in, and the picture the card shows (ready, and come Live on the board), if any. */
   design: DesignTokens | null; picture: string | null;
+  /** The running app's pictures are being taken: a ready card still waiting for its own says so. */
+  snapping: boolean;
   /** Named in the thread a moment ago: lit while it comes into view. */
   flash: boolean;
   /** Not shown yet (the board being revealed): drawn, unseen. */
@@ -540,12 +542,12 @@ type CellProps = {
  * A page's place on the board: its card (theater/page-card.tsx), the room over it while one of the crew stands on it (every card of a row then comes down
  * with it: the grid aligns them along their bottoms), and the light of its turning ready (on a frame of its own: the card's arrival is never played again).
  */
-function Cell({ tile, i, live, showing, pinned, why, tech, book, design, picture, flash, wait, just, room, reduced, onPress }: CellProps) {
+function Cell({ tile, i, live, showing, pinned, why, tech, book, design, picture, snapping, flash, wait, just, room, reduced, onPress }: CellProps) {
   return (
     <li className="s-ps-cell" data-wait={wait || undefined} data-room={room || undefined}>
       <div className="s-ps-cell__card" data-just={just || undefined}>
         <PageCard
-          tile={tile} design={design} picture={picture} i={i} live={live} showing={showing} pinned={pinned} why={why} tech={tech} book={book} flash={flash}
+          tile={tile} design={design} picture={picture} snapping={snapping} i={i} live={live} showing={showing} pinned={pinned} why={why} tech={tech} book={book} flash={flash}
           reduced={reduced} onPress={onPress}
         />
       </div>
@@ -711,20 +713,27 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
   const b = shown?.board ?? real;
   const tiles = useMemo(() => b?.areas.flatMap((a) => a.tiles) ?? [], [b]);
   const wait = shown?.wait ?? NO_KEYS;
-  // the pages that run in the app, as the board shows them: each comes Live at its own moment, one after another (the ones pictured meanwhile, or all of them
-  // at the end, never at once), from when it was pictured, or shown ready
-  const shotAt = th?.m.shotAt, released = intro?.released, endAt = intro?.end ?? null;
+  // the pages that run in the app, as the board shows them: each comes Live at its own moment, one after another (the ones that came live meanwhile, or all of
+  // them at the end, never at once), from when it came live in the window (the app had it, or it was pictured), or shown ready
+  const shotAt = th?.m.shotAt, released = intro?.released, endAt = intro?.end ?? null, t0 = th?.ev.t0 ?? 0;
   const liveAt = useMemo(() => {
-    const base = (id: string) => Math.max(shotAt?.[id] ?? endAt ?? 0, released?.[id] ?? 0);
+    const since = new Map(live.pages.filter((p) => p.follow).map((p) => [p.id, Math.max(0, p.at - t0)]));
+    const base = (id: string) => Math.max(since.get(id) ?? shotAt?.[id] ?? endAt ?? 0, released?.[id] ?? 0);
     const at = new Map<string, number>();
     let last = Number.NEGATIVE_INFINITY;
     for (const id of [...live.live].sort((a, b) => base(a) - base(b))) { last = Math.max(base(id), last + LIVE_STEP); at.set(id, last); }
     return at;
-  }, [live.live, shotAt, released, endAt]);
+  }, [live.live, live.pages, t0, shotAt, released, endAt]);
   const isLive = (id: string) => live.live.has(id) && (liveAt.get(id) ?? 0) <= t;
   // the picture a card shows: its page's once it is ready and has come Live on the board (the cascade flips each card to its picture in turn); a page
   // pictured that can't be opened in the window (no address of its own), at once
   const pictureOf = (x: BoardTile, on: boolean) => (x.shot && x.phase === 'ready' && (on || !live.live.has(x.id)) ? x.shot : null);
+  // the pictures are being taken: the app answers and the build's last pictures are not all in (`late.done`, or a `done` with none to follow)
+  const lastEvents = th?.ev.builds[th.ev.builds.length - 1]?.events, lastCount = lastEvents?.length ?? 0;
+  const picturesIn = useMemo(() => !lastEvents || lastEvents.some((e) => e.type === 'late.done' || (e.type === 'done' && (!e.ok || !e.late))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the events change by being added to
+    [lastEvents, lastCount]);
+  const snapping = !!live.webUrl && !picturesIn;
 
   // a press on a tile: a live one is shown in the window (pressed again, the window follows the build); any other says why it can't be, for a moment
   const [why, setWhy] = useState<{ id: string; text: string } | null>(null);
@@ -734,7 +743,7 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
   const onPress = useCallback((x: BoardTile, isLive: boolean) => {
     const l = liveRef.current;
     if (isLive) { l.pin(l.pinned === x.id ? null : x.id); return; }
-    const text = x.chrome ? 'Shared by every page of this area' : x.phase === 'ready' && !l.webUrl ? 'Ready · the app starts once the pages are' : WHY[x.phase];
+    const text = x.chrome ? 'Shared by every page of this area' : x.phase === 'ready' && !l.webUrl ? 'Ready · it opens here as soon as the app answers' : WHY[x.phase];
     setWhy({ id: x.id, text });
   }, []);
 
@@ -837,7 +846,7 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
                     return (
                       <Cell
                         key={x.key} tile={x} i={shown ? 0 : n++} live={on} showing={live.showing === x.id} pinned={live.pinned === x.id}
-                        why={why?.id === x.id ? why.text : null} tech={tech} book={book} design={drawn} picture={pictureOf(x, on)} flash={lit === x.id} wait={wait.has(x.key)}
+                        why={why?.id === x.id ? why.text : null} tech={tech} book={book} design={drawn} picture={pictureOf(x, on)} snapping={snapping} flash={lit === x.id} wait={wait.has(x.key)}
                         just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={standing.has(x.key)} reduced={reduced} onPress={onPress}
                       />
                     );

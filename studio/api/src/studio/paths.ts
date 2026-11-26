@@ -24,6 +24,8 @@ export const BUILDER_ENTRY = path.join(BUILDER_DIR, 'src', 'builder.ts');
 export const PAGES_ENTRY = path.join(BUILDER_DIR, 'src', 'pages-run.ts');
 export const INTERVIEWER_ENTRY = path.join(BUILDER_DIR, 'src', 'interviewer.ts');
 export const SNAP_ENTRY = path.join(BUILDER_DIR, 'src', 'snap.ts');
+/** A generated app's API as a preview runs it: under Bun, started again as its source changes (preview-api.ts). */
+export const PREVIEW_API_ENTRY = path.join(REPO, 'studio', 'api', 'src', 'studio', 'preview-api.ts');
 export const SPEC_ENTRY = path.join(BUILDER_DIR, 'src', 'spec-run.ts');
 export const NAMER_ENTRY = path.join(BUILDER_DIR, 'src', 'namer.ts');
 export const FIRST_READ_ENTRY = path.join(BUILDER_DIR, 'src', 'first-read.ts');
