@@ -1,0 +1,1398 @@
+{
+  "pages": [
+    {
+      "id": "shop-home",
+      "surface": "entry",
+      "path": "/",
+      "title": "Potting Bench",
+      "kind": "home",
+      "entity": "Plant",
+      "about": "Public page showing the plants on sale with photo, price and a sold-out mark, with sign in and sign up buttons",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "welcome",
+            "title": "Fresh plants for pickup",
+            "intent": "Introduce the nursery and invite visitors to sign in or create an account to order.",
+            "links": [
+              "sign-in",
+              "join"
+            ]
+          },
+          {
+            "id": "plants-on-sale",
+            "title": "Plants on sale",
+            "intent": "Let visitors look over the plants on sale and see which are sold out.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "photo",
+                "name",
+                "category",
+                "potSize",
+                "price",
+                "stock"
+              ],
+              "filter": "active plants, sold-out ones marked as sold out"
+            },
+            "links": [
+              "sign-in",
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; link to create a customer account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Potting Bench",
+            "intent": "A returning customer, staff member or owner enters email and password to reach their orders or the desk.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "email"
+              ]
+            },
+            "links": [
+              "join",
+              "shop-home"
+            ]
+          },
+          {
+            "id": "new-customer",
+            "title": "New here?",
+            "intent": "A first-time customer is pointed to create a customer account to order plants.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customer sign-up: full name, email, phone, password",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "A new customer enters their name, email and optional phone to create a customer account.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          {
+            "id": "choose-password",
+            "title": "Choose a password",
+            "intent": "The customer sets a password and submits to create the account, then lands on the plant list.",
+            "links": [
+              "plants"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "A person who already has an account goes to sign in instead.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plants",
+      "surface": "shop",
+      "path": "/shop/plants",
+      "title": "Plants",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Plant",
+      "about": "Browse plants on sale as cards with photo, price and stock; sold-out plants marked; filter by category and pot size, search by name",
+      "lead": "Everything growing at the nursery, ready to order for pickup",
+      "empty": "No plants are on sale right now. Check back soon.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-plants",
+            "title": "Find a plant",
+            "intent": "Narrow the plants by searching by name and filtering by category and pot size.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "name",
+                "category",
+                "potSize"
+              ],
+              "filter": "search by name; filter by category and pot size"
+            }
+          },
+          {
+            "id": "plant-cards",
+            "title": "Plants on sale",
+            "intent": "Browse plant cards, see price and stock, spot sold-out plants, and open one.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "photo",
+                "name",
+                "price",
+                "stock",
+                "potSize",
+                "category"
+              ],
+              "filter": "active plants, sold-out ones marked as sold out, by name"
+            },
+            "links": [
+              "plant",
+              "order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plant",
+      "surface": "shop",
+      "path": "/shop/plants/[id]",
+      "title": "Plant",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Plant",
+      "about": "One plant with photo, description, pot size, price and how many are in stock",
+      "lead": "What this plant is, what it costs and whether we have it",
+      "map": {
+        "sections": [
+          {
+            "id": "plant-summary",
+            "title": "Plant",
+            "intent": "See the plant's photo, name, price and whether it is in stock or sold out.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "photo",
+                "name",
+                "species",
+                "category",
+                "potSize",
+                "price",
+                "stock"
+              ],
+              "filter": "this plant"
+            },
+            "links": [
+              "order-new",
+              "plants"
+            ]
+          },
+          {
+            "id": "plant-about",
+            "title": "About this plant",
+            "intent": "Read the description and pot size before deciding to order.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "description",
+                "potSize",
+                "category",
+                "species"
+              ],
+              "filter": "this plant"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-new",
+      "surface": "shop",
+      "path": "/shop/orders/new",
+      "title": "New order",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Choose plants and quantities (capped at stock, sold-out plants unavailable), pick a pickup date, add a note, and place the order",
+      "lead": "Pick your plants and the day you'll collect them",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "choose-plants",
+            "title": "Choose your plants",
+            "intent": "Pick plants on sale and set a quantity for each, capped at stock; sold-out plants are shown but can't be chosen.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "plant.name",
+                "plant.photo",
+                "plant.price",
+                "plant.stock",
+                "quantity"
+              ],
+              "filter": "active plants on sale; sold-out ones marked and unavailable"
+            },
+            "links": [
+              "plants",
+              "plant"
+            ]
+          },
+          {
+            "id": "pickup-details",
+            "title": "Pickup details",
+            "intent": "Choose the pickup date and add an optional note for the nursery.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "pickupDate",
+                "note"
+              ]
+            }
+          },
+          {
+            "id": "review-and-place",
+            "title": "Review and place order",
+            "intent": "Check the chosen lines and total, then place the order.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "plant.name",
+                "quantity",
+                "plant.price"
+              ],
+              "filter": "lines chosen in this order"
+            },
+            "links": [
+              "my-orders",
+              "my-order"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "shop",
+      "path": "/shop/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's orders with pickup date, total and current step so they can see when each is ready",
+      "lead": "Your orders and when each one is ready to collect",
+      "empty": "You haven't ordered yet. Browse the plants and place your first order.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-orders-list",
+            "title": "My orders",
+            "intent": "See each order with pickup date, total and current step to know when it is ready; open one for details.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "pickupDate",
+                "total",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "this customer's orders, newest pickup date first"
+            },
+            "links": [
+              "my-order",
+              "order-new"
+            ]
+          },
+          {
+            "id": "my-orders-empty",
+            "title": "No orders yet",
+            "intent": "When the customer has no orders, invite them to browse plants and place the first one.",
+            "links": [
+              "plants",
+              "order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order",
+      "surface": "shop",
+      "path": "/shop/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its lines, total, step tracker and a cancel button while it is placed or being picked",
+      "lead": "Where your order is, from placed to ready for pickup",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the order number, pickup date, note, total and where the order is now.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "pickupDate",
+                "note",
+                "total",
+                "createdAt"
+              ],
+              "filter": "this customer's order"
+            },
+            "links": [
+              "my-orders"
+            ]
+          },
+          {
+            "id": "order-progress",
+            "title": "Where your order is",
+            "intent": "Follow the order through placed, picking, potting, ready and collected, and see when each step happened.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "pickingAt",
+                "pottingAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this order"
+            },
+            "actions": [
+              "cancel"
+            ]
+          },
+          {
+            "id": "order-lines",
+            "title": "Plants in this order",
+            "intent": "Check which plants and how many were ordered, with price and amount.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "plant.name",
+                "quantity",
+                "unitPrice",
+                "amount"
+              ],
+              "filter": "lines of this order"
+            },
+            "links": [
+              "plant"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-notifications",
+      "surface": "shop",
+      "path": "/shop/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Messages when an order is being picked, potted or ready for pickup"
+    },
+    {
+      "id": "my-profile",
+      "surface": "shop",
+      "path": "/shop/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit name and phone; accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your contact details and sign-in settings"
+    },
+    {
+      "id": "order-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Order queue",
+      "roles": "STAFF|OWNER",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Board of orders in columns Placed, Picking, Potting and Ready, sorted by pickup date, with step buttons on each card",
+      "lead": "Orders to pick and pot, by step",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "board",
+            "title": "Orders on the board",
+            "intent": "See orders in columns Placed, Picking, Potting and Ready, sorted by pickup date, and move each card to its next step.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "note"
+              ],
+              "filter": "orders not collected or cancelled, grouped by step (Placed, Picking, Potting, Ready), by pickup date"
+            },
+            "actions": [
+              "orderFlow.startPicking",
+              "orderFlow.startPotting",
+              "orderFlow.markReady",
+              "orderFlow.collect",
+              "orderFlow.cancel"
+            ],
+            "links": [
+              "order",
+              "orders"
+            ]
+          },
+          {
+            "id": "to-pick",
+            "title": "What to pick",
+            "intent": "Look over the lines still to pick and open the stock tools when a plant runs short.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "order.reference",
+                "plant.name",
+                "quantity",
+                "order.pickupDate"
+              ],
+              "filter": "lines of orders that are placed or being picked, by pickup date"
+            },
+            "links": [
+              "order-lines",
+              "desk-plants",
+              "stock-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "week",
+      "surface": "desk",
+      "path": "/desk/week",
+      "title": "This week",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "The week's orders placed and collected with value, pickups due, best-selling plants and plants below five in stock",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "week-at-a-glance",
+            "title": "This week's orders",
+            "intent": "See how many orders were placed and collected this week and their value.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "collectedAt"
+              ],
+              "filter": "orders placed or collected this week, newest first"
+            },
+            "links": [
+              "orders",
+              "order"
+            ]
+          },
+          {
+            "id": "pickups-due",
+            "title": "Pickups due",
+            "intent": "Check which orders are due for pickup soon and whether they are ready.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "readyAt",
+                "total"
+              ],
+              "filter": "open orders (not collected or cancelled) with pickup date this week, by pickup date"
+            },
+            "links": [
+              "order",
+              "order-board"
+            ]
+          },
+          {
+            "id": "best-sellers",
+            "title": "Best-selling plants",
+            "intent": "See which plants sold the most this week.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "plant.name",
+                "quantity",
+                "amount"
+              ],
+              "filter": "lines of this week's orders grouped by plant, highest quantity first"
+            },
+            "links": [
+              "plant"
+            ]
+          },
+          {
+            "id": "low-stock",
+            "title": "Plants below five in stock",
+            "intent": "Spot plants running low so stock can be topped up.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "name",
+                "category",
+                "potSize",
+                "stock"
+              ],
+              "filter": "active plants with stock below five, lowest first"
+            },
+            "links": [
+              "desk-plant",
+              "desk-plants"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "Orders",
+      "roles": "STAFF|OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order, filter by step and pickup date, search by number or customer",
+      "lead": "All customer orders",
+      "empty": "No orders yet. They appear here when customers place them."
+    },
+    {
+      "id": "order",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "roles": "STAFF|OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with customer, lines to pick, total, history and the step buttons",
+      "lead": "What to pick and where this order stands"
+    },
+    {
+      "id": "order-lines",
+      "surface": "desk",
+      "path": "/desk/order-lines",
+      "title": "Order lines",
+      "roles": "STAFF|OWNER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "What to pick: every line with plant, quantity and its order, filter by plant",
+      "lead": "Plants to pick for each order",
+      "empty": "Nothing to pick yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "desk",
+      "path": "/desk/order-lines/[id]",
+      "title": "Order line",
+      "roles": "STAFF|OWNER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One line with plant, quantity, unit price, amount and a link to its order",
+      "lead": "One plant and quantity within an order"
+    },
+    {
+      "id": "desk-plants",
+      "surface": "desk",
+      "path": "/desk/plants",
+      "title": "Stock",
+      "roles": "STAFF|OWNER",
+      "kind": "list",
+      "entity": "Plant",
+      "about": "All plants with price and stock count; low stock flagged; staff can adjust stock, owner can add a plant",
+      "lead": "Every plant and how many we have",
+      "empty": "No plants yet. The owner can add the first one."
+    },
+    {
+      "id": "desk-plant",
+      "surface": "desk",
+      "path": "/desk/plants/[id]",
+      "title": "Plant",
+      "roles": "STAFF|OWNER",
+      "kind": "record",
+      "entity": "Plant",
+      "about": "One plant with photo, price, stock, an Adjust stock button and its adjustment history",
+      "lead": "Price, stock and every change to this plant's count"
+    },
+    {
+      "id": "plant-new",
+      "surface": "desk",
+      "path": "/desk/plants/new",
+      "title": "Add a plant",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Plant",
+      "about": "Create a plant: name, species, category, pot size, price, photo, description, on sale",
+      "lead": "Add a plant to the shop"
+    },
+    {
+      "id": "plant-edit",
+      "surface": "desk",
+      "path": "/desk/plants/[id]/edit",
+      "title": "Edit plant",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Plant",
+      "about": "Change a plant's details, price or whether it is on sale",
+      "lead": "Update this plant"
+    },
+    {
+      "id": "stock-log",
+      "surface": "desk",
+      "path": "/desk/stock",
+      "title": "Stock log",
+      "roles": "STAFF|OWNER",
+      "kind": "list",
+      "entity": "StockAdjustment",
+      "about": "Every stock change with plant, amount, reason and time; filter by reason",
+      "lead": "Every change to a plant's stock count and why",
+      "empty": "No stock changes recorded yet."
+    },
+    {
+      "id": "stock-entry",
+      "surface": "desk",
+      "path": "/desk/stock/[id]",
+      "title": "Stock adjustment",
+      "roles": "STAFF|OWNER",
+      "kind": "record",
+      "entity": "StockAdjustment",
+      "about": "One adjustment with plant, change, reason, note and time",
+      "lead": "One change to a plant's stock"
+    },
+    {
+      "id": "stock-new",
+      "surface": "desk",
+      "path": "/desk/stock/new",
+      "title": "Record stock change",
+      "roles": "STAFF|OWNER",
+      "kind": "form",
+      "entity": "StockAdjustment",
+      "about": "Pick a plant, enter the change (+ or -), a reason and an optional note",
+      "lead": "Log a delivery, a damaged plant or a correction"
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers who have signed up, search by name or email",
+      "lead": "Everyone who orders from the nursery",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with contact details and their orders",
+      "lead": "Who they are and what they have ordered"
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "roles": "STAFF|OWNER",
+      "kind": "dashboard",
+      "about": "Best sellers by quantity ordered and plants below five in stock; owner also sees weekly orders placed, collected and value",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "best-sellers",
+            "title": "Best sellers",
+            "intent": "See which plants have the most quantity ordered.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "plant.name",
+                "quantity"
+              ],
+              "filter": "lines of orders not cancelled, grouped by plant, highest quantity first"
+            },
+            "links": [
+              "desk-plant"
+            ]
+          },
+          {
+            "id": "low-stock",
+            "title": "Plants below five in stock",
+            "intent": "Find plants running low and go adjust their stock.",
+            "shows": {
+              "entity": "Plant",
+              "fields": [
+                "name",
+                "category",
+                "potSize",
+                "stock"
+              ],
+              "filter": "active plants with stock below five, lowest first"
+            },
+            "actions": [
+              "adjustStock"
+            ],
+            "links": [
+              "desk-plant",
+              "stock-new"
+            ]
+          },
+          {
+            "id": "weekly-orders",
+            "title": "This week's orders (owner)",
+            "intent": "Owner reviews orders placed, collected and their value this week.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupDate",
+                "total",
+                "collectedAt"
+              ],
+              "filter": "orders placed or collected this week; shown to the owner only"
+            },
+            "links": [
+              "week",
+              "orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "userAdmin: staff accounts and invitations, with roles",
+      "lead": "Invite nursery staff and manage accounts",
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Staff accounts",
+            "intent": "See everyone with staff or owner access and change their roles or remove access.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ],
+              "filter": "people with accounts"
+            }
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "Invite a new staff member by email with a role and see pending invitations."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "STAFF|OWNER",
+      "kind": "inbox",
+      "about": "New orders placed and other things that need attention"
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your settings",
+      "roles": "STAFF|OWNER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in and account settings",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Staff or owner changes their password, email and two-step sign-in, or closes their account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of devices you don't recognize."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "shop-home"
+    },
+    "shop": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/shop",
+      "home": "plants",
+      "menu": "shop"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "STAFF|OWNER",
+      "basePath": "/desk",
+      "home": "order-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "CUSTOMER",
+      "page": "shop-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to order",
+          "page": "sign-in",
+          "icon": "Sprout"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [],
+        "STAFF": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "KeyRound"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Potting Bench",
+    "about": "A small plant nursery. Order online, collect in person."
+  },
+  "menus": {
+    "shop": [
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Plants",
+            "page": "plants",
+            "icon": "Leaf"
+          },
+          {
+            "label": "New order",
+            "page": "order-new",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "READY"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "shop-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Order queue",
+            "page": "order-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "All orders",
+            "page": "orders",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "What to pick",
+            "page": "order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Nursery",
+        "items": [
+          {
+            "label": "Stock",
+            "page": "desk-plants",
+            "icon": "Sprout"
+          },
+          {
+            "label": "Stock log",
+            "page": "stock-log",
+            "icon": "History"
+          },
+          {
+            "label": "Record stock change",
+            "page": "stock-new",
+            "icon": "PackagePlus"
+          }
+        ]
+      },
+      {
+        "label": "Owner",
+        "items": [
+          {
+            "label": "This week",
+            "page": "week",
+            "icon": "CalendarDays",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "BarChart3"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users",
+            "roles": "OWNER"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Plant": {
+        "name": "Plant",
+        "plural": "Plants",
+        "icon": "Leaf"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "ShoppingBasket"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      },
+      "StockAdjustment": {
+        "name": "Stock adjustment",
+        "plural": "Stock log",
+        "icon": "History"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ClipboardCheck"
+        },
+        "PICKING": {
+          "text": "Picking",
+          "tone": "warning",
+          "customerText": "We are picking your order",
+          "icon": "Hand"
+        },
+        "POTTING": {
+          "text": "Potting",
+          "tone": "warning",
+          "customerText": "We are potting your order",
+          "icon": "Shovel"
+        },
+        "READY": {
+          "text": "Ready for pickup",
+          "tone": "success",
+          "customerText": "Ready for pickup",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "enums": {
+      "Plant.potSize": {
+        "POT_9_CM": {
+          "text": "9 cm pot"
+        },
+        "POT_1_L": {
+          "text": "1 L pot"
+        },
+        "POT_3_L": {
+          "text": "3 L pot"
+        },
+        "POT_10_L": {
+          "text": "10 L pot"
+        }
+      },
+      "StockAdjustment.reason": {
+        "DELIVERY": {
+          "text": "Delivery",
+          "icon": "Truck"
+        },
+        "NEW_BATCH_POTTED": {
+          "text": "New batch potted",
+          "icon": "Shovel"
+        },
+        "PICKED_FOR_ORDER": {
+          "text": "Picked for order",
+          "icon": "Hand"
+        },
+        "DAMAGED": {
+          "text": "Damaged",
+          "icon": "TriangleAlert"
+        },
+        "CORRECTION": {
+          "text": "Correction",
+          "icon": "PencilLine"
+        }
+      }
+    },
+    "bands": {
+      "Plant.stock": [
+        {
+          "lt": 1,
+          "text": "Sold out",
+          "tone": "danger"
+        },
+        {
+          "lt": 5,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Plant.potSize": "Pot size",
+      "Plant.active": "On sale",
+      "Order.pickupDate": "Pickup date"
+    },
+    "formats": {
+      "Plant.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CUSTOMER": "plants",
+      "STAFF": "order-board",
+      "OWNER": "week"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "STAFF|OWNER|CUSTOMER",
+        "detail": "STAFF|OWNER|CUSTOMER",
+        "create": "STAFF|OWNER",
+        "update": "STAFF|OWNER|CUSTOMER",
+        "delete": "STAFF|OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "user",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "pickupDate",
+            "total"
+          ]
+        }
+      }
+    },
+    "Plant": {
+      "api": {
+        "list": "STAFF|OWNER|CUSTOMER",
+        "detail": "STAFF|OWNER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "category",
+          "potSize",
+          "price",
+          "stock",
+          "active"
+        ],
+        "form": [
+          "name",
+          "species",
+          "category",
+          "potSize",
+          "price",
+          "photo",
+          "description",
+          "active"
+        ],
+        "search": [
+          "name",
+          "species"
+        ],
+        "public": [
+          "name",
+          "species",
+          "category",
+          "potSize",
+          "price",
+          "photo",
+          "description",
+          "stock"
+        ],
+        "filters": {
+          "categoryFilter": {
+            "field": "category",
+            "op": "in"
+          },
+          "potSizeFilter": {
+            "field": "potSize",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "adjustments": [
+            "change",
+            "reason",
+            "note",
+            "recordedAt"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "STAFF|OWNER|CUSTOMER",
+        "detail": "STAFF|OWNER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "pickupDate",
+          "total",
+          "state"
+        ],
+        "form": [
+          "pickupDate",
+          "note"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "pickupDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "plant",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "STAFF|OWNER",
+        "detail": "STAFF|OWNER",
+        "create": "STAFF|OWNER",
+        "update": "STAFF|OWNER",
+        "delete": "STAFF|OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "plant",
+          "quantity",
+          "amount"
+        ],
+        "form": [
+          "order",
+          "plant",
+          "quantity"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "StockAdjustment": {
+      "api": {
+        "list": "STAFF|OWNER",
+        "detail": "STAFF|OWNER",
+        "create": "STAFF|OWNER",
+        "update": "STAFF|OWNER",
+        "delete": "STAFF|OWNER"
+      },
+      "ui": {
+        "list": [
+          "recordedAt",
+          "plant",
+          "change",
+          "reason",
+          "note"
+        ],
+        "form": [
+          "plant",
+          "change",
+          "reason",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "recordedAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "order-board",
+    "because": "because staff start every morning picking and potting orders there"
+  }
+}

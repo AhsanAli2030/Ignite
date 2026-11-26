@@ -43,7 +43,7 @@ import { authProblem } from './auth.ts';
 import { effort, model as modelFor, modelLabel, modelProblem } from './models.ts';
 import { normalizePhotos, repair } from './autofix.ts';
 import { ChangeShots, type ShotPage } from './change-shots.ts';
-import { OWED_FILE, PageShots, type OwedShots } from './build-shots.ts';
+import { OWED_FILE, PageShots, SHOTS_AT_ONCE, nextShot, type OwedShots } from './build-shots.ts';
 import { Checker, planOnDisk, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
@@ -1048,7 +1048,12 @@ const appLive = {
   started: false,
   up: false,
   failures: 0,
+  /** the pictures being taken (from the app's first answer): the photographer, `shooter` */
   photos: null as PageShots | null,
+  /** the photographer, made once: before the app answers it only signs in (preparePhotos) */
+  shooter: null as PageShots | null,
+  /** its sign-ins were started (preparePhotos, once) */
+  prepared: false,
   /** page id → what it was made of when last photographed (pageSig) */
   seen: new Map<string, string>(),
   /** the generator's own app:gen has run on the live copy: from then on a round that changes only pages is written in process */
@@ -1067,8 +1072,15 @@ const appLive = {
   generatedJson: new Map<string, string>(),
   /** the last write of the app's code (ms): the compile check's verdict is the first pass after it */
   lastCode: 0,
-  /** pictures being taken now (at most PHOTOS_AT_ONCE), by page id */
+  /** pictures being taken now (at most SHOTS_AT_ONCE), by page id */
   shooting: new Set<string>(),
+  /** pages with a picture of some version of them (one never pictured goes before one whose picture is only out of date) */
+  pictured: new Set<string>(),
+  /**
+   * the compilers may run (TypeWatch, the API's check): once the app answers, or once it is given up on. Before that they'd
+   * starve the dev server's own first compile (nest type-checks the API as it starts), which the app's first answer waits for
+   */
+  compilers: false,
   /** page id → pictures that still showed the placeholder for its version now (three, then it waits for a new one) */
   stale: new Map<string, { sig: string; n: number }>(),
   /** `id|sig` of pages with a [param] whose address no picture has shown a link to yet (tried again after the next one) */
@@ -1321,6 +1333,7 @@ async function appLiveRound() {
     appLive.dirty = false;
     appLive.lastCode = Date.now();
     how = `app:gen (${diff.why})`;
+    // (not before the app answers: appUp starts it then, on the code as it is by then)
     checkApi(a);
   }
   appLive.lastFp = fp;
@@ -1335,28 +1348,57 @@ async function appLiveRound() {
   log(`live app: ${how} in ${((Date.now() - t0) / 1000).toFixed(1)} s (planned in ${((t0 - r0) / 1000).toFixed(1)} s) · ${now.real.length} of ${plan.pages.length} pages live`);
   if (!appLive.started) {
     appLive.started = true;
+    // the worker shows the app now (following a Spec it is already running: started when the data was loaded)
     emit({ type: 'build.live' });
-    // the code compiled from now: the end needs its verdict
-    startTypeWatch(a);
+    // its code is compiled once it answers (appUp): the end needs that verdict
     void appUp(a);
+    void preparePhotos(a);
   }
   warmRoutes();
   pumpPhotos();
 }
 
-/** The app the worker starts on build.live, answering: from then on its pages are photographed as they land. */
+/**
+ * The app the worker runs for build.live, answering: from then on its pages are photographed as they land, and its code is
+ * compiled as it is written (TypeWatch, the API's check). Those compilers wait for this answer, or for the app to be given
+ * up on: started with the app, they type-checked beside nest's own first compile and held its answer back a minute.
+ */
 async function appUp(a: Args) {
-  if (!(await waitUp(a.webPort, a.apiPort, 240_000))) {
+  const up = await waitUp(a.webPort, a.apiPort, 240_000);
+  if (abort.signal.aborted) return;
+  letCompilersRun(a);
+  if (!up) {
     log('live app: it did not start; the pages stay sketches until the build is ready');
     return;
   }
   appLive.up = true;
   log('live app: answering');
-  if (appLive.photo && !appLive.halted) {
-    appLive.photos = new PageShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(appLive.shown ?? assemble()), paths: plan.pages.map((p) => p.path) });
-  }
+  if (appLive.photo && !appLive.halted) appLive.photos = shooter(a);
   warmRoutes();
   pumpPhotos();
+}
+
+/** The photographer of the pages, made once: it takes pictures from the app's first answer (appUp), and signs in before that (preparePhotos). */
+function shooter(a: Args): PageShots {
+  appLive.shooter ??= new PageShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(appLive.shown ?? assemble()), paths: plan.pages.map((p) => p.path) });
+  return appLive.shooter;
+}
+
+/**
+ * Everyone the pages are photographed as, signed in as soon as the app's API answers (PageShots.prepare), so the first pictures
+ * don't wait for it. Following a Spec this is called when its data is taken in: the app is already running by then (the worker
+ * started it when the data was loaded) and idle. Otherwise the API answers only after build.live, about when the pictures start.
+ */
+async function preparePhotos(a: Args) {
+  if (!appLive.photo || appLive.prepared || changing) return;
+  appLive.prepared = true;
+  for (const end = Date.now() + 240_000; !(await apiAnswers(a.apiPort)); await nap(1000)) {
+    if (Date.now() > end || appLive.up || appLive.halted || abort.signal.aborted) return;
+  }
+  if (appLive.halted || abort.signal.aborted) return;
+  const m = appLive.shown ?? assemble();
+  shooter(a).prepare(plan.pages.flatMap((p) => shotPageOf(m, p.id) ?? []));
+  log('live app: the people the pages are photographed as are signed in ahead of the pictures');
 }
 
 /** Routes being warmed now, and the addresses waiting for it. */
@@ -1366,12 +1408,14 @@ const warmQueue: string[] = [];
 
 /**
  * Each page the running app shows a new version of, opened once in the background (a plain GET, its body read and
- * dropped): the dev server compiles a route on its first visit, so its picture, the launch and the person's first click
- * don't wait for that. Only while the app answers; a page with a [param] has no one address and is left to its picture.
+ * dropped): the dev server compiles a route on its first visit, so the launch and the person's first click don't wait for
+ * that. Only while the app answers, and only when its pages aren't photographed (STUDIO_LIVE=off): a picture is that first
+ * visit, and a warm-up beside it rendered the same page on the server a second time (2–6 s each on a busy machine, measured),
+ * holding back the pictures of the pages that had just become ready. A page with a [param] has no one address: left alone.
  */
 function warmRoutes() {
   const m = appLive.shown;
-  if (!appLive.up || appLive.halted || abort.signal.aborted || !m) return;
+  if (!appLive.up || appLive.halted || abort.signal.aborted || !m || appLive.photos) return;
   for (const [id, g] of appLive.generatedAt) {
     if (appLive.warmed.get(id) === g.sig) continue;
     appLive.warmed.set(id, g.sig);
@@ -1405,32 +1449,46 @@ function photosOwed(): [string, { sig: string; at: number }][] {
   });
 }
 
-/** Pictures taken at once (each its own browser tab). */
-const PHOTOS_AT_ONCE = 2;
-
 /**
- * The pages the running app shows a new version of, photographed two at a time, a second after they were written (the
- * dev server's reload). A picture still showing the placeholder is dropped and taken again (three tries a version); a
+ * The pages the running app shows a new version of, photographed SHOTS_AT_ONCE at a time, a second after they were written
+ * (the dev server's reload). A picture still showing the placeholder is dropped and taken again (three tries a version); a
  * page whose address needs a record ([id]) waits for a link to one on a page photographed before it.
  */
 function pumpPhotos() {
-  while (appLive.photos && !appLive.closing && !abort.signal.aborted && appLive.shooting.size < PHOTOS_AT_ONCE) {
+  while (appLive.photos && !appLive.closing && !abort.signal.aborted && appLive.shooting.size < SHOTS_AT_ONCE) {
     const before = appLive.shooting.size;
     void shootOne();
     if (appLive.shooting.size === before) break;
   }
 }
 
-/** One picture: the ripest page owed one (none: nothing). Starts the next when it ends. */
+/** The look again at the pictures owed when the next page is a second old (one at a time). */
+let ripeLook: ReturnType<typeof setTimeout> | null = null;
+
+/** One picture: the page owed one that goes next (nextShot: one tab on the routine pages' backlog, the others on the newest ready; none: nothing). Starts the next when it ends. */
 async function shootOne(): Promise<void> {
   const photos = appLive.photos;
   const m = appLive.shown;
   if (!photos || !m) return;
   const owed = photosOwed().filter(([id]) => !appLive.shooting.has(id));
-  const ripe = owed.find(([, g]) => Date.now() - g.at >= 1000);
+  const recipe = (id: string) => pieces.get(pieceKey('page', id))?.by === 'recipe';
+  const pictured = (id: string) => appLive.pictured.has(id);
+  const ripe = nextShot(
+    owed.filter(([, g]) => Date.now() - g.at >= 1000),
+    recipe,
+    pictured,
+    [...appLive.shooting].some((id) => recipe(id) && !pictured(id)),
+  );
   if (!ripe) {
-    // owed, but written less than a second ago (the dev server reloads it): look again shortly
-    if (owed.length && !appLive.shooting.size) setTimeout(pumpPhotos, 400);
+    // owed, but written less than a second ago (the dev server reloads it): looked at again the moment the first is ripe,
+    // whatever else is being photographed (a free tab doesn't wait for a picture to end)
+    if (owed.length && !ripeLook) {
+      const wait = Math.max(50, Math.min(...owed.map(([, g]) => g.at)) + 1000 - Date.now() + 20);
+      ripeLook = setTimeout(() => {
+        ripeLook = null;
+        pumpPhotos();
+      }, wait);
+    }
     return;
   }
   const [id, g] = ripe;
@@ -1449,6 +1507,7 @@ async function shootOne(): Promise<void> {
     const r = await photos.take(shot, { stale: STUB });
     if (r === 'ok') {
       appLive.seen.set(id, g.sig);
+      appLive.pictured.add(id);
       appLive.waiting.clear();
     } else if (r === 'later') appLive.waiting.add(`${id}|${g.sig}`);
     else if (r === 'stale') {
@@ -1462,16 +1521,29 @@ async function shootOne(): Promise<void> {
   }
 }
 
-/** The web app's compiler, kept running from the first live round (TypeWatch): a page's code is compiled as it's written. */
+/** The web app's compiler, kept running from the app's first answer (TypeWatch): a page's code is compiled as it's written. */
 let typeWatch: TypeWatch | null = null;
 process.on('exit', () => typeWatch?.stop());
 
+/** The compilers start (once): the app answers now, or it was given up on (appUp). */
+function letCompilersRun(a: Args) {
+  if (appLive.compilers) return;
+  appLive.compilers = true;
+  startTypeWatch(a);
+  checkApi(a);
+}
+
+/**
+ * The web's compiler from the app's first answer. Below the normal priority unless the launch waits for its pass
+ * (STUDIO_LAUNCH_COMPILE=wait): its first pass takes 45–105 s of a core, right when the pictures start, and the launch only
+ * gives it VERDICT_WAIT_MS (what it hasn't said by then is compiled after `done`).
+ */
 function startTypeWatch(a: Args) {
   if (typeWatch || changing) return;
-  const w = new TypeWatch(ROOT, a.slug, (errors) => onTypePass(a, errors), (line) => log(`live app: ${line}`));
+  const w = new TypeWatch(ROOT, a.slug, (errors) => onTypePass(a, errors), (line) => log(`live app: ${line}`), LAUNCH_WAITS_FOR_COMPILE ? 0 : 10);
   if (!w.start()) return;
   typeWatch = w;
-  log('live app: its code is compiled as it is written (tsc --watch)');
+  log(`live app: its code is compiled as it is written (tsc --watch${LAUNCH_WAITS_FOR_COMPILE ? '' : ', below the pictures'})`);
 }
 
 /** Pieces whose generated code a pass refused and that went to a fixer for it: refused again, the simpler version. */
@@ -1531,9 +1603,9 @@ let apiTried = '';
 /** The API compiling in the background (two at once would share its incremental file). */
 let apiChecking: Promise<void> | null = null;
 
-/** The API's code compiled in the background whenever a round's app:gen changed it. */
+/** The API's code compiled in the background whenever a round's app:gen changed it (from the app's first answer: letCompilersRun). */
 function checkApi(a: Args) {
-  if (apiChecking || changing) return;
+  if (apiChecking || changing || !appLive.compilers) return;
   const stamp = sourceStamp(ROOT, a.slug, 'api');
   if (stamp === apiChecked || stamp === apiTried) return;
   apiTried = stamp;
@@ -1597,8 +1669,8 @@ async function appLiveFinish() {
   const owed = photosOwed();
   const links = appLive.photos?.linksSeen() ?? {};
   // closing a browser mid-navigation took 10 s on a busy machine (2026-11-26): not waited for past half a second (the process
-  // ends soon after, and Playwright closes what it launched as it does)
-  const closing = appLive.photos?.close().catch(() => undefined);
+  // ends soon after, and Playwright closes what it launched as it does). (The photographer, also when it only signed in.)
+  const closing = appLive.shooter?.close().catch(() => undefined);
   appLive.photos = null;
   await Promise.race([closing, nap(500)]);
   if (owed.length) log(`live app: ${owed.length} page${owed.length === 1 ? '' : 's'} not photographed before the launch — taken after it`);
@@ -3225,6 +3297,8 @@ function absorbSpec(a: Args, stage: 'data' | 'end'): void {
   appLive.on = true;
   appLive.photo = (process.env.STUDIO_LIVE ?? 'on').toLowerCase() !== 'off';
   scheduleAppLive();
+  // the app is running already (the worker started it when the data was loaded): its photographer signs in now, while it's idle
+  void preparePhotos(a);
   log(stage === 'data'
     ? 'follow: the data is in the database; the data model, workflows and demo people are taken from disk, every piece checked against them, and the live app starts'
     : 'follow: the spec has ended; the data model, workflows and demo people are taken from disk, every piece checked against them, and the live app starts');
@@ -3537,15 +3611,24 @@ const COMPILE_AFTER = 'compile-after.json';
 
 /**
  * The web code's verdict: the running compiler's (TypeWatch) on the last write, else one compile; the API's only if its
- * code changed since it last compiled clean. A pass that doesn't come within VERDICT_WAIT_MS is left for after the launch.
+ * code changed since it last compiled clean. A pass that doesn't come within VERDICT_WAIT_MS is left for after the launch,
+ * and so is everything when the compilers never started (the live app hadn't answered yet).
  */
 async function compileVerdict(a: Args): Promise<{ errors: string[]; timedOut: string[] }> {
   await apiChecking;
   const apiSame = !!apiChecked && sourceStamp(ROOT, a.slug, 'api') === apiChecked;
+  rmSync(path.join(a.dir, COMPILE_AFTER), { force: true });
+  // a live app that hadn't answered by the end never let its compilers start (appUp): as for a pass that doesn't come in
+  // time, the launch doesn't wait, and what they'd have compiled is compiled after it
+  if (appLive.started && !appLive.compilers && !LAUNCH_WAITS_FOR_COMPILE) {
+    const parts = ['web', ...(apiSame ? [] : ['api'])];
+    writeFileSync(path.join(a.dir, COMPILE_AFTER), JSON.stringify({ slug: a.slug, parts }));
+    log(`type check: the app hadn't answered before the end, so its compilers never ran: the launch doesn't wait, the ${parts.join(' and ')} ${parts.length === 1 ? 'is' : 'are'} compiled after it`);
+    return { errors: [], timedOut: [] };
+  }
   const watching = !!typeWatch?.running;
   const watched = watching ? await typeWatch!.after(appLive.lastCode, LAUNCH_WAITS_FOR_COMPILE ? 120_000 : VERDICT_WAIT_MS) : null;
   const later = !watched && watching && !!typeWatch?.running && !LAUNCH_WAITS_FOR_COMPILE;
-  rmSync(path.join(a.dir, COMPILE_AFTER), { force: true });
   if (later) {
     writeFileSync(path.join(a.dir, COMPILE_AFTER), JSON.stringify({ slug: a.slug, parts: ['web'] }));
     log(`type check: no pass on the last write within ${(VERDICT_WAIT_MS / 1000).toFixed(1)} s (the last finished ${typeWatch?.last ? `in ${((typeWatch.last.endedAt - typeWatch.last.startedAt) / 1000).toFixed(1)} s` : 'never'}): the launch doesn't wait, the web is compiled after it`);
@@ -3698,6 +3781,6 @@ main().catch(async (e) => {
   else if (!abort.signal.aborted) writeStop({ kind: 'crash', message, detail: msg.slice(0, 500) });
   emit({ type: 'error', message, phase: 'manifest' });
   await shots?.close().catch(() => undefined);
-  await appLive.photos?.close().catch(() => undefined);
+  await appLive.shooter?.close().catch(() => undefined);
   process.exit(costStopped() || abort.signal.aborted ? 2 : 1);
 });

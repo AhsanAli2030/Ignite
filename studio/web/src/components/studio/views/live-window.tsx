@@ -171,7 +171,16 @@ const toneVars = (book: RoleBook, role?: string): CSSProperties | undefined => {
   return { '--lw-role': v.line, '--lw-role-chip': v.chip, '--lw-role-ink': v.ink } as CSSProperties;
 };
 
-export function LiveWindow({ live, stage, project, className }: { live: LiveWindowState; stage: BuildStage; project: Project; className?: string }) {
+/** What the window shows, for what is said over it (the Pages Studio's "Your app, live" only while the app answers there). */
+export type WindowShows = 'none' | 'starting' | 'asleep' | 'live';
+
+export function LiveWindow({ live, stage, project, className, ready: pagesReady = 0, onShows }: {
+  live: LiveWindowState; stage: BuildStage; project: Project; className?: string;
+  /** How many pages are ready: before the app answers, the window says it is starting rather than that it waits for the first page. */
+  ready?: number;
+  /** Told what the window shows, as it changes. */
+  onShows?: (s: WindowShows) => void;
+}) {
   void stage;
   const ch = useChange();
   const base = live.webUrl ?? '';
@@ -315,10 +324,13 @@ export function LiveWindow({ live, stage, project, className }: { live: LiveWind
   const shown = visible === base;
   const title = (shown ? here?.title ?? (live.opening ? meta?.title : null) ?? 'This page' : meta?.title) ?? live.name;
   const pinned = live.pinned ? live.pageOf(live.pinned) : null;
-  const state: 'none' | 'starting' | 'asleep' | 'live' = !base ? 'none'
+  const state: WindowShows = !base ? 'none'
     : up === false && (everUp || live.over !== 'running') ? 'asleep'
     : !shown ? 'starting'
     : 'live';
+  const told = useRef(onShows);
+  useLayoutEffect(() => { told.current = onShows; });
+  useEffect(() => { told.current?.(state); }, [state]);
   const coverWords = !live.showing ? null
     : !target ? { title: `Getting ${meta?.title ?? 'the page'} ready…`, line: meta?.state === 'failed' ? 'It didn’t finish: it opens here once it is fixed' : 'It opens here as soon as it is written and checked' }
     : live.opening ? { title: `Opening ${target.title}${need?.kind === 'in' && canSign ? ` as ${roleOf(need.login) || nameOf(need.login)}` : need?.kind === 'out' && canSign && who ? ', signed out' : ''}…`, line: need?.kind === 'in' && canSign && who !== need.login.email ? `Signing in as ${nameOf(need.login)}` : 'Opening it in the running app' }
@@ -420,23 +432,27 @@ export function LiveWindow({ live, stage, project, className }: { live: LiveWind
             </div>
           )}
         </div>
-        {state === 'none' && <Waiting name={live.name} over={live.over} replay={live.replay} />}
+        {state === 'none' && <Waiting name={live.name} over={live.over} replay={live.replay} ready={pagesReady} />}
       </div>
     </section>
   );
 }
 
-/** Before the app runs: a calm sketch of a window, the pages to come. */
-function Waiting({ name, over, replay }: { name: string; over: LiveWindowState['over']; replay: boolean }) {
+/**
+ * Before the app runs: a calm sketch of a window, the pages to come. Once pages are ready (the app is not answering yet: it starts after them) it says the app
+ * is starting, not that it waits for the first page.
+ */
+function Waiting({ name, over, replay, ready }: { name: string; over: LiveWindowState['over']; replay: boolean; ready: number }) {
   const stopped = !replay && (over === 'stopped' || over === 'failed');
+  const pages = `${ready} ${ready === 1 ? 'page is' : 'pages are'}`;
   return (
     <div className="s-lw__none" role="status">
       <div className="s-lw__sketch" aria-hidden="true">
         <span className="s-lw__sketch-bar"><i /><i /><i /></span>
         <span className="s-lw__sketch-body"><i /><i /><i /><i /></span>
       </div>
-      <b>{stopped ? `${name} didn’t start` : 'The app starts as soon as the first page is written'}</b>
-      <span>{stopped ? 'The build stopped before the app was running' : 'Then each page opens here, live, the moment it is ready'}</span>
+      <b>{stopped ? `${name} didn’t start` : ready > 0 ? `${name} is starting` : 'The app starts as soon as the first page is written'}</b>
+      <span>{stopped ? 'The build stopped before the app was running' : ready > 0 ? `${pages} ready: each opens here, live, as soon as the app answers` : 'Then each page opens here, live, the moment it is ready'}</span>
     </div>
   );
 }

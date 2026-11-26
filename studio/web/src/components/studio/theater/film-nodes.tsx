@@ -16,7 +16,7 @@
  * ember for the step and the app's monogram), but for the roles' (lib/studio/theater/roles.ts: the same colour a role has everywhere). Each piece reads its
  * phase from the stage store, as ./nodes.tsx's do, and moves only with the canvas's own `world-*` classes (app/globals.css), which reduced motion stills: a
  * piece the reveal does not time is simply there. Every piece carries `data-key` (its key) and a `data-cinder-perch` with room over it for the character:
- * the app's name, a card's top edge, a module's head.
+ * the app's card's top edge, a person's card's top edge, a module's head.
  */
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import type { Node, NodeProps } from '@xyflow/react';
@@ -186,7 +186,8 @@ function FactTile({ chip: c }: { chip: ReturnType<typeof introChips>[number] }) 
  * and while Studio reads them a line that says so), then, once Studio has a line of its own, what it understood (`intro:line`: the idea shrinks to a small
  * quote over it, its label, then its words streaming in; with no idea, its line alone, as it streams), its chips (`intro:chip:<i>`, pop one after another),
  * each with a small word for what it is ("For", "Field", "Size"), then its story (`intro:story`): today, then with the app, side by side with a soft arrow
- * between (a phone's one under another). Every word whole: the card is as tall as they need (theater/film-world.ts). The name is the character's perch.
+ * between (a phone's one under another). Every word whole: the card is as tall as they need (theater/film-world.ts). The character's perch is the card's top
+ * edge, as a person's card's is: it stands over the card, never on "Step 1 · Your app".
  */
 export const IntroNode = memo(function IntroNode({ data }: NodeProps<Node<IntroData, 'intro'>>) {
   const ph = usePhase('intro');
@@ -209,7 +210,8 @@ export const IntroNode = memo(function IntroNode({ data }: NodeProps<Node<IntroD
       />
       {/* (as tall as its words: its box, theater/film-world.ts's estimate of them, errs toward room to spare) */}
       {/* (a change to its words plays in them: no step of the whole card's surface) */}
-      <article data-key="intro" className={cn('relative flex w-full flex-col overflow-hidden rounded-[28px]', CARD, ph === 'enter' ? 'world-rise world-land' : ph === 'leave' && 'world-leave')} style={{ padding: pad }}>
+      {/* (the character's perch is the card itself: it stands on the card's top edge, over none of its words) */}
+      <article data-key="intro" data-cinder-perch className={cn('relative flex w-full flex-col overflow-hidden rounded-[28px]', CARD, ph === 'enter' ? 'world-rise world-land' : ph === 'leave' && 'world-leave')} style={{ padding: pad }}>
         <Reveal k="intro:name" className="world-fade" base="flex items-center gap-4">
           <span
             aria-hidden
@@ -222,7 +224,6 @@ export const IntroNode = memo(function IntroNode({ data }: NodeProps<Node<IntroD
         </Reveal>
         <Reveal k="intro:name" className="world-type" base="mt-6 w-fit max-w-full">
           <h2
-            data-cinder-perch
             className={cn('m-0 font-bold tracking-[-0.03em] text-[var(--text)]', WRAP, renamed && 'world-type')}
             style={{ fontSize: size, lineHeight: `${size + 8}px` }}
           >
@@ -408,7 +409,7 @@ export const RoleNode = memo(function RoleNode({ data }: NodeProps<Node<RoleData
  * A module's card's head (`module:<key>`): its number, its name typing in (and again when it changes), what it is (fades up at 380 ms), and the people who
  * work in it (pop in from 520 ms, `--pace-chip` apart), every word whole (the head is as tall as they need: theater/film-world.ts `laneHeadH`, by the same widths). While its
  * card's body (`lane:<key>`) is not drawn yet the head is the card, folded: its own hairline strokes on round it; once the body is there it is the card's top.
- * The character's perch.
+ * Folded while Studio writes, a thin light runs along its foot (`s-mod-wait`, views/brief-film.css): its workflows are on their way. The character's perch.
  */
 export const ModuleNode = memo(function ModuleNode({ data, width = 0, height = 0 }: NodeProps<Node<ModuleData, 'module'>>) {
   const ph = usePhase(data.key);
@@ -447,6 +448,8 @@ export const ModuleNode = memo(function ModuleNode({ data, width = 0, height = 0
           {!narrow && people && <div className="ml-8">{people}</div>}
         </div>
         {narrow && people && <div className="mt-5">{people}</div>}
+        {/* folded while Studio writes: a thin light along its foot says its workflows are on their way (views/brief-film.css: only on a canvas that reads) */}
+        {folded && <span aria-hidden className="s-mod-wait" />}
       </header>
       {enter && folded && <DrawBox w={width} h={height} r={24} />}
     </div>

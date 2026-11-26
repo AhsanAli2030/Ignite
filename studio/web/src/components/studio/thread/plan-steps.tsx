@@ -6,12 +6,13 @@
  *   Step 1 of 4 · Reading your idea   ·   Step 2 of 4 · Answer 3 questions   ·   Step 3 of 4 · Writing the plan   ·   Step 4 of 4 · Ready to approve
  * The follow-up is a step of its own only once a follow-up round exists (being written, waiting, or answered: "Step 4 of 5 · Answer 2 more questions"); a read
  * that stopped says where it stopped. Everything is read from the host's state (batch-host.ts `BatchState`): where the interview stands, the run being read and
- * what it is writing, and the rounds asked and answered. Reduced motion: the bar does not glide (Kiln's own).
+ * what it is writing, and the rounds asked and answered. A step back is held a moment before it shows (`useSteady`): a run read again does not make the line
+ * jump back a step and on again. Reduced motion: the bar does not glide (Kiln's own).
  *
  * The line is pinned with `s-plan` (./plan-steps.css): the conversation's follow of what is live (thread.tsx) leaves it out (`data-plan-steps`), and the rail's
  * rest on an open question keeps the question clear of it.
  */
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { StepState } from '@/components/kiln/steps';
 import type { Project } from '@/lib/mock/studio/schemas';
 import type { BatchState } from './batch-host';
@@ -90,10 +91,32 @@ function planOf(b: Pick<BatchState, 'state' | 'run' | 'rounds' | 'answered' | 'r
   }
 }
 
+/** How long a step back waits before the line shows it (`useSteady`). */
+const BACK_MS = 1500;
+const sameLine = (a: PlanLine | null, b: PlanLine | null) => a === b || (!!a && !!b && a.at === b.at && a.of === b.of && a.words === b.words && a.state === b.state && a.filled === b.filled);
+/**
+ * The line as it is shown: what `planLineOf` says, but a step back (an earlier step than the one shown) is held `BACK_MS` first. A run read again (its stream
+ * picked up anew, its questions arriving once more) moves the state back for a moment and on again, and the line and its bar keep still through it instead of
+ * jumping back a step and forward. A step back that lasts shows; one from a step that stopped (Try again), or to one that stops, shows at once.
+ */
+function useSteady(line: PlanLine | null): PlanLine | null {
+  const [shown, setShown] = useState(line);
+  const back = !!line && !!shown && line.at < shown.at && shown.state !== 'stopped' && line.state !== 'stopped';
+  if (!back && !sameLine(line, shown)) setShown(line);   // (derived as it renders: anything but a step back is the line at once)
+  const latest = useRef(line);
+  useEffect(() => { latest.current = line; });
+  useEffect(() => {
+    if (!back) return;
+    const t = setTimeout(() => setShown(latest.current), BACK_MS);
+    return () => clearTimeout(t);
+  }, [back]);
+  return back ? shown : line;
+}
+
 /** The line itself, pinned at the top of the app's conversation while the brief is drafted (see the header). */
 export function PlanSteps({ batch: b, project: p }: { batch: BatchState; project: Project | undefined }) {
   const approved = !!p?.briefApproved || (!!p && p.status !== 'DRAFTING');
-  const line = planLineOf(b, approved);
+  const line = useSteady(planLineOf(b, approved));
   if (!line) return null;
   return (
     <div className="s-plan" data-plan-steps="">

@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "followUpTaskFlow", "label": "Follow-up task lifecycle", "subject": "FollowUpTask", "initial": "OPEN", "states": ["OPEN", "DONE", "DROPPED"], "final": ["DONE", "DROPPED"], "transitions": [
+  {"action": "markDone", "label": "Mark done", "from": ["OPEN"], "to": "DONE", "roles": "PATIENT|DOCTOR|FRONT_DESK", "effects": [{"set": {"doneAt": "$now"}}]},
+  {"action": "drop", "label": "Drop", "from": ["OPEN"], "to": "DROPPED", "roles": "DOCTOR", "pre": {"requireNote": true}, "effects": [{"set": {"droppedAt": "$now", "stateNote": "$note"}}]}
+]}

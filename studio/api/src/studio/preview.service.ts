@@ -5,7 +5,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
 import { alive, killGroup, listening, spawnGroup, waitHttp } from './proc';
 
-type Preview = { slug: string; pid: number; webPort: number; apiPort: number; startedAt: number; lastSeen: number };
+/** `welcomed`: its home page photographed and its pages warmed since it started (welcome). */
+type Preview = { slug: string; pid: number; webPort: number; apiPort: number; startedAt: number; lastSeen: number; welcomed?: boolean };
 
 const IDLE_MS = 30 * 60_000;
 /** How long a port check stands (the project list polls every few seconds). */
@@ -130,8 +131,27 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  /** Starts (or restarts) the app and waits until its web and API answer. */
-  async start(slug: string, webPort: number, apiPort: number, opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean } = {}): Promise<{ ok: boolean; logTail: string }> {
+  /**
+   * Starts (or restarts) the app and waits until its web and API answer. `welcome: false`: an app started before its pages are in
+   * it (a build starts it once its Spec has loaded the data): its picture and warm-up wait for `welcome`, when they are. `reuse`
+   * (ms): an app this service already runs on these ports (the build's own, started early) is kept as it is when it answers within
+   * that time, and started again only when it doesn't.
+   */
+  async start(
+    slug: string, webPort: number, apiPort: number,
+    opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean; welcome?: boolean; reuse?: number } = {},
+  ): Promise<{ ok: boolean; logTail: string }> {
+    const was = opts.reuse ? this.running.get(slug) : undefined;
+    if (was && alive(was.pid) && was.webPort === webPort && was.apiPort === apiPort) {
+      if (await this.answers(webPort, apiPort, opts.reuse!, () => !!opts.stop?.() || !alive(was.pid))) {
+        was.lastSeen = Date.now();
+        this.probes.delete(webPort);
+        if (opts.welcome !== false) this.welcome(slug);
+        return { ok: true, logTail: '' };
+      }
+      // stopped while it was asked: not started again
+      if (opts.stop?.()) return { ok: false, logTail: this.logTail(slug) };
+    }
     await this.stop(slug);
     const logFile = path.join(previewDir(), `${slug}.log`);
     writeFileSync(logFile, `--- ${new Date().toISOString()} start ${slug} web :${webPort} api :${apiPort}\n`);
@@ -140,20 +160,33 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     const p: Preview = { slug, pid: child.pid!, webPort, apiPort, startedAt: Date.now(), lastSeen: Date.now() };
     this.running.set(slug, p);
     writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));
-    const timeout = opts.timeoutMs ?? 4 * 60_000;
-    const stop = () => !!opts.stop?.() || !alive(p.pid);
-    // the API and the website waited for side by side: the home page compiles while the API compiles
-    const [apiUp, webUp] = await Promise.all([waitHttp(`http://localhost:${apiPort}/apis/v1/health`, timeout, stop), waitHttp(`http://localhost:${webPort}/`, timeout, stop)]);
-    const ok = apiUp && webUp;
+    const ok = await this.answers(webPort, apiPort, opts.timeoutMs ?? 4 * 60_000, () => !!opts.stop?.() || !alive(p.pid));
     if (!ok) {
       const tail = this.logTail(slug);
       await this.stop(slug);
       return { ok: false, logTail: tail };
     }
     this.probes.delete(webPort);
-    void this.snap(slug, webPort);
-    void this.warm(slug, webPort);
+    if (opts.welcome !== false) this.welcome(slug);
     return { ok: true, logTail: '' };
+  }
+
+  /** The app's API and website both answer within `ms`, waited for side by side (the home page compiles while the API compiles). */
+  private async answers(webPort: number, apiPort: number, ms: number, stop: () => boolean): Promise<boolean> {
+    const [apiUp, webUp] = await Promise.all([waitHttp(`http://localhost:${apiPort}/apis/v1/health`, ms, stop), waitHttp(`http://localhost:${webPort}/`, ms, stop)]);
+    return apiUp && webUp;
+  }
+
+  /**
+   * What follows an app's first answer, once per start: its home page photographed for the project list, and every page opened
+   * once (warm). An app started before its pages were in it is welcomed when they are (its build's build.live).
+   */
+  welcome(slug: string) {
+    const p = this.running.get(slug);
+    if (!p || p.welcomed || !alive(p.pid)) return;
+    p.welcomed = true;
+    void this.snap(slug, p.webPort);
+    void this.warm(slug, p.webPort);
   }
 
   /**

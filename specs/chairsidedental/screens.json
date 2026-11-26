@@ -1,0 +1,1270 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to ChairSide Dental with email and password; patients can create their own account from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Enter email and password to sign in to ChairSide Dental.",
+            "links": [
+              "today-schedule",
+              "practice-overview",
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New patient?",
+            "intent": "Patients without an account go to register to see visits and pay invoices.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Patients register themselves with name, email and password to see visits and pay invoices.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new patient enters their name, email and password to register and see their visits and pay invoices.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already registered?",
+            "intent": "Existing patients and staff go back to sign in instead.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "today-schedule",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's schedule",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "dashboard",
+      "about": "Today's visits as a schedule with a row per dentist showing free slots (resourceSchedule); confirm, mark missed and send reminder buttons on each visit, and a Book visit shortcut.",
+      "custom": true,
+      "components": [
+        "resourceSchedule"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "dentist-availability",
+            "title": "Dentists and free slots today",
+            "intent": "See each dentist's day at a glance with their booked and free slots, and jump to book a visit.",
+            "shows": {
+              "entity": "Dentist",
+              "fields": [
+                "fullName",
+                "specialty",
+                "active"
+              ],
+              "filter": "active dentists, one row each with today's slots"
+            },
+            "actions": [],
+            "links": [
+              "appointment-new"
+            ]
+          },
+          {
+            "id": "todays-visits",
+            "title": "Today's visits",
+            "intent": "Work through today's visits by start time: confirm, mark missed or send a reminder on each.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "patient.fullName",
+                "dentist.fullName",
+                "reason",
+                "reminderSentAt",
+                "confirmedAt"
+              ],
+              "filter": "today's appointments, booked or confirmed first, by start time"
+            },
+            "actions": [
+              "confirm",
+              "missed",
+              "sendReminder"
+            ],
+            "links": [
+              "appointment",
+              "appointment-new",
+              "patient"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "practice-overview",
+      "surface": "desk",
+      "path": "/desk/overview",
+      "title": "Practice overview",
+      "roles": "DENTIST",
+      "kind": "dashboard",
+      "about": "Visits this week, missed and cancelled share, and unpaid invoices at a glance, with links into the appointments and invoices lists.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "this-weeks-visits",
+            "title": "Visits this week",
+            "intent": "See this week's appointments to understand how busy the clinic is and open any of them.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "dentist.fullName",
+                "reason"
+              ],
+              "filter": "appointments this week, by start time"
+            },
+            "links": [
+              "appointments",
+              "appointment"
+            ]
+          },
+          {
+            "id": "missed-and-cancelled",
+            "title": "Missed and cancelled",
+            "intent": "Spot missed and cancelled visits this week to judge how many are lost.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "dentist.fullName",
+                "noShowAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this week's appointments that were missed or cancelled, latest first"
+            },
+            "links": [
+              "appointments"
+            ]
+          },
+          {
+            "id": "unpaid-invoices",
+            "title": "Unpaid invoices",
+            "intent": "See issued invoices still waiting for payment and open them to follow up.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "dueDate",
+                "total"
+              ],
+              "filter": "issued invoices not yet paid, earliest due date first"
+            },
+            "links": [
+              "invoices",
+              "invoice"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "roles": "DENTIST",
+      "kind": "dashboard",
+      "about": "Missed and cancelled visits as a share of all visits by month, and the total and number of issued invoices not yet paid.",
+      "map": {
+        "sections": [
+          {
+            "id": "missed-and-cancelled-by-month",
+            "title": "Missed and cancelled visits by month",
+            "intent": "See each month's share of visits that ended missed or cancelled, to spot attendance problems.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "cancelledAt",
+                "noShowAt",
+                "completedAt"
+              ],
+              "filter": "all appointments, grouped by month of start time, newest month first"
+            },
+            "links": [
+              "appointments"
+            ]
+          },
+          {
+            "id": "unpaid-invoices",
+            "title": "Unpaid invoices",
+            "intent": "See how many issued invoices are still unpaid and their total value, then open the list to chase them.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "dueDate",
+                "total"
+              ],
+              "filter": "issued invoices not yet paid or voided, earliest due date first"
+            },
+            "links": [
+              "invoices",
+              "invoice"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments, soonest first: filter by state and dentist, search by reference or patient, open one, confirm, cancel or send a reminder.",
+      "lead": "Every visit booked at the clinic, with its state and reminder status.",
+      "empty": "No appointments yet. Book the first visit for a patient."
+    },
+    {
+      "id": "appointment-new",
+      "surface": "desk",
+      "path": "/desk/appointments/new",
+      "title": "Book a visit",
+      "roles": "RECEPTIONIST",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Book a patient with a dentist: choose patient and dentist, then pick from the free time slots (timeSlotPicker), set length and reason.",
+      "lead": "Pick a patient, a dentist and a free time.",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "who-and-with-whom",
+            "title": "Patient and dentist",
+            "intent": "Choose the patient being booked and the dentist they will see.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "patient",
+                "dentist"
+              ],
+              "filter": "patients from the directory; only dentists taking bookings"
+            },
+            "links": [
+              "patient-new",
+              "patients",
+              "dentists"
+            ]
+          },
+          {
+            "id": "pick-a-time",
+            "title": "Pick a free time slot",
+            "intent": "Choose a start time from the chosen dentist's free slots, so no dentist is double-booked.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes"
+              ],
+              "filter": "free slots for the chosen dentist, from today onwards"
+            }
+          },
+          {
+            "id": "visit-details",
+            "title": "Length and reason",
+            "intent": "Set the visit length and the reason, then book the appointment.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "durationMinutes",
+                "reason"
+              ]
+            },
+            "links": [
+              "appointments",
+              "appointment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details with confirm, complete, cancel (with reason), mark missed and send reminder moves, its treatments and history.",
+      "lead": "One visit: who, with whom, when, and what has happened to it."
+    },
+    {
+      "id": "patients",
+      "surface": "desk",
+      "path": "/desk/patients",
+      "title": "Patients",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Patient directory with contact details; search by name or email, open a patient.",
+      "lead": "Everyone registered at the clinic.",
+      "empty": "No patients yet. They appear when they sign up, or add one here."
+    },
+    {
+      "id": "patient-new",
+      "surface": "desk",
+      "path": "/desk/patients/new",
+      "title": "Add a patient",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Form to add a patient: name, email, phone, date of birth, allergies and medical notes.",
+      "lead": "Register a patient who has not signed up themselves."
+    },
+    {
+      "id": "patient",
+      "surface": "desk",
+      "path": "/desk/patients/[id]",
+      "title": "Patient",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Patient contact details and allergies with their appointments, treatments and invoices listed beneath.",
+      "lead": "A patient's details and their history with the clinic."
+    },
+    {
+      "id": "dentists",
+      "surface": "desk",
+      "path": "/desk/dentists",
+      "title": "Dentists",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "list",
+      "entity": "Dentist",
+      "about": "List of dentists with speciality and whether they are taking bookings.",
+      "lead": "The clinic's dentists and who is taking bookings.",
+      "empty": "No dentists yet. Add the first one so visits can be booked."
+    },
+    {
+      "id": "dentist-new",
+      "surface": "desk",
+      "path": "/desk/dentists/new",
+      "title": "Add a dentist",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "form",
+      "entity": "Dentist",
+      "about": "Form for a dentist's name, email, speciality and whether they take bookings.",
+      "lead": "Add a dentist whose diary can be booked."
+    },
+    {
+      "id": "dentist",
+      "surface": "desk",
+      "path": "/desk/dentists/[id]",
+      "title": "Dentist",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "record",
+      "entity": "Dentist",
+      "about": "Dentist details with the appointments booked with them.",
+      "lead": "A dentist's details and upcoming diary."
+    },
+    {
+      "id": "treatments",
+      "surface": "desk",
+      "path": "/desk/treatments",
+      "title": "Treatments",
+      "roles": "DENTIST",
+      "kind": "list",
+      "entity": "Treatment",
+      "about": "Recorded treatments filtered by procedure, searchable by patient or tooth.",
+      "lead": "What has been done for patients, with notes and X-rays.",
+      "empty": "No treatments recorded yet. Record one after a visit."
+    },
+    {
+      "id": "treatment-new",
+      "surface": "desk",
+      "path": "/desk/treatments/new",
+      "title": "Record a treatment",
+      "roles": "DENTIST",
+      "kind": "form",
+      "entity": "Treatment",
+      "about": "Form: appointment, patient, procedure, tooth, clinical notes, cost and an X-ray or photo upload.",
+      "lead": "Note what you did at a visit."
+    },
+    {
+      "id": "treatment",
+      "surface": "desk",
+      "path": "/desk/treatments/[id]",
+      "title": "Treatment",
+      "roles": "DENTIST",
+      "kind": "record",
+      "entity": "Treatment",
+      "about": "Treatment details, clinical notes, cost and the X-ray or photo.",
+      "lead": "One treatment with its notes and image."
+    },
+    {
+      "id": "invoices",
+      "surface": "desk",
+      "path": "/desk/invoices",
+      "title": "Invoices",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices filtered by state, with total and due date; open one.",
+      "lead": "Bills raised for patients and whether they are paid.",
+      "empty": "No invoices yet. Raise one after a treatment."
+    },
+    {
+      "id": "invoice-new",
+      "surface": "desk",
+      "path": "/desk/invoices/new",
+      "title": "Raise an invoice",
+      "roles": "DENTIST",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Form for patient, optional appointment and due date; lines are added on the invoice afterwards.",
+      "lead": "Bill a patient for a visit."
+    },
+    {
+      "id": "invoice",
+      "surface": "desk",
+      "path": "/desk/invoices/[id]",
+      "title": "Invoice",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "Invoice with its lines and total; mark paid at the desk (card or cash) for receptionists, void with a reason for dentists.",
+      "lead": "One invoice with its charges and payment state."
+    },
+    {
+      "id": "invoice-lines",
+      "surface": "desk",
+      "path": "/desk/invoice-lines",
+      "title": "Invoice lines",
+      "roles": "DENTIST",
+      "kind": "list",
+      "entity": "InvoiceLine",
+      "about": "All invoice lines with description, amount and invoice, searchable by description.",
+      "lead": "Every charge across all invoices.",
+      "empty": "No charges yet. Add lines to an invoice."
+    },
+    {
+      "id": "invoice-line-new",
+      "surface": "desk",
+      "path": "/desk/invoice-lines/new",
+      "title": "Add a charge",
+      "roles": "DENTIST",
+      "kind": "form",
+      "entity": "InvoiceLine",
+      "about": "Form for invoice, description and amount.",
+      "lead": "Add one charge to an invoice."
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "Clinic team",
+      "roles": "DENTIST",
+      "kind": "settings",
+      "about": "Accounts and invitations for the clinic's staff (userAdmin): invite receptionists and manage who can sign in.",
+      "lead": "Staff accounts and invitations.",
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Clinic staff accounts",
+            "intent": "See who has an account at the clinic and manage who can sign in.",
+            "links": [
+              "desk-settings"
+            ]
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite a receptionist",
+            "intent": "Send an invitation to a new receptionist so they can sign in to the desk."
+          },
+          {
+            "id": "pending-invitations",
+            "title": "Pending invitations",
+            "intent": "Review invitations not yet accepted and resend or withdraw them."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "inbox",
+      "about": "Staff notifications for the clinic."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your details",
+      "roles": "RECEPTIONIST|DENTIST",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, closing the account) and active sessions.",
+      "lead": "Your sign-in, security and sessions.",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Staff change their password and email and set up two-step sign-in.",
+            "actions": []
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of any you don't recognise.",
+            "actions": []
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Staff who no longer need access close their account after confirming.",
+            "actions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "me",
+      "path": "/me",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own upcoming and past appointments with state; open one.",
+      "lead": "Your upcoming and past visits.",
+      "empty": "You have no visits yet. The front desk will book your next one.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-visits",
+            "title": "My appointments",
+            "intent": "See upcoming and past visits with their state, and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "dentist.fullName",
+                "reason",
+                "durationMinutes"
+              ],
+              "filter": "only this patient's own appointments, upcoming first then past by most recent"
+            },
+            "links": [
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "no-visits",
+            "title": "No visits yet",
+            "intent": "Tell the patient they have no appointments and that the clinic reception books visits.",
+            "links": [
+              "my-inbox"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "me",
+      "path": "/me/appointments/[id]",
+      "title": "Visit",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the patient's visits: dentist, time, reason and state.",
+      "lead": "When and with whom your visit is.",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-summary",
+            "title": "Your visit",
+            "intent": "The patient sees when the visit is, with whom, why, and its current state.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "dentist.fullName",
+                "dentist.specialty",
+                "reason",
+                "confirmedAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt",
+                "stateNote"
+              ],
+              "filter": "this appointment, only if it belongs to the signed-in patient"
+            },
+            "links": [
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "visit-invoices",
+            "title": "Invoice for this visit",
+            "intent": "The patient sees any invoice raised for this visit and opens it to pay.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "dueDate",
+                "total",
+                "paidAt"
+              ],
+              "filter": "invoices linked to this appointment for this patient"
+            },
+            "links": [
+              "my-invoice"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-invoices",
+      "surface": "me",
+      "path": "/me/invoices",
+      "title": "My invoices",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The patient's own invoices with due date, total and state, with a Pay now button on issued ones.",
+      "lead": "What you owe and what you have paid.",
+      "empty": "No invoices yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-invoices-list",
+            "title": "Your invoices",
+            "intent": "See all your invoices with due date, total and state, and pay issued ones with Pay now.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "dueDate",
+                "total",
+                "appointment.startsAt",
+                "paidAt"
+              ],
+              "filter": "only this patient's own invoices, issued first then by due date"
+            },
+            "actions": [
+              "payOnline"
+            ],
+            "links": [
+              "my-invoice"
+            ]
+          },
+          {
+            "id": "my-invoices-empty",
+            "title": "No invoices yet",
+            "intent": "Tell the patient that nothing has been invoiced yet and point them to their visits.",
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-invoice",
+      "surface": "me",
+      "path": "/me/invoices/[id]",
+      "title": "Invoice",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "Invoice lines and total, with Pay now by card when issued.",
+      "lead": "The charges on this bill.",
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-summary",
+            "title": "Invoice",
+            "intent": "See the invoice reference, due date, state and total, and pay by card when it is issued.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "dueDate",
+                "total",
+                "appointment.startsAt",
+                "paymentMethod",
+                "paidAt"
+              ],
+              "filter": "this invoice, only if it belongs to the signed-in patient"
+            },
+            "actions": [
+              "payOnline"
+            ],
+            "links": [
+              "my-invoices",
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "invoice-lines",
+            "title": "What you are paying for",
+            "intent": "Read each line of the invoice; the total is the sum of these lines.",
+            "shows": {
+              "entity": "InvoiceLine",
+              "fields": [
+                "description",
+                "amount"
+              ],
+              "filter": "lines of this invoice, in the order added"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inbox",
+      "surface": "me",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "Confirmations, cancellations and reminders for the patient's visits."
+    },
+    {
+      "id": "my-profile",
+      "surface": "me",
+      "path": "/me/profile",
+      "title": "Your details",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "entity": "PatientProfile",
+      "about": "Patient edits phone, date of birth, allergies; account settings (password, email, two-step, closing the account) and sessions.",
+      "lead": "Your contact details, medical notes and sign-in."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "RECEPTIONIST|DENTIST",
+      "basePath": "/desk",
+      "home": "today-schedule",
+      "menu": "desk"
+    },
+    "me": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/me",
+      "home": "my-appointments",
+      "menu": "me"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "RECEPTIONIST": [],
+        "DENTIST": [
+          {
+            "label": "Clinic team",
+            "page": "people",
+            "icon": "Users"
+          }
+        ],
+        "PATIENT": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© ChairSide Dental"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Overview",
+            "page": "practice-overview",
+            "icon": "Activity",
+            "roles": "DENTIST"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Smile"
+          },
+          {
+            "label": "Dentists",
+            "page": "dentists",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Treatments",
+            "page": "treatments",
+            "icon": "Syringe",
+            "roles": "DENTIST"
+          },
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "ReceiptText",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Charges",
+            "page": "invoice-lines",
+            "icon": "ListPlus",
+            "roles": "DENTIST"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "DENTIST"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "desk-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "me": [
+      {
+        "label": "My visits",
+        "items": [
+          {
+            "label": "Visits",
+            "page": "my-appointments",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Invoices",
+            "page": "my-invoices",
+            "icon": "ReceiptText",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "You",
+            "page": "my-profile",
+            "icon": "HeartPulse"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "Smile"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "Treatment": {
+        "name": "Treatment",
+        "plural": "Treatments",
+        "icon": "Syringe"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "ReceiptText"
+      },
+      "InvoiceLine": {
+        "name": "Invoice line",
+        "plural": "Invoice lines",
+        "icon": "ListPlus"
+      },
+      "Dentist": {
+        "name": "Dentist",
+        "plural": "Dentists",
+        "icon": "Stethoscope"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarPlus"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "Missed",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "invoiceFlow": {
+        "ISSUED": {
+          "text": "Issued",
+          "tone": "warning",
+          "icon": "ReceiptText"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "RECEPTIONIST": "today-schedule",
+      "DENTIST": "practice-overview",
+      "PATIENT": "my-appointments"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PatientProfile": {
+      "api": {
+        "list": "RECEPTIONIST|DENTIST|PATIENT",
+        "detail": "RECEPTIONIST|DENTIST|PATIENT",
+        "create": "RECEPTIONIST|DENTIST",
+        "update": "RECEPTIONIST|DENTIST|PATIENT",
+        "delete": "RECEPTIONIST|DENTIST"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "allergies",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "dentist",
+            "startsAt",
+            "state"
+          ],
+          "treatments": [
+            "reference",
+            "procedure",
+            "cost"
+          ],
+          "invoices": [
+            "reference",
+            "dueDate",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "RECEPTIONIST|DENTIST|PATIENT",
+        "detail": "RECEPTIONIST|DENTIST|PATIENT",
+        "create": "RECEPTIONIST",
+        "update": "RECEPTIONIST|DENTIST",
+        "delete": "RECEPTIONIST"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "dentist",
+          "startsAt",
+          "durationMinutes",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "dentist",
+          "startsAt",
+          "durationMinutes",
+          "reason"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "treatments": [
+            "reference",
+            "procedure",
+            "cost"
+          ]
+        }
+      }
+    },
+    "Treatment": {
+      "api": {
+        "list": "DENTIST",
+        "detail": "DENTIST",
+        "create": "DENTIST",
+        "update": "DENTIST",
+        "delete": "DENTIST"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "procedure",
+          "tooth",
+          "cost"
+        ],
+        "form": [
+          "appointment",
+          "patient",
+          "procedure",
+          "tooth",
+          "notes",
+          "cost",
+          "xray"
+        ],
+        "search": [
+          "reference",
+          "tooth"
+        ]
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "RECEPTIONIST|DENTIST|PATIENT",
+        "detail": "RECEPTIONIST|DENTIST|PATIENT",
+        "create": "DENTIST",
+        "update": "DENTIST",
+        "delete": "DENTIST"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "dueDate",
+          "total",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "appointment",
+          "dueDate"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "description",
+            "amount"
+          ]
+        }
+      }
+    },
+    "InvoiceLine": {
+      "api": {
+        "list": "RECEPTIONIST|DENTIST|PATIENT",
+        "detail": "RECEPTIONIST|DENTIST|PATIENT",
+        "create": "DENTIST",
+        "update": "DENTIST",
+        "delete": "DENTIST"
+      },
+      "ui": {
+        "list": [
+          "invoice",
+          "description",
+          "amount"
+        ],
+        "form": [
+          "invoice",
+          "description",
+          "amount"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    },
+    "Dentist": {
+      "api": {
+        "list": "RECEPTIONIST|DENTIST",
+        "detail": "RECEPTIONIST|DENTIST",
+        "create": "RECEPTIONIST|DENTIST",
+        "update": "RECEPTIONIST|DENTIST",
+        "delete": "RECEPTIONIST|DENTIST"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "specialty",
+          "active"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "specialty",
+          "active"
+        ],
+        "search": [
+          "fullName",
+          "specialty"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "patient",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "today-schedule",
+    "because": "because the front desk starts every day on the day's diary"
+  }
+}

@@ -201,7 +201,17 @@
 .s-bc__canvas { position: absolute; inset: 0; }
 .s-bc__hud { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; }
 .s-bc__hud > * { pointer-events: auto; }
-.s-bc__foot { position: absolute; right: 12px; bottom: 12px; left: 12px; }
+.s-bc__foot { position: absolute; right: 12px; bottom: 12px; left: 12px; isolation: isolate; }
+/* The canvas fades into its ground under the foot (Overview, the replay's controls, Agents), as the Brief's does (brief-film.css): a table or a card that runs
+   to the bottom edge goes soft before the buttons rather than under them. `--s-ground` is the ground as drawn (React Flow's own in the dark), and the pane is
+   given the same. The shade takes no pointer. */
+.s-bc { --s-ground: var(--canvas); }
+.s-bc:has(.react-flow.dark) { --s-ground: #141414; }
+.s-bc .react-flow { --xy-background-color: var(--s-ground); }
+.s-bc__foot::before {
+  content: ""; position: absolute; z-index: -1; left: -12px; right: -12px; bottom: -12px; height: 88px; pointer-events: none;
+  background: linear-gradient(to top, var(--s-ground) 0%, color-mix(in oklab, var(--s-ground) 94%, transparent) 40%, color-mix(in oklab, var(--s-ground) 58%, transparent) 64%, color-mix(in oklab, var(--s-ground) 18%, transparent) 85%, transparent 100%);
+}
 .s-bc__launch { position: absolute; top: 12px; right: 12px; }
 .s-bc__closeup { position: absolute; right: 12px; bottom: 64px; width: min(26rem, 46%); }   /* the close-up keeps to its corner of the canvas, whatever the pane's width */
 .s-bc__agents { position: absolute; top: 0; right: 0; bottom: 0; display: flex; padding: 16px 16px 12px; border-left: 1px solid var(--line); background: var(--surface); }

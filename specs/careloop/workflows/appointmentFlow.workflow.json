@@ -1,0 +1,61 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment lifecycle",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_VISIT", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK", "effects": [{"set": {"checkedInAt": "$now"}}]},
+    {"action": "startVisit", "label": "Start visit", "from": ["CHECKED_IN"], "to": "IN_VISIT", "roles": "DOCTOR", "effects": [{"set": {"inVisitAt": "$now"}}]},
+    {"action": "completeVisit", "label": "Complete visit", "from": ["IN_VISIT"], "to": "COMPLETED", "roles": "DOCTOR", "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Your visit is complete", "kind": "appointments"}}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "PATIENT|FRONT_DESK",
+      "pre": {"requireNote": true},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+        {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Your appointment was cancelled", "kind": "appointments"}}
+      ],
+      "ui": {"confirm": "Cancel this appointment?"}
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": ["BOOKED"],
+      "to": "NO_SHOW",
+      "roles": "FRONT_DESK",
+      "effects": [
+        {"set": {"noShowAt": "$now"}},
+        {"notify": {"to": {"roles": ["PATIENT"]}, "title": "You missed your appointment", "kind": "appointments"}}
+      ],
+      "ui": {"danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "addFollowUp",
+      "label": "Add follow-up",
+      "subject": "Appointment",
+      "roles": "DOCTOR",
+      "when": ["IN_VISIT", "COMPLETED"],
+      "input": {"title": {"type": "string", "required": true, "label": "Task"}, "dueDate": {"type": "date", "required": true, "label": "Due"}, "details": {"type": "text", "label": "Details"}},
+      "steps": [
+        {
+          "create": "FollowUpTask",
+          "data": {"title": "$input.title", "details": "$input.details", "dueDate": "$input.dueDate", "patient": "$row.patient", "appointment": "$row.id"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["PATIENT"]}, "title": "You have a new follow-up task", "kind": "appointments"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

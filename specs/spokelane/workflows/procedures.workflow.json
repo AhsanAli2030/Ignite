@@ -1,0 +1,17 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookRepair",
+    "label": "Book a repair",
+    "roles": "CUSTOMER",
+    "input": {"bikeDescription": {"type": "string", "required": true, "label": "Bike"}, "problem": {"type": "text", "required": true, "label": "What needs doing"}, "dropOffDate": {"type": "date", "required": true, "label": "Drop-off day"}},
+    "steps": [
+      {
+        "create": "RepairJob",
+        "data": {"problem": "$input.problem", "customer": "$actor.customerProfile.id", "dropOffDate": "$input.dropOffDate", "bikeDescription": "$input.bikeDescription"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "New repair booking", "kind": "repairJobs"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

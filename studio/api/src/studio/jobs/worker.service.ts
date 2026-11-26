@@ -8,7 +8,7 @@ import { writeBriefRow } from '../brief-write';
 import { seededLogins } from '../logins';
 import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEnv, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
 import { PreviewService, previewHost } from '../preview.service';
-import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
+import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import { snapshotSpec, versionAtEnd } from '../spec-versions';
 import {
@@ -54,10 +54,16 @@ function stampedLog(file: string) {
 /** One build in flight. */
 class Run {
   cancelled = false;
-  /** The app was started while the pages were still written (build.live): it needn't be started again. */
+  /** The app was started while the pages were still written (build.live, or at data.ready before it): it needn't be started again. */
   live = false;
-  /** That start (build.live), while it runs and once it has answered (or not). */
+  /** That start (build.live, or data.ready's), while it runs and once it has answered (or not). */
   starting?: Promise<{ ok: boolean; logTail: string }>;
+  /** It was started when the Spec this build follows had loaded the data (data.ready), before the pages asked for it. */
+  early = false;
+  /** The pages asked for the app (build.live): the live window is told where it is (build.app) once it answers. */
+  liveAsked = false;
+  /** build.app was told. */
+  appTold = false;
   reason = '';
   /** Why it was stopped from outside: the person, a limit, a stall. */
   stopKind: StopKind | null = null;
@@ -322,6 +328,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         await this.phase(run, 'start', 'Starting the app');
         // answering already (it answered its start): told at once, without asking it again
         if (answered === true) {
+          // (an app started at data.ready whose pages never asked for it is welcomed now: its picture, its pages warmed)
+          this.preview.welcome(run.slug);
           await this.emit(run, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `Web on :${run.webPort} · API on :${run.apiPort}` });
           await this.emit(run, { type: 'note', text: `Running — web on :${run.webPort}, API on :${run.apiPort}` });
         }
@@ -499,6 +507,55 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     } catch (e) {
       this.log.warn(`the build of ${spec.slug} couldn't start beside its spec: ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * A one-run Spec has loaded the app's data (`spec.db` ready: data.ready is on disk, and nothing after it touches the app's folder
+   * or its ports): its Build's app is started now, on the same ports. Its pages ask for it (build.live) only once the look and the
+   * site map are made and the first of them are generated, 40–60 s later: by then nest has compiled the API, and the app answers
+   * as soon as they are in it, so each ready page is photographed from the start.
+   */
+  private startEarly(spec: Run) {
+    const b = [...this.runs.values()].find((r): r is Run => r instanceof Run && r.kind === 'BUILD' && r.ref === spec.id && !!r.follow);
+    if (!b || b.cancelled || b.live || b.webPort !== spec.webPort || b.apiPort !== spec.apiPort) return;
+    this.log.log(`${b.slug}: the data is loaded, so build ${b.id}'s app starts now, before its pages ask for it`);
+    this.startLive(b, 'early');
+  }
+
+  /**
+   * The app run while the pages are written, on the build's ports (`run.starting`): `early` when the data was loaded, before the
+   * pages asked for it (it is not welcomed yet, nor shown); `asked` on build.live; `reuse` on build.live when the early start had
+   * answered (kept if it still answers, else started again). Shown in the live window (build.app) once the pages have asked for it.
+   */
+  private startLive(run: Run, how: 'early' | 'asked' | 'reuse') {
+    run.live = true;
+    if (how === 'early') run.early = true;
+    const opts = how === 'early' ? { welcome: false } : how === 'reuse' ? { reuse: 4 * 60_000 } : {};
+    const starting: Promise<{ ok: boolean; logTail: string }> = this.preview
+      .start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled, ...opts })
+      .then(async (r) => {
+        if (run.starting === starting) run.live = r.ok;
+        if (r.ok && how !== 'early' && run.liveAsked) await this.tellApp(run);
+        return r;
+      })
+      .catch((e: Error) => {
+        if (run.starting === starting) run.live = false;
+        return { ok: false, logTail: e.message };
+      });
+    run.starting = starting;
+  }
+
+  /**
+   * The app answers with the pages in it: it is welcomed (its picture for the project list, its pages warmed), and the Build page is
+   * told where it is (build.app, once), to show each ready page in the running app, by the name Studio is opened by (a frame of another
+   * name keeps no session cookie), signed in as one of its demo people.
+   */
+  private async tellApp(run: Run) {
+    if (run.appTold || run.cancelled) return;
+    run.appTold = true;
+    this.preview.welcome(run.slug);
+    await this.emit(run, { type: 'build.app', webUrl: `http://${previewHost()}:${run.webPort}`, logins: seededLogins(run.slug) })
+      .catch((e: Error) => this.log.warn(`build.app for ${run.id}: ${e.message}`));
   }
 
   /**
@@ -811,6 +868,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
    */
   private async afterStart(run: Run): Promise<boolean> {
     const r = (await run.starting) ?? { ok: false, logTail: '' };
+    if (r.ok) this.preview.welcome(run.slug);
     await this.jobs.emit(run.id, r.ok
       ? { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `Web on :${run.webPort} · API on :${run.apiPort}` }
       : { type: 'gate', gate: 'run', ok: false, errors: 1, warnings: 0, detail: `The app didn’t answer on :${run.webPort} / :${run.apiPort}` });
@@ -928,8 +986,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
     // app:create / app:gen --seed start their own API on the manifest's port to replay the demo
     // scenarios, so the preview must not hold it during a builder run. A change runs app:gen without
-    // --seed: the preview keeps running and reloads with it.
-    if (mode !== 'change') await this.preview.stop(run.slug);
+    // --seed: the preview keeps running and reloads with it. (Nor is the build's own app stopped, started
+    // when its Spec loaded the data: the page writers generate without --seed.)
+    if (mode !== 'change' && !run.live) await this.preview.stop(run.slug);
     const dir = jobDir(run.id);
     const remaining = Math.max(0.5, run.limits.costUsd - run.cost);
     const args = entry === PAGES_ENTRY
@@ -1004,20 +1063,19 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     if (e.type === 'done') return; // the worker decides when a build is done
+    // a one-run Spec has loaded the app's data: its Build's app starts now, while the look and the site map are still made
+    if (e.type === 'spec.db' && run.kind === 'SPEC' && (e as { step?: string }).step === 'ready') this.startEarly(run);
     if (e.type === 'build.live') {
       // the page writers want the app running while the rest of the pages are written (each ready page photographed)
-      if (!run.live) {
-        run.live = true;
-        run.starting = this.preview
-          .start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled })
-          .then(async (r) => {
-            run.live = r.ok;
-            // the Build page shows each ready page in the running app, by the name Studio is opened by (a frame of another name keeps no
-            // session cookie), signed in as one of its demo people
-            if (r.ok) await this.emit(run, { type: 'build.app', webUrl: `http://${previewHost()}:${run.webPort}`, logins: seededLogins(run.slug) });
-            return r;
-          })
-          .catch((e: Error) => { run.live = false; return { ok: false, logTail: e.message }; });
+      run.liveAsked = true;
+      const early = run.live && run.early ? run.starting : undefined;
+      if (!early) {
+        if (!run.live) this.startLive(run, 'asked');
+      } else {
+        // started when the data was loaded: once that start is over, kept if it answers (it may have stopped since), else started again
+        void early.then((r) => {
+          if (!run.cancelled && run.starting === early) this.startLive(run, r.ok ? 'reuse' : 'asked');
+        });
       }
       return;
     }
@@ -1065,10 +1123,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     for (;;) {
       if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
       await this.phase(run, 'start', 'Starting the app');
-      // an app the build already started while the pages were written (build.live) is only looked at, not restarted
-      const already = run.live && this.preview.isRunning(run.slug) && (await waitHttp(`http://localhost:${run.apiPort}/apis/v1/health`, 20_000)) && (await waitHttp(`http://localhost:${run.webPort}/`, 20_000));
+      // an app the build already started while the pages were written (build.live, or when its data was loaded) is kept when it
+      // answers within 20 s, not restarted
+      const reuse = run.live && this.preview.isRunning(run.slug);
       run.live = false;
-      const started = already ? { ok: true, logTail: '' } : await this.preview.start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled });
+      const started = await this.preview.start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled, ...(reuse ? { reuse: 20_000 } : {}) });
       if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
       let problems: string[] = [];
       if (!started.ok) {

@@ -1,0 +1,40 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment lifecycle", "subject": "Appointment", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "IN_PROGRESS", "READY", "COLLECTED", "CANCELLED"], "final": ["COLLECTED", "CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "MANAGER|GROOMER", "pre": {"requireFields": ["stylist"]}, "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your groom is confirmed", "kind": "appointments"}}
+  ]},
+  {"action": "start", "label": "Start groom", "from": ["CONFIRMED"], "to": "IN_PROGRESS", "roles": "GROOMER|MANAGER", "effects": [{"set": {"startedAt": "$now"}}]},
+  {"action": "markReady", "label": "Ready for pickup", "from": ["IN_PROGRESS"], "to": "READY", "roles": "GROOMER|MANAGER", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your dog is ready for pickup", "kind": "appointments"}}
+  ]},
+  {"action": "collect", "label": "Mark collected", "from": ["READY"], "to": "COLLECTED", "roles": "GROOMER|MANAGER", "effects": [{"set": {"collectedAt": "$now"}}]},
+  {
+    "action": "cancelByOwner",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "OWNER",
+    "pre": {"where": [
+      {"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this appointment can do this."}
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"notify": {"to": {"roles": ["MANAGER"]}, "title": "A booking was cancelled", "kind": "appointments"}}
+    ],
+    "ui": {"confirm": "Cancel this booking?"}
+  },
+  {
+    "action": "cancelByStaff",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "MANAGER",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your booking was cancelled", "kind": "appointments"}}
+    ],
+    "ui": {"confirm": "Cancel this booking for the owner?", "danger": true}
+  }
+]}

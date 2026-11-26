@@ -1,0 +1,1455 @@
+{
+  "version": 2,
+  "app": {"name": "careloop", "title": "CareLoop", "description": "A clinic app where patients book visits and staff run the day, record visit notes and follow up between visits.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5880, "apiPort": 5881}},
+  "backend": {
+    "roles": [
+      {"name": "PATIENT", "label": "Patient", "staff": false, "description": "Books visits and sees their own appointments, notes and follow-up tasks."},
+      {"name": "DOCTOR", "label": "Doctor", "staff": true, "description": "Sees their day, runs visits, writes notes and sets follow-ups."},
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Runs the schedule, checks patients in and invites the clinic team."}
+    ],
+    "scopes": [
+      {"role": "PATIENT", "principal": "PatientProfile", "userField": "user", "entities": [
+        {"entity": "Appointment", "via": "patient"},
+        {"entity": "VisitNote", "via": "patient"},
+        {"entity": "FollowUpTask", "via": "patient"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "PatientProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "dateOfBirth": "date?", "allergies": "text?", "emergencyContact": "string?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PAT-", "pad": 5, "start": 1},
+        "api": {"list": "DOCTOR|FRONT_DESK|PATIENT", "detail": "DOCTOR|FRONT_DESK|PATIENT", "create": "DOCTOR|FRONT_DESK", "update": "DOCTOR|FRONT_DESK|PATIENT", "delete": "DOCTOR|FRONT_DESK"},
+        "ui": {"list": ["reference", "fullName", "email", "phone", "dateOfBirth"], "form": ["fullName", "email", "phone", "dateOfBirth", "allergies", "emergencyContact", "user"], "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]},
+        "detail": {"include": {
+          "appointments": ["reference", "startsAt", "clinician", "visitType", "state"],
+          "visitNotes": ["reference", "summary", "diagnosis"],
+          "followUps": ["title", "dueDate", "state"]
+        }}
+      },
+      {
+        "model": "Clinician",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "name": "string", "specialty": "string", "room": "string?", "active": "boolean=true", "lastAppointmentAt": "datetime?"},
+        "system": ["reference", "lastAppointmentAt"],
+        "numbering": {"field": "reference", "prefix": "CLN-", "pad": 5, "start": 1},
+        "api": {"list": "PATIENT|DOCTOR|FRONT_DESK", "detail": "PATIENT|DOCTOR|FRONT_DESK", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "ui": {"list": ["reference", "name", "specialty", "room", "active"], "form": ["name", "specialty", "room", "active"], "search": ["name", "specialty"], "filters": {"activeFilter": {"field": "active", "op": "eq"}}},
+        "detail": {"include": {"appointments": ["reference", "startsAt", "visitType", "state"]}}
+      },
+      {
+        "model": "Appointment",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "patient": {"relation": "PatientProfile", "onDelete": "Restrict", "inverse": "appointments"},
+          "clinician": {"relation": "Clinician", "onDelete": "Restrict", "inverse": "appointments"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=30",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "visitType": {"values": ["FIRST_VISIT", "CHECK_UP", "FOLLOW_UP", "URGENT"], "default": "CHECK_UP"},
+          "reason": "text?",
+          "checkedInAt": "datetime?",
+          "inVisitAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "noShowAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "checkedInAt", "inVisitAt", "completedAt", "cancelledAt", "noShowAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "APT-", "pad": 5, "start": 1},
+        "api": {"list": "DOCTOR|FRONT_DESK|PATIENT", "detail": "DOCTOR|FRONT_DESK|PATIENT", "create": "PATIENT", "update": "PATIENT", "delete": "PATIENT"},
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["BOOKED", "CHECKED_IN", "IN_VISIT"]}, "then": [
+              {"update": "Clinician", "where": {"id": "$row.clinician"}, "set": {"lastAppointmentAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Appointment",
+                "where": {"clinician": "$row.clinician", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_VISIT"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That clinician already has a visit at that time.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["BOOKED", "CHECKED_IN", "IN_VISIT"]}, "then": [
+              {"update": "Clinician", "where": {"id": "$row.clinician"}, "set": {"lastAppointmentAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Appointment",
+                "where": {"clinician": "$row.clinician", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_VISIT"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That clinician already has a visit at that time.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "startsAt", "patient", "clinician", "visitType", "state"], "form": ["clinician", "startsAt", "durationMinutes", "visitType", "reason"], "search": ["reference", "reason"], "dateField": "startsAt", "filters": {
+          "visitTypeFilter": {"field": "visitType", "op": "in"},
+          "fromFilter": {"field": "startsAt", "op": "gte"},
+          "toFilter": {"field": "startsAt", "op": "lte"}
+        }},
+        "detail": {"include": {
+          "notes": ["reference", "summary", "diagnosis"],
+          "followUps": ["title", "dueDate", "state"]
+        }}
+      },
+      {
+        "model": "VisitNote",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "appointment": {"relation": "Appointment", "onDelete": "Restrict", "inverse": "notes"}, "patient": {"relation": "PatientProfile", "onDelete": "Restrict", "inverse": "visitNotes"}, "summary": "text", "diagnosis": "string?", "prescription": "text?", "followUpNeeded": "boolean=false"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "VN-", "pad": 5, "start": 1},
+        "api": {"list": "DOCTOR|PATIENT", "detail": "DOCTOR|PATIENT", "create": "DOCTOR", "update": "DOCTOR"},
+        "attachments": true,
+        "ui": {"list": ["reference", "patient", "appointment", "diagnosis", "followUpNeeded"], "form": ["appointment", "patient", "summary", "diagnosis", "prescription", "followUpNeeded"], "search": [
+          "summary",
+          "diagnosis",
+          "reference"
+        ]}
+      },
+      {
+        "model": "FollowUpTask",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "patient": {"relation": "PatientProfile", "onDelete": "Restrict", "inverse": "followUps"}, "appointment": {"relation": "Appointment", "onDelete": "Restrict", "inverse": "followUps"}, "title": "string", "details": "text?", "dueDate": "date", "doneAt": "datetime?", "droppedAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "doneAt", "droppedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "FUP-", "pad": 5, "start": 1},
+        "api": {"list": "DOCTOR|FRONT_DESK|PATIENT", "detail": "DOCTOR|FRONT_DESK|PATIENT", "create": "PATIENT", "update": "PATIENT", "delete": "PATIENT"},
+        "ui": {"list": ["reference", "title", "patient", "dueDate", "state"], "form": ["patient", "appointment", "title", "details", "dueDate"], "search": ["title", "reference"], "dateField": "dueDate"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "PATIENT", "invite": {"by": "FRONT_DESK", "roles": "DOCTOR|FRONT_DESK"}, "twoFactor": {"require": "DOCTOR|FRONT_DESK"}, "magicLink": false, "deleteAccount": true, "admin": "FRONT_DESK"}
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "CareLoop", "tagline": "Every visit, followed through.", "logoIcon": "HeartPulse"},
+    "design": {
+      "colors": {"background": "#E8EEF0", "foreground": "#141A26", "primary": "#6D3FCC", "primaryForeground": "#FFFFFF", "card": "#F8FAFA", "muted": "#DAE3E6", "mutedForeground": "#566074", "accent": "#7A4FD9", "border": "#C4D0D5", "dark": {
+        "background": "#12151C",
+        "foreground": "#E8ECF3",
+        "primary": "#B79CFF",
+        "primaryForeground": "#12151C",
+        "card": "#1A1E27",
+        "muted": "#232834",
+        "mutedForeground": "#A7AFBF",
+        "accent": "#B79CFF",
+        "border": "#2E3441"
+      }},
+      "typography": {"heading": "schibsted-grotesk", "body": "albert-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "center"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ringCard": "bg-card rounded-xl border border-border", "ringCardRaised": "@ringCard p-6 md:p-8", "inkButton": "bg-primary text-primary-foreground rounded-lg px-4 py-2.5 font-medium hover:opacity-80", "ghostButton": "bg-card text-foreground rounded-lg px-4 py-2.5 font-medium border border-border hover:bg-muted", "pillTag": "rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-medium font-mono", "tightHeadline": "text-display font-semibold tracking-tight leading-[1.1] text-foreground", "centeredLead": "mx-auto max-w-2xl text-center text-lede text-muted-foreground", "insetWell": "bg-muted rounded-lg p-4", "figureLine": "flex items-baseline justify-between py-4 border-b border-border", "labelPlate": "text-xs font-mono uppercase tracking-wide text-muted-foreground", "productFrame": "@ringCard overflow-hidden p-2 md:p-3", "sectionGap": "py-20 md:py-24", "mutedLogoRow": "flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-muted-foreground opacity-80", "loopNumber": "font-mono tabular-nums text-foreground", "slotChip": "rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm hover:border-primary hover:text-primary", "washNote": "rounded-lg bg-primary/10 text-primary p-4 text-sm"},
+      "elements": {
+        "pageHeader": {"variant": "centered", "parts": {
+          "title": "text-foreground font-semibold tracking-tight",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "@ringCard",
+          "title": "text-foreground font-semibold tracking-tight",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "@pillTag"}},
+        "emptyState": {"variant": "card", "parts": {"root": "@ringCard", "title": "text-foreground font-semibold"}},
+        "dataTable": {"variant": "lined", "parts": {"root": "@ringCard", "head": "@labelPlate", "number": "@loopNumber"}},
+        "tabs": {"variant": "pills", "parts": {"tab": "text-sm font-medium", "count": "font-mono"}},
+        "calendar": {"variant": "split", "parts": {
+          "header": "font-semibold tracking-tight",
+          "day": "font-mono text-sm",
+          "today": "text-primary font-semibold"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "rounded-lg bg-primary/10 text-primary border border-primary/20",
+          "weekday": "@labelPlate"
+        }},
+        "filters": {"variant": "rail", "parts": {"root": "text-sm", "title": "@labelPlate"}},
+        "thread": {"variant": "lines", "parts": {"time": "font-mono text-xs text-muted-foreground", "bubble": "text-foreground"}},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "@ringCard",
+          "total": "@loopNumber font-semibold",
+          "title": "@labelPlate"
+        }},
+        "figures": {"variant": "ruled", "parts": {"value": "@loopNumber font-semibold tracking-tight", "label": "@labelPlate"}},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "text-sm font-medium"}},
+        "accountMenu": {
+          "variant": "text",
+          "parts": {"trigger": "text-foreground text-sm font-medium hover:underline underline-offset-4"},
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "board": {"variant": "list", "parts": {
+          "column": "@ringCard",
+          "card": "bg-card border border-border rounded-lg",
+          "count": "font-mono text-muted-foreground"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary/70 rounded-full", "group": "@labelPlate"}},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "rounded-xl border border-dashed border-border bg-card",
+          "chip": "font-mono text-xs"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "@ringCard", "time": "font-mono text-xs text-muted-foreground"}},
+        "slotPicker": {"variant": "grid", "parts": {"slot": "@slotChip", "time": "font-mono", "groupLabel": "@labelPlate"}},
+        "tabBar": {"variant": "floating", "parts": {"tab": "text-sm font-medium", "label": "text-xs"}},
+        "breadcrumbs": {"variant": "slash", "parts": {
+          "link": "text-muted-foreground hover:text-foreground",
+          "current": "text-foreground font-medium"
+        }}
+      },
+      "page": {"wide": "mx-auto w-full max-w-[1200px] px-6 py-20 md:py-24", "narrow": "mx-auto w-full max-w-2xl px-6 py-16"},
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"PATIENT": "my-care", "DOCTOR": "today-schedule", "FRONT_DESK": "today-schedule"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-[1200px] items-center justify-between gap-6 px-6 py-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "text", "panel": "dropdown", "signedOut": "links", "label": "Your care"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-muted", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-[1200px] gap-6 px-6 py-12 md:grid-cols-3 md:items-end", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "div", "class": "flex items-center gap-3 text-sm text-muted-foreground md:justify-center", "children": [
+                {"el": "icon", "icon": "HeartPulse"},
+                {"el": "span", "class": "font-mono text-xs uppercase tracking-wide", "text": "Book. Visit. Follow up."}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4 md:justify-end", "children": [{"el": "themeToggle", "variant": "text"}]}
+            ]},
+            {"el": "div", "class": "border-t border-border", "children": [
+              {"el": "div", "class": "mx-auto w-full max-w-[1200px] px-6 py-4 text-xs text-muted-foreground", "children": [{"el": "smallPrint", "variant": "stacked"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "care": {"layout": "account", "access": "PATIENT", "basePath": "/care", "home": "my-care", "menu": "care", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "mx-auto w-full max-w-2xl px-6 py-10",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-2xl flex-col items-center gap-3 px-6 pt-6", "children": [
+              {"el": "div", "class": "flex w-full items-center justify-between font-mono text-xs text-muted-foreground", "children": [
+                {"el": "accountMenu", "variant": "text", "label": "Your details", "panel": "dropdown", "signedOut": "links"},
+                {"el": "bell"}
+              ]},
+              {"el": "brand", "variant": "inline", "tagline": true, "class": "text-center"},
+              {"el": "navLinks", "menu": "care", "variant": "pill", "phone": "scroll", "label": "Your care", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto w-full max-w-2xl px-6 py-5 flex items-center justify-between font-mono text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Questions? Ask the front desk."},
+            {"el": "themeToggle", "variant": "switch"}
+          ]}
+        ]
+      }},
+      "clinic": {"layout": "console", "access": "DOCTOR|FRONT_DESK", "basePath": "/clinic", "home": "today-schedule", "menu": "clinic", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-2", "children": [
+              {"el": "div", "class": "flex items-center gap-4 min-w-0", "children": [{"el": "brand", "variant": "name"}, {"el": "breadcrumbs", "variant": "slash"}]},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "clinic"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 pb-28 pt-6 text-center", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Every visit, followed through."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "PATIENT", "page": "care-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in"}, {"label": "Join as a patient", "page": "sign-up"}],
+      "byRole": {
+        "PATIENT": [
+          {"label": "Your details", "page": "my-details", "icon": "HeartPulse"},
+          {"label": "Your settings", "page": "care-settings", "icon": "Settings"}
+        ],
+        "DOCTOR": [
+          {"label": "Your settings", "page": "clinic-settings", "icon": "Stethoscope"},
+          {"label": "Notifications", "page": "clinic-inbox", "icon": "BellRing"}
+        ],
+        "FRONT_DESK": [
+          {"label": "Your settings", "page": "clinic-settings", "icon": "ClipboardList"},
+          {"label": "Notifications", "page": "clinic-inbox", "icon": "BellRing"}
+        ]
+      }
+    }},
+    "footer": {"note": "© CareLoop"},
+    "menus": {
+      "care": [
+        {"label": "My care", "items": [
+          {"label": "My care", "page": "my-care", "icon": "HeartPulse"},
+          {"label": "Visits", "page": "my-appointments", "icon": "CalendarCheck"},
+          {"label": "Notes", "page": "my-notes", "icon": "FileText"},
+          {"label": "Follow-ups", "page": "my-followups", "icon": "ListChecks", "badge": {"entity": "FollowUpTask", "states": ["OPEN"]}},
+          {"label": "Clinicians", "page": "care-clinicians", "icon": "Stethoscope"}
+        ]}
+      ],
+      "clinic": [
+        {"label": "The day", "items": [
+          {"label": "Today", "page": "today-schedule", "icon": "CalendarClock"},
+          {"label": "Appointments", "page": "clinic-appointments", "icon": "CalendarCheck", "badge": {"entity": "Appointment", "states": ["BOOKED"]}},
+          {"label": "Patients", "page": "clinic-patients", "icon": "Users"},
+          {"label": "Visit notes", "page": "clinic-notes", "icon": "NotebookPen", "roles": "DOCTOR"},
+          {"label": "Follow-ups", "page": "clinic-followups", "icon": "ListChecks", "badge": {"entity": "FollowUpTask", "states": ["OPEN"]}},
+          {"label": "Clinicians", "page": "clinic-clinicians", "icon": "Stethoscope"},
+          {"label": "Reports", "page": "clinic-reports", "icon": "ChartColumn", "roles": "FRONT_DESK"},
+          {"label": "Team", "page": "clinic-people", "icon": "UserPlus", "roles": "FRONT_DESK"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"PatientProfile": {"name": "Patient", "plural": "Patients", "icon": "User"}, "Clinician": {"name": "Clinician", "plural": "Clinicians", "icon": "Stethoscope"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarCheck"}, "VisitNote": {"name": "Visit note", "plural": "Visit notes", "icon": "FileText"}, "FollowUpTask": {"name": "Follow-up task", "plural": "Follow-up tasks", "icon": "ListChecks"}},
+      "states": {
+        "appointmentFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "UserCheck"}, "IN_VISIT": {"text": "In visit", "tone": "warning", "icon": "Stethoscope"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}, "NO_SHOW": {"text": "No show", "tone": "danger", "icon": "UserX"}},
+        "followUpTaskFlow": {"OPEN": {"text": "Open", "tone": "info", "icon": "Circle"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}, "DROPPED": {"text": "Dropped", "tone": "muted", "icon": "CircleSlash"}}
+      },
+      "enums": {"Appointment.visitType": {
+        "FIRST_VISIT": {"text": "First visit"},
+        "CHECK_UP": {"text": "Check-up"},
+        "FOLLOW_UP": {"text": "Follow-up"},
+        "URGENT": {"text": "Urgent", "icon": "Siren"}
+      }},
+      "fields": {"Appointment.durationMinutes": "Length (minutes)", "Appointment.startsAt": "Starts", "Appointment.endsAt": "Ends", "Clinician.active": "Taking bookings", "FollowUpTask.dueDate": "Due"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "section", "class": "hidden md:flex flex-col justify-between bg-muted p-12 border-r border-border", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "relative mx-auto grid grid-cols-3 gap-4 max-w-md", "children": [
+              {"el": "div", "class": "@ringCard p-5 flex items-center justify-center", "children": [{"el": "icon", "icon": "CalendarCheck", "class": "size-8 text-primary"}]},
+              {"el": "div", "class": "col-span-2 @ringCard p-5 flex flex-col gap-1", "children": [
+                {"el": "span", "class": "@labelPlate", "text": "APT-0142"},
+                {"el": "span", "class": "text-2xl font-mono tabular-nums text-foreground", "text": "09:30"}
+              ]},
+              {"el": "div", "class": "col-span-2 @ringCard p-5 flex items-center gap-3", "children": [
+                {"el": "icon", "icon": "Stethoscope", "class": "size-6 text-foreground"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "Visit done, notes written"}
+              ]},
+              {"el": "div", "class": "@ringCard p-5 flex items-center justify-center", "children": [
+                {"el": "drawing", "viewBox": "0 0 96 96", "height": 64, "label": "An open loop that closes after a follow-up", "shapes": [
+                  {"kind": "circle", "cx": 48, "cy": 48, "r": 40, "fill": "none", "stroke": "border", "strokeWidth": 2},
+                  {"kind": "path", "d": "M48 8 A40 40 0 1 1 20 76", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true}
+                ]}
+              ]},
+              {"el": "div", "class": "@ringCard p-5 flex items-center justify-center", "children": [{"el": "icon", "icon": "ListChecks", "class": "size-8 text-primary"}]},
+              {"el": "div", "class": "col-span-2 @insetWell bg-card border border-border rounded-xl flex items-center gap-3", "children": [
+                {"el": "icon", "icon": "HeartPulse", "class": "size-6 text-primary"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "The loop closes when the follow-up is done."}
+              ]}
+            ]},
+            {"el": "p", "class": "@labelPlate", "text": "Every visit, followed through."}
+          ]},
+          {"el": "section", "class": "flex flex-col justify-center px-6 py-16 md:px-16", "children": [
+            {"el": "div", "class": "mx-auto w-full max-w-sm flex flex-col gap-8", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "span", "class": "@labelPlate", "text": "Sign in"},
+                {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Sign in to CareLoop"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Use your email and password. You will land on your own home page."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "div", "class": "flex flex-col gap-4", "children": [
+                  {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                  {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@inkButton w-full", "text": "Sign in", "pendingText": "Signing in…"}
+                ]}
+              ]},
+              {"el": "div", "class": "@washNote flex items-center justify-between gap-3", "children": [
+                {"el": "span", "text": "New to CareLoop?"},
+                {"el": "a", "to": "sign-up", "class": "font-medium underline underline-offset-4", "text": "Join as a patient"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join as a patient", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background px-6 py-16", "children": [
+          {"el": "div", "class": "mx-auto w-full max-w-4xl grid gap-10 md:grid-cols-[1fr_16rem]", "children": [
+            {"el": "section", "class": "flex flex-col gap-8", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "span", "class": "@labelPlate", "text": "New patient"},
+                {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Create your account"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Your name, email, phone and date of birth, plus a password."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "my-care", "toast": "Welcome to CareLoop."}, "submit": "Create account"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "text-primary underline underline-offset-4", "text": "Sign in"}
+              ]}
+            ]},
+            {"el": "aside", "class": "@washNote self-start flex flex-col gap-3 md:mt-24", "children": [
+              {"el": "icon", "icon": "HeartPulse", "class": "size-6"},
+              {"el": "p", "class": "font-medium", "text": "What happens next"},
+              {"el": "p", "text": "We open your patient record and take you to My care, where you can book a visit."},
+              {"el": "p", "class": "font-mono text-xs", "text": "You need: name, email, a password."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-care", "surface": "care", "path": "/care", "title": "My care", "roles": "PATIENT", "layout": "narrow", "view": [
+        {"el": "section", "class": "flex flex-col gap-10", "children": [
+          {"el": "div", "class": "flex flex-col items-start gap-4", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Your care"},
+            {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Hello, {$user.firstName}. Here is what is next."},
+            {"el": "a", "to": "my-appointments", "class": "@inkButton", "children": [{"el": "icon", "icon": "CalendarPlus"}, " Book a visit"]}
+          ]},
+          {"el": "section", "class": "@ringCardRaised flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Your next appointment"},
+              {"el": "a", "to": "my-appointments", "class": "text-sm text-primary hover:underline", "text": "All visits"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "sort": "startsAt:asc", "limit": 1},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarX", "title": "No visit booked", "text": "Pick a clinician and a free time to book your next visit.", "action": {"label": "Book a visit", "to": "my-appointments"}}
+              ],
+              "children": [
+                {"el": "use", "view": "visitSlip"},
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "p", "class": "loopNumber text-title font-semibold font-mono tabular-nums", "text": "{time:$a.startsAt}"},
+                    {"el": "status", "value": "$a.state"}
+                  ]},
+                  {"el": "p", "class": "text-lg font-semibold text-foreground", "text": "{weekday:$a.startsAt}, {date:$a.startsAt}"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "{$a.clinician} · {$a.visitType}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$a.reason": {"isNull": false}}, "text": "{$a.reason}"},
+                  {"el": "p", "class": "text-xs font-mono text-muted-foreground", "text": "{$a.reference} · ends {time:$a.endsAt}"},
+                  {"el": "a", "to": {"page": "my-appointment", "params": {"id": "$a.id"}}, "class": "text-sm text-primary hover:underline", "text": "Open appointment"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col gap-2", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Follow-up tasks to do"},
+              {"el": "a", "to": "my-followups", "class": "text-sm text-primary hover:underline", "text": "All follow-ups"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "FollowUpTask", "filter": {"state": ["OPEN"]}, "sort": "dueDate:asc", "limit": 6},
+              "as": "f",
+              "empty": [
+                {"el": "div", "class": "@insetWell flex items-center gap-3", "children": [
+                  {"el": "use", "view": "openLoop"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nothing waiting. When a doctor adds a follow-up after a visit, it will show here."}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "@figureLine gap-4", "children": [
+                  {"el": "a", "to": {"page": "my-followup", "params": {"id": "$f.id"}}, "class": "flex flex-col gap-1 min-w-0", "children": [
+                    {"el": "strong", "class": "text-foreground", "text": "{$f.title}"},
+                    {"el": "span", "class": "text-xs font-mono text-muted-foreground", "text": "Due {date:$f.dueDate} · {$f.reference}"}
+                  ]},
+                  {"el": "button", "action": {"transition": "followUpTaskFlow.markDone", "record": "$f"}, "class": "@ghostButton text-sm", "text": "Mark done", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-appointments", "surface": "care", "path": "/care/appointments", "title": "My appointments", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Visits", "title": "Book a visit, keep track of the rest", "lead": "Choose who you want to see, pick a free time and we will tell the front desk."},
+        {"el": "section", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px] items-start mt-10", "children": [
+          {"el": "div", "class": "@ringCardRaised", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight mb-6", "text": "Book a visit"},
+            {"el": "form", "action": {"procedure": "bookAppointment"}, "class": "grid gap-6", "onDone": {"to": "my-appointments", "toast": "Booked. The front desk has been told."}, "children": [
+              {"el": "field", "name": "clinician", "label": "Clinician"},
+              {"el": "field", "name": "visitType", "label": "Visit type"},
+              {"el": "field", "name": "reason", "label": "Reason for the visit", "hint": "A line or two is enough."},
+              {
+                "el": "slotPicker",
+                "title": "Pick a free time",
+                "bookings": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_VISIT"]}},
+                "start": "startsAt",
+                "end": "endsAt",
+                "hours": ["09:00", "17:00"],
+                "closed": ["sat", "sun"],
+                "length": 30,
+                "step": 30,
+                "days": 14,
+                "minNotice": 2,
+                "input": "startsAt"
+              },
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@inkButton justify-self-start", "text": "Book this visit", "pendingText": "Booking…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@washNote grid gap-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "What happens next"},
+            {"el": "p", "text": "The front desk sees your booking straight away and checks you in when you arrive."},
+            {"el": "p", "text": "You need a clinician, a visit type and a free time. The reason helps the doctor prepare."},
+            {"el": "a", "to": "care-clinicians", "class": "underline", "text": "See who is taking bookings"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+            {"el": "div", "class": "w-14", "children": [{"el": "use", "view": "openLoop"}]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Your appointments"},
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Booked, past and cancelled"}
+            ]}
+          ]},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Appointment",
+            "columns": ["reference", "startsAt", "clinician", "visitType", "state"],
+            "sort": "startsAt:desc",
+            "pageSize": 10,
+            "tabs": [
+              {"label": "All"},
+              {"label": "Booked", "state": ["BOOKED"]},
+              {"label": "Completed", "state": ["COMPLETED"]},
+              {"label": "Cancelled", "state": ["CANCELLED"]}
+            ],
+            "rowLink": {"page": "my-appointment"},
+            "rowActions": {"transitions": ["cancel"]},
+            "empty": "No visits yet. Pick a time above to book your first one."
+          }}
+        ]}
+      ]},
+      {"id": "my-appointment", "surface": "care", "path": "/care/appointments/[id]", "title": "Appointment {$page.a.reference}", "roles": "PATIENT", "layout": "narrow", "load": {"a": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "my-appointments", "class": "labelPlate inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my visits"]},
+        {"el": "div", "class": "mt-6 flex justify-center", "children": [{"el": "use", "view": "visitSlip"}]},
+        {"el": "article", "class": "@ringCardRaised mt-6 space-y-6", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "p", "class": "labelPlate", "text": "{$page.a.reference}"},
+            {"el": "status", "value": "$page.a.state"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "tightHeadline text-4xl md:text-5xl loopNumber", "text": "{time:$page.a.startsAt}"},
+            {"el": "p", "class": "mt-2 text-lg text-foreground", "text": "{weekday:$page.a.startsAt}, {date:$page.a.startsAt}"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Ends {time:$page.a.endsAt}"}
+          ]},
+          {"el": "dl", "class": "grid gap-0 sm:grid-cols-2 sm:gap-x-8", "children": [
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Clinician"},
+              {"el": "dd", "class": "font-medium", "text": "{$page.a.clinician.name}"}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Visit type"},
+              {"el": "dd", "text": "{$page.a.visitType}"}
+            ]}
+          ]},
+          {"el": "div", "class": "@insetWell", "when": {"$page.a.reason": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Reason for visit"},
+            {"el": "p", "class": "mt-1", "text": "{$page.a.reason}"}
+          ]},
+          {"el": "dl", "class": "space-y-1 text-sm text-muted-foreground font-mono", "children": [
+            {"el": "div", "when": {"$page.a.checkedInAt": {"isNull": false}}, "text": "Checked in {datetime:$page.a.checkedInAt}"},
+            {"el": "div", "when": {"$page.a.inVisitAt": {"isNull": false}}, "text": "Visit started {datetime:$page.a.inVisitAt}"},
+            {"el": "div", "when": {"$page.a.completedAt": {"isNull": false}}, "text": "Completed {datetime:$page.a.completedAt}"},
+            {"el": "div", "when": {"$page.a.cancelledAt": {"isNull": false}}, "text": "Cancelled {datetime:$page.a.cancelledAt}"}
+          ]},
+          {"el": "p", "class": "@washNote", "when": {"$page.a.stateNote": {"isNull": false}}, "text": "Reason given: {$page.a.stateNote}"}
+        ]},
+        {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "when": {"$page.a.state": "BOOKED"}, "children": [
+          {"el": "button", "action": {"transition": "appointmentFlow.cancel", "record": "$page.a"}, "class": "@ghostButton", "text": "Cancel this visit", "pendingText": "Cancelling…", "onDone": {"to": "my-appointments", "toast": "Your visit was cancelled"}}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "p", "class": "labelPlate", "text": "From the doctor"},
+          {"el": "h2", "class": "mt-1 text-2xl font-semibold tracking-tight", "text": "Notes from this visit"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 divide-y divide-border border-y border-border",
+            "source": {"entity": "VisitNote", "filter": {"where": {"appointment": "$page.a"}}, "sort": "createdAt:desc", "limit": 20},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "icon": "FileText", "title": "No notes yet", "text": "Notes appear here once your doctor has written them up after the visit."}
+            ],
+            "children": [
+              {"el": "div", "class": "block py-4", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                  {"el": "a", "to": {"page": "my-note", "params": {"id": "$n.id"}}, "class": "font-semibold hover:text-primary", "text": "{$n.diagnosis}"},
+                  {"el": "span", "class": "font-mono text-xs text-muted-foreground", "text": "{$n.reference}"}
+                ]},
+                {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "{$n.summary}"},
+                {"el": "span", "class": "@pillTag mt-2 inline-block", "when": {"$n.followUpNeeded": true}, "text": "Follow-up needed"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "div", "class": "shrink-0", "children": [{"el": "use", "view": "openLoop"}]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "labelPlate", "text": "Close the loop"},
+              {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Follow-up tasks"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 divide-y divide-border border-y border-border",
+            "source": {"entity": "FollowUpTask", "filter": {"where": {"appointment": "$page.a"}}, "sort": "dueDate:asc", "limit": 20},
+            "as": "f",
+            "empty": [
+              {"el": "emptyState", "icon": "ListChecks", "title": "Nothing to follow up", "text": "If your doctor sets a task after this visit, it will show here with its due date."}
+            ],
+            "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4 py-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "to": {"page": "my-followup", "params": {"id": "$f.id"}}, "class": "font-semibold hover:text-primary", "text": "{$f.title}"},
+                  {"el": "p", "class": "mt-1 font-mono text-xs text-muted-foreground", "text": "Due {date:$f.dueDate}"}
+                ]},
+                {"el": "status", "value": "$f.state"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-notes", "surface": "care", "path": "/care/notes", "title": "My visit notes", "roles": "PATIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Visit notes", "title": "Your visit notes", "lead": "What your doctor found and decided, newest first."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col",
+          "source": {"entity": "VisitNote", "sort": "createdAt:desc", "limit": 50},
+          "as": "n",
+          "empty": [
+            {"el": "emptyState", "icon": "FileText", "title": "No notes yet", "text": "Notes appear here after a doctor completes your visit.", "action": {"label": "Book a visit", "to": "my-appointments"}}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "my-note", "params": {"id": "$n.id"}}, "class": "block py-5 border-b border-border hover:bg-muted px-2", "children": [
+              {"el": "span", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "strong", "class": "text-foreground", "text": "{$n.diagnosis}"},
+                {"el": "span", "class": "font-mono text-xs text-muted-foreground", "text": "{$n.reference}"}
+              ]},
+              {"el": "span", "class": "block mt-1 text-sm text-muted-foreground", "text": "{$n.summary}"},
+              {"el": "span", "class": "mt-2 flex gap-3 items-center", "children": [
+                {"el": "span", "class": "font-mono text-xs text-muted-foreground", "text": "{$n.appointment}"},
+                {"el": "span", "when": {"$n.followUpNeeded": true}, "class": "@pillTag", "text": "Follow-up needed"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {
+        "id": "my-note",
+        "surface": "care",
+        "path": "/care/notes/[id]",
+        "title": "Visit note {$page.note.reference}",
+        "roles": "PATIENT",
+        "layout": "narrow",
+        "load": {"note": {"entity": "VisitNote", "by": {"id": "$params.id"}}, "appt": {"entity": "Appointment", "by": {"id": "$page.note.appointment"}}},
+        "view": [
+          {"el": "a", "to": "my-notes", "class": "text-sm font-mono text-muted-foreground hover:text-primary inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to notes"]},
+          {"el": "div", "class": "mt-6 flex items-center gap-4", "children": [
+            {"el": "use", "view": "openLoop"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Visit note · {$page.note.reference}"},
+              {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Visit with {$page.appt.clinician.name}"}
+            ]}
+          ]},
+          {"el": "section", "class": "@ringCardRaised mt-8 space-y-6", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4 border-b border-border pb-4", "children": [
+              {"el": "p", "class": "@loopNumber text-lg", "text": "{datetime:$page.appt.startsAt}"},
+              {"el": "span", "class": "@pillTag", "when": {"$page.note.followUpNeeded": true}, "text": "Follow-up needed"},
+              {"el": "span", "class": "text-xs font-mono text-muted-foreground", "when": {"$page.note.followUpNeeded": false}, "text": "No follow-up needed"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Summary"},
+              {"el": "p", "class": "mt-2 text-foreground whitespace-pre-line", "text": "{$page.note.summary}"}
+            ]},
+            {"el": "div", "when": {"$page.note.diagnosis": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Diagnosis"},
+              {"el": "p", "class": "mt-2 text-foreground font-medium", "text": "{$page.note.diagnosis}"}
+            ]},
+            {"el": "div", "when": {"$page.note.prescription": {"isNull": false}}, "class": "@insetWell", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Prescription"},
+              {"el": "p", "class": "mt-2 text-foreground whitespace-pre-line", "text": "{$page.note.prescription}"}
+            ]},
+            {"el": "attachments", "record": "$page.note", "readOnly": true, "title": "Files"}
+          ]},
+          {"el": "section", "class": "@ringCard mt-8 p-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "The visit it belongs to"},
+            {"el": "dl", "class": "mt-3", "children": [
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "text-muted-foreground", "text": "Reference"},
+                {"el": "dd", "class": "@loopNumber", "text": "{$page.appt.reference}"}
+              ]},
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "text-muted-foreground", "text": "When"},
+                {"el": "dd", "class": "@loopNumber", "text": "{datetime:$page.appt.startsAt}"}
+              ]},
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "text-muted-foreground", "text": "Clinician"},
+                {"el": "dd", "class": "font-semibold", "text": "{$page.appt.clinician.name}"}
+              ]},
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "text-muted-foreground", "text": "Visit type"},
+                {"el": "dd", "text": "{$page.appt.visitType}"}
+              ]},
+              {"el": "div", "class": "@figureLine", "when": {"$page.appt.reason": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "text-muted-foreground", "text": "Reason"},
+                {"el": "dd", "class": "max-w-xs text-right", "text": "{$page.appt.reason}"}
+              ]}
+            ]},
+            {"el": "a", "to": {"page": "my-appointment", "params": {"id": "$page.appt.id"}}, "class": "@ghostButton mt-5 inline-block", "text": "Open the appointment"}
+          ]},
+          {"el": "div", "class": "mt-8", "children": [
+            {"el": "a", "to": "my-notes", "class": "@inkButton inline-block", "text": "Back to notes"}
+          ]}
+        ]
+      },
+      {"id": "my-followups", "surface": "care", "path": "/care/follow-ups", "title": "My follow-ups", "roles": "PATIENT", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+          {"el": "use", "view": "openLoop"},
+          {"el": "pageHeader", "eyebrow": "Follow-ups", "title": "My follow-ups", "lead": "What your clinic asked you to do after a visit."}
+        ]},
+        {"el": "tabs", "param": "tab", "variant": "pills", "tabs": [
+          {"id": "open", "label": "Open", "count": {"entity": "FollowUpTask", "filter": {"state": ["OPEN"]}}, "children": [
+            {"el": "each", "tag": "ul", "source": {"entity": "FollowUpTask", "filter": {"state": ["OPEN"]}, "sort": "dueDate:asc", "limit": 50}, "as": "t", "children": [{"el": "use", "view": "careFollowRow", "with": {"t": "$t"}}], "empty": [
+              {"el": "emptyState", "icon": "ListChecks", "title": "Nothing to follow up", "text": "You have no open follow-up tasks. New ones appear after a visit.", "action": {"label": "See my appointments", "to": "my-appointments"}}
+            ]}
+          ]},
+          {"id": "finished", "label": "Finished", "children": [
+            {"el": "each", "tag": "ul", "source": {"entity": "FollowUpTask", "filter": {"state": ["DONE", "DROPPED"]}, "sort": "dueDate:desc", "limit": 50}, "as": "t", "children": [{"el": "use", "view": "careFollowRow", "with": {"t": "$t"}}], "empty": [
+              {"el": "emptyState", "icon": "ListChecks", "title": "Nothing finished yet", "text": "Tasks you complete or that your doctor drops will be listed here.", "action": {"label": "See my appointments", "to": "my-appointments"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "my-followup",
+        "surface": "care",
+        "path": "/care/follow-ups/[id]",
+        "title": "Follow-up task",
+        "roles": "PATIENT",
+        "layout": "narrow",
+        "load": {"t": {"entity": "FollowUpTask", "by": {"id": "$params.id"}}, "a": {"entity": "Appointment", "by": {"id": "$page.t.appointment"}}},
+        "view": [
+          {"el": "a", "to": "my-followups", "class": "text-sm text-muted-foreground hover:text-foreground font-mono", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All follow-ups"]},
+          {"el": "section", "class": "@ringCardRaised mt-6 space-y-6", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "{$page.t.reference}"},
+                {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "{$page.t.title}"}
+              ]},
+              {"el": "use", "view": "openLoop"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+              {"el": "status", "value": "$page.t.state"},
+              {"el": "span", "class": "loopNumber font-mono text-sm text-foreground", "text": "Due {date:$page.t.dueDate}"}
+            ]},
+            {"el": "p", "class": "text-foreground", "when": {"$page.t.details": {"isNull": false}}, "text": "{$page.t.details}"},
+            {"el": "p", "class": "@insetWell text-sm text-muted-foreground", "when": {"$page.t.stateNote": {"isNull": false}}, "text": "{$page.t.stateNote}"},
+            {"el": "p", "class": "@labelPlate", "when": {"$page.t.doneAt": {"isNull": false}}, "text": "Done {datetime:$page.t.doneAt}"},
+            {"el": "div", "class": "border-t border-border pt-5", "when": {"$page.t.state": "OPEN"}, "children": [
+              {"el": "button", "class": "@inkButton", "action": {"transition": "followUpTaskFlow.markDone", "record": "$page.t"}, "text": "Mark done", "pendingText": "Saving…", "onDone": {"to": "my-followups", "toast": "Follow-up marked done"}}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-10 space-y-3", "children": [
+            {"el": "h2", "class": "text-lg font-semibold tracking-tight", "text": "The visit it came from"},
+            {"el": "a", "to": {"page": "my-appointment", "params": {"id": "$page.a.id"}}, "class": "@ringCard p-5 flex items-center justify-between gap-4 hover:border-primary block", "children": [
+              {"el": "span", "class": "space-y-1 block", "children": [
+                {"el": "strong", "class": "block text-foreground", "text": "{$page.a.clinician}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$page.a.visitType}"}
+              ]},
+              {"el": "span", "class": "font-mono text-sm text-right block", "children": [
+                {"el": "span", "class": "block text-foreground", "text": "{datetime:$page.a.startsAt}"},
+                {"el": "span", "class": "block text-muted-foreground", "text": "{$page.a.reference}"}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "care-clinicians", "surface": "care", "path": "/care/clinicians", "title": "Clinicians", "roles": "PATIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Clinicians", "title": "Our clinicians", "lead": "See who is taking bookings and open a visit with them."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col",
+          "source": {"entity": "Clinician", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100},
+          "as": "c",
+          "empty": [
+            {"el": "emptyState", "icon": "Stethoscope", "title": "No one is taking bookings", "text": "Check back soon."}
+          ],
+          "children": [
+            {"el": "a", "to": "my-appointments", "class": "flex items-center justify-between gap-4 py-5 border-b border-border hover:bg-muted px-2", "children": [
+              {"el": "span", "class": "block", "children": [
+                {"el": "strong", "class": "text-foreground", "text": "{$c.name}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$c.specialty}"}
+              ]},
+              {"el": "span", "class": "flex items-center gap-3", "children": [
+                {"el": "span", "class": "font-mono text-xs text-muted-foreground", "text": "{$c.room}"},
+                {"el": "span", "class": "@pillTag", "text": "Book a visit"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "h2", "class": "@labelPlate mt-12 mb-2", "text": "Not taking bookings"},
+        {"el": "each", "tag": "div", "class": "flex flex-col", "source": {"entity": "Clinician", "filter": {"where": {"active": false}}, "sort": "name:asc", "limit": 100}, "as": "c", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 py-4 border-b border-border text-muted-foreground", "children": [
+            {"el": "div", "children": [
+              {"el": "strong", "text": "{$c.name}"},
+              {"el": "p", "class": "text-sm", "text": "{$c.specialty}"}
+            ]},
+            {"el": "span", "class": "font-mono text-xs", "text": "{$c.room}"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-details", "surface": "care", "path": "/care/me", "title": "My details", "roles": "PATIENT", "layout": "narrow", "load": {"me": {"principal": "PatientProfile"}}, "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "openLoop"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "{$page.me.reference}"},
+            {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "{$page.me.fullName}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-semibold tracking-tight", "text": "My details"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Review and edit your contact details, allergies and emergency contact."}
+          ]},
+          {"el": "div", "class": "@ringCardRaised", "children": [
+            {"el": "form", "edit": "$page.me", "columns": 1, "fields": ["fullName", "email", "phone", "dateOfBirth", "allergies", "emergencyContact"], "submit": "Save my details", "onDone": {"to": "my-details", "toast": "Your details are saved."}}
+          ]},
+          {"el": "p", "class": "@washNote", "text": "Your allergies and emergency contact are shown to the clinic team at every visit, so keep them current."}
+        ]},
+        {"el": "section", "class": "mt-16 space-y-4", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-semibold tracking-tight", "text": "My visit history"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Look back over your past visits and open one."}
+            ]},
+            {"el": "a", "to": "my-appointments", "class": "text-sm text-primary hover:underline", "text": "All appointments"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col",
+            "source": {"entity": "Appointment", "sort": "startsAt:desc", "limit": 20},
+            "as": "a",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarCheck", "title": "No visits yet", "text": "Once you book a visit it will appear here.", "action": {"label": "Book a visit", "to": "my-appointments"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "my-appointment", "params": {"id": "$a.id"}}, "class": "@figureLine gap-4 hover:bg-muted px-2", "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "text-foreground", "text": "{$a.clinician.name}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$a.visitType} · {$a.reason}"}
+                ]},
+                {"el": "span", "class": "loopNumber font-mono text-sm tabular-nums text-muted-foreground", "text": "{datetime:$a.startsAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "care-settings", "surface": "care", "path": "/care/settings", "title": "Settings", "roles": "PATIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Settings", "lead": "Your sign-in details and the devices using them."},
+        {"el": "section", "class": "grid gap-10", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight mb-4", "text": "Your account"},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight mb-2", "text": "Where you're signed in"},
+            {"el": "p", "class": "text-muted-foreground mb-4", "text": "Sign out any device you don't recognise."},
+            {"el": "sessions", "variant": "list"}
+          ]}
+        ]}
+      ]},
+      {"id": "care-inbox", "surface": "care", "path": "/care/notifications", "title": "Notifications", "roles": "PATIENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "today-schedule", "surface": "clinic", "path": "/clinic", "title": "Today's schedule", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center justify-between gap-6 border-b border-border pb-6", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "openLoop"},
+            {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Who is here, who is next"}
+          ]},
+          {"el": "a", "to": "clinic-appointments", "class": "@ghostButton", "text": "All appointments"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "board", "variant": "list", "source": {"entity": "Appointment", "range": {"days": 1}, "sort": "startsAt:asc"}, "as": "a", "columns": ["BOOKED", "CHECKED_IN", "IN_VISIT", "COMPLETED"], "title": "{$a.patient.fullName}", "subtitle": "{$a.clinician.name} · {$a.visitType}", "meta": "{time:$a.startsAt} {$a.reference}", "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}}, "live": 20}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-16 rounded-xl", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Each row is one clinician. Gaps are free slots."},
+          {"el": "schedule", "variant": "grid", "view": "day", "source": {"entity": "Appointment", "limit": 100}, "start": "startsAt", "end": "endsAt", "resource": "clinician", "laneSource": {"entity": "Clinician", "filter": {"where": {"active": true}}}, "laneTitle": "name", "laneNote": "specialty", "open": 8, "close": 18, "skip": ["CANCELLED", "NO_SHOW"], "as": "b", "title": "{$b.patient.fullName}", "subtitle": "{$b.visitType}", "to": {"page": "clinic-appointment", "params": {"id": "$b.id"}}, "live": 30}
+        ]}
+      ]},
+      {"id": "clinic-appointments", "surface": "clinic", "path": "/clinic/appointments", "title": "Appointments", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every visit, by time and state"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Appointment",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "clinic-appointment"},
+          "empty": "No appointments match. Patients book from their own area.",
+          "facets": ["visitType"]
+        }}
+      ]},
+      {"id": "clinic-appointment", "surface": "clinic", "path": "/clinic/appointments/[id]", "title": "Appointment {$page.a.reference}", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "load": {"a": {"entity": "Appointment", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "clinic-appointments", "class": "labelPlate inline-flex items-center gap-2 mb-8 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All appointments"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[22rem_1fr] items-start", "children": [
+          {"el": "aside", "class": "grid gap-6", "children": [
+            {"el": "div", "class": "@ringCardRaised grid gap-5", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                {"el": "p", "class": "labelPlate", "text": "{$page.a.reference}"},
+                {"el": "use", "view": "visitSlip"}
+              ]},
+              {"el": "p", "class": "font-mono tabular-nums text-4xl font-semibold tracking-tight text-foreground", "text": "{time:$page.a.startsAt}"},
+              {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "{weekday:$page.a.startsAt} · {date:$page.a.startsAt} · {$page.a.durationMinutes} min"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.a.state"}]},
+              {"el": "dl", "class": "grid gap-0", "children": [
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "labelPlate", "text": "Patient"},
+                  {"el": "dd", "class": "font-medium text-foreground", "children": [
+                    {"el": "a", "to": {"page": "clinic-patient", "params": {"id": "$page.a.patient.id"}}, "class": "hover:text-primary", "text": "{$page.a.patient}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "labelPlate", "text": "Clinician"},
+                  {"el": "dd", "class": "font-medium text-foreground", "text": "{$page.a.clinician}"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "labelPlate", "text": "Visit type"},
+                  {"el": "dd", "class": "text-foreground", "text": "{$page.a.visitType}"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "labelPlate", "text": "Ends"},
+                  {"el": "dd", "class": "loopNumber", "text": "{time:$page.a.endsAt}"}
+                ]}
+              ]},
+              {"el": "div", "class": "@insetWell", "when": {"$page.a.reason": {"isNull": false}}, "children": [
+                {"el": "p", "class": "labelPlate mb-1", "text": "Reason for visit"},
+                {"el": "p", "class": "text-sm text-foreground", "text": "{$page.a.reason}"}
+              ]}
+            ]},
+            {"el": "div", "class": "@ringCard p-6 grid gap-3", "children": [
+              {"el": "p", "class": "labelPlate", "text": "Moves"},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "button", "roles": "FRONT_DESK", "action": {"transition": "appointmentFlow.checkIn", "record": "$page.a"}, "class": "@inkButton", "text": "Check in", "pendingText": "Checking in…"},
+                {"el": "button", "roles": "DOCTOR", "action": {"transition": "appointmentFlow.startVisit", "record": "$page.a"}, "class": "@inkButton", "text": "Start visit", "pendingText": "Starting…"},
+                {"el": "button", "roles": "DOCTOR", "action": {"transition": "appointmentFlow.completeVisit", "record": "$page.a"}, "class": "@inkButton", "text": "Complete visit", "pendingText": "Completing…"},
+                {"el": "button", "action": {"transition": "appointmentFlow.cancel", "record": "$page.a"}, "class": "@ghostButton", "text": "Cancel", "pendingText": "Cancelling…"},
+                {"el": "button", "roles": "FRONT_DESK", "action": {"transition": "appointmentFlow.markNoShow", "record": "$page.a"}, "class": "@ghostButton", "text": "Mark no-show", "pendingText": "Marking…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only the moves open for this visit's state are shown."}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-12", "children": [
+            {"el": "section", "roles": "DOCTOR", "class": "grid gap-4", "children": [
+              {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Visit notes"},
+                {"el": "a", "to": "clinic-note-new", "class": "@inkButton", "text": "Write note"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "VisitNote", "filter": {"where": {"appointment": "$page.a"}}, "limit": 20},
+                "as": "n",
+                "tag": "div",
+                "class": "grid",
+                "empty": [
+                  {"el": "emptyState", "icon": "NotebookPen", "title": "No note for this visit yet", "text": "Write the summary once the visit is under way."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "clinic-note", "params": {"id": "$n.id"}}, "class": "@figureLine hover:text-primary", "children": [
+                    {"el": "span", "class": "grid", "children": [
+                      {"el": "strong", "class": "text-foreground", "text": "{$n.summary}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$n.diagnosis}"}
+                    ]},
+                    {"el": "span", "class": "labelPlate", "text": "{$n.reference}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "grid gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "openLoop"},
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Follow-ups"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "FollowUpTask", "filter": {"where": {"appointment": "$page.a"}}, "sort": "dueDate:asc", "limit": 20},
+                "as": "f",
+                "tag": "div",
+                "class": "grid",
+                "empty": [
+                  {"el": "emptyState", "icon": "ListChecks", "title": "Nothing to follow up", "text": "Tasks the doctor sets after the visit appear here until the loop closes."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@figureLine", "children": [
+                    {"el": "a", "to": {"page": "clinic-followup", "params": {"id": "$f.id"}}, "class": "grid hover:text-primary", "children": [
+                      {"el": "strong", "class": "text-foreground", "text": "{$f.title}"},
+                      {"el": "span", "class": "font-mono text-xs text-muted-foreground", "text": "Due {date:$f.dueDate}"}
+                    ]},
+                    {"el": "status", "value": "$f.state"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "roles": "DOCTOR", "when": {"$page.a.state": ["IN_VISIT", "COMPLETED"]}, "class": "grid gap-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Add a follow-up"},
+              {"el": "div", "class": "grid gap-6 md:grid-cols-[1fr_16rem] items-start", "children": [
+                {"el": "form", "action": {"procedure": "addFollowUp", "record": "$page.a"}, "submit": "Add follow-up"},
+                {"el": "p", "class": "@washNote", "text": "The patient is told about the new task and sees it under their follow-ups."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-patients", "surface": "clinic", "path": "/clinic/patients", "title": "Patients", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Find a patient and open their details and history", "actions": [{"label": "New patient profile", "to": "clinic-patient-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PatientProfile",
+          "search": true,
+          "rowLink": {"page": "clinic-patient"},
+          "empty": "No patients yet. Patients sign up themselves, or add one here."
+        }}
+      ]},
+      {"id": "clinic-patient", "surface": "clinic", "path": "/clinic/patients/[id]", "title": "{$page.p.fullName}", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "load": {"p": {"entity": "PatientProfile", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "clinic-patients", "class": "text-sm font-mono text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All patients"]},
+        {"el": "div", "class": "mt-6 grid gap-10 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "div", "class": "@ringCardRaised flex flex-wrap items-start justify-between gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "{$page.p.reference}"},
+                {"el": "h1", "class": "mt-2 text-title font-semibold tracking-tight", "text": "{$page.p.fullName}"},
+                {"el": "p", "class": "mt-2 text-muted-foreground", "text": "{$page.p.email} · {$page.p.phone}"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "use", "view": "openLoop"}]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate mb-3", "text": "Appointments"},
+              {
+                "el": "each",
+                "source": "$page.p.appointments",
+                "as": "a",
+                "tag": "div",
+                "class": "divide-y divide-border border-y border-border",
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarCheck", "title": "No visits yet", "text": "Appointments booked for this patient will show here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4 py-4 hover:bg-muted", "children": [
+                    {"el": "a", "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}}, "class": "block flex-1", "children": [
+                      {"el": "strong", "text": "{$a.clinician} · {$a.visitType}"},
+                      {"el": "span", "class": "block font-mono text-xs text-muted-foreground", "text": "{$a.reference} · {datetime:$a.startsAt}"}
+                    ]},
+                    {"el": "status", "value": "$a.state"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate mb-3", "text": "Visit notes"},
+              {
+                "el": "each",
+                "source": "$page.p.visitNotes",
+                "as": "n",
+                "tag": "div",
+                "class": "divide-y divide-border border-y border-border",
+                "empty": [
+                  {"el": "emptyState", "icon": "FileText", "title": "No notes yet", "text": "Notes written by doctors will appear after a visit."}
+                ],
+                "children": [
+                  {"el": "div", "class": "py-4", "children": [
+                    {"el": "strong", "text": "{$n.diagnosis}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$n.summary}"},
+                    {"el": "span", "class": "font-mono text-xs text-muted-foreground", "text": "{$n.reference}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate mb-3", "text": "Follow-ups"},
+              {
+                "el": "each",
+                "source": "$page.p.followUps",
+                "as": "f",
+                "tag": "div",
+                "class": "divide-y divide-border border-y border-border",
+                "empty": [
+                  {"el": "emptyState", "icon": "ListChecks", "title": "Nothing to follow up", "text": "Follow-up tasks set after a visit show here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4 py-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "strong", "text": "{$f.title}"},
+                      {"el": "span", "class": "block font-mono text-xs text-muted-foreground", "text": "Due {date:$f.dueDate}"}
+                    ]},
+                    {"el": "status", "value": "$f.state"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@ringCardRaised", "children": [
+              {"el": "h2", "class": "@labelPlate mb-4", "text": "Details"},
+              {"el": "facts", "record": "$page.p", "fields": ["dateOfBirth", "phone", "email", "emergencyContact"]}
+            ]},
+            {"el": "div", "class": "@washNote", "children": [
+              {"el": "p", "class": "@labelPlate mb-2 text-primary", "text": "Allergies"},
+              {"el": "p", "text": "{$page.p.allergies}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-patient-new", "surface": "clinic", "path": "/clinic/patients/new", "title": "New patient", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clinic-patients", "label": "Patients"}, "lead": "Add a patient who registered by phone or in person"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a patient who registered by phone or in person"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PatientProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "phone", "dateOfBirth", "allergies", "emergencyContact", "user"],
+              "onSuccess": {"page": "clinic-patients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-clinicians", "surface": "clinic", "path": "/clinic/clinicians", "title": "Clinicians", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The clinic team taking bookings", "actions": [{"label": "New clinician", "to": "clinic-clinician-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Clinician",
+          "search": true,
+          "rowLink": {"page": "clinic-clinician"},
+          "empty": "No clinicians yet. Add the first so patients can book."
+        }}
+      ]},
+      {"id": "clinic-clinician", "surface": "clinic", "path": "/clinic/clinicians/[id]", "title": "{$page.c.name}", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "load": {"c": {"entity": "Clinician", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "clinic-clinicians", "class": "labelPlate inline-flex items-center gap-2 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All clinicians"]},
+        {"el": "div", "class": "mt-6 grid gap-8 md:grid-cols-12", "children": [
+          {"el": "section", "class": "@ringCardRaised md:col-span-5 space-y-6", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "{$page.c.reference}"},
+                {"el": "h1", "class": "mt-2 text-title font-semibold tracking-tight text-foreground", "text": "{$page.c.name}"},
+                {"el": "p", "class": "mt-1 text-muted-foreground", "text": "{$page.c.specialty}"}
+              ]},
+              {"el": "use", "view": "openLoop"}
+            ]},
+            {"el": "dl", "class": "space-y-0", "children": [
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Room"},
+                {"el": "dd", "class": "@loopNumber", "text": "{$page.c.room}"}
+              ]},
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "@labelPlate", "text": "Bookings"},
+                {"el": "dd", "children": [
+                  {"el": "span", "class": "@pillTag", "when": {"$page.c.active": true}, "text": "Taking bookings"},
+                  {"el": "span", "class": "@pillTag", "when": {"$page.c.active": false}, "text": "Not taking bookings"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "roles": "FRONT_DESK", "class": "@insetWell", "children": [
+              {"el": "p", "class": "@labelPlate mb-3", "text": "Edit details"},
+              {"el": "form", "edit": "$page.c", "columns": 1, "fields": ["name", "specialty", "room", "active"], "submit": "Save changes", "onDone": {
+                "to": {"page": "clinic-clinician", "params": {"id": "$page.c.id"}},
+                "toast": "Clinician updated"
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "md:col-span-7", "children": [
+            {"el": "h2", "class": "text-lg font-semibold tracking-tight text-foreground", "text": "Appointments"},
+            {"el": "div", "class": "mt-4", "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Appointment", "filter": {"where": {"clinician": "$page.c"}}, "sort": "startsAt:desc", "limit": 50},
+                "as": "a",
+                "columns": [
+                  {"label": "Ref", "value": "{$a.reference}"},
+                  {"label": "Patient", "value": "{$a.patient}"},
+                  {"label": "When", "value": "{datetime:$a.startsAt}", "hide": "sm"},
+                  {"label": "Status", "status": "$a.state"}
+                ],
+                "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}},
+                "empty": "No appointments for this clinician yet.",
+                "caption": "Appointments"
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-clinician-new", "surface": "clinic", "path": "/clinic/clinicians/new", "title": "New clinician", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clinic-clinicians", "label": "Clinicians"}, "lead": "Add a doctor or nurse whose diary patients can book"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a doctor or nurse whose diary patients can book"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Clinician",
+              "mode": "create",
+              "fields": ["name", "specialty", "room", "active"],
+              "onSuccess": {"page": "clinic-clinicians"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-notes", "surface": "clinic", "path": "/clinic/notes", "title": "Visit notes", "roles": "DOCTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Notes written at visits", "actions": [{"label": "New visit note", "to": "clinic-note-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "VisitNote",
+          "search": true,
+          "rowLink": {"page": "clinic-note"},
+          "empty": "No visit notes yet. Write one from a visit in progress."
+        }}
+      ]},
+      {"id": "clinic-note", "surface": "clinic", "path": "/clinic/notes/[id]", "title": "Visit note {$page.note.reference}", "roles": "DOCTOR", "layout": "wide", "load": {"note": {"entity": "VisitNote", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "clinic-notes", "class": "text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All visit notes"]},
+        {"el": "div", "class": "mt-6 grid gap-10 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "openLoop"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Visit note"},
+                {"el": "h1", "class": "@tightHeadline text-title", "text": "{$page.note.patient}"}
+              ]}
+            ]},
+            {"el": "section", "class": "@ringCardRaised space-y-6", "children": [
+              {"el": "div", "class": "flex items-center justify-between border-b border-border pb-4", "children": [
+                {"el": "span", "class": "@loopNumber text-sm", "text": "{$page.note.reference}"},
+                {"el": "span", "class": "@pillTag", "when": {"$page.note.followUpNeeded": true}, "text": "Follow-up needed"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Summary"},
+                {"el": "p", "class": "mt-2 whitespace-pre-line", "text": "{$page.note.summary}"}
+              ]},
+              {"el": "div", "class": "@insetWell", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Diagnosis"},
+                {"el": "p", "class": "mt-1 font-medium", "text": "{$page.note.diagnosis}"}
+              ]},
+              {"el": "div", "class": "@insetWell", "when": {"$page.note.prescription": {"isNull": false}}, "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Prescription"},
+                {"el": "p", "class": "mt-1 whitespace-pre-line", "text": "{$page.note.prescription}"}
+              ]}
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-lg font-semibold tracking-tight", "text": "Files"},
+              {"el": "attachments", "record": "$page.note"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@ringCard p-5 space-y-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "The visit"},
+              {"el": "a", "to": {"page": "clinic-appointment", "params": {"id": "$page.note.appointment.id"}}, "class": "@loopNumber block text-sm underline-offset-4 hover:underline", "text": "{$page.note.appointment}"},
+              {"el": "a", "to": {"page": "clinic-patient", "params": {"id": "$page.note.patient.id"}}, "class": "block text-sm text-muted-foreground hover:text-foreground", "text": "Open {$page.note.patient}"}
+            ]},
+            {"el": "div", "class": "@ringCard p-5 space-y-3", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Edit this note"},
+              {"el": "dialog", "title": "Edit visit note", "variant": "sheet", "trigger": [{"el": "span", "class": "@inkButton inline-block", "text": "Edit note"}], "children": [
+                {"el": "form", "edit": "$page.note", "fields": ["summary", "diagnosis", "prescription", "followUpNeeded"], "onDone": {
+                  "to": {"page": "clinic-note", "params": {"id": "$page.note.id"}},
+                  "toast": "Note saved"
+                }}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-note-new", "surface": "clinic", "path": "/clinic/notes/new", "title": "Write visit note", "roles": "DOCTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clinic-notes", "label": "Visit notes"}, "lead": "Record what you found and decided"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record what you found and decided"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "VisitNote",
+              "mode": "create",
+              "fields": ["appointment", "patient", "summary", "diagnosis", "prescription", "followUpNeeded"],
+              "onSuccess": {"page": "clinic-notes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-followups", "surface": "clinic", "path": "/clinic/follow-ups", "title": "Follow-up tasks", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "openLoop"},
+          {"el": "pageHeader", "eyebrow": "Follow-ups", "title": "Follow-up tasks", "lead": "Every visit's loop closes when its follow-up is done. Open tasks come first, soonest due at the top."}
+        ]},
+        {"el": "board", "source": {"entity": "FollowUpTask", "sort": "dueDate:asc"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.patient.fullName} · {$t.appointment.reference}", "meta": "Due {date:$t.dueDate}", "due": "$t.dueDate", "to": {"page": "clinic-followup", "params": {"id": "$t.id"}}, "live": 30, "variant": "list"}
+      ]},
+      {"id": "clinic-followup", "surface": "clinic", "path": "/clinic/follow-ups/[id]", "title": "Follow-up {$page.f.reference}", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "load": {"f": {"entity": "FollowUpTask", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "clinic-followups", "class": "labelPlate inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All follow-ups"]},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "article", "class": "@ringCardRaised", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+                {"el": "div", "class": "space-y-3", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$page.f.reference}"},
+                  {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "{$page.f.title}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.f.state"}]}
+                ]},
+                {"el": "div", "class": "shrink-0", "children": [{"el": "use", "view": "openLoop"}]}
+              ]},
+              {"el": "div", "class": "mt-8 @figureLine", "children": [
+                {"el": "span", "class": "@labelPlate", "text": "Due"},
+                {"el": "span", "class": "@loopNumber text-2xl", "text": "{date:$page.f.dueDate}"}
+              ]},
+              {"el": "p", "class": "mt-6 text-foreground", "when": {"$page.f.details": {"isNull": false}}, "text": "{$page.f.details}"},
+              {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "when": {"$page.f.details": {"isNull": true}}, "text": "No details were added to this task."},
+              {"el": "p", "class": "mt-4 @insetWell text-sm", "when": {"$page.f.stateNote": {"isNull": false}}, "text": "Note: {$page.f.stateNote}"}
+            ]},
+            {"el": "div", "class": "@ringCard p-6 space-y-4", "when": {"$page.f.state": "OPEN"}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Close the loop"},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@inkButton", "action": {"transition": "followUpTaskFlow.markDone", "record": "$page.f"}, "text": "Mark done", "pendingText": "Saving…"},
+                {"el": "button", "class": "@ghostButton", "roles": "DOCTOR", "action": {"transition": "followUpTaskFlow.drop", "record": "$page.f"}, "text": "Drop task", "pendingText": "Dropping…"}
+              ]}
+            ]},
+            {"el": "div", "class": "@ringCard p-6 space-y-3", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "f", "workflow": "followUpTaskFlow"}}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@insetWell space-y-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Patient"},
+              {"el": "a", "class": "block font-semibold text-foreground hover:text-primary", "to": {"page": "clinic-patient", "params": {"id": "$page.f.patient"}}, "text": "{$page.f.patient}"},
+              {"el": "p", "class": "@labelPlate", "text": "From visit"},
+              {"el": "a", "class": "block @loopNumber hover:text-primary", "to": {"page": "clinic-appointment", "params": {"id": "$page.f.appointment"}}, "text": "{$page.f.appointment}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-reports", "surface": "clinic", "path": "/clinic/reports", "title": "Visits and no-shows", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Visits and no-shows", "lead": "How each week's appointments ended up, and where attendance slips.", "variant": "standard"},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Appointments in the last 30 days", "entity": "Appointment", "metric": "total", "period": "30d", "compare": true, "to": {"page": "clinic-appointments"}},
+          {"label": "Cancelled", "entity": "Appointment", "metric": "by.state.CANCELLED", "period": "30d"},
+          {"label": "No-shows", "entity": "Appointment", "metric": "by.state.NO_SHOW", "period": "30d"},
+          {"label": "Completed", "entity": "Appointment", "metric": "by.state.COMPLETED", "period": "30d"}
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Appointments per week"},
+            {"el": "p", "class": "mt-1 mb-4 text-sm text-muted-foreground", "text": "Every appointment, by the week it starts and the state it is in now."},
+            {"el": "chart", "type": "stackedBars", "source": {"entity": "Appointment", "limit": 100}, "date": "startsAt", "by": "week", "periods": 10, "group": "state", "field": "count", "variant": "bare", "title": "Appointments per week by state"},
+            {"el": "a", "class": "mt-4 inline-block text-sm text-primary hover:underline", "to": "clinic-appointments", "text": "Open all appointments"}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 @insetWell", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "No-shows and cancellations"},
+            {"el": "p", "class": "mt-1 mb-4 text-sm text-muted-foreground", "text": "Weeks where these climb are where attendance needs a call."},
+            {
+              "el": "chart",
+              "mark": "column",
+              "source": {"entity": "Appointment", "filter": {"state": ["CANCELLED", "NO_SHOW"]}, "limit": 100},
+              "field": "count",
+              "date": "startsAt",
+              "by": "week",
+              "periods": 10,
+              "variant": "bare",
+              "title": "Cancelled and no-show visits per week"
+            },
+            {"el": "a", "class": "mt-4 inline-block text-sm text-primary hover:underline", "to": "clinic-appointments", "text": "Review in appointments"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Recent cancellations and no-shows"},
+          {"el": "p", "class": "mt-1 mb-4 text-sm text-muted-foreground", "text": "Open a visit to see why it was lost."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Appointment", "filter": {"state": ["CANCELLED", "NO_SHOW"]}, "sort": "startsAt:desc", "limit": 12},
+            "as": "a",
+            "columns": [
+              {"label": "Patient", "value": "{$a.patient.fullName}"},
+              {"label": "Clinician", "value": "{$a.clinician.name}", "hide": "sm"},
+              {"label": "Reason noted", "value": "{$a.stateNote}", "hide": "md"},
+              {"label": "State", "status": "$a.state"},
+              {"label": "Visit", "value": "{$a.reference} · {datetime:$a.startsAt}", "align": "end"}
+            ],
+            "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}},
+            "empty": "No cancelled or missed visits yet. Good news for the clinic.",
+            "caption": "Cancelled and no-show appointments"
+          },
+          {"el": "a", "class": "mt-4 inline-block text-sm text-primary hover:underline", "to": "clinic-appointments", "text": "All appointments"}
+        ]}
+      ]},
+      {"id": "clinic-people", "surface": "clinic", "path": "/clinic/people", "title": "Clinic team", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Team", "title": "Clinic team", "lead": "Staff accounts: change access, deactivate, or invite a new doctor by email from the panel below."},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "clinic-settings", "surface": "clinic", "path": "/clinic/settings", "title": "Settings", "roles": "DOCTOR|FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Settings", "lead": "Your name, email and password for the clinic account."},
+        {"el": "section", "class": "@ringCardRaised mt-6", "children": [
+          {"el": "h2", "class": "labelPlate @labelPlate mb-4", "text": "Your account"},
+          {"el": "accountSettings"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-2", "text": "Where you're signed in"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "clinic-inbox", "surface": "clinic", "path": "/clinic/notifications", "title": "Notifications", "roles": "DOCTOR|FRONT_DESK", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "openLoop": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 30, "fill": "none", "stroke": "border", "strokeWidth": 3},
+          {"kind": "path", "d": "M78 48 A30 30 0 1 1 48 18", "fill": "none", "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 18, "r": 5, "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 78, "cy": 48, "r": 5, "fill": "card", "stroke": "primary", "strokeWidth": 3}
+        ]}
+      ],
+      "visitSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 22, "width": 76, "height": 52, "rx": 10, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 62, "y1": 22, "x2": 62, "y2": 74, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "3 4"},
+          {"kind": "line", "x1": 22, "y1": 40, "x2": 50, "y2": 40, "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 22, "y1": 54, "x2": 40, "y2": 54, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 74, "cy": 48, "r": 6, "fill": "none", "stroke": "primary", "strokeWidth": 3}
+        ]}
+      ],
+      "careFollowRow": {"params": {"t": {}}, "children": [
+        {"el": "li", "class": "flex flex-wrap items-center justify-between gap-4 py-4 border-b border-border", "children": [
+          {"el": "a", "to": {"page": "my-followup", "params": {"id": "$t.id"}}, "class": "min-w-0 flex-1 hover:text-primary", "children": [
+            {"el": "strong", "class": "block font-semibold text-foreground", "text": "{$t.title}"},
+            {"el": "span", "class": "block text-sm font-mono text-muted-foreground", "text": "Visit {$t.appointment.reference}"}
+          ]},
+          {"el": "span", "class": "font-mono tabular-nums text-sm text-foreground", "text": "Due {date:$t.dueDate}"},
+          {"el": "div", "children": [{"el": "status", "value": "$t.state"}]},
+          {"el": "button", "when": {"$t.state": "OPEN"}, "action": {"transition": "followUpTaskFlow.markDone", "record": "$t"}, "class": "@inkButton", "text": "Mark done", "pendingText": "Saving…"}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-24 text-center", "children": [
+        {"el": "p", "class": "text-xs font-mono uppercase tracking-wide text-muted-foreground", "text": "404"},
+        {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "This page isn't on the schedule"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The address may have changed. Head back and sign in to find your care."},
+        {"el": "a", "to": "sign-in", "class": "rounded-lg bg-primary px-4 py-2.5 font-medium text-primary-foreground hover:opacity-80", "text": "Go to sign in"}
+      ]}
+    ]
+  }
+}

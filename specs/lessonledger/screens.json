@@ -1,0 +1,1694 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Lesson Ledger with email and password; one-click demo role cards; a link to join as a parent",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Enter email and password to sign in and land on the home for your role.",
+            "links": [
+              "parent-home",
+              "tutor-timetable",
+              "manager-week"
+            ]
+          },
+          {
+            "id": "demo-roles",
+            "title": "Try a demo role",
+            "intent": "One-click cards for Parent, Tutor and Centre manager so a visitor can look around without typing credentials.",
+            "links": [
+              "parent-home",
+              "tutor-timetable",
+              "manager-week"
+            ]
+          },
+          {
+            "id": "join-link",
+            "title": "New to Lesson Ledger?",
+            "intent": "Parents without an account go on to join and start booking lessons.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join as a parent",
+      "kind": "auth",
+      "about": "Parents create their own account with name, email, phone and password to start booking lessons",
+      "map": {
+        "sections": [
+          {
+            "id": "parent-details",
+            "title": "Create your parent account",
+            "intent": "Parent fills in name, email, phone and password to register and start booking lessons.",
+            "shows": {
+              "entity": "ParentProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "parent-home"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Existing users go back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-home",
+      "surface": "parent",
+      "path": "/lessons",
+      "title": "My lessons",
+      "roles": "PARENT",
+      "kind": "dashboard",
+      "about": "Parent's home: upcoming lessons for each child with their state, a Book a lesson button, and the latest lesson notes from tutors",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-lessons",
+            "title": "Upcoming lessons",
+            "intent": "See each child's coming lessons with their state, and open one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "student.name",
+                "subject.name",
+                "tutor.fullName",
+                "startsAt",
+                "durationMinutes",
+                "repeat"
+              ],
+              "filter": "my children's lessons that are requested or confirmed and start from now on, by start time"
+            },
+            "actions": [],
+            "links": [
+              "parent-booking",
+              "parent-bookings",
+              "parent-book"
+            ]
+          },
+          {
+            "id": "book-a-lesson",
+            "title": "Book a lesson",
+            "intent": "Start a new weekly lesson for one of my children.",
+            "actions": [],
+            "links": [
+              "parent-book"
+            ]
+          },
+          {
+            "id": "latest-notes",
+            "title": "Latest notes from tutors",
+            "intent": "Read the newest notes tutors wrote about my children's lessons.",
+            "shows": {
+              "entity": "LessonNote",
+              "fields": [
+                "booking.student.name",
+                "booking.subject.name",
+                "tutor.fullName",
+                "progress",
+                "summary"
+              ],
+              "filter": "notes for my children's lessons, newest first, the latest few"
+            },
+            "links": [
+              "parent-note",
+              "parent-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-bookings",
+      "surface": "parent",
+      "path": "/lessons/bookings",
+      "title": "Lesson bookings",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every lesson booked for my children: filter by state, search by child or subject, open one",
+      "lead": "Every lesson you have booked, and where each one stands",
+      "empty": "No lessons booked yet. Book your first weekly lesson.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-lesson",
+            "title": "Find a lesson",
+            "intent": "Narrow the list by state and search by child or subject.",
+            "links": [
+              "parent-book"
+            ]
+          },
+          {
+            "id": "my-lessons",
+            "title": "My children's lessons",
+            "intent": "See every lesson booked for my children and open one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "student.name",
+                "subject.name",
+                "tutor.fullName",
+                "startsAt",
+                "durationMinutes",
+                "repeat",
+                "state"
+              ],
+              "filter": "all bookings for my children, soonest first"
+            },
+            "links": [
+              "parent-booking"
+            ]
+          },
+          {
+            "id": "no-lessons",
+            "title": "No lessons yet",
+            "intent": "When nothing matches or none are booked, invite the parent to book a first lesson.",
+            "links": [
+              "parent-book",
+              "parent-children"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-booking",
+      "surface": "parent",
+      "path": "/lessons/bookings/[id]",
+      "title": "Lesson",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One lesson with child, subject, tutor, time and weekly repeat, its state, a Cancel move (24 hours ahead) and the tutor's notes",
+      "lead": "Everything about this lesson, including the tutor's notes",
+      "map": {
+        "sections": [
+          {
+            "id": "lesson-summary",
+            "title": "Lesson",
+            "intent": "Read the lesson's child, subject, tutor, time, weekly repeat and current state.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "student.name",
+                "subject.name",
+                "tutor.fullName",
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "repeat",
+                "state",
+                "declineReason",
+                "stateNote"
+              ],
+              "filter": "this booking"
+            },
+            "actions": [
+              "cancel"
+            ]
+          },
+          {
+            "id": "tutor-notes",
+            "title": "Tutor's notes",
+            "intent": "Read what the tutor wrote after this lesson.",
+            "shows": {
+              "entity": "LessonNote",
+              "fields": [
+                "tutor.fullName",
+                "summary",
+                "homework",
+                "progress"
+              ],
+              "filter": "notes for this booking"
+            },
+            "links": [
+              "parent-note"
+            ]
+          },
+          {
+            "id": "lesson-history",
+            "title": "Lesson history",
+            "intent": "See when the lesson was confirmed, declined, cancelled or completed.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "confirmedAt",
+                "declinedAt",
+                "cancelledAt",
+                "completedAt"
+              ],
+              "filter": "this booking"
+            },
+            "links": [
+              "parent-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-book",
+      "surface": "parent",
+      "path": "/lessons/book",
+      "title": "Book a lesson",
+      "roles": "PARENT",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Pick child, subject, tutor, start time and length, and set the weekly repeat with the recurring editor so the lesson repeats every week",
+      "lead": "Choose who, what and when, and repeat it weekly",
+      "custom": true,
+      "components": [
+        "recurringEditor"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "who-and-what",
+            "title": "Child and subject",
+            "intent": "Choose which child the lesson is for and the subject to learn.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "student",
+                "subject"
+              ]
+            },
+            "links": [
+              "parent-child-new"
+            ]
+          },
+          {
+            "id": "tutor-and-time",
+            "title": "Tutor, start time and length",
+            "intent": "Pick a tutor, the first start time and how long the lesson lasts.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "tutor",
+                "startsAt",
+                "durationMinutes"
+              ]
+            }
+          },
+          {
+            "id": "weekly-repeat",
+            "title": "Weekly repeat",
+            "intent": "Set the lesson to repeat every week with the recurring editor.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "repeat"
+              ]
+            }
+          },
+          {
+            "id": "submit-request",
+            "title": "Send the request",
+            "intent": "Submit the booking as a request for the tutor to confirm, or go back.",
+            "actions": [],
+            "links": [
+              "parent-bookings",
+              "parent-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-children",
+      "surface": "parent",
+      "path": "/lessons/children",
+      "title": "My children",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Student",
+      "about": "My children with school year; add or open one",
+      "lead": "The children who have lessons",
+      "empty": "No children added yet. Add a child to book lessons.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-children",
+            "title": "My children",
+            "intent": "See each of my children with their school year and open one to see their lessons.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "name",
+                "yearGroup",
+                "needs"
+              ],
+              "filter": "my children only, by name"
+            },
+            "links": [
+              "parent-child",
+              "parent-child-new"
+            ]
+          },
+          {
+            "id": "add-child",
+            "title": "Add a child",
+            "intent": "Start adding a child so lessons can be booked for them; also shown as the prompt when no children are listed yet.",
+            "links": [
+              "parent-child-new",
+              "parent-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-child-new",
+      "surface": "parent",
+      "path": "/lessons/children/new",
+      "title": "Add a child",
+      "roles": "PARENT",
+      "kind": "form",
+      "entity": "Student",
+      "about": "Add a child with name, school year and notes for tutors",
+      "lead": "Tell tutors who is coming",
+      "map": {
+        "sections": [
+          {
+            "id": "child-details",
+            "title": "About your child",
+            "intent": "Fill in the child's name and school year.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "name",
+                "yearGroup"
+              ]
+            }
+          },
+          {
+            "id": "notes-for-tutors",
+            "title": "Notes for tutors",
+            "intent": "Tell tutors anything that helps them teach this child, then save the child.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "needs"
+              ]
+            },
+            "links": [
+              "parent-children"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-child",
+      "surface": "parent",
+      "path": "/lessons/children/[id]",
+      "title": "Child",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Student",
+      "about": "One child with year, notes for tutors and their lessons",
+      "lead": "Details and lessons for this child",
+      "map": {
+        "sections": [
+          {
+            "id": "child-summary",
+            "title": "About my child",
+            "intent": "See the child's name, school year and the notes tutors should know, and open the edit form if something changes.",
+            "shows": {
+              "entity": "Student",
+              "fields": [
+                "name",
+                "yearGroup",
+                "needs"
+              ],
+              "filter": "this child only, if they belong to this parent"
+            }
+          },
+          {
+            "id": "child-lessons",
+            "title": "Lessons",
+            "intent": "Review this child's lessons with their state and open one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "subject.name",
+                "tutor.fullName",
+                "durationMinutes",
+                "repeat"
+              ],
+              "filter": "this child's bookings, soonest first"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "parent-booking",
+              "parent-book"
+            ]
+          },
+          {
+            "id": "child-notes",
+            "title": "Latest lesson notes",
+            "intent": "Read the notes tutors wrote after this child's lessons and open one.",
+            "shows": {
+              "entity": "LessonNote",
+              "fields": [
+                "booking.subject.name",
+                "tutor.fullName",
+                "progress",
+                "summary"
+              ],
+              "filter": "notes for this child's lessons, newest first"
+            },
+            "links": [
+              "parent-note",
+              "parent-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-notes",
+      "surface": "parent",
+      "path": "/lessons/notes",
+      "title": "Lesson notes",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "LessonNote",
+      "about": "Notes tutors wrote after my children's lessons, with progress",
+      "lead": "What was covered and the homework set",
+      "empty": "No notes yet. They appear after a lesson.",
+      "map": {
+        "sections": [
+          {
+            "id": "notes-list",
+            "title": "Lesson notes",
+            "intent": "Read what tutors wrote after my children's lessons, see progress, and open a note.",
+            "shows": {
+              "entity": "LessonNote",
+              "fields": [
+                "booking.student.name",
+                "booking.subject.name",
+                "tutor.fullName",
+                "booking.startsAt",
+                "progress",
+                "summary"
+              ],
+              "filter": "notes for my children's lessons, newest lesson first; can be narrowed by progress"
+            },
+            "links": [
+              "parent-note"
+            ]
+          },
+          {
+            "id": "notes-empty",
+            "title": "No notes yet",
+            "intent": "When no notes exist, explain that tutors write a note after each lesson and point to booking a lesson or viewing bookings.",
+            "links": [
+              "parent-book",
+              "parent-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-note",
+      "surface": "parent",
+      "path": "/lessons/notes/[id]",
+      "title": "Lesson note",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "LessonNote",
+      "about": "One note: what we covered, homework and progress, with a link to the lesson",
+      "lead": "The tutor's note on this lesson",
+      "map": {
+        "sections": [
+          {
+            "id": "note",
+            "title": "Lesson note",
+            "intent": "Read what the tutor covered, the homework set and how the child is progressing.",
+            "shows": {
+              "entity": "LessonNote",
+              "fields": [
+                "booking.student.name",
+                "booking.subject.name",
+                "tutor.fullName",
+                "summary",
+                "homework",
+                "progress"
+              ],
+              "filter": "this note, only if it is for one of my children's lessons"
+            }
+          },
+          {
+            "id": "lesson",
+            "title": "The lesson",
+            "intent": "See which lesson the note belongs to and open it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "student.name",
+                "subject.name",
+                "tutor.fullName",
+                "startsAt",
+                "durationMinutes"
+              ],
+              "filter": "the lesson this note was written for"
+            },
+            "links": [
+              "parent-booking"
+            ]
+          },
+          {
+            "id": "more-notes",
+            "title": "Back to all notes",
+            "intent": "Return to the list of notes for my children.",
+            "links": [
+              "parent-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parent-profile",
+      "surface": "parent",
+      "path": "/lessons/profile",
+      "title": "Your details",
+      "roles": "PARENT",
+      "kind": "settings",
+      "entity": "ParentProfile",
+      "about": "My name, email and phone, plus accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your contact details and sign-in"
+    },
+    {
+      "id": "parent-inbox",
+      "surface": "parent",
+      "path": "/lessons/notifications",
+      "title": "Notifications",
+      "roles": "PARENT",
+      "kind": "inbox",
+      "about": "Confirmed or declined lessons and new notes"
+    },
+    {
+      "id": "tutor-timetable",
+      "surface": "tutor",
+      "path": "/tutor",
+      "title": "My timetable",
+      "roles": "TUTOR",
+      "kind": "dashboard",
+      "about": "My week of lessons on the event calendar, with requests waiting to accept or decline and a Mark done move for confirmed lessons",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "requests-waiting",
+            "title": "Requests waiting for you",
+            "intent": "Tutor accepts or declines new lesson requests, starting with the earliest.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "student.name",
+                "subject.name",
+                "startsAt",
+                "durationMinutes",
+                "repeat",
+                "stateNote"
+              ],
+              "filter": "my requested lessons, by start time"
+            },
+            "actions": [
+              "bookingFlow.confirm",
+              "bookingFlow.decline"
+            ],
+            "links": [
+              "tutor-booking",
+              "tutor-requests"
+            ]
+          },
+          {
+            "id": "my-week",
+            "title": "My week",
+            "intent": "See this week's lessons on the calendar and open one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "student.name",
+                "subject.name",
+                "reference"
+              ],
+              "filter": "my confirmed and requested lessons this week, by start time"
+            },
+            "links": [
+              "tutor-booking"
+            ]
+          },
+          {
+            "id": "to-mark-done",
+            "title": "Confirmed lessons to finish",
+            "intent": "Mark confirmed lessons done once taught, then write the note.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "student.name",
+                "subject.name",
+                "startsAt",
+                "durationMinutes"
+              ],
+              "filter": "my confirmed lessons, soonest first"
+            },
+            "actions": [
+              "bookingFlow.complete",
+              "writeNote"
+            ],
+            "links": [
+              "tutor-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tutor-requests",
+      "surface": "tutor",
+      "path": "/tutor/lessons",
+      "title": "Lessons",
+      "roles": "TUTOR",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "My lessons, requested ones first: filter by state, accept or decline, open one",
+      "lead": "Lesson requests and lessons I teach",
+      "empty": "No lessons yet."
+    },
+    {
+      "id": "tutor-booking",
+      "surface": "tutor",
+      "path": "/tutor/lessons/[id]",
+      "title": "Lesson",
+      "roles": "TUTOR",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One lesson with child, notes for tutors, state moves (accept, decline with reason, mark done) and the Write lesson note action",
+      "lead": "The lesson, its moves and the note you write after it"
+    },
+    {
+      "id": "tutor-notes",
+      "surface": "tutor",
+      "path": "/tutor/notes",
+      "title": "Lesson notes",
+      "roles": "TUTOR",
+      "kind": "list",
+      "entity": "LessonNote",
+      "about": "Notes I wrote, with progress",
+      "lead": "Notes you have written",
+      "empty": "No notes yet. Write one from a confirmed lesson."
+    },
+    {
+      "id": "tutor-note",
+      "surface": "tutor",
+      "path": "/tutor/notes/[id]",
+      "title": "Lesson note",
+      "roles": "TUTOR",
+      "kind": "record",
+      "entity": "LessonNote",
+      "about": "One note with summary, homework and progress",
+      "lead": "What you wrote for the parent"
+    },
+    {
+      "id": "tutor-students",
+      "surface": "tutor",
+      "path": "/tutor/children",
+      "title": "Children",
+      "roles": "TUTOR",
+      "kind": "list",
+      "entity": "Student",
+      "about": "Children I teach with school year and notes for tutors",
+      "lead": "The children on your timetable",
+      "empty": "No children yet."
+    },
+    {
+      "id": "tutor-profile",
+      "surface": "tutor",
+      "path": "/tutor/profile",
+      "title": "Your profile",
+      "roles": "TUTOR",
+      "kind": "settings",
+      "entity": "TutorProfile",
+      "about": "My name, about text and photo, plus accountSettings and sessions",
+      "lead": "How parents see you, and your sign-in",
+      "map": {
+        "sections": [
+          {
+            "id": "about-me",
+            "title": "My tutor profile",
+            "intent": "Update the name, about text and photo that parents see.",
+            "shows": {
+              "entity": "TutorProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "bio",
+                "photo"
+              ],
+              "filter": "my own tutor profile"
+            }
+          },
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change password, email, two-step sign-in or close the account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where I'm signed in",
+            "intent": "Review devices signed in and sign out of any of them."
+          }
+        ]
+      }
+    },
+    {
+      "id": "tutor-inbox",
+      "surface": "tutor",
+      "path": "/tutor/notifications",
+      "title": "Notifications",
+      "roles": "TUTOR",
+      "kind": "inbox",
+      "about": "New lesson requests and cancellations"
+    },
+    {
+      "id": "manager-week",
+      "surface": "manager",
+      "path": "/centre",
+      "title": "This week",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "The week on the event calendar: who is booked with which tutor, confirmed lessons per tutor and per subject, and requests still waiting",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "centre-week",
+            "title": "The week at the centre",
+            "intent": "See who is booked with which tutor across the week on the calendar and open a lesson.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "tutor.fullName",
+                "student.name",
+                "subject.name"
+              ],
+              "filter": "all confirmed and requested lessons this week, by start time"
+            },
+            "links": [
+              "manager-booking",
+              "manager-bookings"
+            ]
+          },
+          {
+            "id": "requests-still-waiting",
+            "title": "Requests still waiting",
+            "intent": "Spot lessons not yet answered and accept or decline them.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "student.name",
+                "subject.name",
+                "tutor.fullName",
+                "startsAt"
+              ],
+              "filter": "requested lessons, by start time"
+            },
+            "actions": [
+              "bookingFlow.confirm",
+              "bookingFlow.decline"
+            ],
+            "links": [
+              "manager-booking"
+            ]
+          },
+          {
+            "id": "confirmed-per-tutor",
+            "title": "Confirmed lessons per tutor",
+            "intent": "Compare how many confirmed lessons each tutor has this week.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "tutor.fullName",
+                "reference"
+              ],
+              "filter": "confirmed lessons this week, grouped by tutor"
+            },
+            "links": [
+              "manager-tutors",
+              "manager-tutor"
+            ]
+          },
+          {
+            "id": "confirmed-per-subject",
+            "title": "Confirmed lessons per subject",
+            "intent": "Compare how many confirmed lessons each subject has this week.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "subject.name",
+                "reference"
+              ],
+              "filter": "confirmed lessons this week, grouped by subject"
+            },
+            "links": [
+              "manager-subjects"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-bookings",
+      "surface": "manager",
+      "path": "/centre/bookings",
+      "title": "Lesson bookings",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All lessons: filter by state, tutor or subject, search by child, open one",
+      "lead": "Every lesson at the centre",
+      "empty": "No lessons booked yet."
+    },
+    {
+      "id": "manager-booking",
+      "surface": "manager",
+      "path": "/centre/bookings/[id]",
+      "title": "Lesson",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One lesson with its state moves (accept, decline, cancel) and notes",
+      "lead": "The lesson and its notes"
+    },
+    {
+      "id": "manager-tutors",
+      "surface": "manager",
+      "path": "/centre/tutors",
+      "title": "Tutors",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "TutorProfile",
+      "about": "Tutors at the centre; add one",
+      "lead": "Everyone who teaches here",
+      "empty": "No tutors yet. Add your first tutor."
+    },
+    {
+      "id": "manager-tutor-new",
+      "surface": "manager",
+      "path": "/centre/tutors/new",
+      "title": "Add a tutor",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "TutorProfile",
+      "about": "Add a tutor with name, email, about and photo",
+      "lead": "Add a tutor, then invite them from People"
+    },
+    {
+      "id": "manager-tutor",
+      "surface": "manager",
+      "path": "/centre/tutors/[id]",
+      "title": "Tutor",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "TutorProfile",
+      "about": "One tutor with their subjects, lessons and notes",
+      "lead": "This tutor's subjects and lessons"
+    },
+    {
+      "id": "manager-tutor-subjects",
+      "surface": "manager",
+      "path": "/centre/tutor-subjects",
+      "title": "Tutor subjects",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "TutorSubject",
+      "about": "Which tutor teaches which subject",
+      "lead": "Who teaches what",
+      "empty": "No subjects assigned. Link a tutor to a subject."
+    },
+    {
+      "id": "manager-tutor-subject-new",
+      "surface": "manager",
+      "path": "/centre/tutor-subjects/new",
+      "title": "Assign a subject",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "TutorSubject",
+      "about": "Link a tutor to a subject they teach",
+      "lead": "Parents can book this tutor for the subject"
+    },
+    {
+      "id": "manager-subjects",
+      "surface": "manager",
+      "path": "/centre/subjects",
+      "title": "Subjects",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Subject",
+      "about": "Subjects with level; add or edit",
+      "lead": "What the centre teaches",
+      "empty": "No subjects yet. Add the first."
+    },
+    {
+      "id": "manager-subject-new",
+      "surface": "manager",
+      "path": "/centre/subjects/new",
+      "title": "Add a subject",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Subject",
+      "about": "Add a subject with level and description",
+      "lead": "A subject parents can book"
+    },
+    {
+      "id": "manager-families",
+      "surface": "manager",
+      "path": "/centre/families",
+      "title": "Families",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "ParentProfile",
+      "about": "Parents who signed up with contact details",
+      "lead": "Parents who have signed up",
+      "empty": "No families yet."
+    },
+    {
+      "id": "manager-family",
+      "surface": "manager",
+      "path": "/centre/families/[id]",
+      "title": "Family",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "ParentProfile",
+      "about": "One parent with their children and lessons",
+      "lead": "This family's children and lessons"
+    },
+    {
+      "id": "manager-students",
+      "surface": "manager",
+      "path": "/centre/children",
+      "title": "Children",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Student",
+      "about": "All children with parent and school year",
+      "lead": "Every child at the centre",
+      "empty": "No children yet."
+    },
+    {
+      "id": "manager-notes",
+      "surface": "manager",
+      "path": "/centre/notes",
+      "title": "Lesson notes",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "LessonNote",
+      "about": "All notes tutors wrote, filter by progress",
+      "lead": "Notes written after lessons",
+      "empty": "No notes yet."
+    },
+    {
+      "id": "manager-people",
+      "surface": "manager",
+      "path": "/centre/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Accounts and invitations with userAdmin: invite tutors and manage who can sign in",
+      "lead": "Invite tutors and manage accounts",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "See who can sign in to the centre and manage their access.",
+            "links": []
+          },
+          {
+            "id": "invitations",
+            "title": "Invite a tutor",
+            "intent": "Invite a new tutor by email so they can sign in and join the centre.",
+            "links": [
+              "manager-tutors"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-profile",
+      "surface": "manager",
+      "path": "/centre/profile",
+      "title": "Your account",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change my password and email, set up two-step sign-in, or close my account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where I'm signed in",
+            "intent": "Review the devices and sessions signed in to my account and end any I don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-inbox",
+      "surface": "manager",
+      "path": "/centre/notifications",
+      "title": "Notifications",
+      "roles": "MANAGER",
+      "kind": "inbox",
+      "about": "Updates on lessons across the centre"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "parent": {
+      "layout": "account",
+      "access": "PARENT",
+      "basePath": "/lessons",
+      "home": "parent-home",
+      "menu": "parent"
+    },
+    "tutor": {
+      "layout": "console",
+      "access": "TUTOR",
+      "basePath": "/tutor",
+      "home": "tutor-timetable",
+      "menu": "tutor"
+    },
+    "manager": {
+      "layout": "console",
+      "access": "MANAGER",
+      "basePath": "/centre",
+      "home": "manager-week",
+      "menu": "manager"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join as a parent",
+          "page": "sign-up",
+          "icon": "HeartHandshake"
+        }
+      ],
+      "byRole": {
+        "PARENT": [
+          {
+            "label": "Your details",
+            "page": "parent-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "parent-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "TUTOR": [
+          {
+            "label": "Your profile",
+            "page": "tutor-profile",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Notifications",
+            "page": "tutor-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your account",
+            "page": "manager-profile",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "manager-inbox",
+            "icon": "Bell"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Lesson Ledger"
+  },
+  "menus": {
+    "parent": [
+      {
+        "label": "Lessons",
+        "items": [
+          {
+            "label": "My lessons",
+            "page": "parent-home",
+            "icon": "House"
+          },
+          {
+            "label": "Bookings",
+            "page": "parent-bookings",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book a lesson",
+            "page": "parent-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My children",
+            "page": "parent-children",
+            "icon": "Baby"
+          },
+          {
+            "label": "Notes",
+            "page": "parent-notes",
+            "icon": "NotebookPen",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "tutor": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My timetable",
+            "page": "tutor-timetable",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Lessons",
+            "page": "tutor-requests",
+            "icon": "BookOpen",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Notes",
+            "page": "tutor-notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Children",
+            "page": "tutor-students",
+            "icon": "Users"
+          }
+        ]
+      }
+    ],
+    "manager": [
+      {
+        "label": "Centre",
+        "items": [
+          {
+            "label": "This week",
+            "page": "manager-week",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Bookings",
+            "page": "manager-bookings",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Tutors",
+            "page": "manager-tutors",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Tutor subjects",
+            "page": "manager-tutor-subjects",
+            "icon": "Link"
+          },
+          {
+            "label": "Subjects",
+            "page": "manager-subjects",
+            "icon": "Library"
+          },
+          {
+            "label": "Families",
+            "page": "manager-families",
+            "icon": "HousePlus"
+          },
+          {
+            "label": "Children",
+            "page": "manager-students",
+            "icon": "Baby"
+          },
+          {
+            "label": "Notes",
+            "page": "manager-notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "People",
+            "page": "manager-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ParentProfile": {
+        "name": "Parent",
+        "plural": "Families",
+        "icon": "HousePlus"
+      },
+      "Student": {
+        "name": "Child",
+        "plural": "Children",
+        "icon": "Baby"
+      },
+      "Subject": {
+        "name": "Subject",
+        "plural": "Subjects",
+        "icon": "Library"
+      },
+      "TutorProfile": {
+        "name": "Tutor",
+        "plural": "Tutors",
+        "icon": "GraduationCap"
+      },
+      "TutorSubject": {
+        "name": "Tutor subject",
+        "plural": "Tutor subjects",
+        "icon": "Link"
+      },
+      "Booking": {
+        "name": "Lesson",
+        "plural": "Lessons",
+        "icon": "CalendarDays"
+      },
+      "LessonNote": {
+        "name": "Lesson note",
+        "plural": "Lesson notes",
+        "icon": "NotebookPen"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "customerText": "Waiting for the tutor",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "customerText": "Lesson confirmed",
+          "icon": "CalendarCheck"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "customerText": "Tutor could not take it",
+          "icon": "CalendarX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "primary",
+          "customerText": "Lesson done",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Subject.level": {
+        "PRIMARY": {
+          "text": "Primary"
+        },
+        "KS3": {
+          "text": "KS3"
+        },
+        "GCSE": {
+          "text": "GCSE"
+        },
+        "A_LEVEL": {
+          "text": "A-level"
+        }
+      },
+      "LessonNote.progress": {
+        "NEEDS_SUPPORT": {
+          "text": "Needs support",
+          "icon": "LifeBuoy"
+        },
+        "ON_TRACK": {
+          "text": "On track",
+          "icon": "TrendingUp"
+        },
+        "EXCELLENT": {
+          "text": "Excellent",
+          "icon": "Star"
+        }
+      }
+    },
+    "fields": {
+      "Student.yearGroup": "School year",
+      "Student.needs": "Notes for tutors",
+      "Booking.durationMinutes": "Length (minutes)",
+      "Booking.repeat": "Repeats weekly"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "PARENT": "parent-home",
+      "TUTOR": "tutor-timetable",
+      "MANAGER": "manager-week"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "ParentProfile": {
+      "api": {
+        "list": "TUTOR|MANAGER|PARENT",
+        "detail": "TUTOR|MANAGER|PARENT",
+        "create": "TUTOR|MANAGER",
+        "update": "TUTOR|MANAGER|PARENT",
+        "delete": "TUTOR|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "children": [
+            "name",
+            "yearGroup"
+          ],
+          "bookings": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Student": {
+      "api": {
+        "list": "TUTOR|MANAGER|PARENT",
+        "detail": "TUTOR|MANAGER|PARENT",
+        "create": "PARENT",
+        "update": "PARENT",
+        "delete": "PARENT"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "yearGroup",
+          "parent"
+        ],
+        "form": [
+          "parent",
+          "name",
+          "yearGroup",
+          "needs"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "startsAt",
+            "subject",
+            "state"
+          ]
+        }
+      }
+    },
+    "Subject": {
+      "api": {
+        "list": "TUTOR|MANAGER|PARENT",
+        "detail": "TUTOR|MANAGER|PARENT",
+        "create": "TUTOR|MANAGER",
+        "update": "TUTOR|MANAGER",
+        "delete": "TUTOR|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "level"
+        ],
+        "form": [
+          "name",
+          "level",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "filters": {
+          "levelFilter": {
+            "field": "level",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "TutorProfile": {
+      "api": {
+        "list": "TUTOR|MANAGER|PARENT",
+        "detail": "TUTOR|MANAGER|PARENT",
+        "create": "TUTOR|MANAGER",
+        "update": "TUTOR|MANAGER",
+        "delete": "TUTOR|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "fullName",
+          "email"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "bio",
+          "photo"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "subjects": [
+            "subject",
+            "note"
+          ],
+          "bookings": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "TutorSubject": {
+      "api": {
+        "list": "TUTOR|MANAGER",
+        "detail": "TUTOR|MANAGER",
+        "create": "TUTOR|MANAGER",
+        "update": "TUTOR|MANAGER",
+        "delete": "TUTOR|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "tutor",
+          "subject",
+          "note"
+        ],
+        "form": [
+          "tutor",
+          "subject",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "TUTOR|MANAGER|PARENT",
+        "detail": "TUTOR|MANAGER|PARENT",
+        "create": "PARENT",
+        "update": "PARENT",
+        "delete": "PARENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "subject",
+          "tutor",
+          "startsAt",
+          "state"
+        ],
+        "form": [
+          "parent",
+          "student",
+          "subject",
+          "tutor",
+          "startsAt",
+          "durationMinutes",
+          "repeat"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "summary",
+            "homework",
+            "progress"
+          ]
+        }
+      }
+    },
+    "LessonNote": {
+      "api": {
+        "list": "TUTOR|MANAGER|PARENT",
+        "detail": "TUTOR|MANAGER|PARENT",
+        "create": "TUTOR|MANAGER",
+        "update": "TUTOR|MANAGER",
+        "delete": "TUTOR|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "booking",
+          "tutor",
+          "progress",
+          "createdAt"
+        ],
+        "form": [
+          "booking",
+          "tutor",
+          "summary",
+          "homework",
+          "progress"
+        ],
+        "search": [
+          "summary"
+        ],
+        "filters": {
+          "progressFilter": {
+            "field": "progress",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "tutor-timetable",
+    "because": "because tutors start every day on their timetable and requests"
+  }
+}

@@ -1,0 +1,18 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "adjustStock",
+    "label": "Adjust stock",
+    "subject": "Plant",
+    "roles": "STAFF|OWNER",
+    "input": {"change": {"type": "int", "required": true, "label": "Change (+ or -)"}, "reason": {
+      "type": "enum",
+      "values": ["DELIVERY", "NEW_BATCH_POTTED", "PICKED_FOR_ORDER", "DAMAGED", "CORRECTION"],
+      "required": true,
+      "label": "Reason"
+    }},
+    "steps": [
+      {"create": "StockAdjustment", "data": {"plant": "$row.id", "change": "$input.change", "reason": "$input.reason"}, "as": "made"}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

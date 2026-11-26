@@ -869,7 +869,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const ready = p.status === 'DRAFTING' && p.briefReady;
   const state = view?.approvedAt
     ? <span className="k-briefpanel__meta">Version <span className="k-num">{view.version}</span> · approved</span>
-    : ready && <span className="s-brief-ready"><Icon name="check" size="sm" />Ready to build</span>;
+    // (an app's says what its plan's steps say at their last, Ready to approve, beside its Approve and build; a website's has no steps: Ready to build)
+    : ready && <span className="s-brief-ready"><Icon name="check" size="sm" />{site ? 'Ready to build' : 'Ready to approve'}</span>;
 
   // the view follows what Studio writes into the brief while the brief can be seen: a website's always (beside its map), an app's while its drawer is open,
   // on a phone (on a desktop the film has the character, and nothing talks over it: not even "Writing the brief")

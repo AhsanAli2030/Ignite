@@ -50,7 +50,7 @@
   --ps-track: color-mix(in oklab, var(--ink) 11%, transparent);
   --ps-dots: color-mix(in oklab, var(--line-strong) 80%, transparent);
   position: relative; isolation: isolate;
-  display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); grid-template-rows: minmax(0, 1fr); gap: 0 26px;
+  display: grid; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); grid-template-rows: minmax(0, 1fr); gap: 0 26px;
   min-height: 0; min-width: 0; padding: 18px 24px 14px; overflow: hidden; color: var(--text);
   background-color: var(--background);
   background-image:
@@ -93,10 +93,11 @@
 /* the box the crew stands in: it does not scroll, the board scrolls inside it */
 .s-ps__stage { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; }
 .s-ps__board {
-  position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 2px 6px 48px 2px; outline: none; scrollbar-width: thin;
+  position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 12px 6px 48px 2px; outline: none; scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--ink) 18%, transparent) transparent;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 36px), transparent);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 36px), transparent);
+  /* (its top edge fades over 20 px, the room its padding keeps: at rest nothing is faded, scrolled an area's heading goes soft rather than cut mid-line) */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 36px), transparent);
 }
 .s-ps__crew { z-index: 3; }
 
@@ -118,7 +119,8 @@
   font: 500 12.5px/16px var(--font-sans); color: var(--text-secondary); background: color-mix(in oklab, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--ps-edge);
   transition: opacity var(--dur-base) ease;
 }
-.s-ps-summary__crew[data-none] { opacity: .6; }
+/* (no one at work: no pill, rather than an empty one where the stage is too narrow for its words, or "0 agents at work") */
+.s-ps-summary__crew[data-none] { display: none; }
 .s-ps-summary__crew b { font-weight: 600; color: var(--text); }
 .s-ps-summary__heads { display: inline-flex; padding-left: 3px; }
 .s-ps-summary__heads > i { width: 10px; height: 10px; margin-left: -3px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 0 2px var(--surface-raised); animation: s-ps-pop-dot 360ms var(--ease-out) both; }
@@ -138,9 +140,9 @@
   background: var(--ps-area); box-shadow: inset 0 0 0 1px var(--ps-area-edge), inset 0 2px 0 0 var(--area-line);
   animation: s-ps-frame 640ms var(--ease-out) both;
 }
-/* the board being revealed (the film's clock): an area, or a tile, not shown yet is drawn but unseen (the board never jumps), and comes in when its time
-   comes (the area's frame drawn in from its left, the tile popping in) */
-.s-ps-area[data-wait], .s-ps-cell[data-wait] > .s-ps-tile { visibility: hidden; animation: none; }
+/* the board being revealed (the film's clock): an area, or a page's card, not shown yet is drawn but unseen (the board never jumps), and comes in when its
+   time comes (the area's frame drawn in from its left, the card popping in) */
+.s-ps-area[data-wait], .s-ps-cell[data-wait] .s-pc { visibility: hidden; animation: none; }
 .s-ps-area:last-child { margin-bottom: 0; }
 .s-ps-area__head { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 13px 2px 0 4px; }
 .s-ps-area__name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
@@ -157,134 +159,26 @@
 }
 .s-ps-chip[data-plain] { font-weight: 500; box-shadow: inset 0 0 0 1px var(--ps-edge); background: transparent; }
 
-/* the pages: a grid of tiles, with the room over each row for the characters standing on it (none once the build is over: the crew has gone) */
+/* the pages: a grid of cards (theater/page-card.tsx: 2 or 3 to a row, 1 on a phone), all of a row along one line at their bottoms. The room over a row (for
+   a character of the crew and its words) is open only while one stands on a card of it: its cell opens it, and the row comes down with it; it closes a moment
+   after the character has gone (its going is played there) */
 .s-ps-grid {
-  list-style: none; margin: 0; padding: var(--ps-room) 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: var(--ps-room) 12px;
-  transition: row-gap 800ms var(--ease-out), padding-top 800ms var(--ease-out);
+  list-style: none; margin: 0; padding: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(228px, 100%), 1fr)); gap: 16px 12px;
+  align-items: end;
 }
-.s-ps[data-compact] .s-ps-grid { --ps-room: 14px; }
-.s-ps-cell { min-width: 0; }
-
-/* ---------- a page: a glass tile ---------- */
-.s-ps-tile {
-  --tile-edge: var(--ps-edge); --tile-glow: transparent; --tile-ink: var(--text-muted);
-  position: relative; display: grid; grid-template-rows: auto auto auto; row-gap: 2px; min-width: 0; height: 100%; padding: 11px 12px 13px; border-radius: 14px;
-  border: 1px solid var(--tile-edge); outline: none; cursor: default; -webkit-tap-highlight-color: transparent;
-  background-color: var(--ps-fill);
-  background-image: linear-gradient(180deg, var(--ps-sheen) 0%, transparent 44%), linear-gradient(160deg, transparent 38%, var(--ps-fill-2) 100%);
-  box-shadow: inset 0 1px 0 0 var(--ps-shine), var(--ps-shadow-sm);
-  transition: border-color 600ms var(--ease-out), box-shadow 600ms var(--ease-out), background-color 600ms var(--ease-out), transform var(--dur-press) var(--ease-out), opacity 600ms ease;
-  animation: s-ps-pop 560ms cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(var(--i, 0) * 36ms);
-}
-/* a warm light inside the glass while it is at work, cooling as it finishes */
-.s-ps-tile__glow {
-  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
-  background: radial-gradient(80% 70% at 50% 0%, var(--tile-glow), transparent 72%); transition: opacity 900ms var(--ease-out);
-}
-.s-ps-tile__top { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.s-ps-tile__icon {
-  display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 7px; color: var(--tile-ink);
-  background: color-mix(in oklab, var(--ink) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 7%, transparent);
-  transition: color 600ms ease, background-color 600ms ease;
-}
-.s-ps-tile__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13.5px/18px var(--font-sans); letter-spacing: -.008em; color: var(--text); }
-.s-ps-tile__path { position: relative; min-width: 0; padding-left: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/15px var(--font-mono); color: var(--text-subtle); }
-.s-ps-tile__foot { position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 7px; }
-.s-ps-tile__meta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11.5px/15px var(--font-sans); color: var(--text-muted); animation: s-ps-word 360ms var(--ease-out) both; }
-.s-ps-tile[data-why] .s-ps-tile__meta { color: var(--text-secondary); font-weight: 500; }
-.s-ps-tile__dots { display: inline-flex; gap: 3px; flex: none; }
-.s-ps-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--text-muted)); }
-.s-ps-tile__roles { display: inline-flex; gap: 4px; flex: none; max-width: 50%; overflow: hidden; }
-.s-ps-tile__roles > .s-ps-chip { height: 18px; padding: 0 6px; font-size: 10.5px; }
-.s-ps-tile__live {
-  display: inline-flex; align-items: center; gap: 5px; flex: none; margin-left: auto; padding: 0 7px 0 6px; height: 18px; border-radius: var(--radius-pill);
-  font: 600 10.5px/14px var(--font-sans); letter-spacing: .01em; color: var(--success); background: color-mix(in oklab, var(--success) 12%, transparent);
-  animation: s-ps-word 420ms var(--ease-out) both;
-}
-.s-ps-tile__live > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: s-ps-beacon 2.2s ease-out infinite; }
-.s-ps-tile__pin { display: grid; place-items: center; flex: none; color: var(--text-secondary); }
-.s-ps-tile__live + .s-ps-tile__pin { margin-left: -3px; }
-
-/* where it is: a pill in its own tone, its word coming in as it changes */
-.s-ps-pill {
-  --pill: color-mix(in oklab, var(--ink) 6%, transparent); --pill-edge: color-mix(in oklab, var(--ink) 9%, transparent);
-  display: inline-flex; align-items: center; gap: 5px; flex: none; height: 20px; padding: 0 8px 0 7px; border-radius: var(--radius-pill); white-space: nowrap;
-  font: 600 11px/14px var(--font-sans); color: var(--text-secondary); background: var(--pill); box-shadow: inset 0 0 0 1px var(--pill-edge);
-  animation: s-ps-pill 380ms var(--ease-out) both;
-}
-.s-ps-pill > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
-.s-ps-pill[data-phase="drafted"] { color: var(--text-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--ps-edge); }
-.s-ps-pill[data-phase="drafted"] > i, .s-ps-pill[data-phase="mapping"] > i { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; opacity: 1; }
-.s-ps-pill[data-phase="mapping"] { color: var(--text); --pill: color-mix(in oklab, var(--ink) 9%, transparent); }
-.s-ps-pill[data-phase="mapping"] > i { animation: s-ps-listen 1.4s var(--ease-in-out) infinite alternate; }
-.s-ps-pill[data-phase="writing"] { color: var(--ember-text); --pill: color-mix(in oklab, var(--ember) 13%, transparent); --pill-edge: color-mix(in oklab, var(--ember) 30%, transparent); }
-.s-ps-pill[data-phase="checking"] { color: var(--ember-text); --pill: color-mix(in oklab, var(--amber) 14%, transparent); --pill-edge: color-mix(in oklab, var(--amber) 32%, transparent); }
-.s-ps-pill:is([data-phase="writing"], [data-phase="checking"]) > i { opacity: 1; animation: s-ps-breathe var(--dur-breathe, 1.6s) var(--ease-in-out) infinite alternate; }
-.s-ps-pill[data-phase="fixing"] { color: var(--warning); --pill: color-mix(in oklab, var(--warning) 13%, transparent); --pill-edge: color-mix(in oklab, var(--warning) 32%, transparent); }
-.s-ps-pill[data-phase="fixing"] > i { opacity: 1; animation: s-ps-breathe 900ms var(--ease-in-out) infinite alternate; }
-.s-ps-pill[data-phase="ready"] { color: var(--success); --pill: color-mix(in oklab, var(--success) 12%, transparent); --pill-edge: color-mix(in oklab, var(--success) 28%, transparent); }
-.s-ps-pill[data-phase="ready"] > i { opacity: 1; }
-.s-ps-pill[data-phase="failed"] { color: var(--danger); --pill: color-mix(in oklab, var(--danger) 11%, transparent); --pill-edge: color-mix(in oklab, var(--danger) 30%, transparent); }
-.s-ps-pill[data-phase="failed"] > i { opacity: 1; }
-.s-ps-pill[data-phase="stopped"] > i { border-radius: 1.5px; }
-
-/* the line while it is written: as far as it has come (its draft against its map), else a light running along it */
-.s-ps-tile__line { position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px; border-radius: 2px; overflow: hidden; background: var(--ps-track); animation: s-ps-word 420ms var(--ease-out) both; }
-.s-ps-tile__line > i { position: absolute; inset: 0; border-radius: inherit; transform-origin: left center; background: linear-gradient(90deg, var(--ember), var(--amber)); }
-.s-ps-tile__line[data-known] > i { transform: scaleX(var(--p, .1)); transition: transform 900ms var(--ease-out); }
-.s-ps-tile__line:not([data-known]) > i { right: auto; width: 36%; animation: s-ps-run 1.7s var(--ease-in-out) infinite; }
-.s-ps-tile[data-phase="checking"] .s-ps-tile__line > i { animation: s-ps-breathe 1.1s var(--ease-in-out) infinite alternate; }
-.s-ps-tile[data-phase="fixing"] .s-ps-tile__line > i { background: linear-gradient(90deg, var(--warning), color-mix(in oklab, var(--warning) 40%, var(--amber))); }
-
-/* its states on the glass itself: sketched while the site map is drafted, a sweep of light while it is mapped, warm while it is written, a warning tone
-   while it is fixed, its icon lit once ready, the danger edge when it needs work */
-.s-ps-tile[data-phase="drafted"] { border-style: dashed; --tile-edge: color-mix(in oklab, var(--ink) 20%, transparent); background-color: var(--ps-pane); box-shadow: none; }
-.s-ps-tile[data-phase="drafted"] .s-ps-tile__title { color: var(--text-secondary); }
-.s-ps-tile[data-phase="mapping"]::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(105deg, transparent 30%, color-mix(in oklab, var(--ink) 9%, transparent) 50%, transparent 70%) no-repeat; background-size: 250% 100%;
-  animation: s-ps-map 1.8s var(--ease-in-out) infinite;
-}
-.s-ps-tile[data-phase="mapped"] .s-ps-tile__icon { animation: s-ps-settle 700ms var(--ease-out) both; }
-.s-ps-tile:is([data-phase="writing"], [data-phase="checking"]) { --tile-edge: color-mix(in oklab, var(--ember) 38%, transparent); --tile-glow: color-mix(in oklab, var(--ember) 16%, transparent); --tile-ink: var(--ember-text); }
-.s-ps-tile:is([data-phase="writing"], [data-phase="checking"], [data-phase="fixing"]) { box-shadow: inset 0 1px 0 0 var(--ps-shine), 0 0 0 3px color-mix(in oklab, var(--tile-edge) 30%, transparent), var(--ps-shadow-sm); }
-.s-ps-tile:is([data-phase="writing"], [data-phase="checking"], [data-phase="fixing"]) .s-ps-tile__glow { opacity: 1; }
-.s-ps-tile[data-phase="fixing"] { --tile-edge: color-mix(in oklab, var(--warning) 42%, transparent); --tile-glow: color-mix(in oklab, var(--warning) 14%, transparent); --tile-ink: var(--warning); }
-.s-ps-tile[data-phase="ready"] { --tile-ink: var(--success); }
-.s-ps-tile[data-phase="ready"] .s-ps-tile__icon { background: color-mix(in oklab, var(--success) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--success) 22%, transparent); }
-.s-ps-tile[data-phase="failed"] { --tile-edge: color-mix(in oklab, var(--danger) 48%, transparent); --tile-ink: var(--danger); }
-.s-ps-tile[data-phase="stopped"] { opacity: .82; }
-.s-ps-tile[data-chrome] { background-color: var(--ps-pane); }
-.s-ps-tile[data-chrome] .s-ps-tile__title { font-weight: 500; color: var(--text-secondary); }
-/* live: it runs in the app, a press shows it in the window; on screen, ringed in the light's colour; pinned there, marked */
-.s-ps-tile[data-live] { cursor: pointer; }
-@media (hover: hover) and (pointer: fine) {
-  .s-ps-tile[data-live]:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 0 var(--ps-shine), var(--ps-lift); --tile-edge: color-mix(in oklab, var(--success) 40%, transparent); }
-  .s-ps-tile:not([data-live]):hover { --tile-edge: color-mix(in oklab, var(--ink) 20%, transparent); }
-}
-.s-ps-tile[data-live]:active { transform: scale(.985); }
-.s-ps-tile[data-showing] {
-  --tile-edge: color-mix(in oklab, var(--success) 62%, transparent);
-  box-shadow: inset 0 1px 0 0 var(--ps-shine), 0 0 0 3px color-mix(in oklab, var(--success) 22%, transparent), var(--ps-lift);
-}
-/* just ready: its glass lit green for a moment, a small lift, a ring of the success colour that opens out round it (on its cell: the tile's own arrival is never
+.s-ps-cell { min-width: 0; padding-top: 0; transition: padding-top 700ms var(--ease-out) 900ms; }
+.s-ps-cell[data-room] { padding-top: calc(var(--ps-room) - 14px); transition-delay: 0ms; }
+.s-ps-cell__card { position: relative; border-radius: 14px; }
+/* just ready: its glass lit green for a moment, a small lift, a ring of the success colour that opens out round it (on its frame: the card's arrival is never
    played again) */
-.s-ps-cell[data-just] { position: relative; animation: s-ps-done 700ms cubic-bezier(.2, 1.4, .4, 1) both; }
-.s-ps-cell[data-just] > .s-ps-tile { --tile-glow: color-mix(in oklab, var(--success) 26%, transparent); --tile-edge: color-mix(in oklab, var(--success) 60%, transparent); }
-.s-ps-cell[data-just] > .s-ps-tile .s-ps-tile__glow { opacity: 1; }
-.s-ps-cell[data-just]::after {
+.s-ps-cell__card[data-just] { animation: s-ps-done 700ms cubic-bezier(.2, 1.4, .4, 1) both; }
+.s-ps-cell__card[data-just] > .s-pc { --pc-glow: color-mix(in oklab, var(--success) 26%, transparent); --pc-edge: color-mix(in oklab, var(--success) 60%, transparent); }
+.s-ps-cell__card[data-just] > .s-pc .s-pc__glow { opacity: 1; }
+.s-ps-cell__card[data-just]::after {
   content: ""; position: absolute; inset: -4px; border-radius: 18px; pointer-events: none;
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--success) 70%, transparent), 0 0 22px 2px color-mix(in oklab, var(--success) 35%, transparent);
   animation: s-ps-ring-out 1300ms var(--ease-out) both;
 }
-/* its sweep of mapping as it comes in on the board: once, quickly */
-.s-ps-tile[data-state="sweep"]::after { animation-duration: 820ms; animation-iteration-count: 1; }
-/* named in the thread: a ring of the focus colour round it for a moment (on its own layer: the tile's arrival is not played again) */
-.s-ps-tile[data-flash]::before {
-  content: ""; position: absolute; inset: -5px; border-radius: 18px; pointer-events: none;
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus) 55%, transparent); animation: s-ps-flash 1600ms var(--ease-out) both;
-}
-.s-ps-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ---------- the live window's column ---------- */
 .s-ps__live-col { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; container-type: inline-size; }
@@ -293,6 +187,8 @@
 .s-ps__live-title { display: inline-flex; align-items: center; gap: 9px; min-width: 0; font: 600 14px/20px var(--font-sans); letter-spacing: -.01em; color: var(--text); white-space: nowrap; }
 .s-ps__live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-subtle); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ink) 7%, transparent); transition: background-color 600ms ease, box-shadow 600ms ease; }
 .s-ps__live-dot[data-on] { background: var(--success); box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 20%, transparent); animation: s-ps-beacon 2.4s ease-out infinite; }
+/* (the app starting in the window: the dot in heat, still; asleep: grey, as before it runs) */
+.s-ps__live-dot[data-s="starting"] { background: var(--ember); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ember) 18%, transparent); }
 .s-ps__fold { margin-left: auto; }
 /* the window: as tall as the app at its width (its 1280 × 800 and its bar), less where the column is short */
 .s-ps__window { position: relative; display: grid; flex: 0 1 calc(62.5cqw + 92px); min-height: 220px; min-width: 0; }
@@ -302,8 +198,9 @@
 /* what is happening now: who is at work, then the newest changes, the newest first and the older fading */
 .s-ps-now { flex: 0 1 auto; min-height: 0; overflow: hidden; padding: 11px 14px 12px; border-radius: 16px; }
 .s-ps-now__head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+/* (what is happening is a sentence: it takes a second line rather than being cut, "Every page written, checked and running with its demo data") */
 .s-ps-now__label { flex: none; font: 600 10.5px/14px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ember-text); }
-.s-ps-now__who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px/18px var(--font-sans); color: var(--text); }
+.s-ps-now__who { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: pretty; font: 600 13px/18px var(--font-sans); color: var(--text); }
 .s-ps-now__feed { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 .s-ps-now__item {
   display: flex; align-items: center; gap: 8px; min-width: 0; font: 400 12.5px/17px var(--font-sans); color: var(--text-secondary);
@@ -328,9 +225,9 @@
 .s-ps-waiting__head { display: flex; gap: 10px; }
 .s-ps-waiting__head > i { display: block; height: 14px; width: 120px; border-radius: 7px; background: var(--ps-track); }
 .s-ps-waiting__head > i + i { width: 64px; }
-.s-ps-waiting__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 12px; }
+.s-ps-waiting__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(228px, 100%), 1fr)); gap: 16px 12px; }
 .s-ps-waiting__grid > i {
-  display: block; height: 78px; border-radius: 14px; border: 1px dashed color-mix(in oklab, var(--ink) 14%, transparent);
+  display: block; aspect-ratio: 25 / 26; border-radius: 14px; border: 1px dashed color-mix(in oklab, var(--ink) 14%, transparent);
   background: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--ink) 6%, transparent) 50%, transparent 70%) no-repeat; background-size: 250% 100%;
   animation: s-ps-map 2.4s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * 90ms);
 }
@@ -341,7 +238,7 @@
   .s-ps { gap: 0 18px; padding: 14px 16px 12px; }
   .s-ps-summary { gap: 12px; }
   .s-ps-summary__crew > span:last-child { display: none; }
-  .s-ps-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+  .s-ps-grid, .s-ps-waiting__grid { grid-template-columns: repeat(auto-fill, minmax(min(216px, 100%), 1fr)); }
 }
 /* a phone (or a pane as narrow): the window on top, foldable, then the board; the summary under the window */
 @container ps (max-width: 640px) {
@@ -355,42 +252,31 @@
   .s-ps-summary__crew { grid-column: 1 / -1; justify-self: start; }
   .s-ps-area { padding: 0 10px 12px; }
   .s-ps-area__head { flex-wrap: wrap; }
-  .s-ps-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); column-gap: 8px; }
-  .s-ps-tile { padding: 10px 10px 12px; }
-  .s-ps-tile__path { padding-left: 0; }
+  .s-ps-grid, .s-ps-waiting__grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- motion ---------- */
-@keyframes s-ps-pop { from { opacity: 0; transform: translateY(8px) scale(.94); } 60% { opacity: 1; } }
 @keyframes s-ps-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes s-ps-frame { from { opacity: 0; clip-path: inset(0 100% 0 0 round 20px); } 30% { opacity: 1; } to { clip-path: inset(0 0 0 0 round 20px); } }
 @keyframes s-ps-done { 0% { transform: none; } 35% { transform: translateY(-2px) scale(1.035); } }
 @keyframes s-ps-ring-out { 0% { opacity: 0; transform: scale(.96); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(1.06); } }
 @keyframes s-ps-word { from { opacity: 0; transform: translateY(2px); filter: blur(1.5px); } }
-@keyframes s-ps-pill { from { opacity: 0; transform: scale(.86); filter: blur(2px); } }
 @keyframes s-ps-feed { from { opacity: 0; transform: translateY(-5px); } }
-@keyframes s-ps-run { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
 @keyframes s-ps-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 @keyframes s-ps-map { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-@keyframes s-ps-breathe { from { opacity: .45; } to { opacity: 1; } }
-@keyframes s-ps-listen { from { transform: scale(.8); } to { transform: scale(1.15); } }
-@keyframes s-ps-settle { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } }
 @keyframes s-ps-pop-dot { from { transform: scale(0); } }
 @keyframes s-ps-beacon { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--success) 0%, transparent); } }
-@keyframes s-ps-flash { 0% { opacity: 0; transform: scale(1.04); } 25% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes s-ps-fade { from { opacity: 0; } }
 /* still: what changes is simply there (a fade at most), nothing runs or breathes */
-.s-ps[data-motion="reduce"] .s-ps-cell[data-just] { animation: none; }
-.s-ps[data-motion="reduce"] .s-ps-cell[data-just]::after { animation: s-ps-fade 1300ms ease reverse both; }
-.s-ps[data-motion="reduce"] :is(.s-ps-tile, .s-ps-area, .s-ps-pill, .s-ps-summary__title, .s-ps-tile__meta, .s-ps-now__item, .s-ps-tile__line, .s-ps-tile__live, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
-.s-ps[data-motion="reduce"] :is(.s-ps-pill > i, .s-ps-tile__line > i, .s-ps-tile__live > i, .s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i, .s-ps-tile__icon) { animation: none !important; }
-.s-ps[data-motion="reduce"] .s-ps-tile[data-phase="mapping"]::after { animation: none; opacity: 0; }
-.s-ps[data-motion="reduce"] .s-ps-tile__line:not([data-known]) > i { width: 100%; opacity: .5; }
-.s-ps[data-motion="reduce"] .s-ps-grid { transition: none; }
+/* (a page's card holds still on its own: page-card.css) */
+.s-ps[data-motion="reduce"] .s-ps-cell__card[data-just] { animation: none; }
+.s-ps[data-motion="reduce"] .s-ps-cell__card[data-just]::after { animation: s-ps-fade 1300ms ease reverse both; }
+.s-ps[data-motion="reduce"] :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
+.s-ps[data-motion="reduce"] :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i) { animation: none !important; }
+.s-ps[data-motion="reduce"] .s-ps-cell { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .s-ps :is(.s-ps-tile, .s-ps-area, .s-ps-pill, .s-ps-summary__title, .s-ps-tile__meta, .s-ps-now__item, .s-ps-tile__line, .s-ps-tile__live, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
-  .s-ps :is(.s-ps-pill > i, .s-ps-tile__line > i, .s-ps-tile__live > i, .s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i, .s-ps-tile__icon) { animation: none !important; }
-  .s-ps .s-ps-tile[data-phase="mapping"]::after { animation: none; opacity: 0; }
-  .s-ps .s-ps-tile__line:not([data-known]) > i { width: 100%; opacity: .5; }
-  .s-ps-grid { transition: none; }
+  .s-ps :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
+  .s-ps :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i) { animation: none !important; }
+  .s-ps .s-ps-cell__card[data-just] { animation: none; }
+  .s-ps-cell { transition: none; }
 }

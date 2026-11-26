@@ -29,6 +29,8 @@ const HIDDEN_HANDLE = '!h-2 !w-2 !border-0 !bg-transparent !min-w-0 !min-h-0';
 const words = (model: string) => model.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
 /** The database a run that tells none of it shows: made (a finished app at rest, an older run). */
 const MADE: DbFrame = { state: 'ready', failedAt: 0, fresh: true, tables: 0, rows: 0, people: 0 };
+/** A database not told of yet with no tables to make (a replay's first moment, before its run is read): what comes next, never "0 tables created". */
+const NEXT: DbFrame = { state: 'waiting', failedAt: 0, fresh: true, tables: 0, rows: 0, people: 0 };
 
 /** How many of the pieces whose keys start with `prefix` are still to be drawn (their time has not come): a number, so a tick re-renders only when it changes. */
 const hiddenOf = (s: Pick<StageState, 't' | 'reveal'>, prefix: string) => {
@@ -96,7 +98,8 @@ function Cylinder({ lit, working, failed }: { lit: number; working: boolean; fai
  */
 export const DbCardNode = memo(function DbCardNode({ data }: NodeProps<Node<DbData, 'db'>>) {
   const ph = usePhase('db');
-  const db = useStage((s) => s.db) ?? MADE;
+  // (none told is a database made, an older run's; but with no table to make, nothing was made yet: a replay before its run is read)
+  const db = useStage((s) => s.db) ?? (data.tables > 0 ? MADE : NEXT);
   const hiddenTables = useStage((s) => hiddenOf(s, 'table:'));
   const hiddenLinks = useStage((s) => hiddenOf(s, 'rel:'));
   if (ph === 'hidden') return null;
@@ -110,12 +113,14 @@ export const DbCardNode = memo(function DbCardNode({ data }: NodeProps<Node<DbDa
   // (the demo rows going in: while the run loads them, refused where they did not fit, in once it has told so)
   const s5: StepS = s4 !== 'done' ? 'todo' : db.state === 'ready' ? 'done' : db.state === 'failed' ? 'failed' : 'doing';
   const lit = [s1, s2, s3, s4, s5].filter((x) => x === 'done').length;
-  const N = `${total} ${total === 1 ? 'table' : 'tables'}`;
+  // (no table known yet, a replay's first moment: "the tables", never "0 tables")
+  const N = total ? `${total} ${total === 1 ? 'table' : 'tables'}` : 'the tables';
+  const Cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const links = data.links;
   const rows = db.rows ? `${db.rows.toLocaleString()} demo ${db.rows === 1 ? 'row' : 'rows'}` : null;
   const steps: { s: StepS; label: string; sub?: string }[] = [
     { s: s1, label: s1 === 'done' ? (db.fresh ? 'Database created' : 'Database brought up to date') : s1 === 'doing' ? (db.fresh ? 'Creating the database' : 'Bringing the database up to date') : db.fresh ? 'Create the database' : 'Bring the database up to date' },
-    { s: s2, label: s2 === 'done' ? `${N} created` : s2 === 'doing' ? `Creating ${N}` : `Create ${N}`, ...(s2 === 'doing' ? { sub: `${drawn} of ${total}` } : {}) },
+    { s: s2, label: s2 === 'done' ? Cap(`${N} created`) : s2 === 'doing' ? `Creating ${N}` : `Create ${N}`, ...(s2 === 'doing' && total ? { sub: `${drawn} of ${total}` } : {}) },
     { s: s3, label: s3 === 'done' ? (links ? `${links} ${links === 1 ? 'link' : 'links'} between them` : 'Every table in place') : s3 === 'doing' ? 'Linking them' : 'Link them' },
     { s: s4, label: s4 === 'done' ? 'Ready for the demo data' : 'Ready' },
     { s: s5, label: s5 === 'done' ? (rows ? `${rows} in` : 'Demo data in') : s5 === 'doing' ? 'Loading the demo data' : s5 === 'failed' ? 'The demo data didn’t fit' : 'Load the demo data', ...(s5 === 'doing' && db.rows ? { sub: `${db.rows.toLocaleString()} rows` } : {}) },
@@ -124,7 +129,7 @@ export const DbCardNode = memo(function DbCardNode({ data }: NodeProps<Node<DbDa
   const line = refused ? (db.reason ? `${db.reason}. Studio is fixing the data model.` : 'The tables couldn’t be made. Studio is fixing the data model.')
     : db.state === 'failed' ? 'The demo data didn’t fit. Studio is fixing it; the tables stay.'
     : db.state === 'waiting' ? 'Checking the data model first, then the database is created.'
-    : s5 === 'done' ? `${N}, ${links} ${links === 1 ? 'link' : 'links'}${rows ? ` and ${rows}` : ''}, made from your brief.`
+    : s5 === 'done' ? `${Cap(N)}, ${links} ${links === 1 ? 'link' : 'links'}${rows ? ` and ${rows}` : ''}, made from your brief.`
     : s5 === 'doing' ? 'The demo rows go into every table, from your brief.'
     : s3 === 'doing' ? 'Linking the tables and checking every key.'
     : 'Each table is made from your brief.';

@@ -1,0 +1,52 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookRepair",
+    "label": "Book a repair",
+    "roles": "CUSTOMER",
+    "input": {
+      "bike": {"type": "ref", "entity": "Bike", "required": true, "label": "Bike"},
+      "service": {
+        "type": "enum",
+        "values": ["PUNCTURE", "TUNE_UP", "BRAKE_SERVICE", "GEAR_ADJUSTMENT", "FULL_OVERHAUL", "OTHER"],
+        "required": true,
+        "label": "Service"
+      },
+      "issue": {"type": "text", "label": "What is wrong"},
+      "dropOffDate": {"type": "date", "required": true, "label": "Drop-off date"}
+    },
+    "steps": [
+      {
+        "create": "Repair",
+        "data": {"bike": "$input.bike", "issue": "$input.issue", "service": "$input.service", "customer": "$actor.customerProfile.id", "dropOffDate": "$input.dropOffDate"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["FRONT_COUNTER"]}, "title": "New repair booked", "kind": "repairs"}}
+    ],
+    "returns": {"id": "$made.id"}
+  },
+  {
+    "name": "bookForCustomer",
+    "label": "Book a repair for a customer",
+    "roles": "FRONT_COUNTER",
+    "input": {
+      "customer": {"type": "ref", "entity": "CustomerProfile", "required": true, "label": "Customer"},
+      "bike": {"type": "ref", "entity": "Bike", "required": true, "label": "Bike"},
+      "service": {
+        "type": "enum",
+        "values": ["PUNCTURE", "TUNE_UP", "BRAKE_SERVICE", "GEAR_ADJUSTMENT", "FULL_OVERHAUL", "OTHER"],
+        "required": true,
+        "label": "Service"
+      },
+      "issue": {"type": "text", "label": "What is wrong"},
+      "dropOffDate": {"type": "date", "required": true, "label": "Drop-off date"}
+    },
+    "steps": [
+      {
+        "create": "Repair",
+        "data": {"bike": "$input.bike", "issue": "$input.issue", "service": "$input.service", "customer": "$input.customer", "dropOffDate": "$input.dropOffDate"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

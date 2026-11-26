@@ -1,0 +1,1538 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Pawfect Pickup with email and password; owners can create an account from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "A returning owner or staff member enters email and password to reach their home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-owner",
+            "title": "New here?",
+            "intent": "A dog owner without an account is pointed to create one before booking a groom.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Dog owners register with name, email and phone to start booking grooms.",
+      "map": {
+        "sections": [
+          {
+            "id": "owner-details",
+            "title": "Your details",
+            "intent": "A dog owner fills in name, email and phone to create an account and start booking grooms.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "owner-bookings"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "An owner who already registered goes back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-bookings",
+      "surface": "owner",
+      "path": "/my",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The owner's grooms, soonest first, with status and when each dog is ready for pickup; filter by state; a prominent Book a groom button.",
+      "lead": "Your grooms, and when each dog is ready to collect",
+      "empty": "You have no grooms booked yet. Book one for your dog.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-grooms",
+            "title": "My grooms",
+            "intent": "See your grooms soonest first with status and when each dog is ready for pickup, filter by state, and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "dog.name",
+                "service.name",
+                "startsAt",
+                "endsAt",
+                "readyAt",
+                "price"
+              ],
+              "filter": "this owner's appointments, soonest first, filterable by state (Requested, Confirmed, In progress, Ready, Collected, Cancelled)"
+            },
+            "actions": [
+              "cancelByOwner"
+            ],
+            "links": [
+              "appointment-book",
+              "owner-appointment"
+            ]
+          },
+          {
+            "id": "empty",
+            "title": "No grooms yet",
+            "intent": "When the owner has no grooms, invite them to book the first one or add a dog.",
+            "links": [
+              "appointment-book",
+              "owner-dogs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-book",
+      "surface": "owner",
+      "path": "/my/book",
+      "title": "Book a groom",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step-by-step booking: pick one of your dogs, choose a service (price and length shown), choose a drop-off time, add a note, and request the groom.",
+      "lead": "Request a groom for your dog",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pick-dog",
+            "title": "Which dog?",
+            "intent": "Choose one of your own dogs for the groom.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "photo",
+                "name",
+                "breed",
+                "coatType"
+              ],
+              "filter": "this owner's dogs"
+            },
+            "links": [
+              "owner-dog-new"
+            ]
+          },
+          {
+            "id": "pick-service",
+            "title": "Choose a service",
+            "intent": "Choose an active service, seeing its price and length; these are copied onto the booking.",
+            "shows": {
+              "entity": "Service",
+              "fields": [
+                "name",
+                "description",
+                "price",
+                "durationMinutes"
+              ],
+              "filter": "active services"
+            },
+            "links": [
+              "owner-services"
+            ]
+          },
+          {
+            "id": "pick-time",
+            "title": "Drop-off time",
+            "intent": "Choose when to drop the dog off.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt"
+              ]
+            }
+          },
+          {
+            "id": "add-note",
+            "title": "Anything we should know?",
+            "intent": "Add a note for the groomer, review the booking and request the groom.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "ownerNote"
+              ]
+            },
+            "links": [
+              "owner-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-appointment",
+      "surface": "owner",
+      "path": "/my/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One groom with its status, drop-off, ready-by time, price, groomer and a Cancel button while still allowed.",
+      "lead": "Where your dog's groom has got to",
+      "map": {
+        "sections": [
+          {
+            "id": "groom-summary",
+            "title": "Your groom",
+            "intent": "See the groom's status, drop-off time, when the dog is ready for pickup, price and groomer at a glance.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "dog.name",
+                "service.name",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "price",
+                "stylist.name",
+                "readyAt",
+                "collectedAt"
+              ]
+            }
+          },
+          {
+            "id": "cancel-groom",
+            "title": "Cancel this groom",
+            "intent": "Cancel the groom while it is still requested or confirmed and at least 24 hours away, giving a reason.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "cancelReason",
+                "cancelledAt"
+              ]
+            },
+            "actions": [
+              "cancelByOwner"
+            ]
+          },
+          {
+            "id": "your-note",
+            "title": "Your note and progress",
+            "intent": "Read the note sent with the request and follow the groom's progress through each step.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "ownerNote",
+                "confirmedAt",
+                "startedAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ]
+            },
+            "links": [
+              "owner-bookings",
+              "owner-dog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-dogs",
+      "surface": "owner",
+      "path": "/my/dogs",
+      "title": "My dogs",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "The owner's dogs with photo, breed and coat; add a dog.",
+      "lead": "The dogs you bring to us",
+      "empty": "No dogs yet. Add your dog so you can book a groom.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-dogs",
+            "title": "Your dogs",
+            "intent": "Browse your dogs with photo, breed and coat, and open one to see its details and grooms.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "photo",
+                "name",
+                "breed",
+                "coatType"
+              ],
+              "filter": "only this owner's dogs, by name"
+            },
+            "links": [
+              "owner-dog"
+            ]
+          },
+          {
+            "id": "add-dog",
+            "title": "Add a dog",
+            "intent": "Start adding a new dog; shown prominently, and as the call to action when the list is empty.",
+            "links": [
+              "owner-dog-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-dog-new",
+      "surface": "owner",
+      "path": "/my/dogs/new",
+      "title": "Add a dog",
+      "kind": "form",
+      "entity": "Dog",
+      "about": "Add a dog: name, breed, birth date, weight, coat, behaviour and photo.",
+      "lead": "Tell us about your dog",
+      "map": {
+        "sections": [
+          {
+            "id": "dog-basics",
+            "title": "About your dog",
+            "intent": "Enter the dog's name, breed, birth date and weight.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "name",
+                "breed",
+                "birthDate",
+                "weightKg"
+              ]
+            }
+          },
+          {
+            "id": "dog-coat-behaviour",
+            "title": "Coat and behaviour",
+            "intent": "Pick the coat type and tell the groomers how the dog behaves, then add a photo and save.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "coatType",
+                "behaviour",
+                "photo"
+              ]
+            },
+            "links": [
+              "owner-dogs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-dog",
+      "surface": "owner",
+      "path": "/my/dogs/[id]",
+      "title": "Dog",
+      "kind": "record",
+      "entity": "Dog",
+      "about": "One dog's details, photo and its grooms.",
+      "lead": "Everything we know about your dog",
+      "map": {
+        "sections": [
+          {
+            "id": "dog-summary",
+            "title": "Dog details",
+            "intent": "See the dog's photo and details, and go to edit them.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "photo",
+                "name",
+                "breed",
+                "birthDate",
+                "weightKg",
+                "coatType",
+                "behaviour"
+              ],
+              "filter": "this dog, which must belong to the signed-in owner"
+            },
+            "links": [
+              "owner-dog-edit",
+              "owner-dogs"
+            ]
+          },
+          {
+            "id": "dog-grooms",
+            "title": "Grooms",
+            "intent": "Review this dog's past and upcoming grooms, open one, or book another.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "service.name",
+                "startsAt",
+                "stylist.name",
+                "price",
+                "readyAt"
+              ],
+              "filter": "appointments for this dog, newest first"
+            },
+            "links": [
+              "owner-appointment",
+              "appointment-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-dog-edit",
+      "surface": "owner",
+      "path": "/my/dogs/[id]/edit",
+      "title": "Edit dog",
+      "kind": "form",
+      "entity": "Dog",
+      "about": "Change a dog's details, coat, behaviour and photo.",
+      "lead": "Keep your dog's details up to date",
+      "map": {
+        "sections": [
+          {
+            "id": "dog-details",
+            "title": "About your dog",
+            "intent": "Change the dog's name, breed, birth date and weight.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "name",
+                "breed",
+                "birthDate",
+                "weightKg"
+              ],
+              "filter": "the dog being edited, owned by this owner"
+            }
+          },
+          {
+            "id": "coat-behaviour",
+            "title": "Coat and behaviour",
+            "intent": "Update the coat type and behaviour notes so groomers know what to expect.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "coatType",
+                "behaviour"
+              ],
+              "filter": "the dog being edited"
+            }
+          },
+          {
+            "id": "dog-photo",
+            "title": "Photo",
+            "intent": "Replace or add the dog's photo, then save the changes.",
+            "shows": {
+              "entity": "Dog",
+              "fields": [
+                "photo"
+              ],
+              "filter": "the dog being edited"
+            },
+            "links": [
+              "owner-dog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-services",
+      "surface": "owner",
+      "path": "/my/services",
+      "title": "Services and prices",
+      "kind": "list",
+      "entity": "Service",
+      "about": "The salon's services with price and length, to read before booking.",
+      "lead": "What we offer and what it costs",
+      "map": {
+        "sections": [
+          {
+            "id": "service-list",
+            "title": "Our services",
+            "intent": "Read what the salon offers, with price and length, before booking a groom.",
+            "shows": {
+              "entity": "Service",
+              "fields": [
+                "name",
+                "description",
+                "price",
+                "durationMinutes"
+              ],
+              "filter": "active services, by name"
+            },
+            "links": [
+              "appointment-book"
+            ]
+          },
+          {
+            "id": "no-services",
+            "title": "Nothing to book yet",
+            "intent": "When no services are offered, tell the owner to check back soon.",
+            "links": [
+              "owner-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-profile",
+      "surface": "owner",
+      "path": "/my/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "OwnerProfile",
+      "about": "Owner edits name, email and phone; holds account settings and sessions.",
+      "lead": "Your contact details and sign-in"
+    },
+    {
+      "id": "owner-inbox",
+      "surface": "owner",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Messages about confirmations, cancellations and dogs ready for pickup."
+    },
+    {
+      "id": "groomer-day",
+      "surface": "salon",
+      "path": "/salon/day",
+      "title": "My day",
+      "roles": "GROOMER",
+      "kind": "dashboard",
+      "about": "The groomer's appointments today on a day schedule (eventCalendar) in time order, each with Start groom, Ready for pickup and Mark collected buttons and the dog's coat and behaviour at a glance.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-schedule",
+            "title": "Today's grooms",
+            "intent": "See today's appointments in time order on the day schedule and move each groom along: start it, mark it ready for pickup, mark it collected.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "dog.name",
+                "dog.breed",
+                "dog.coatType",
+                "dog.behaviour",
+                "service.name",
+                "stylist.name",
+                "owner.fullName",
+                "ownerNote"
+              ],
+              "filter": "today's appointments that are confirmed, in progress, ready or collected, by start time"
+            },
+            "actions": [
+              "appointmentFlow.start",
+              "appointmentFlow.markReady",
+              "appointmentFlow.collect"
+            ],
+            "links": [
+              "salon-appointment",
+              "salon-dog"
+            ]
+          },
+          {
+            "id": "requests-to-confirm",
+            "title": "Requests waiting for a groomer",
+            "intent": "Review new requests and confirm those that have a groomer assigned.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "dog.name",
+                "service.name",
+                "stylist.name",
+                "ownerNote"
+              ],
+              "filter": "requested appointments, soonest first"
+            },
+            "actions": [
+              "appointmentFlow.confirm"
+            ],
+            "links": [
+              "salon-appointment"
+            ]
+          },
+          {
+            "id": "write-note",
+            "title": "Coat and behaviour notes",
+            "intent": "Jump to write a note on a dog after its groom.",
+            "links": [
+              "groom-note-new",
+              "groom-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-board",
+      "surface": "salon",
+      "path": "/salon/board",
+      "title": "Salon board",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "All grooms as a board (kanban) by step: Requested, Confirmed, In progress, Ready, Collected; assign a groomer, confirm requests and move cards.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "grooms-board",
+            "title": "Grooms by step",
+            "intent": "See every groom as a card in Requested, Confirmed, In progress, Ready and Collected, assign groomers, confirm requests and move cards along.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "dog.name",
+                "service.name",
+                "stylist.name",
+                "owner.fullName",
+                "price"
+              ],
+              "filter": "all appointments grouped by state, soonest first; cancelled ones left out"
+            },
+            "actions": [
+              "appointmentFlow.confirm",
+              "appointmentFlow.start",
+              "appointmentFlow.markReady",
+              "appointmentFlow.collect",
+              "appointmentFlow.cancelByStaff"
+            ],
+            "links": [
+              "salon-appointment",
+              "salon-appointments"
+            ]
+          },
+          {
+            "id": "team",
+            "title": "Groomers",
+            "intent": "Check the team when picking who to assign.",
+            "shows": {
+              "entity": "Stylist",
+              "fields": [
+                "name",
+                "specialties",
+                "lastAppointmentAt"
+              ],
+              "filter": "all groomers by name"
+            },
+            "links": [
+              "salon-stylists",
+              "stylist-record"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "salon-appointments",
+      "surface": "salon",
+      "path": "/salon/appointments",
+      "title": "Appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every groom, newest first: filter by state and groomer, search by reference or dog, open one.",
+      "lead": "Every groom booked at the salon",
+      "empty": "No grooms booked yet."
+    },
+    {
+      "id": "salon-appointment",
+      "surface": "salon",
+      "path": "/salon/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One groom with status, owner, dog, service, groomer, times, and the moves staff may make.",
+      "lead": "One groom, from request to pickup"
+    },
+    {
+      "id": "salon-dogs",
+      "surface": "salon",
+      "path": "/salon/dogs",
+      "title": "Dogs",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "All dogs with breed, coat and behaviour; search by name or breed.",
+      "lead": "Every dog we groom",
+      "empty": "No dogs registered yet."
+    },
+    {
+      "id": "salon-dog",
+      "surface": "salon",
+      "path": "/salon/dogs/[id]",
+      "title": "Dog",
+      "kind": "record",
+      "entity": "Dog",
+      "about": "One dog with details, photo, behaviour, past groom notes and appointments.",
+      "lead": "Coat, behaviour and history"
+    },
+    {
+      "id": "groom-notes",
+      "surface": "salon",
+      "path": "/salon/notes",
+      "title": "Groom notes",
+      "roles": "GROOMER|MANAGER",
+      "kind": "list",
+      "entity": "GroomNote",
+      "about": "Coat and behaviour notes, newest first, each with a before and after photo slider (imageCompare); search by dog.",
+      "lead": "What we noted at each visit",
+      "empty": "No notes written yet. Add one after a groom.",
+      "custom": true,
+      "components": [
+        "imageCompare"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-notes",
+            "title": "Find a note",
+            "intent": "Search notes by dog name to find the coat and behaviour note you need.",
+            "actions": [],
+            "links": [
+              "groom-note-new"
+            ]
+          },
+          {
+            "id": "notes-list",
+            "title": "Coat and behaviour notes",
+            "intent": "Read the newest notes first, compare each dog's before and after photos, and open one for the full note.",
+            "shows": {
+              "entity": "GroomNote",
+              "fields": [
+                "reference",
+                "dog.name",
+                "dog.breed",
+                "stylist.name",
+                "coatCondition",
+                "behaviourNote",
+                "beforePhoto",
+                "afterPhoto",
+                "writtenAt"
+              ],
+              "filter": "all notes, newest first, narrowed by the dog search"
+            },
+            "links": [
+              "groom-note",
+              "groom-note-new",
+              "salon-dog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "groom-note-new",
+      "surface": "salon",
+      "path": "/salon/notes/new",
+      "title": "New groom note",
+      "roles": "GROOMER|MANAGER",
+      "kind": "form",
+      "entity": "GroomNote",
+      "about": "Write a note: dog, groomer, coat condition, behaviour, before and after photos.",
+      "lead": "Record how the dog's coat and behaviour were"
+    },
+    {
+      "id": "groom-note",
+      "surface": "salon",
+      "path": "/salon/notes/[id]",
+      "title": "Groom note",
+      "kind": "record",
+      "entity": "GroomNote",
+      "about": "One note with its dog, groomer, coat, behaviour and photos.",
+      "lead": "A note from a visit"
+    },
+    {
+      "id": "salon-owners",
+      "surface": "salon",
+      "path": "/salon/owners",
+      "title": "Owners",
+      "kind": "list",
+      "entity": "OwnerProfile",
+      "about": "Owner contact details; search by name or email.",
+      "lead": "The people who bring their dogs",
+      "empty": "No owners yet."
+    },
+    {
+      "id": "salon-owner",
+      "surface": "salon",
+      "path": "/salon/owners/[id]",
+      "title": "Owner",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "One owner's contact details, their dogs and their appointments.",
+      "lead": "Contact details, dogs and bookings"
+    },
+    {
+      "id": "salon-services",
+      "surface": "salon",
+      "path": "/salon/services",
+      "title": "Services and prices",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Services with price, length and whether offered; manager adds and edits.",
+      "lead": "What we offer and what it costs",
+      "empty": "No services yet. Add the first one."
+    },
+    {
+      "id": "service-new",
+      "surface": "salon",
+      "path": "/salon/services/new",
+      "title": "New service",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Add a service with name, description, price, length and whether offered.",
+      "lead": "Add something owners can book"
+    },
+    {
+      "id": "service-edit",
+      "surface": "salon",
+      "path": "/salon/services/[id]/edit",
+      "title": "Edit service",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Change a service's name, price, length or availability.",
+      "lead": "Change a service or its price"
+    },
+    {
+      "id": "salon-stylists",
+      "surface": "salon",
+      "path": "/salon/groomers",
+      "title": "Groomers",
+      "kind": "list",
+      "entity": "Stylist",
+      "about": "The grooming team with email and specialties.",
+      "lead": "The team who groom",
+      "empty": "No groomers added yet."
+    },
+    {
+      "id": "stylist-new",
+      "surface": "salon",
+      "path": "/salon/groomers/new",
+      "title": "Add groomer",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Stylist",
+      "about": "Add a groomer with name, email and specialties.",
+      "lead": "Add someone to the team"
+    },
+    {
+      "id": "stylist-edit",
+      "surface": "salon",
+      "path": "/salon/groomers/[id]/edit",
+      "title": "Edit groomer",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Stylist",
+      "about": "Change a groomer's details and specialties.",
+      "lead": "Update a team member"
+    },
+    {
+      "id": "stylist-record",
+      "surface": "salon",
+      "path": "/salon/groomers/[id]",
+      "title": "Groomer",
+      "kind": "record",
+      "entity": "Stylist",
+      "about": "One groomer with specialties, their notes and appointments.",
+      "lead": "A groomer and their work"
+    },
+    {
+      "id": "takings",
+      "surface": "salon",
+      "path": "/salon/takings",
+      "title": "Grooms and takings",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Collected grooms and takings per week and by service, from the weekly report.",
+      "lead": "How many grooms we finish and what they bring in",
+      "map": {
+        "sections": [
+          {
+            "id": "weekly-takings",
+            "title": "Takings by week",
+            "intent": "See how many grooms were collected and what they took each week.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "collectedAt",
+                "price",
+                "reference"
+              ],
+              "filter": "collected grooms, grouped by week collected, newest week first"
+            }
+          },
+          {
+            "id": "takings-by-service",
+            "title": "Takings by service",
+            "intent": "See which services bring in the most collected grooms and money.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "service.name",
+                "price",
+                "collectedAt"
+              ],
+              "filter": "collected grooms, grouped by service"
+            },
+            "links": [
+              "salon-services"
+            ]
+          },
+          {
+            "id": "collected-grooms",
+            "title": "Collected grooms",
+            "intent": "Check the individual collected grooms behind the totals and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "dog.name",
+                "service.name",
+                "stylist.name",
+                "price",
+                "collectedAt"
+              ],
+              "filter": "collected grooms, most recently collected first"
+            },
+            "links": [
+              "salon-appointment",
+              "salon-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "salon-people",
+      "surface": "salon",
+      "path": "/salon/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Team accounts and invitations for groomers, with userAdmin.",
+      "lead": "Who can sign in to the salon",
+      "map": {
+        "sections": [
+          {
+            "id": "team-accounts",
+            "title": "Team accounts",
+            "intent": "See who on the team has an account and manage those accounts.",
+            "shows": {
+              "entity": "Stylist",
+              "fields": [
+                "name",
+                "email",
+                "specialties",
+                "lastAppointmentAt"
+              ],
+              "filter": "every groomer on the team, by name"
+            },
+            "links": [
+              "salon-stylists",
+              "stylist-record"
+            ]
+          },
+          {
+            "id": "invitations",
+            "title": "Invite a groomer",
+            "intent": "Invite a new groomer to the salon by email and manage pending invitations and accounts.",
+            "links": [
+              "stylist-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "salon-profile",
+      "surface": "salon",
+      "path": "/salon/profile",
+      "title": "Your account",
+      "kind": "settings",
+      "about": "Account settings, password, two-step sign-in and sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-details",
+            "title": "Your account",
+            "intent": "Check the account you are signed in with and change your sign-in details."
+          },
+          {
+            "id": "password",
+            "title": "Password",
+            "intent": "Change your password."
+          },
+          {
+            "id": "two-step",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off to protect your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of devices you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "salon-inbox",
+      "surface": "salon",
+      "path": "/salon/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "New requests, cancellations and other things needing the team."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "owner": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/my",
+      "home": "owner-bookings",
+      "menu": "owner"
+    },
+    "salon": {
+      "layout": "console",
+      "access": "GROOMER|MANAGER",
+      "basePath": "/salon",
+      "home": "groomer-day",
+      "menu": "salon"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER|GROOMER|MANAGER",
+      "page": "owner-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        }
+      ],
+      "byRole": {
+        "OWNER": [],
+        "GROOMER": [
+          {
+            "label": "Your account",
+            "page": "salon-profile",
+            "icon": "KeyRound"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your account",
+            "page": "salon-profile",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Pawfect Pickup"
+  },
+  "menus": {
+    "owner": [
+      {
+        "label": "Grooms",
+        "items": [
+          {
+            "label": "My bookings",
+            "page": "owner-bookings",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "READY"
+              ]
+            }
+          },
+          {
+            "label": "Book a groom",
+            "page": "appointment-book",
+            "icon": "Scissors"
+          },
+          {
+            "label": "Prices",
+            "page": "owner-services",
+            "icon": "PoundSterling"
+          }
+        ]
+      },
+      {
+        "label": "My dogs",
+        "items": [
+          {
+            "label": "Dogs",
+            "page": "owner-dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "Add a dog",
+            "page": "owner-dog-new",
+            "icon": "Bone"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "owner-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "owner-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "salon": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "My day",
+            "page": "groomer-day",
+            "icon": "CalendarClock",
+            "roles": "GROOMER"
+          },
+          {
+            "label": "Salon board",
+            "page": "manager-board",
+            "icon": "Kanban",
+            "roles": "MANAGER",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Appointments",
+            "page": "salon-appointments",
+            "icon": "ClipboardList"
+          }
+        ]
+      },
+      {
+        "label": "Dogs and owners",
+        "items": [
+          {
+            "label": "Dogs",
+            "page": "salon-dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "Groom notes",
+            "page": "groom-notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Owners",
+            "page": "salon-owners",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Salon",
+        "items": [
+          {
+            "label": "Services and prices",
+            "page": "salon-services",
+            "icon": "PoundSterling"
+          },
+          {
+            "label": "Groomers",
+            "page": "salon-stylists",
+            "icon": "Scissors"
+          },
+          {
+            "label": "Takings",
+            "page": "takings",
+            "icon": "ChartColumn",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "People",
+            "page": "salon-people",
+            "icon": "UserCog",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "Notifications",
+            "page": "salon-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "Sparkles"
+      },
+      "OwnerProfile": {
+        "name": "Owner",
+        "plural": "Owners",
+        "icon": "Users"
+      },
+      "Stylist": {
+        "name": "Groomer",
+        "plural": "Groomers",
+        "icon": "Scissors"
+      },
+      "Dog": {
+        "name": "Dog",
+        "plural": "Dogs",
+        "icon": "Dog"
+      },
+      "GroomNote": {
+        "name": "Groom note",
+        "plural": "Groom notes",
+        "icon": "NotebookPen"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for confirmation",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "BadgeCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "primary",
+          "customerText": "Being groomed",
+          "icon": "Scissors"
+        },
+        "READY": {
+          "text": "Ready for pickup",
+          "tone": "success",
+          "customerText": "Ready for pickup",
+          "icon": "PawPrint"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.startsAt": "Drop-off",
+      "Appointment.endsAt": "Ready by",
+      "Appointment.durationMinutes": "Length",
+      "Dog.weightKg": "Weight (kg)"
+    },
+    "formats": {
+      "Dog.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "GroomNote.beforePhoto": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "GroomNote.afterPhoto": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "owner-bookings",
+      "GROOMER": "groomer-day",
+      "MANAGER": "manager-board"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Service": {
+      "api": {
+        "list": "OWNER|GROOMER|MANAGER",
+        "detail": "OWNER|GROOMER|MANAGER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "price",
+          "durationMinutes",
+          "active"
+        ],
+        "form": [
+          "name",
+          "description",
+          "price",
+          "durationMinutes",
+          "active"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "OwnerProfile": {
+      "api": {
+        "list": "GROOMER|MANAGER|OWNER",
+        "detail": "GROOMER|MANAGER|OWNER",
+        "create": "GROOMER|MANAGER",
+        "update": "GROOMER|MANAGER|OWNER",
+        "delete": "GROOMER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "dogs": [
+            "name",
+            "breed",
+            "coatType"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Stylist": {
+      "api": {
+        "list": "GROOMER|MANAGER",
+        "detail": "GROOMER|MANAGER",
+        "create": "MANAGER",
+        "update": "MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "specialties"
+        ],
+        "form": [
+          "name",
+          "email",
+          "specialties"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Dog": {
+      "api": {
+        "list": "GROOMER|MANAGER|OWNER",
+        "detail": "GROOMER|MANAGER|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "breed",
+          "coatType",
+          "owner"
+        ],
+        "form": [
+          "name",
+          "breed",
+          "birthDate",
+          "weightKg",
+          "coatType",
+          "behaviour",
+          "photo"
+        ],
+        "search": [
+          "name",
+          "breed"
+        ]
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "reference",
+            "coatCondition",
+            "behaviourNote",
+            "writtenAt"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "GroomNote": {
+      "api": {
+        "list": "GROOMER|MANAGER",
+        "detail": "GROOMER|MANAGER",
+        "create": "GROOMER|MANAGER",
+        "update": "GROOMER|MANAGER",
+        "delete": "MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "dog",
+          "stylist",
+          "coatCondition",
+          "writtenAt"
+        ],
+        "form": [
+          "dog",
+          "stylist",
+          "coatCondition",
+          "behaviourNote",
+          "beforePhoto",
+          "afterPhoto"
+        ],
+        "search": [
+          "coatCondition",
+          "behaviourNote"
+        ]
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "GROOMER|MANAGER|OWNER",
+        "detail": "GROOMER|MANAGER|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "dog",
+          "service",
+          "stylist",
+          "startsAt",
+          "endsAt",
+          "state"
+        ],
+        "form": [
+          "dog",
+          "service",
+          "startsAt",
+          "ownerNote",
+          "price"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "owner-bookings",
+    "because": "because owners open it to see when their dog is ready"
+  }
+}

@@ -1,0 +1,19 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "ISSUED", "states": ["ISSUED", "PAID", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {
+    "action": "payOnline",
+    "label": "Pay now",
+    "from": ["ISSUED"],
+    "to": "PAID",
+    "roles": "PATIENT",
+    "pre": {"where": [
+      {"test": {"$row.patient.user": "$actor.id"}, "message": "Only the patient on this invoice can do this."}
+    ]},
+    "effects": [{"set": {"paidAt": "$now"}}, {"set": {"paymentMethod": "CARD_ONLINE"}}],
+    "ui": {"confirm": "Pay this invoice by card?"}
+  },
+  {"action": "markPaid", "label": "Mark paid at desk", "from": ["ISSUED"], "to": "PAID", "roles": "RECEPTIONIST", "input": {"method": {"type": "enum", "values": ["CARD_AT_DESK", "CASH"], "required": true, "label": "Paid by"}}, "effects": [
+    {"set": {"paidAt": "$now"}},
+    {"set": {"paymentMethod": "$input.method"}}
+  ]},
+  {"action": "void", "label": "Void", "from": ["ISSUED"], "to": "VOID", "roles": "DENTIST", "pre": {"requireNote": true}, "effects": [{"set": {"voidAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+]}

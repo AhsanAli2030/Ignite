@@ -57,7 +57,7 @@ const SCENES: Scene[] = [
   { name: 'home-first-visit', url: '/', ready: [[HOME], ['h1', /What do you want to make\?/]], perch: [HOME], before: noProjects },
   { name: 'home-projects', url: '/', post: [harbour('BUILDING', { finished: true })], ready: [['.k-ptile', /Harbour Clinics/]], perch: [HOME] },
   { name: 'brief-interview', url: '/p/harbour?view=brief', post: [harbour('DRAFTING')], ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], perch: ['[data-key="note:q-open"]', COMPOSER] },
-  { name: 'brief-ready', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to build/], ['.k-approval', /The brief is ready to build/]], perch: [COMPOSER] },
+  { name: 'brief-ready', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to approve/], ['.k-approval', /The brief is ready to build/]], perch: [COMPOSER] },
   // a held plan has nothing firing: the plan is played, and Gather is looked at where it stops after a piece (the page works on one piece at a time, about 1.5 s each)
   { name: 'plan-planning', url: '/p/harbour?view=build', post: [harbour('SPECCING', { play: true })], ready: [['.s-build-state[data-state="running"]']], worked: '.s-build-map [data-cinder-perch]', perch: [] },
   { name: 'plan-ready', url: '/p/harbour?view=build', post: [harbour('SPEC_READY', { finished: true })], ready: [['.s-build-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], perch: [COMPOSER] },
@@ -69,8 +69,8 @@ const SCENES: Scene[] = [
   { name: 'site-brief', url: '/p/northfieldarchitecture?view=brief', post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }], ready: [['.s-brief-state', /more questions/], ['.k-ask__q']], perch: ['[data-key="note:q-open"]', COMPOSER] },
   { name: 'site-plan', url: '/p/marrowgrain?view=build', post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], ready: [['.s-build-state[data-state="ready"]'], ['.s-build-counts', /4 (pages|routes) · 12 sections · 2 forms/]], perch: [COMPOSER] },
   // folded once Gather is the body (the page's composer goes, the rail's foot is home), and folded before it swaps in (Cinder is on the rail already)
-  { name: 'folded-rail', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to build/]], perch: ['.s-body > .k-rail .k-rail__foot'], act: async (page) => { await isShown(page, CREATURE, 60_000); await fold(page); } },
-  { name: 'folded-rail-at-swap', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to build/]], perch: ['.s-body > .k-rail .k-rail__foot'], before: async (page) => { await delayChunks(page, 4000); }, act: fold },
+  { name: 'folded-rail', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to approve/]], perch: ['.s-body > .k-rail .k-rail__foot'], act: async (page) => { await isShown(page, CREATURE, 60_000); await fold(page); } },
+  { name: 'folded-rail-at-swap', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to approve/]], perch: ['.s-body > .k-rail .k-rail__foot'], before: async (page) => { await delayChunks(page, 4000); }, act: fold },
 ];
 const THEMES = ['dark', 'light'] as const;
 const SIZES = [{ width: 1440, height: 900 }, { width: 1024, height: 768 }];

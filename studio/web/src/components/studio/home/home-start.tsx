@@ -10,8 +10,9 @@
  * A starter idea is carried or clicked onto the composer and types itself in (any key skips to the end); App | Website follows the idea until the person has touched the switch.
  *
  * Home no longer reads the words as they are typed (2026-11-25): there is no first read, no piece beside the composer and no marks in it (first-read.ts,
- * piece.tsx and marks.tsx are not used), and Start sends no hint. On Start the composer lifts, and once the project is made it glides into the project's
- * conversation as the workspace eases in (frame/enter.ts).
+ * piece.tsx and marks.tsx are not used), and Start sends no hint. On Start the composer lifts, a light running along its top edge while the project is made
+ * (forming.css: Start was heard, the character is not the only sign), and once the project is made it glides into the project's conversation as the
+ * workspace eases in (frame/enter.ts).
  */
 import { useRouter } from 'next/navigation';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';

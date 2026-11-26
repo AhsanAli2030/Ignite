@@ -1,0 +1,1525 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to CareLoop with email and password; patients can jump to sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to CareLoop",
+            "intent": "Enter email and password to sign in and land on your home page.",
+            "links": [
+              "my-care",
+              "today-schedule"
+            ]
+          },
+          {
+            "id": "new-patient",
+            "title": "New to CareLoop?",
+            "intent": "Patients without an account jump to sign-up to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join as a patient",
+      "kind": "auth",
+      "about": "A new patient creates an account with name, email, phone and date of birth.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new patient enters their name, email, phone and date of birth plus a password to join CareLoop.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "my-care"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-care",
+      "surface": "care",
+      "path": "/care",
+      "title": "My care",
+      "roles": "PATIENT",
+      "kind": "dashboard",
+      "about": "The patient's home: next appointment with its state, open follow-up tasks due soonest, and a prominent Book a visit button leading to the appointments page.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "book-a-visit",
+            "title": "Book a visit",
+            "intent": "Prominent entry for the patient to start booking a new visit.",
+            "links": [
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "next-appointment",
+            "title": "Your next appointment",
+            "intent": "Shows the patient's soonest upcoming appointment and its state so they know what is coming.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "clinician.name",
+                "clinician.room",
+                "visitType",
+                "reason",
+                "endsAt"
+              ],
+              "filter": "this patient's next upcoming appointment that is booked or checked in, soonest first"
+            },
+            "links": [
+              "my-appointment",
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "open-follow-ups",
+            "title": "Follow-up tasks to do",
+            "intent": "Lists open follow-up tasks due soonest so the patient sees what to do next and can open one.",
+            "shows": {
+              "entity": "FollowUpTask",
+              "fields": [
+                "title",
+                "dueDate",
+                "appointment.startsAt"
+              ],
+              "filter": "this patient's open follow-up tasks, due soonest first"
+            },
+            "actions": [
+              "markDone"
+            ],
+            "links": [
+              "my-followup",
+              "my-followups"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "care",
+      "path": "/care/appointments",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's appointments with state, plus a booking panel: choose a clinician, visit type and reason, then pick a free time with the time slot picker (timeSlotPicker) and book. Cancel a booked visit with a reason.",
+      "lead": "Your booked visits, and the place to book a new one",
+      "empty": "You have no visits yet. Pick a clinician and a free time to book your first one.",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "book-a-visit",
+            "title": "Book a visit",
+            "intent": "Patient chooses a clinician, visit type and reason, picks a free time with the time slot picker and books.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "clinician",
+                "visitType",
+                "reason",
+                "startsAt"
+              ],
+              "filter": "form for a new appointment; clinicians taking bookings only"
+            },
+            "actions": [
+              "bookAppointment"
+            ],
+            "links": [
+              "care-clinicians"
+            ]
+          },
+          {
+            "id": "your-appointments",
+            "title": "Your appointments",
+            "intent": "The patient's appointments with state; open one or cancel a booked visit with a reason.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "endsAt",
+                "clinician.name",
+                "visitType",
+                "reason",
+                "stateNote"
+              ],
+              "filter": "this patient's appointments, newest first; state shown from the lifecycle, filterable by state"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-appointment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "care",
+      "path": "/care/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with clinician, time, state and cancel move, its visit notes and follow-up tasks.",
+      "lead": "One visit: when, with whom, and what came out of it",
+      "map": {
+        "sections": [
+          {
+            "id": "appointment-summary",
+            "title": "Your appointment",
+            "intent": "See the clinician, time, visit type and current state of this visit, and cancel it with a reason while it is still booked.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "clinician.name",
+                "clinician.specialty",
+                "clinician.room",
+                "startsAt",
+                "endsAt",
+                "visitType",
+                "reason",
+                "checkedInAt",
+                "inVisitAt",
+                "completedAt",
+                "cancelledAt",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "visit-notes",
+            "title": "Notes from this visit",
+            "intent": "Read the doctor's notes written for this visit and open one.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "summary",
+                "diagnosis",
+                "followUpNeeded"
+              ],
+              "filter": "notes for this appointment, belonging to this patient"
+            },
+            "links": [
+              "my-note"
+            ]
+          },
+          {
+            "id": "visit-followups",
+            "title": "Follow-up tasks",
+            "intent": "See the follow-up tasks that came from this visit and open one.",
+            "shows": {
+              "entity": "FollowUpTask",
+              "fields": [
+                "title",
+                "dueDate",
+                "doneAt",
+                "droppedAt"
+              ],
+              "filter": "follow-up tasks from this appointment, soonest due first"
+            },
+            "links": [
+              "my-followup"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-notes",
+      "surface": "care",
+      "path": "/care/notes",
+      "title": "My visit notes",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "The patient's own visit notes, newest first, with summary and diagnosis; open one.",
+      "lead": "What your doctor wrote down after each visit",
+      "empty": "No visit notes yet. They appear here after a doctor completes a visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-visit-notes",
+            "title": "Your visit notes",
+            "intent": "Patient reads their own visit notes, newest first, and opens one.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "appointment.startsAt",
+                "appointment.clinician.name",
+                "summary",
+                "diagnosis",
+                "followUpNeeded"
+              ],
+              "filter": "visit notes for the signed-in patient, newest first"
+            },
+            "links": [
+              "my-note"
+            ]
+          },
+          {
+            "id": "no-notes-yet",
+            "title": "No notes yet",
+            "intent": "Shown when the list is empty: explains that notes appear after a doctor completes a visit, and leads to booking.",
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-note",
+      "surface": "care",
+      "path": "/care/notes/[id]",
+      "title": "Visit note",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "One visit note with summary, diagnosis, prescription, follow-up flag and any attached files.",
+      "lead": "The doctor's summary, diagnosis and prescription",
+      "map": {
+        "sections": [
+          {
+            "id": "note-summary",
+            "title": "Visit note",
+            "intent": "Patient reads the note's summary, diagnosis, prescription and whether a follow-up is needed.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "reference",
+                "appointment.startsAt",
+                "appointment.clinician.name",
+                "summary",
+                "diagnosis",
+                "prescription",
+                "followUpNeeded"
+              ],
+              "filter": "this visit note, only if it belongs to the signed-in patient"
+            }
+          },
+          {
+            "id": "note-visit",
+            "title": "The visit it belongs to",
+            "intent": "Patient sees which appointment the note came from and can open it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "clinician.name",
+                "visitType",
+                "reason"
+              ],
+              "filter": "the appointment this note is for"
+            },
+            "links": [
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "note-back",
+            "title": "Back to notes",
+            "intent": "Patient returns to the list of their notes.",
+            "links": [
+              "my-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-followups",
+      "surface": "care",
+      "path": "/care/follow-ups",
+      "title": "My follow-ups",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "FollowUpTask",
+      "about": "The patient's follow-up tasks with due date and state, filter by open or finished, mark one done.",
+      "lead": "Things to do after your visits to stay on track",
+      "empty": "Nothing to do right now. Tasks from your doctor will show up here.",
+      "map": {
+        "sections": [
+          {
+            "id": "followup-filter",
+            "title": "Open or finished",
+            "intent": "Switch between open tasks and finished (done or dropped) tasks.",
+            "links": []
+          },
+          {
+            "id": "your-followups",
+            "title": "Your follow-up tasks",
+            "intent": "See each follow-up with its due date and state, open one, and mark an open one done.",
+            "shows": {
+              "entity": "FollowUpTask",
+              "fields": [
+                "title",
+                "dueDate",
+                "appointment.startsAt",
+                "appointment.clinician.name",
+                "doneAt",
+                "droppedAt"
+              ],
+              "filter": "this patient's own follow-up tasks, open ones first by soonest due date, or finished ones when that filter is chosen"
+            },
+            "actions": [
+              "followUpTaskFlow.markDone"
+            ],
+            "links": [
+              "my-followup"
+            ]
+          },
+          {
+            "id": "no-followups",
+            "title": "Nothing to follow up",
+            "intent": "Empty state: tell the patient they have no follow-up tasks here and point back to their appointments.",
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-followup",
+      "surface": "care",
+      "path": "/care/follow-ups/[id]",
+      "title": "Follow-up task",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "FollowUpTask",
+      "about": "One follow-up task with details, due date, the visit it came from and a Mark done move.",
+      "lead": "What you need to do and by when",
+      "map": {
+        "sections": [
+          {
+            "id": "followup-summary",
+            "title": "Follow-up task",
+            "intent": "Read the task, its details, due date and state, and mark it done when finished.",
+            "shows": {
+              "entity": "FollowUpTask",
+              "fields": [
+                "title",
+                "details",
+                "dueDate",
+                "doneAt",
+                "droppedAt",
+                "stateNote"
+              ],
+              "filter": "this one task"
+            },
+            "actions": [
+              "followUpTaskFlow.markDone"
+            ],
+            "links": [
+              "my-followups"
+            ]
+          },
+          {
+            "id": "source-visit",
+            "title": "The visit it came from",
+            "intent": "See which visit this task was set at and open it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "clinician.name",
+                "visitType",
+                "reference"
+              ],
+              "filter": "the appointment this task belongs to"
+            },
+            "links": [
+              "my-appointment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "care-clinicians",
+      "surface": "care",
+      "path": "/care/clinicians",
+      "title": "Clinicians",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Clinician",
+      "about": "Clinicians with specialty, room and whether they take bookings; open one to book.",
+      "lead": "Who is taking bookings, with specialty and room",
+      "empty": "No clinicians are listed yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "clinician-list",
+            "title": "Our clinicians",
+            "intent": "Browse the clinicians, see who takes bookings, and open one to book a visit.",
+            "shows": {
+              "entity": "Clinician",
+              "fields": [
+                "name",
+                "specialty",
+                "room",
+                "active"
+              ],
+              "filter": "all clinicians, those taking bookings first, by name"
+            },
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-details",
+      "surface": "care",
+      "path": "/care/me",
+      "title": "My details",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "The patient's own profile with contact details, allergies, emergency contact, editable, and their visit history.",
+      "lead": "Your contact details, allergies and visit history",
+      "map": {
+        "sections": [
+          {
+            "id": "my-profile",
+            "title": "My details",
+            "intent": "Review and edit your contact details, allergies and emergency contact.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth",
+                "allergies",
+                "emergencyContact",
+                "reference"
+              ],
+              "filter": "the signed-in patient's own profile"
+            }
+          },
+          {
+            "id": "my-visit-history",
+            "title": "My visit history",
+            "intent": "Look back over your past visits and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "clinician.name",
+                "visitType",
+                "reason"
+              ],
+              "filter": "this patient's appointments, newest first"
+            },
+            "links": [
+              "my-appointment",
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "care-settings",
+      "surface": "care",
+      "path": "/care/settings",
+      "title": "Settings",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "about": "Account settings (accountSettings) and active sessions (sessions).",
+      "lead": "Password, email, sign-in security and your sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Patient reviews and updates their sign-in details such as name, email and password (account settings)."
+          },
+          {
+            "id": "active-sessions",
+            "title": "Where you're signed in",
+            "intent": "Patient sees the devices signed in to their account and signs out any they don't recognise (active sessions)."
+          }
+        ]
+      }
+    },
+    {
+      "id": "care-inbox",
+      "surface": "care",
+      "path": "/care/notifications",
+      "title": "Notifications",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "Notices about cancelled visits, completed visits and new follow-up tasks."
+    },
+    {
+      "id": "today-schedule",
+      "surface": "clinic",
+      "path": "/clinic",
+      "title": "Today's schedule",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "home",
+      "about": "Today's visits laid out by time on the schedule (eventCalendar) per clinician, free slots visible, with Check in (front desk), Start visit and Complete visit (doctor) buttons on each visit.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "schedule",
+            "title": "Today's schedule",
+            "intent": "See today's visits by time for each clinician, spot free slots, and move each visit along: front desk checks patients in, doctors start and complete visits.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "clinician.name",
+                "patient.fullName",
+                "visitType",
+                "reason",
+                "durationMinutes"
+              ],
+              "filter": "today's appointments for all clinicians, by start time, laid out per clinician"
+            },
+            "actions": [
+              "appointmentFlow.checkIn",
+              "appointmentFlow.startVisit",
+              "appointmentFlow.completeVisit"
+            ],
+            "links": [
+              "clinic-appointment"
+            ]
+          },
+          {
+            "id": "waiting-room",
+            "title": "Checked in and waiting",
+            "intent": "Show patients who have arrived and are waiting so the doctor can start their visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "clinician.name",
+                "visitType",
+                "checkedInAt"
+              ],
+              "filter": "today's appointments that are checked in, by check-in time"
+            },
+            "actions": [
+              "appointmentFlow.startVisit"
+            ],
+            "links": [
+              "clinic-appointment"
+            ]
+          },
+          {
+            "id": "still-to-arrive",
+            "title": "Still to arrive",
+            "intent": "Front desk watches booked visits not yet checked in, checks patients in or marks no-shows.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "clinician.name",
+                "visitType"
+              ],
+              "filter": "today's appointments still booked, by start time"
+            },
+            "actions": [
+              "appointmentFlow.checkIn",
+              "appointmentFlow.markNoShow"
+            ],
+            "links": [
+              "clinic-appointment",
+              "clinic-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "clinic-appointments",
+      "surface": "clinic",
+      "path": "/clinic/appointments",
+      "title": "Appointments",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments, filter by state, clinician and date, search by patient or reference; open one.",
+      "lead": "Every visit, by time and state",
+      "empty": "No appointments match. Patients book from their own area."
+    },
+    {
+      "id": "clinic-appointment",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]",
+      "title": "Appointment",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with patient, clinician, state moves (check in, start, complete, cancel, no-show), notes, follow-ups and Add follow-up for doctors.",
+      "lead": "One visit with its moves, notes and follow-ups"
+    },
+    {
+      "id": "clinic-patients",
+      "surface": "clinic",
+      "path": "/clinic/patients",
+      "title": "Patients",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Patients searchable by name, email or reference; open one.",
+      "lead": "Find a patient and open their details and history",
+      "empty": "No patients yet. Patients sign up themselves, or add one here."
+    },
+    {
+      "id": "clinic-patient",
+      "surface": "clinic",
+      "path": "/clinic/patients/[id]",
+      "title": "Patient",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "One patient with details, allergies, emergency contact, their appointments, visit notes and follow-ups.",
+      "lead": "Contact details, allergies and history"
+    },
+    {
+      "id": "clinic-patient-new",
+      "surface": "clinic",
+      "path": "/clinic/patients/new",
+      "title": "New patient",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Create a patient profile with contact details, allergies and emergency contact.",
+      "lead": "Add a patient who registered by phone or in person"
+    },
+    {
+      "id": "clinic-clinicians",
+      "surface": "clinic",
+      "path": "/clinic/clinicians",
+      "title": "Clinicians",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "list",
+      "entity": "Clinician",
+      "about": "Clinicians with specialty, room and taking-bookings flag; front desk adds and edits.",
+      "lead": "The clinic team taking bookings",
+      "empty": "No clinicians yet. Add the first so patients can book."
+    },
+    {
+      "id": "clinic-clinician",
+      "surface": "clinic",
+      "path": "/clinic/clinicians/[id]",
+      "title": "Clinician",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "record",
+      "entity": "Clinician",
+      "about": "One clinician with details and their appointments; front desk can edit.",
+      "lead": "Specialty, room and upcoming visits"
+    },
+    {
+      "id": "clinic-clinician-new",
+      "surface": "clinic",
+      "path": "/clinic/clinicians/new",
+      "title": "New clinician",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Clinician",
+      "about": "Create a clinician with name, specialty, room and taking-bookings flag.",
+      "lead": "Add a doctor or nurse whose diary patients can book"
+    },
+    {
+      "id": "clinic-notes",
+      "surface": "clinic",
+      "path": "/clinic/notes",
+      "title": "Visit notes",
+      "roles": "DOCTOR",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "Visit notes by patient and date; search and open one.",
+      "lead": "Notes written at visits",
+      "empty": "No visit notes yet. Write one from a visit in progress."
+    },
+    {
+      "id": "clinic-note",
+      "surface": "clinic",
+      "path": "/clinic/notes/[id]",
+      "title": "Visit note",
+      "roles": "DOCTOR",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "One visit note with summary, diagnosis, prescription, files and the visit it belongs to; editable by doctors.",
+      "lead": "What was found and decided at the visit"
+    },
+    {
+      "id": "clinic-note-new",
+      "surface": "clinic",
+      "path": "/clinic/notes/new",
+      "title": "Write visit note",
+      "roles": "DOCTOR",
+      "kind": "form",
+      "entity": "VisitNote",
+      "about": "Write a visit note for an appointment: summary, diagnosis, prescription, follow-up needed, attach files.",
+      "lead": "Record what you found and decided"
+    },
+    {
+      "id": "clinic-followups",
+      "surface": "clinic",
+      "path": "/clinic/follow-ups",
+      "title": "Follow-up tasks",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "list",
+      "entity": "FollowUpTask",
+      "about": "Follow-up tasks as a board by state (kanban): Open, Done and Dropped columns; move cards to mark done, or drop with a note (doctors).",
+      "lead": "Open and finished follow-ups by state",
+      "empty": "No follow-up tasks yet. Doctors add them from a visit.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "followup-board",
+            "title": "Follow-up board",
+            "intent": "See follow-up tasks in Open, Done and Dropped columns; move a card to mark it done, or drop it with a note (doctors only).",
+            "shows": {
+              "entity": "FollowUpTask",
+              "fields": [
+                "title",
+                "patient.fullName",
+                "dueDate",
+                "appointment.reference",
+                "doneAt",
+                "droppedAt",
+                "stateNote"
+              ],
+              "filter": "all follow-up tasks grouped by state (Open, Done, Dropped), open ones by soonest due date"
+            },
+            "actions": [
+              "followUpTaskFlow.markDone",
+              "followUpTaskFlow.drop"
+            ],
+            "links": [
+              "clinic-followup",
+              "clinic-patient",
+              "clinic-appointment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "clinic-followup",
+      "surface": "clinic",
+      "path": "/clinic/follow-ups/[id]",
+      "title": "Follow-up",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "record",
+      "entity": "FollowUpTask",
+      "about": "One follow-up task with patient, source visit, due date and Mark done / Drop moves.",
+      "lead": "The task, who it is for and when it is due"
+    },
+    {
+      "id": "clinic-reports",
+      "surface": "clinic",
+      "path": "/clinic/reports",
+      "title": "Visits and no-shows",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Appointments per week by state with no-show and cancellation rates, from the appointment state.",
+      "map": {
+        "sections": [
+          {
+            "id": "weekly-appointments",
+            "title": "Appointments per week",
+            "intent": "See how many appointments each week ended up booked, checked in, in visit, completed, cancelled or no-show.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "reference",
+                "patient.fullName",
+                "clinician.name",
+                "visitType",
+                "checkedInAt",
+                "inVisitAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "all appointments, grouped by week of start time and by state, most recent weeks first"
+            },
+            "links": [
+              "clinic-appointments"
+            ]
+          },
+          {
+            "id": "no-show-cancellation-rates",
+            "title": "No-show and cancellation rates",
+            "intent": "Track the share of appointments each week that were cancelled or marked no-show, to spot problems in attendance.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "cancelledAt",
+                "noShowAt",
+                "stateNote"
+              ],
+              "filter": "appointments per week, with cancelled and no-show counts as a share of all appointments that week"
+            },
+            "links": [
+              "clinic-appointments"
+            ]
+          },
+          {
+            "id": "cancelled-and-no-show",
+            "title": "Recent cancellations and no-shows",
+            "intent": "Review the latest cancelled and no-show visits and open one to see why.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "patient.fullName",
+                "clinician.name",
+                "cancelledAt",
+                "noShowAt",
+                "stateNote"
+              ],
+              "filter": "cancelled or no-show appointments, newest first"
+            },
+            "links": [
+              "clinic-appointment",
+              "clinic-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "clinic-people",
+      "surface": "clinic",
+      "path": "/clinic/people",
+      "title": "Clinic team",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "People page (userAdmin): staff accounts, invite doctors, manage accounts.",
+      "lead": "Staff accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Clinic team",
+            "intent": "Front desk sees staff accounts and manages them: change access or deactivate accounts (user admin)."
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite a doctor",
+            "intent": "Front desk invites a doctor or other clinic staff by email so they can join the clinic team (user admin)."
+          }
+        ]
+      }
+    },
+    {
+      "id": "clinic-settings",
+      "surface": "clinic",
+      "path": "/clinic/settings",
+      "title": "Settings",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "settings",
+      "about": "Account settings (accountSettings) and active sessions (sessions).",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Staff update their own name, email and password for the clinic account."
+          },
+          {
+            "id": "active-sessions",
+            "title": "Where you're signed in",
+            "intent": "Staff review devices signed in to their account and sign out any they don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "clinic-inbox",
+      "surface": "clinic",
+      "path": "/clinic/notifications",
+      "title": "Notifications",
+      "roles": "DOCTOR|FRONT_DESK",
+      "kind": "inbox",
+      "about": "Notices such as new bookings and cancellations."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "care": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/care",
+      "home": "my-care",
+      "menu": "care"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "DOCTOR|FRONT_DESK",
+      "basePath": "/clinic",
+      "home": "today-schedule",
+      "menu": "clinic"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "PATIENT",
+      "page": "care-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in"
+        },
+        {
+          "label": "Join as a patient",
+          "page": "sign-up"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "Your details",
+            "page": "my-details",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Your settings",
+            "page": "care-settings",
+            "icon": "Settings"
+          }
+        ],
+        "DOCTOR": [
+          {
+            "label": "Your settings",
+            "page": "clinic-settings",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Notifications",
+            "page": "clinic-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Your settings",
+            "page": "clinic-settings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Notifications",
+            "page": "clinic-inbox",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© CareLoop"
+  },
+  "menus": {
+    "care": [
+      {
+        "label": "My care",
+        "items": [
+          {
+            "label": "My care",
+            "page": "my-care",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Visits",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notes",
+            "page": "my-notes",
+            "icon": "FileText"
+          },
+          {
+            "label": "Follow-ups",
+            "page": "my-followups",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "FollowUpTask",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Clinicians",
+            "page": "care-clinicians",
+            "icon": "Stethoscope"
+          }
+        ]
+      }
+    ],
+    "clinic": [
+      {
+        "label": "The day",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Appointments",
+            "page": "clinic-appointments",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Patients",
+            "page": "clinic-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Visit notes",
+            "page": "clinic-notes",
+            "icon": "NotebookPen",
+            "roles": "DOCTOR"
+          },
+          {
+            "label": "Follow-ups",
+            "page": "clinic-followups",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "FollowUpTask",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Clinicians",
+            "page": "clinic-clinicians",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Reports",
+            "page": "clinic-reports",
+            "icon": "ChartColumn",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Team",
+            "page": "clinic-people",
+            "icon": "UserPlus",
+            "roles": "FRONT_DESK"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Clinician": {
+        "name": "Clinician",
+        "plural": "Clinicians",
+        "icon": "Stethoscope"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "VisitNote": {
+        "name": "Visit note",
+        "plural": "Visit notes",
+        "icon": "FileText"
+      },
+      "FollowUpTask": {
+        "name": "Follow-up task",
+        "plural": "Follow-up tasks",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "IN_VISIT": {
+          "text": "In visit",
+          "tone": "warning",
+          "icon": "Stethoscope"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "followUpTaskFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "info",
+          "icon": "Circle"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "DROPPED": {
+          "text": "Dropped",
+          "tone": "muted",
+          "icon": "CircleSlash"
+        }
+      }
+    },
+    "enums": {
+      "Appointment.visitType": {
+        "FIRST_VISIT": {
+          "text": "First visit"
+        },
+        "CHECK_UP": {
+          "text": "Check-up"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "icon": "Siren"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.durationMinutes": "Length (minutes)",
+      "Appointment.startsAt": "Starts",
+      "Appointment.endsAt": "Ends",
+      "Clinician.active": "Taking bookings",
+      "FollowUpTask.dueDate": "Due"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "PATIENT": "my-care",
+      "DOCTOR": "today-schedule",
+      "FRONT_DESK": "today-schedule"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PatientProfile": {
+      "api": {
+        "list": "DOCTOR|FRONT_DESK|PATIENT",
+        "detail": "DOCTOR|FRONT_DESK|PATIENT",
+        "create": "DOCTOR|FRONT_DESK",
+        "update": "DOCTOR|FRONT_DESK|PATIENT",
+        "delete": "DOCTOR|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "allergies",
+          "emergencyContact",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "clinician",
+            "visitType",
+            "state"
+          ],
+          "visitNotes": [
+            "reference",
+            "summary",
+            "diagnosis"
+          ],
+          "followUps": [
+            "title",
+            "dueDate",
+            "state"
+          ]
+        }
+      }
+    },
+    "Clinician": {
+      "api": {
+        "list": "PATIENT|DOCTOR|FRONT_DESK",
+        "detail": "PATIENT|DOCTOR|FRONT_DESK",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "specialty",
+          "room",
+          "active"
+        ],
+        "form": [
+          "name",
+          "specialty",
+          "room",
+          "active"
+        ],
+        "search": [
+          "name",
+          "specialty"
+        ],
+        "filters": {
+          "activeFilter": {
+            "field": "active",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "visitType",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "DOCTOR|FRONT_DESK|PATIENT",
+        "detail": "DOCTOR|FRONT_DESK|PATIENT",
+        "create": "PATIENT",
+        "update": "PATIENT",
+        "delete": "PATIENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "startsAt",
+          "patient",
+          "clinician",
+          "visitType",
+          "state"
+        ],
+        "form": [
+          "clinician",
+          "startsAt",
+          "durationMinutes",
+          "visitType",
+          "reason"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "visitTypeFilter": {
+            "field": "visitType",
+            "op": "in"
+          },
+          "fromFilter": {
+            "field": "startsAt",
+            "op": "gte"
+          },
+          "toFilter": {
+            "field": "startsAt",
+            "op": "lte"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "reference",
+            "summary",
+            "diagnosis"
+          ],
+          "followUps": [
+            "title",
+            "dueDate",
+            "state"
+          ]
+        }
+      }
+    },
+    "VisitNote": {
+      "api": {
+        "list": "DOCTOR|PATIENT",
+        "detail": "DOCTOR|PATIENT",
+        "create": "DOCTOR",
+        "update": "DOCTOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "appointment",
+          "diagnosis",
+          "followUpNeeded"
+        ],
+        "form": [
+          "appointment",
+          "patient",
+          "summary",
+          "diagnosis",
+          "prescription",
+          "followUpNeeded"
+        ],
+        "search": [
+          "summary",
+          "diagnosis",
+          "reference"
+        ]
+      }
+    },
+    "FollowUpTask": {
+      "api": {
+        "list": "DOCTOR|FRONT_DESK|PATIENT",
+        "detail": "DOCTOR|FRONT_DESK|PATIENT",
+        "create": "PATIENT",
+        "update": "PATIENT",
+        "delete": "PATIENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "patient",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "appointment",
+          "title",
+          "details",
+          "dueDate"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "dateField": "dueDate"
+      }
+    }
+  },
+  "lead": {
+    "page": "today-schedule",
+    "because": "because the front desk and doctors start every day there"
+  }
+}

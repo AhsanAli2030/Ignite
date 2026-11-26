@@ -1,6 +1,7 @@
 /** The app generator's commands, run by Studio itself (never by a model), with their whole output. */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { setPriority } from 'node:os';
 import path from 'node:path';
 
 /**
@@ -122,7 +123,8 @@ export function sourceStamp(root: string, slug: string, part: 'web' | 'api'): st
  * (CHECK_CONFIG). Each pass ends with its summary ("Found 2 errors. Watching for file changes."), so a page's code is
  * checked a second or two after it is written, and the end's verdict is the last pass instead of a cold compile. It
  * writes nothing (no emit, no incremental file). `onPass` hears every finished pass's errors; `say`, each pass's start
- * and end (for the build's log).
+ * and end (for the build's log). `niceness` (0–19): how far below the machine's normal priority it runs, for a build whose
+ * launch doesn't wait for its passes: the pages' pictures and the app's dev server go first.
  */
 export class TypeWatch {
   private child: ChildProcess | null = null;
@@ -132,7 +134,10 @@ export class TypeWatch {
   last: { startedAt: number; endedAt: number; errors: string[] } | null = null;
   private listeners = new Set<() => void>();
 
-  constructor(private readonly root: string, private readonly slug: string, private readonly onPass: (errors: string[]) => void, private readonly say?: (line: string) => void) {}
+  constructor(
+    private readonly root: string, private readonly slug: string, private readonly onPass: (errors: string[]) => void, private readonly say?: (line: string) => void,
+    private readonly niceness = 0,
+  ) {}
 
   get running(): boolean {
     return !!this.child && this.child.exitCode === null;
@@ -143,9 +148,17 @@ export class TypeWatch {
     const bin = path.join(cwd, 'node_modules', '.bin', 'tsc');
     if (this.child || !existsSync(bin)) return false;
     const config = writeCheckConfig(cwd);
-    // at the machine's normal priority: niced, a busy machine (Turbopack compiling routes, the API starting) starved it,
-    // and the end waits for its last pass (13–28 s); a niced process can't be given its priority back without root
+    // at the machine's normal priority unless told (niceness): niced, a busy machine (Turbopack compiling routes, the API
+    // starting) starved it, which only matters when the end waits for its last pass (STUDIO_LAUNCH_COMPILE=wait); a niced
+    // process can't be given its priority back without root
     const child = spawn(bin, ['--noEmit', '--watch', '--preserveWatchOutput', '--pretty', 'false', '--incremental', 'false', '-p', config], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (this.niceness > 0 && child.pid) {
+      try {
+        setPriority(child.pid, Math.min(19, this.niceness));
+      } catch {
+        /* left at the normal priority */
+      }
+    }
     this.child = child;
     const read = (b: Buffer) => {
       this.pending += b.toString('utf8');

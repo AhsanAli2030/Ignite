@@ -32,6 +32,31 @@ type Opts = {
 /** How a picture went: taken; the page still showed the placeholder; its address waits for a link ([id]); failed. */
 export type ShotResult = 'ok' | 'stale' | 'later' | 'failed';
 
+/** Pictures taken at once (each its own browser tab), while the pages are written and after the launch. */
+export const SHOTS_AT_ONCE = 3;
+
+/**
+ * The longest a picture waits for a page's spinners to go: a page is pictured the moment it is ready, and one still loading
+ * after this is pictured as it is (quiet's 12 s held three pictures back behind one slow page).
+ */
+const SPINNERS_MS = 6_000;
+
+/**
+ * Which of the pages ready to be photographed (`ripe`: page id → when the running app got its version) goes next. The routine
+ * pages built from the plan (`recipe`) are ready from the first second, so they are the backlog the app's first answer finds:
+ * one tab takes it, in order, from the start (`backlogTaken`: a picture of it is being taken now). The other tabs take the pages
+ * never pictured, the newest ready first: the page that has just become ready is the one being watched, and the backlog can be
+ * half the app (13 of 26 pages, measured), so taken before them it held every written page back. A tab with no such page helps
+ * with the backlog; last come the pages whose picture is only out of date (a header that changed under them), newest first.
+ */
+export function nextShot<T extends { at: number }>(ripe: [string, T][], recipe: (id: string) => boolean, pictured: (id: string) => boolean, backlogTaken = false): [string, T] | undefined {
+  const newest = (xs: [string, T][]) => xs.reduce<[string, T] | undefined>((best, x) => (!best || x[1].at > best[1].at ? x : best), undefined);
+  const backlog = ripe.filter(([id]) => !pictured(id) && recipe(id));
+  const fresh = ripe.filter(([id]) => !pictured(id) && !recipe(id));
+  if (backlog.length && (!backlogTaken || !fresh.length)) return backlog[0];
+  return newest(fresh) ?? newest(ripe);
+}
+
 export class PageShots {
   private browser: Promise<Browser> | null = null;
   private contexts = new Map<string, Promise<BrowserContext>>();
@@ -76,11 +101,15 @@ export class PageShots {
       if (who === null) return 'failed';
       const at = this.address(p, who);
       if (!at) return 'later';
+      const t0 = Date.now();
       const ctx = await this.context(p);
       if (!ctx || this.closed) return 'failed';
+      const t1 = Date.now();
       const file = `page-${p.id}.png`;
-      const r = await shoot(ctx, `http://localhost:${this.o.webPort}${at}`, path.join(this.o.dir, 'shots', file), { settle: 'spinners', links: true, stale: opts.stale });
+      const r = await shoot(ctx, `http://localhost:${this.o.webPort}${at}`, path.join(this.o.dir, 'shots', file), { settle: 'spinners', spinnersMs: SPINNERS_MS, links: true, stale: opts.stale });
       if (this.closed) return 'failed';
+      // how long it took (and the sign-in, when it was this person's first): what the next picture waits behind
+      log(`shot ${p.id}: ${r.stale ? 'still the placeholder' : 'taken'} in ${((Date.now() - t0) / 1000).toFixed(1)} s${t1 - t0 >= 300 ? ` (${((t1 - t0) / 1000).toFixed(1)} s of it signing in)` : ''}`);
       if (r.stale) return 'stale';
       const seen = this.links.get(who) ?? new Set<string>();
       for (const h of r.links) seen.add(h);
@@ -110,6 +139,24 @@ export class PageShots {
     if (b) await b.then((x) => x.close()).catch(() => undefined);
   }
 
+  /**
+   * The browser opened, and everyone these pages are photographed as signed in, before the first picture is asked for: the
+   * app is idle then (a following build calls it when it takes in the Spec's data, the app already running), where the
+   * first pictures' own sign-ins met an API that had just restarted (16–19 s for three, measured). The sessions outlive the
+   * API's restarts: its refresh tokens are kept in its database and its access tokens signed with the same secret. A sign-in
+   * that fails is made again by the first picture that needs it.
+   */
+  prepare(pages: PageShot[]): void {
+    if (this.closed) return;
+    const people = new Map<string, SeedUser | null>();
+    for (const p of pages) {
+      const roles = this.o.rolesFor(p);
+      const user = roles.length ? this.o.users.find((u) => roles.includes(u.role)) : null;
+      if (user !== undefined) people.set(user?.email ?? '(signed out)', user);
+    }
+    for (const user of people.values()) void this.contextOf(user).catch(() => undefined);
+  }
+
   /** A browser context signed in as someone who may open the page (one per person), or signed out. */
   private context(p: PageShot): Promise<BrowserContext | null> {
     const roles = this.o.rolesFor(p);
@@ -118,6 +165,11 @@ export class PageShots {
       log(`shot ${p.id}: no demo user may open it (${roles.join('|')})`);
       return Promise.resolve(null);
     }
+    return this.contextOf(user ?? null);
+  }
+
+  /** The browser context of one person (signed in through the app's API), or signed out: made once, kept for every picture. */
+  private contextOf(user: SeedUser | null): Promise<BrowserContext> {
     const key = user?.email ?? '(signed out)';
     let ctx = this.contexts.get(key);
     if (!ctx) {
@@ -144,7 +196,7 @@ export class PageShots {
 export const OWED_FILE = 'shots-owed.json';
 export type OwedShots = Omit<Opts, 'rolesFor'> & { pages: (PageShot & { may: string[] })[] };
 
-/** The owed pictures, two at a time; a page whose address waits for a link ([id]) is tried once more after the rest. */
+/** The owed pictures, SHOTS_AT_ONCE at a time; a page whose address waits for a link ([id]) is tried once more after the rest. */
 export async function takeOwed(o: OwedShots, budgetMs = 150_000): Promise<{ taken: number; left: number }> {
   const may = new Map(o.pages.map((p) => [p.id, p.may]));
   const shots = new PageShots({ ...o, rolesFor: (p) => may.get(p.id) ?? [] });
@@ -154,7 +206,7 @@ export async function takeOwed(o: OwedShots, budgetMs = 150_000): Promise<{ take
   for (let round = 0; round < 2 && queue.length; round++) {
     const later: typeof queue = [];
     await Promise.all(
-      [0, 1].map(async () => {
+      Array.from({ length: SHOTS_AT_ONCE }, async () => {
         for (let p = queue.shift(); p && Date.now() < end; p = queue.shift()) {
           const r = await shots.take(p);
           if (r === 'ok') taken++;

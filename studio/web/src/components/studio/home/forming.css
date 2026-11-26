@@ -144,3 +144,18 @@
 .s-home-composer[data-lift] { animation: s-fr-lift 320ms var(--ease-out) forwards; }
 @keyframes s-fr-lift { to { translate: 0 -4px; scale: 1.012; } }
 @media (prefers-reduced-motion: reduce) { .s-home-composer[data-lift] { animation: none; } }
+/* while the project is made (a few seconds) Start shows it is under way, not only the character: a light runs along the composer's top edge and the words
+   step back a little (they glide on into the conversation as its first, quiet line). Reduced motion: the light breathes where it is */
+.s-home-composer[data-lift] { position: relative; }
+.s-home-composer .s-fr-input { transition: color var(--dur-base) ease; }
+.s-home-composer[data-lift] .s-fr-input { color: var(--text-secondary); }
+.s-home-composer[data-lift]::after {
+  content: ""; position: absolute; left: 20px; right: 20px; top: -1px; height: 2px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--ember), transparent) no-repeat; background-size: 40% 100%;
+  animation: s-fr-starting 1.3s var(--ease-in-out) infinite;
+}
+@keyframes s-fr-starting { from { background-position: -67% 0; } to { background-position: 167% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .s-home-composer[data-lift]::after { background-size: 100% 100%; animation: s-fr-starting-still 1.6s ease-in-out infinite alternate; }
+}
+@keyframes s-fr-starting-still { from { opacity: .3; } to { opacity: 1; } }

@@ -1,0 +1,1827 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for everyone; customers can follow a link to create an account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Everyone signs in with their email and password and lands on their own home.",
+            "links": [
+              "my-repairs",
+              "repair-board",
+              "workshop-queue"
+            ]
+          },
+          {
+            "id": "new-customer",
+            "title": "New here?",
+            "intent": "A customer without an account follows the link to create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register themselves with name, email, phone and password",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new customer enters their name, email, phone and password to register.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "my-repairs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-repairs",
+      "surface": "account",
+      "path": "/account",
+      "title": "My repairs",
+      "kind": "list",
+      "entity": "Repair",
+      "about": "The customer's own repairs as cards by step, newest first; a waiting quote shows an approve or decline button; a Book a repair button opens the booking page",
+      "lead": "Follow each bike's repair, approve quotes and book a new service",
+      "empty": "No repairs yet. Book a service for one of your bikes.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-repairs-list",
+            "title": "My repairs",
+            "intent": "See each of my repairs as a card grouped by step, newest first, and approve or decline a quote that is waiting.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "service",
+                "dropOffDate",
+                "quote"
+              ],
+              "filter": "the signed-in customer's own repairs, grouped by step, newest first"
+            },
+            "actions": [
+              "repairFlow.approve",
+              "repairFlow.decline"
+            ],
+            "links": [
+              "my-repair",
+              "book-repair"
+            ]
+          },
+          {
+            "id": "book-a-repair",
+            "title": "Book a repair",
+            "intent": "Start a new booking, and see a friendly prompt to book when there are no repairs yet.",
+            "actions": [],
+            "links": [
+              "book-repair",
+              "my-bikes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-repair",
+      "surface": "account",
+      "path": "/account/repairs/[id]",
+      "title": "Repair",
+      "kind": "record",
+      "entity": "Repair",
+      "about": "One of the customer's repairs: progress tracker from booked to collected, the quote with approve and decline moves, cancel while still booked, parts used and work notes read-only, uploaded files",
+      "lead": "Where your bike is, what it will cost and what has been done",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "repair-progress",
+            "title": "Where your repair is",
+            "intent": "See the repair's bike, service and progress from booked to collected.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "service",
+                "issue",
+                "dropOffDate",
+                "quotedAt",
+                "approvedAt",
+                "inRepairAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "this repair, only if it belongs to the signed-in customer"
+            },
+            "actions": [
+              "repairFlow.cancel"
+            ],
+            "links": [
+              "my-repairs",
+              "my-bike"
+            ]
+          },
+          {
+            "id": "your-quote",
+            "title": "Your quote",
+            "intent": "Read the quoted amount and approve or decline it before any work starts.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "quote",
+                "quotedAt",
+                "approvedAt"
+              ],
+              "filter": "this repair"
+            },
+            "actions": [
+              "repairFlow.approve",
+              "repairFlow.decline"
+            ]
+          },
+          {
+            "id": "parts-used",
+            "title": "Parts used",
+            "intent": "See read-only which parts were fitted to the bike.",
+            "shows": {
+              "entity": "PartUsed",
+              "fields": [
+                "part.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "parts fitted on this repair"
+            }
+          },
+          {
+            "id": "work-notes",
+            "title": "Work notes",
+            "intent": "Read the mechanic's notes on the work done, read-only.",
+            "shows": {
+              "entity": "WorkLog",
+              "fields": [
+                "loggedAt",
+                "note",
+                "minutes"
+              ],
+              "filter": "work logs on this repair, newest first"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-repair",
+      "surface": "account",
+      "path": "/account/book",
+      "title": "Book a repair",
+      "kind": "form",
+      "entity": "Repair",
+      "about": "Runs the bookRepair action: pick one of your bikes (or add one), choose the service, describe what is wrong, choose a drop-off date",
+      "lead": "Tell us which bike, what service and when you'll drop it off",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "choose-bike",
+            "title": "Which bike is coming in",
+            "intent": "Pick one of your bikes for the repair, or add a new one if it isn't listed.",
+            "shows": {
+              "entity": "Bike",
+              "fields": [
+                "make",
+                "model",
+                "kind",
+                "photo"
+              ],
+              "filter": "the signed-in customer's own bikes"
+            },
+            "actions": [
+              "bookRepair"
+            ],
+            "links": [
+              "bike-new",
+              "my-bikes"
+            ]
+          },
+          {
+            "id": "what-needs-doing",
+            "title": "What needs doing",
+            "intent": "Choose the service and describe what is wrong with the bike.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "service",
+                "issue"
+              ]
+            }
+          },
+          {
+            "id": "drop-off",
+            "title": "When you'll drop it off",
+            "intent": "Choose the drop-off date and book the repair.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "dropOffDate"
+              ]
+            },
+            "actions": [
+              "bookRepair"
+            ],
+            "links": [
+              "my-repairs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-bikes",
+      "surface": "account",
+      "path": "/account/bikes",
+      "title": "My bikes",
+      "kind": "list",
+      "entity": "Bike",
+      "about": "The customer's bikes with photo, make, model and type; add a bike or open one",
+      "lead": "The bikes you bring in to us",
+      "empty": "No bikes saved yet. Add one so booking is quick.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-bikes",
+            "title": "Your bikes",
+            "intent": "The customer browses their own bikes and opens one to see details and repair history.",
+            "shows": {
+              "entity": "Bike",
+              "fields": [
+                "photo",
+                "make",
+                "model",
+                "kind"
+              ],
+              "filter": "only bikes owned by the signed-in customer, by make"
+            },
+            "links": [
+              "my-bike",
+              "bike-new"
+            ]
+          },
+          {
+            "id": "add-bike",
+            "title": "Add a bike",
+            "intent": "Start adding a new bike; also what shows when the customer has no bikes yet.",
+            "links": [
+              "bike-new",
+              "book-repair"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bike-new",
+      "surface": "account",
+      "path": "/account/bikes/new",
+      "title": "Add a bike",
+      "kind": "form",
+      "entity": "Bike",
+      "about": "Create or edit a bike owned by the customer",
+      "lead": "Add the make, model and a photo of your bike",
+      "map": {
+        "sections": [
+          {
+            "id": "bike-details",
+            "title": "Your bike",
+            "intent": "Fill in the make, model and type of the bike you want to add or change.",
+            "shows": {
+              "entity": "Bike",
+              "fields": [
+                "make",
+                "model",
+                "kind"
+              ]
+            },
+            "links": [
+              "my-bikes"
+            ]
+          },
+          {
+            "id": "bike-photo",
+            "title": "Photo",
+            "intent": "Add or replace a photo of the bike so the shop can recognise it at drop-off.",
+            "shows": {
+              "entity": "Bike",
+              "fields": [
+                "photo"
+              ]
+            },
+            "links": [
+              "my-bikes",
+              "my-bike"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-bike",
+      "surface": "account",
+      "path": "/account/bikes/[id]",
+      "title": "Bike",
+      "kind": "record",
+      "entity": "Bike",
+      "about": "One bike with photo, details and its repair history; edit or remove it, book a repair for it",
+      "lead": "Your bike and every repair it has had",
+      "map": {
+        "sections": [
+          {
+            "id": "bike-summary",
+            "title": "Your bike",
+            "intent": "See the bike's photo and details, then edit or remove it, or book a repair for it.",
+            "shows": {
+              "entity": "Bike",
+              "fields": [
+                "photo",
+                "reference",
+                "make",
+                "model",
+                "kind"
+              ],
+              "filter": "the bike being viewed, owned by this customer"
+            },
+            "links": [
+              "bike-new",
+              "book-repair",
+              "my-bikes"
+            ]
+          },
+          {
+            "id": "bike-repairs",
+            "title": "Repair history",
+            "intent": "Look back over every repair this bike has had and open one to follow it.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "service",
+                "dropOffDate",
+                "quote",
+                "readyAt",
+                "collectedAt"
+              ],
+              "filter": "repairs for this bike, newest first"
+            },
+            "links": [
+              "my-repair",
+              "book-repair"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit full name, email and phone; accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your contact details and sign-in security"
+    },
+    {
+      "id": "customer-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications about quotes ready and bikes ready to collect"
+    },
+    {
+      "id": "repair-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Repair board",
+      "kind": "list",
+      "entity": "Repair",
+      "about": "Board with a column per step (booked, quoted, approved, in repair, ready, collected); cards show bike, customer, service and drop-off date; send quote, hand over and take payment moves from the card; new booking button",
+      "lead": "Every repair by step, from booked to collected",
+      "empty": "No repairs on the board. Book one in for a customer.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "repair-board",
+            "title": "Repairs by step",
+            "intent": "See every repair in a column per step (booked, quoted, approved, in repair, ready, collected) and move cards along: send a quote, take payment, hand over.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "customer.fullName",
+                "service",
+                "dropOffDate",
+                "quote"
+              ],
+              "filter": "all repairs, grouped in a column per step, oldest drop-off first"
+            },
+            "actions": [
+              "sendQuote",
+              "takePayment",
+              "collect"
+            ],
+            "links": [
+              "desk-repair",
+              "desk-book",
+              "desk-repairs"
+            ]
+          },
+          {
+            "id": "new-booking",
+            "title": "New booking",
+            "intent": "Start a booking for a customer who is at the counter or on the phone.",
+            "links": [
+              "desk-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-repairs",
+      "surface": "desk",
+      "path": "/desk/repairs",
+      "title": "All repairs",
+      "kind": "list",
+      "entity": "Repair",
+      "about": "Table of repairs: filter by step and service, search by reference or customer, open one",
+      "lead": "Every repair on record, newest first",
+      "empty": "No repairs yet. Book the first one in."
+    },
+    {
+      "id": "desk-repair",
+      "surface": "desk",
+      "path": "/desk/repairs/[id]",
+      "title": "Repair",
+      "roles": "FRONT_COUNTER",
+      "kind": "record",
+      "entity": "Repair",
+      "about": "One repair with step tracker and moves (send quote with amount, approve on behalf, start, ready, hand over, cancel), take payment action when ready, parts used, work logs, payments and files",
+      "lead": "Quote, work, parts and payment for one repair",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "repair-summary",
+            "title": "Repair",
+            "intent": "See which step this repair is at, who it is for and what bike and job it covers, then make the next move.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "bike.make",
+                "bike.model",
+                "service",
+                "issue",
+                "dropOffDate",
+                "quote",
+                "quotedAt",
+                "approvedAt",
+                "inRepairAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ]
+            },
+            "actions": [
+              "sendQuote",
+              "approve",
+              "decline",
+              "startWork",
+              "markReady",
+              "collect",
+              "cancel",
+              "takePayment"
+            ],
+            "links": [
+              "desk-customer",
+              "desk-bike",
+              "desk-repairs"
+            ]
+          },
+          {
+            "id": "parts-used",
+            "title": "Parts used",
+            "intent": "Review the parts fitted on this repair with quantity and line totals.",
+            "shows": {
+              "entity": "PartUsed",
+              "fields": [
+                "part.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "parts fitted on this repair, newest first"
+            },
+            "links": [
+              "desk-parts-used",
+              "desk-part"
+            ]
+          },
+          {
+            "id": "work-logs",
+            "title": "Work logs",
+            "intent": "Read the mechanics' notes and minutes logged on this repair.",
+            "shows": {
+              "entity": "WorkLog",
+              "fields": [
+                "loggedAt",
+                "note",
+                "minutes"
+              ],
+              "filter": "work logs for this repair, newest first"
+            },
+            "links": [
+              "desk-work-log"
+            ]
+          },
+          {
+            "id": "payments",
+            "title": "Payments",
+            "intent": "Check what has been paid for this repair and by which method.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "amount",
+                "method",
+                "paidAt"
+              ],
+              "filter": "payments for this repair, newest first"
+            },
+            "actions": [
+              "takePayment"
+            ],
+            "links": [
+              "desk-payment",
+              "desk-payments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/book",
+      "title": "Book a repair in",
+      "kind": "form",
+      "entity": "Repair",
+      "about": "Runs bookForCustomer: choose the customer, their bike, service, issue and drop-off date",
+      "lead": "Book a bike in for a customer at the counter",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "customer-and-bike",
+            "title": "Customer and bike",
+            "intent": "Choose the customer, then one of their bikes, to book in.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "customer",
+                "bike"
+              ]
+            },
+            "links": [
+              "desk-customer-new",
+              "desk-customers"
+            ]
+          },
+          {
+            "id": "job",
+            "title": "The job",
+            "intent": "Pick the service, describe what is wrong and set the drop-off date, then book it.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "service",
+                "issue",
+                "dropOffDate"
+              ]
+            },
+            "actions": [
+              "bookForCustomer"
+            ],
+            "links": [
+              "repair-board",
+              "desk-repairs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with name, email, phone; search by name or email",
+      "lead": "Everyone who brings bikes to the shop",
+      "empty": "No customers yet. Add one or wait for sign-ups."
+    },
+    {
+      "id": "desk-customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with contact details, their bikes and repairs",
+      "lead": "Contact details, bikes and repairs of one customer"
+    },
+    {
+      "id": "desk-customer-new",
+      "surface": "desk",
+      "path": "/desk/customers/new",
+      "title": "Add a customer",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Create or edit a customer's name, email and phone",
+      "lead": "Add a walk-in customer"
+    },
+    {
+      "id": "desk-bikes",
+      "surface": "desk",
+      "path": "/desk/bikes",
+      "title": "Bikes",
+      "kind": "list",
+      "entity": "Bike",
+      "about": "All bikes with owner, make, model and type; filter by type, search",
+      "lead": "Every bike the shop has seen",
+      "empty": "No bikes yet. They appear when customers add them."
+    },
+    {
+      "id": "desk-bike",
+      "surface": "desk",
+      "path": "/desk/bikes/[id]",
+      "title": "Bike",
+      "kind": "record",
+      "entity": "Bike",
+      "about": "One bike with photo, owner and repair history",
+      "lead": "A bike, its owner and past repairs"
+    },
+    {
+      "id": "desk-parts",
+      "surface": "desk",
+      "path": "/desk/parts",
+      "title": "Parts",
+      "kind": "list",
+      "entity": "Part",
+      "about": "Parts with SKU, price and stock; search; low stock highlighted",
+      "lead": "What the shop stocks and what it costs",
+      "empty": "No parts yet. Add what you keep on the shelf."
+    },
+    {
+      "id": "desk-part",
+      "surface": "desk",
+      "path": "/desk/parts/[id]",
+      "title": "Part",
+      "kind": "record",
+      "entity": "Part",
+      "about": "One part with price, stock and the repairs it was fitted on",
+      "lead": "One part, its price, stock and where it was used"
+    },
+    {
+      "id": "desk-part-new",
+      "surface": "desk",
+      "path": "/desk/parts/new",
+      "title": "Add a part",
+      "kind": "form",
+      "entity": "Part",
+      "about": "Create or edit a part's name, SKU, price and stock",
+      "lead": "Add a part or accessory to stock"
+    },
+    {
+      "id": "desk-parts-used",
+      "surface": "desk",
+      "path": "/desk/parts-used",
+      "title": "Parts used",
+      "kind": "list",
+      "entity": "PartUsed",
+      "about": "Parts fitted per repair with quantity, unit price and line total; filter and search",
+      "lead": "Parts fitted on repairs",
+      "empty": "No parts fitted yet."
+    },
+    {
+      "id": "desk-work-log",
+      "surface": "desk",
+      "path": "/desk/work-log",
+      "title": "Work log",
+      "kind": "list",
+      "entity": "WorkLog",
+      "about": "Work notes with repair, minutes and when logged; search by note",
+      "lead": "Work done on each repair",
+      "empty": "No work logged yet."
+    },
+    {
+      "id": "desk-payments",
+      "surface": "desk",
+      "path": "/desk/payments",
+      "title": "Payments",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments with repair, amount, method and date; filter by method",
+      "lead": "Payments taken at pickup",
+      "empty": "No payments yet. They appear when bikes are collected."
+    },
+    {
+      "id": "desk-payment",
+      "surface": "desk",
+      "path": "/desk/payments/[id]",
+      "title": "Payment",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One payment with amount, method, date and its repair",
+      "lead": "One payment and the repair it settled"
+    },
+    {
+      "id": "desk-takings",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "kind": "dashboard",
+      "about": "Repairs by step with average days from drop-off to ready, and takings per week by method; only what the reports show",
+      "map": {
+        "sections": [
+          {
+            "id": "repairs-by-step",
+            "title": "Repairs by step",
+            "intent": "See how many repairs sit at each step of the repair lifecycle and spot where work is piling up.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "bike.model",
+                "service",
+                "dropOffDate"
+              ],
+              "filter": "all repairs, grouped by step (booked, quoted, approved, in repair, ready, collected, cancelled)"
+            },
+            "links": [
+              "desk-repairs",
+              "repair-board"
+            ]
+          },
+          {
+            "id": "days-to-ready",
+            "title": "Average days from drop-off to ready",
+            "intent": "Read how long repairs take on average from drop-off to being ready for pickup.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "dropOffDate",
+                "readyAt"
+              ],
+              "filter": "repairs that have reached ready or collected"
+            },
+            "links": [
+              "desk-repairs"
+            ]
+          },
+          {
+            "id": "takings-per-week",
+            "title": "Takings per week",
+            "intent": "Read what the shop took each week, split by card and cash.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "paidAt",
+                "method",
+                "amount"
+              ],
+              "filter": "all payments, totalled per week by method, newest week first"
+            },
+            "links": [
+              "desk-payments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations to mechanics",
+      "lead": "Staff and customer accounts, and invitations for mechanics",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "See who has an account in the shop (staff and customers) and manage their access with user administration."
+          },
+          {
+            "id": "invite-mechanic",
+            "title": "Invite a mechanic",
+            "intent": "Send an invitation so a new mechanic can create their workshop account, and track pending invitations."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, email and two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out of any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "New bookings and approved quotes"
+    },
+    {
+      "id": "workshop-queue",
+      "surface": "workshop",
+      "path": "/workshop",
+      "title": "Workshop queue",
+      "roles": "MECHANIC",
+      "kind": "list",
+      "entity": "Repair",
+      "about": "Queue of approved and in-repair bikes, oldest drop-off first; start repair and mark ready buttons; quick links to log work or a part",
+      "lead": "Approved and in-progress repairs to work on",
+      "empty": "Nothing waiting. Approved repairs will appear here.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "workshop-queue",
+            "title": "Bikes to work on",
+            "intent": "Work through approved and in-repair bikes, oldest drop-off first; start a repair or mark it ready.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "service",
+                "issue",
+                "dropOffDate",
+                "approvedAt",
+                "inRepairAt"
+              ],
+              "filter": "repairs that are approved or in repair, oldest drop-off first"
+            },
+            "actions": [
+              "startWork",
+              "markReady"
+            ],
+            "links": [
+              "workshop-repair"
+            ]
+          },
+          {
+            "id": "quick-log",
+            "title": "Log work or a part",
+            "intent": "Jump straight to recording work done or a part fitted.",
+            "links": [
+              "workshop-log-new",
+              "workshop-part-used-new",
+              "workshop-work-log",
+              "workshop-parts-used"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "workshop-repair",
+      "surface": "workshop",
+      "path": "/workshop/repairs/[id]",
+      "title": "Repair",
+      "kind": "record",
+      "entity": "Repair",
+      "about": "One repair with issue, bike, moves start repair and mark ready, work logs and parts used with add buttons, minutes total and parts cost",
+      "lead": "The job: what is wrong, work done and parts fitted",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "repair-summary",
+            "title": "Repair",
+            "intent": "See the repair's bike, service, issue and where it is in the workflow, and move it on when the mechanic is ready.",
+            "shows": {
+              "entity": "Repair",
+              "fields": [
+                "reference",
+                "bike.make",
+                "bike.model",
+                "bike.kind",
+                "customer.fullName",
+                "service",
+                "issue",
+                "dropOffDate",
+                "partsCost",
+                "workMinutes",
+                "approvedAt",
+                "inRepairAt",
+                "readyAt"
+              ]
+            },
+            "actions": [
+              "repairFlow.startWork",
+              "repairFlow.markReady"
+            ],
+            "links": [
+              "workshop-queue"
+            ]
+          },
+          {
+            "id": "work-logs",
+            "title": "Work done",
+            "intent": "Read the notes logged on this repair with the minutes total, and add a new work log.",
+            "shows": {
+              "entity": "WorkLog",
+              "fields": [
+                "loggedAt",
+                "note",
+                "minutes"
+              ],
+              "filter": "work logs for this repair, newest first"
+            },
+            "links": [
+              "workshop-log-new"
+            ]
+          },
+          {
+            "id": "parts-used",
+            "title": "Parts fitted",
+            "intent": "Read the parts fitted on this repair with the parts cost, and add a part.",
+            "shows": {
+              "entity": "PartUsed",
+              "fields": [
+                "part.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "parts used on this repair"
+            },
+            "links": [
+              "workshop-part-used-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "workshop-log-new",
+      "surface": "workshop",
+      "path": "/workshop/work-log/new",
+      "title": "Log work",
+      "kind": "form",
+      "entity": "WorkLog",
+      "about": "Create or edit a work log for a repair: note and minutes",
+      "lead": "Note what you did and how long it took"
+    },
+    {
+      "id": "workshop-part-used-new",
+      "surface": "workshop",
+      "path": "/workshop/parts-used/new",
+      "title": "Log a part",
+      "kind": "form",
+      "entity": "PartUsed",
+      "about": "Create or edit a part fitted: repair, part, quantity and unit price",
+      "lead": "Record a part fitted on a repair"
+    },
+    {
+      "id": "workshop-work-log",
+      "surface": "workshop",
+      "path": "/workshop/work-log",
+      "title": "Work log",
+      "kind": "list",
+      "entity": "WorkLog",
+      "about": "Work notes with repair, minutes and date; search; add a log",
+      "lead": "Work done on repairs",
+      "empty": "No work logged yet. Log the first job."
+    },
+    {
+      "id": "workshop-parts-used",
+      "surface": "workshop",
+      "path": "/workshop/parts-used",
+      "title": "Parts used",
+      "kind": "list",
+      "entity": "PartUsed",
+      "about": "Parts fitted with repair, quantity and line total; add one",
+      "lead": "Parts fitted on repairs",
+      "empty": "No parts fitted yet."
+    },
+    {
+      "id": "workshop-parts",
+      "surface": "workshop",
+      "path": "/workshop/parts",
+      "title": "Parts",
+      "kind": "list",
+      "entity": "Part",
+      "about": "Parts with SKU, price and stock; search",
+      "lead": "What is on the shelf",
+      "empty": "No parts in stock list."
+    },
+    {
+      "id": "workshop-bikes",
+      "surface": "workshop",
+      "path": "/workshop/bikes",
+      "title": "Bikes",
+      "kind": "list",
+      "entity": "Bike",
+      "about": "Bikes with owner, make, model and type; search",
+      "lead": "Bikes in the system",
+      "empty": "No bikes yet."
+    },
+    {
+      "id": "workshop-profile",
+      "surface": "workshop",
+      "path": "/workshop/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, email and two-step sign-in, or close your account."
+          },
+          {
+            "id": "your-sessions",
+            "title": "Where you're signed in",
+            "intent": "Review the devices and sessions signed in to your account and sign out the ones you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "workshop-inbox",
+      "surface": "workshop",
+      "path": "/workshop/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications for the workshop"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-repairs",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_COUNTER",
+      "basePath": "/desk",
+      "home": "repair-board",
+      "menu": "desk"
+    },
+    "workshop": {
+      "layout": "console",
+      "access": "MECHANIC",
+      "basePath": "/workshop",
+      "home": "workshop-queue",
+      "menu": "workshop"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to your repairs",
+          "page": "sign-in",
+          "icon": "Wrench"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [],
+        "FRONT_COUNTER": [],
+        "MECHANIC": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© Spoke & Wrench"
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Repairs",
+        "items": [
+          {
+            "label": "My repairs",
+            "page": "my-repairs",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Book a repair",
+            "page": "book-repair",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "Bikes",
+        "items": [
+          {
+            "label": "My bikes",
+            "page": "my-bikes",
+            "icon": "Bike"
+          },
+          {
+            "label": "Add a bike",
+            "page": "bike-new",
+            "icon": "Plus"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Updates",
+            "page": "customer-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "customer-profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Repair board",
+            "page": "repair-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "Repair",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "All repairs",
+            "page": "desk-repairs",
+            "icon": "ClipboardList"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "desk-customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Bikes",
+            "page": "desk-bikes",
+            "icon": "Bike"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "ShieldCheck"
+          }
+        ]
+      },
+      {
+        "label": "Workshop",
+        "items": [
+          {
+            "label": "Parts",
+            "page": "desk-parts",
+            "icon": "Cog"
+          },
+          {
+            "label": "Parts used",
+            "page": "desk-parts-used",
+            "icon": "Package"
+          },
+          {
+            "label": "Work log",
+            "page": "desk-work-log",
+            "icon": "NotebookPen"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Payments",
+            "page": "desk-payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Reports",
+            "page": "desk-takings",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Updates",
+            "page": "desk-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "workshop": [
+      {
+        "label": "Jobs",
+        "items": [
+          {
+            "label": "Workshop queue",
+            "page": "workshop-queue",
+            "icon": "Wrench",
+            "badge": {
+              "entity": "Repair",
+              "states": [
+                "APPROVED"
+              ]
+            }
+          },
+          {
+            "label": "Work log",
+            "page": "workshop-work-log",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Log work",
+            "page": "workshop-log-new",
+            "icon": "Plus"
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Parts",
+            "page": "workshop-parts",
+            "icon": "Cog"
+          },
+          {
+            "label": "Parts used",
+            "page": "workshop-parts-used",
+            "icon": "Package"
+          },
+          {
+            "label": "Bikes",
+            "page": "workshop-bikes",
+            "icon": "Bike"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Updates",
+            "page": "workshop-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Your settings",
+            "page": "workshop-profile",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Bike": {
+        "name": "Bike",
+        "plural": "Bikes",
+        "icon": "Bike"
+      },
+      "Repair": {
+        "name": "Repair",
+        "plural": "Repairs",
+        "icon": "Wrench"
+      },
+      "Part": {
+        "name": "Part",
+        "plural": "Parts",
+        "icon": "Cog"
+      },
+      "PartUsed": {
+        "name": "Part used",
+        "plural": "Parts used",
+        "icon": "Package"
+      },
+      "WorkLog": {
+        "name": "Work log",
+        "plural": "Work logs",
+        "icon": "NotebookPen"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      }
+    },
+    "states": {
+      "repairFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "QUOTED": {
+          "text": "Quoted",
+          "tone": "warning",
+          "customerText": "Quote waiting for you",
+          "icon": "FileText"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "primary",
+          "customerText": "Approved, waiting for a mechanic",
+          "icon": "BadgeCheck"
+        },
+        "IN_REPAIR": {
+          "text": "In repair",
+          "tone": "primary",
+          "customerText": "Being repaired",
+          "icon": "Wrench"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready to collect",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "Handshake"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        }
+      },
+      "Bike.kind": {
+        "ROAD": {
+          "text": "Road"
+        },
+        "MOUNTAIN": {
+          "text": "Mountain"
+        },
+        "HYBRID": {
+          "text": "Hybrid"
+        },
+        "E_BIKE": {
+          "text": "E-bike"
+        },
+        "KIDS": {
+          "text": "Kids"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Repair.service": {
+        "PUNCTURE": {
+          "text": "Puncture"
+        },
+        "TUNE_UP": {
+          "text": "Tune-up"
+        },
+        "BRAKE_SERVICE": {
+          "text": "Brake service"
+        },
+        "GEAR_ADJUSTMENT": {
+          "text": "Gear adjustment"
+        },
+        "FULL_OVERHAUL": {
+          "text": "Full overhaul"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Repair.partsCost": "Parts used",
+      "Repair.workMinutes": "Minutes worked",
+      "Bike.kind": "Type",
+      "WorkLog.note": "Work done",
+      "Repair.issue": "What is wrong"
+    },
+    "formats": {
+      "Bike.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CUSTOMER": "my-repairs",
+      "FRONT_COUNTER": "repair-board",
+      "MECHANIC": "workshop-queue"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "FRONT_COUNTER|MECHANIC|CUSTOMER",
+        "detail": "FRONT_COUNTER|MECHANIC|CUSTOMER",
+        "create": "FRONT_COUNTER|MECHANIC",
+        "update": "FRONT_COUNTER|MECHANIC|CUSTOMER",
+        "delete": "FRONT_COUNTER|MECHANIC"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bikes": [
+            "make",
+            "model",
+            "kind"
+          ],
+          "repairs": [
+            "reference",
+            "service",
+            "state",
+            "dropOffDate"
+          ]
+        }
+      }
+    },
+    "Bike": {
+      "api": {
+        "list": "FRONT_COUNTER|MECHANIC|CUSTOMER",
+        "detail": "FRONT_COUNTER|MECHANIC|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "reference",
+          "owner",
+          "make",
+          "model",
+          "kind"
+        ],
+        "form": [
+          "owner",
+          "make",
+          "model",
+          "kind",
+          "photo"
+        ],
+        "search": [
+          "make",
+          "model",
+          "reference"
+        ],
+        "filters": {
+          "kindFilter": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "repairs": [
+            "reference",
+            "service",
+            "state",
+            "dropOffDate"
+          ]
+        }
+      }
+    },
+    "Repair": {
+      "api": {
+        "list": "FRONT_COUNTER|MECHANIC|CUSTOMER",
+        "detail": "FRONT_COUNTER|MECHANIC|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "bike",
+          "service",
+          "state",
+          "dropOffDate",
+          "quote"
+        ],
+        "form": [
+          "customer",
+          "bike",
+          "service",
+          "issue",
+          "dropOffDate"
+        ],
+        "search": [
+          "reference",
+          "issue"
+        ],
+        "dateField": "dropOffDate",
+        "filters": {
+          "serviceFilter": {
+            "field": "service",
+            "op": "in"
+          },
+          "stateFilter": {
+            "field": "quote",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "partsUsed": [
+            "part",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ],
+          "workLogs": [
+            "note",
+            "minutes",
+            "loggedAt"
+          ],
+          "payments": [
+            "amount",
+            "method",
+            "paidAt"
+          ]
+        }
+      }
+    },
+    "Part": {
+      "api": {
+        "list": "FRONT_COUNTER|MECHANIC",
+        "detail": "FRONT_COUNTER|MECHANIC",
+        "create": "FRONT_COUNTER|MECHANIC",
+        "update": "FRONT_COUNTER|MECHANIC",
+        "delete": "FRONT_COUNTER|MECHANIC"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "sku",
+          "price",
+          "stock"
+        ],
+        "form": [
+          "name",
+          "sku",
+          "price",
+          "stock"
+        ],
+        "search": [
+          "name",
+          "sku",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "uses": [
+            "repair",
+            "quantity",
+            "unitPrice"
+          ]
+        }
+      }
+    },
+    "PartUsed": {
+      "api": {
+        "list": "FRONT_COUNTER|MECHANIC",
+        "detail": "FRONT_COUNTER|MECHANIC",
+        "create": "FRONT_COUNTER|MECHANIC",
+        "update": "FRONT_COUNTER|MECHANIC",
+        "delete": "FRONT_COUNTER|MECHANIC"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "repair",
+          "part",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "repair",
+          "part",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "WorkLog": {
+      "api": {
+        "list": "FRONT_COUNTER|MECHANIC",
+        "detail": "FRONT_COUNTER|MECHANIC",
+        "create": "FRONT_COUNTER|MECHANIC",
+        "update": "FRONT_COUNTER|MECHANIC",
+        "delete": "FRONT_COUNTER|MECHANIC"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "repair",
+          "note",
+          "minutes",
+          "loggedAt"
+        ],
+        "form": [
+          "repair",
+          "note",
+          "minutes"
+        ],
+        "search": [
+          "note",
+          "reference"
+        ],
+        "dateField": "loggedAt"
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "FRONT_COUNTER|MECHANIC",
+        "detail": "FRONT_COUNTER|MECHANIC",
+        "create": "FRONT_COUNTER|MECHANIC",
+        "update": "FRONT_COUNTER|MECHANIC",
+        "delete": "FRONT_COUNTER|MECHANIC"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "repair",
+          "amount",
+          "method",
+          "paidAt"
+        ],
+        "form": [
+          "repair",
+          "amount",
+          "method"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "paidAt",
+        "filters": {
+          "methodFilter": {
+            "field": "method",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "repair-board",
+    "because": "because the counter runs every booking, quote and pickup from it"
+  }
+}

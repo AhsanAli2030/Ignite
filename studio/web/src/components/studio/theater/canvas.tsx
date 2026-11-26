@@ -59,6 +59,8 @@
  * - `still`: the world changes without playing it (an answer's preview on the Brief view): nothing arrives, changes or leaves,
  *   nothing glides, the camera cuts (to where it differs, when what is framed is too big to read whole); and the world is not kept (what comes after is compared with, and grows from, the world before
  *   it). Keep it on until the first world laid out after the preview has been applied.
+ * - `cut`: the camera cuts instead of flying while it is on, and the world plays as ever (the Brief view's film played again from nothing: nothing to fly over).
+ * - `cardsFloor`: how far the film's modules may be framed (`CARDS_FLOOR` unless given): the Brief view frames a module's card whole in a narrow pane.
  * - `onApply(at, keys)`: a world laid out from a new `input` is on the canvas, at `at` on the canvas's clock (a director times what
  *   follows from it), with the keys of what arrived, changed and left in it (none for the first world or a preview's): where a director shows the change.
  * - `overlay(world)`: what the caller draws over the world, in the world's own coordinates (the Brief view's question notes).
@@ -117,6 +119,10 @@ export type CanvasProps = {
   onOpen?: (page: string, el: HTMLElement) => void;
   reduced?: boolean;
   still?: boolean;
+  /** The camera cuts instead of flying while this is on (the world plays as ever): a film played again from nothing has nothing to fly over (the Brief view's). */
+  cut?: boolean;
+  /** How far the film's modules (a module's card, the modules' region) may be framed: `CARDS_FLOOR` unless given (the Brief view frames a card whole in a narrow pane). */
+  cardsFloor?: number;
   onApply?: (at: number, keys: string[]) => void;
   overlay?: (world: World) => ReactNode;
   className?: string;
@@ -141,7 +147,7 @@ export const CARDS_FLOOR = 0.7;
 /** The same for a region taken in whole (the Build's overview of its schema, its demo data, its look): seen at once, not read word by word. */
 export const WHOLE_FLOOR = 0.3;
 /** The zoom a target is never framed further than: Overview's (small on purpose), a film scene's, the modules' cards', a region taken in whole, else `FLOOR`. */
-const floorOf = (t: Target) => (t.zoom === 'storyboard' ? 0.02 : t.zoom === 'scene' ? SCENE_FLOOR : t.zoom === 'cards' ? CARDS_FLOOR : t.zoom === 'whole' ? WHOLE_FLOOR : FLOOR);
+const floorOf = (t: Target, cards = CARDS_FLOOR) => (t.zoom === 'storyboard' ? 0.02 : t.zoom === 'scene' ? SCENE_FLOOR : t.zoom === 'cards' ? cards : t.zoom === 'whole' ? WHOLE_FLOOR : FLOOR);
 /** How a region is framed: a scene of the film whole down to its own floor, the film's modules (`cards`: a world with modules' cards in it), any other as a region. */
 const zoomOf = (k: RegionKey | 'storyboard', world?: World): 'scene' | 'cards' | 'region' => (isScene(k) ? 'scene' : k === 'workflows' && world?.nodes.some((n) => n.type === 'lane') ? 'cards' : 'region');
 const INSETS: Insets = { top: 32, right: 32, bottom: 32, left: 32 };
@@ -239,9 +245,9 @@ const fitOf = (t: Target, iw: number, ih: number) => Math.min(MAX_ZOOM[t.zoom], 
  * floor (but the whole world, Overview's). Along an axis it does not fit at the floor: when the world changed in it lately (`on`: what arrived or changed
  * there), centred on that change where the change fits, else from the change's start; else from `t`'s start (its heading); the frame kept inside `t`.
  */
-function viewOf(t: Target, w: number, h: number, ins: Insets, on: Rect | null) {
+function viewOf(t: Target, w: number, h: number, ins: Insets, on: Rect | null, cards = CARDS_FLOOR) {
   const iw = Math.max(1, w - ins.left - ins.right), ih = Math.max(1, h - ins.top - ins.bottom), r = t.rect;
-  const z = Math.max(floorOf(t), fitOf(t, iw, ih));
+  const z = Math.max(floorOf(t, cards), fitOf(t, iw, ih));
   /** The world's edge of the frame (`room / z` long) along one axis, `c` the change's span on it. */
   const start = (at: number, size: number, room: number, c: [number, number] | null) => {
     const span = room / z;
@@ -253,8 +259,12 @@ function viewOf(t: Target, w: number, h: number, ins: Insets, on: Rect | null) {
   return { x: ins.left - x0 * z, y: ins.top - y0 * z, zoom: z };
 }
 
-function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, onFitted, ready, still, flewAt }: {
+function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, onFitted, ready, still, cut = false, cardsFloor = CARDS_FLOOR, flewAt }: {
   target: Target | null; hots: (Rect | null)[]; follow: boolean; insets: Insets; reduced: boolean; box: React.RefObject<HTMLDivElement | null>; size: { w: number; h: number }; onFlying: (on: boolean) => void; onFitted: () => void; ready: boolean; still: boolean;
+  /** Cut rather than fly (`CanvasProps.cut`). */
+  cut?: boolean;
+  /** The film's modules' floor (`CanvasProps.cardsFloor`). */
+  cardsFloor?: number;
   /** When the last flight began (the page's clock): a move told with an older event is the flight's own, not the person's. */
   flewAt: React.RefObject<number>;
 }) {
@@ -275,11 +285,11 @@ function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, on
     if (!w || !h) return;
     // too big to read whole (the whole world, a region with a piece in focus): what matters now instead (a preview: the region it changes); at rest where a
     // play left the camera, whatever fits (`stay`)
-    const fits = fitOf(target, w - insets.left - insets.right, h - insets.top - insets.bottom) >= floorOf(target), newest = hots[0];
+    const fits = fitOf(target, w - insets.left - insets.right, h - insets.top - insets.bottom) >= floorOf(target, cardsFloor), newest = hots[0];
     const zone = still && newest ? target.zones?.find((z) => meets(z.rect, newest)) : undefined;
     const t = fits && !target.stay ? target : zone ?? target.alt ?? target;
     // (where the world last changed, else the lead, counts only for what is too big to read whole)
-    const on = fitOf(t, w - insets.left - insets.right, h - insets.top - insets.bottom) < floorOf(t) ? hotIn(t, hots) ?? t.lead ?? null : null;
+    const on = fitOf(t, w - insets.left - insets.right, h - insets.top - insets.bottom) < floorOf(t, cardsFloor) ? hotIn(t, hots) ?? t.lead ?? null : null;
     const spot = on ? `${Math.round(on.x)},${Math.round(on.y)}` : '';
     const ins = [insets.left, insets.right, insets.top, insets.bottom].join(',');
     const sig = [t.key, ...[t.rect.x, t.rect.y, t.rect.width, t.rect.height].map(Math.round), w, h, ins, spot].join('|');
@@ -300,11 +310,11 @@ function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, on
     lastOf.current = { key: t.key, w, h, spot, ins };
     lastRect.current = t.rect;
     lastAt.current = Date.now();
-    const vp = viewOf(t, w, h, insets, on);
+    const vp = viewOf(t, w, h, insets, on, cardsFloor);
     const cur = rf.getViewport();
     // longer for farther: across the canvas, or a big change of zoom
     const far = Math.hypot(vp.x - cur.x, vp.y - cur.y) / Math.max(w, h) + Math.abs(Math.log((vp.zoom || 1) / (cur.zoom || 1)));
-    const duration = first || reduced || still || resized ? 0 : Math.round(Math.min(PACE.fly[1], PACE.fly[0] + far * 420));
+    const duration = first || reduced || still || cut || resized ? 0 : Math.round(Math.min(PACE.fly[1], PACE.fly[0] + far * 420));
     const id = ++flight.current;
     // reduced motion: a cut, under a short crossfade
     if (reduced && !first && !resized) { el.classList.remove('world-cut'); void el.offsetWidth; el.classList.add('world-cut'); }
@@ -384,7 +394,7 @@ function hubOf(world: World): Rect | undefined {
 
 /* ---------- the canvas ---------- */
 
-function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, keep = false, follow, onTakeOver, insets = INSETS, clear, live, onPress, onOpen, reduced = false, still = false, onApply, overlay, className }: CanvasProps) {
+function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, keep = false, follow, onTakeOver, insets = INSETS, clear, live, onPress, onOpen, reduced = false, still = false, cut = false, cardsFloor = CARDS_FLOOR, onApply, overlay, className }: CanvasProps) {
   // the frame: the pane less `insets` and `clear` (the layout reads `insets` alone)
   const frame = clear ? { top: Math.max(insets.top, clear.top), right: Math.max(insets.right, clear.right), bottom: Math.max(insets.bottom, clear.bottom), left: Math.max(insets.left, clear.left) } : insets;
   const { resolvedTheme } = useTheme();
@@ -606,7 +616,7 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, ke
           onInit={() => setReady(true)}
         >
           <Background variant={BackgroundVariant.Dots} gap={26} size={1.1} color="var(--line-strong)" />
-          <Camera target={target} hots={hots} follow={following} insets={frame} reduced={reduced} box={box} size={size} onFlying={setFlying} onFitted={() => setFitted(true)} ready={ready} still={still} flewAt={flewAt} />
+          <Camera target={target} hots={hots} follow={following} insets={frame} reduced={reduced} box={box} size={size} onFlying={setFlying} onFitted={() => setFitted(true)} ready={ready} still={still} cut={cut} cardsFloor={cardsFloor} flewAt={flewAt} />
           {overlay && <ViewportPortal>{overlay(world)}</ViewportPortal>}
           <Lights world={world} spec={input.spec} />
           <PiecePopover world={world} spec={input.spec} box={box} kbd={kbd} room={frame} onOpen={onOpen} />

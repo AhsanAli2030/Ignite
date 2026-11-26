@@ -84,11 +84,12 @@ const FULL_MAX = 4000;
 /** The longest one picture takes; a page that holds it longer is given up on. */
 const SHOT_MAX = 90_000;
 
-type ShotOpts = { settle?: 'idle' | 'spinners'; full?: boolean; links?: boolean; stale?: string };
+type ShotOpts = { settle?: 'idle' | 'spinners'; full?: boolean; links?: boolean; stale?: string; spinnersMs?: number };
 
 /**
  * `links`: the same-site addresses the page links to (pathnames, no query), returned. `stale`: a text that means the page
- * isn't the one wanted yet (a placeholder): when it shows, nothing is written and `stale` comes back true.
+ * isn't the one wanted yet (a placeholder): when it shows, nothing is written and `stale` comes back true. `spinnersMs`: the
+ * longest `spinners` waits for them to go (quiet's default otherwise).
  */
 export async function shoot(ctx: BrowserContext, url: string, out: string, opts: ShotOpts = {}): Promise<{ links: string[]; stale: boolean }> {
   const page = await ctx.newPage();
@@ -114,7 +115,7 @@ async function picture(page: Page, url: string, out: string, opts: ShotOpts): Pr
     await page.goto(url, { waitUntil: 'load', timeout: 30_000 }).catch((e: Error) => {
       if (!/timeout/i.test(e.message)) throw e;
     });
-    await quiet(page);
+    await quiet(page, opts.spinnersMs);
   } else {
     await page.goto(url, { waitUntil: 'networkidle', timeout: 45_000 }).catch(() => page.waitForLoadState('load', { timeout: 15_000 }));
   }
@@ -158,10 +159,10 @@ async function picture(page: Page, url: string, out: string, opts: ShotOpts): Pr
   return { links, stale: false };
 }
 
-/** Until no spinner has shown for about 750 ms (at most 12 s). */
-export async function quiet(p: Page) {
+/** Until no spinner has shown for about 750 ms (at most `maxMs`: 12 s unless the caller says). */
+export async function quiet(p: Page, maxMs = 12_000) {
   await p.waitForTimeout(400); // the first client-side queries start
-  const until = Date.now() + 12_000;
+  const until = Date.now() + maxMs;
   let still = 0;
   while (Date.now() < until && still < 3) {
     still = (await p.locator('.animate-spin').count().catch(() => 0)) === 0 ? still + 1 : 0;

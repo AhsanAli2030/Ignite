@@ -3,7 +3,7 @@
 /**
  * An app's interview in the conversation, plan mode (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md C2, C4, C5). Studio asks first,
  * then plans, as Claude Code does, and the plan's steps are pinned at the top while it does (./plan-steps.tsx: Reading your idea · Questions · Writing the plan ·
- * Follow-up · Ready to build). The conversation as its forms tell it (batch-host.ts `readBatch`): the description (Kiln's Trail, its first line), an older
+ * Follow-up · Ready to approve). The conversation as its forms tell it (batch-host.ts `readBatch`): the description (Kiln's Trail, its first line), an older
  * interview's questions and answers folded, words added to the description, each round's read-back and its answers once they are sent, and the changes asked
  * for after the end, each with Studio's reply. Then, by where it stands:
  *  - reading: Studio's read-back coming in word by word under the thought line (on a phone also what it notes, the wait's rows: the character perches there; on a desk the

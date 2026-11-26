@@ -1,0 +1,280 @@
+/* A page of the site map on the Pages Studio's board (page-card.tsx): a small browser window in the board's glass (views/pages-studio.css `.s-ps`), in
+   Kiln's tokens, light and dark. Its bar (three dots, its title, its address, its pill), its 16:10 screen (one view, the next crossfading over it), what it
+   is and what it holds under it, a line while it is written. Its state colours its edge and its light: warm while it is at work, amber while it is fixed,
+   green once it is ready and live, the danger edge when it needs work. The page's own drawings (its sketch, its picture) are in the app's colours, never
+   restyled here. Reduced motion: what changes is simply there, nothing sweeps, scans or breathes. */
+
+.s-pc {
+  --pc-edge: var(--ps-edge, var(--line-strong));
+  --pc-ring: transparent;
+  --pc-glow: transparent;
+  --pc-hair: color-mix(in oklab, var(--ink) 9%, transparent);
+  --pc-screen: color-mix(in oklab, var(--surface-sunken) 86%, var(--surface));
+  --pc-wire: color-mix(in oklab, var(--ink) 13%, transparent);
+  --pc-wire-strong: color-mix(in oklab, var(--ink) 24%, transparent);
+  --pc-block: var(--surface);
+  --pc-heat: var(--ember);
+  position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 14px; overflow: hidden;
+  border: 1px solid var(--pc-edge); outline: none; cursor: default; -webkit-tap-highlight-color: transparent;
+  background-color: var(--ps-fill, var(--surface));
+  background-image: linear-gradient(180deg, var(--ps-sheen, transparent) 0%, transparent 34%);
+  box-shadow: inset 0 1px 0 0 var(--ps-shine, transparent), 0 0 0 3px var(--pc-ring), var(--ps-shadow-sm, var(--shadow-raised));
+  transition: border-color 600ms var(--ease-out), box-shadow 600ms var(--ease-out), background-color 600ms var(--ease-out), transform var(--dur-press) var(--ease-out), opacity 600ms ease;
+  animation: s-pc-pop 560ms cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(var(--i, 0) * 36ms);
+  container: pc / inline-size;
+}
+[data-theme="light"] .s-pc {
+  --pc-hair: color-mix(in oklab, var(--ink) 8%, transparent);
+  --pc-screen: color-mix(in oklab, var(--surface-sunken) 70%, var(--surface));
+  --pc-wire: color-mix(in oklab, var(--ink) 10%, transparent);
+  --pc-wire-strong: color-mix(in oklab, var(--ink) 20%, transparent);
+}
+/* a warm light inside the glass while it is at work (cooling as it finishes), green for a moment as it turns ready */
+.s-pc__glow {
+  position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(90% 60% at 50% 0%, var(--pc-glow), transparent 70%); transition: opacity 900ms var(--ease-out);
+}
+
+/* ---------- its bar: the window's dots, its title and address, where it is ---------- */
+.s-pc__bar {
+  position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dots title end" ". path path";
+  align-items: center; column-gap: 8px; flex: none; min-width: 0; padding: 6px 7px 6px 11px;
+}
+.s-pc__dots { grid-area: dots; display: inline-flex; gap: 4px; }
+.s-pc__dots > i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklab, var(--ink) 15%, transparent); transition: background-color 600ms ease; }
+.s-pc__title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/16px var(--font-sans); letter-spacing: -.008em; color: var(--text); }
+/* (its address takes what room is left: the title comes first) */
+.s-pc__path { grid-area: path; min-width: 0; margin-top: -1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font: 400 10.5px/13px var(--font-mono); color: var(--text-subtle); }
+.s-pc__end { grid-area: end; display: inline-flex; align-items: center; gap: 5px; }
+.s-pc__pin { display: grid; place-items: center; flex: none; color: var(--text-secondary); }
+.s-pc__pin-i { width: 12px; height: 12px; }
+
+/* where it is: a pill in its own tone, its word coming in as it changes; what follows its word only where there is room */
+.s-pc-pill {
+  --pill: color-mix(in oklab, var(--ink) 6%, transparent); --pill-edge: color-mix(in oklab, var(--ink) 9%, transparent);
+  display: inline-flex; align-items: center; gap: 5px; flex: none; height: 19px; padding: 0 7px 0 6px; border-radius: var(--radius-pill); white-space: nowrap;
+  font: 600 10.5px/14px var(--font-sans); color: var(--text-secondary); background: var(--pill); box-shadow: inset 0 0 0 1px var(--pill-edge);
+  animation: s-pc-pill 380ms var(--ease-out) both;
+}
+.s-pc-pill > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; flex: none; }
+.s-pc-pill__more { font-weight: 500; opacity: .8; }
+@container pc (max-width: 290px) { .s-pc-pill__more { display: none; } }
+.s-pc-pill[data-phase="drafted"] { color: var(--text-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--ps-edge, var(--line)); }
+.s-pc-pill:is([data-phase="drafted"], [data-phase="mapping"]) > i { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; opacity: 1; }
+.s-pc-pill[data-phase="mapping"] { color: var(--text); --pill: color-mix(in oklab, var(--ink) 9%, transparent); }
+.s-pc-pill[data-phase="mapping"] > i { animation: s-pc-listen 1.4s var(--ease-in-out) infinite alternate; }
+.s-pc-pill[data-phase="mapped"] > i { opacity: .8; }
+.s-pc-pill:is([data-phase="writing"], [data-phase="checking"]) { color: var(--ember-text); --pill: color-mix(in oklab, var(--ember) 13%, transparent); --pill-edge: color-mix(in oklab, var(--ember) 30%, transparent); }
+.s-pc-pill[data-phase="checking"] { --pill: color-mix(in oklab, var(--amber) 14%, transparent); --pill-edge: color-mix(in oklab, var(--amber) 32%, transparent); }
+.s-pc-pill:is([data-phase="writing"], [data-phase="checking"]) > i { opacity: 1; animation: s-pc-breathe 1.2s var(--ease-in-out) infinite alternate; }
+.s-pc-pill[data-phase="fixing"] { color: var(--warning); --pill: color-mix(in oklab, var(--warning) 13%, transparent); --pill-edge: color-mix(in oklab, var(--warning) 32%, transparent); }
+.s-pc-pill[data-phase="fixing"] > i { opacity: 1; animation: s-pc-breathe 900ms var(--ease-in-out) infinite alternate; }
+.s-pc-pill:is([data-phase="ready"], [data-phase="live"], [data-phase="showing"]) { color: var(--success); --pill: color-mix(in oklab, var(--success) 12%, transparent); --pill-edge: color-mix(in oklab, var(--success) 28%, transparent); }
+.s-pc-pill:is([data-phase="ready"], [data-phase="live"], [data-phase="showing"]) > i { opacity: 1; }
+.s-pc-pill:is([data-phase="live"], [data-phase="showing"]) > i { animation: s-pc-beacon 2.2s ease-out infinite; }
+.s-pc-pill[data-phase="showing"] { --pill: color-mix(in oklab, var(--success) 20%, transparent); --pill-edge: color-mix(in oklab, var(--success) 46%, transparent); }
+.s-pc-pill[data-phase="failed"] { color: var(--danger); --pill: color-mix(in oklab, var(--danger) 11%, transparent); --pill-edge: color-mix(in oklab, var(--danger) 30%, transparent); }
+.s-pc-pill[data-phase="failed"] > i { opacity: 1; }
+.s-pc-pill[data-phase="stopped"] > i { border-radius: 1.5px; }
+
+/* ---------- its screen: one view, the next fading in over it ---------- */
+.s-pc__screen {
+  position: relative; z-index: 1; flex: none; aspect-ratio: 16 / 10; overflow: hidden; isolation: isolate;
+  background: var(--pc-screen); border-top: 1px solid var(--pc-hair); border-bottom: 1px solid var(--pc-hair);
+}
+.s-pc__view { position: absolute; inset: 0; overflow: hidden; background: var(--pc-screen); }
+.s-pc__view[data-entering] { z-index: 1; animation: s-pc-xfade 460ms var(--ease-out) both; }
+
+/* planned: its kind, drawn as a page (a bar along its top, then its rows, fields or blocks), and its one line */
+.s-pc-wire { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 0 12px 10px; }
+.s-pc-wire__nav { display: flex; align-items: center; gap: 6px; flex: none; height: 17px; margin: 0 -12px 9px; padding: 0 12px; border-bottom: 1px solid var(--pc-hair); }
+.s-pc-wire__nav > i { width: 16px; height: 3px; border-radius: 2px; background: var(--pc-wire); }
+.s-pc-wire__nav > i:first-child { width: 24px; height: 4px; margin-right: 6px; background: var(--pc-wire-strong); }
+.s-pc-wire__page { flex: none; opacity: .85; }
+.s-pc-wire__about {
+  margin: auto 0 0; padding-top: 8px; font: 400 11px/15px var(--font-sans); color: var(--text-muted); text-wrap: pretty;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+.s-pc[data-phase="drafted"] .s-pc-wire__about { color: var(--text-subtle); }
+
+/* mapped: its sections, drawn in one after another */
+.s-pc-secs { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: 7px 8px; }
+.s-pc-sec {
+  display: grid; gap: 2px; flex: none; min-width: 0; padding: 5px 8px 6px; border-radius: 6px;
+  background: color-mix(in oklab, var(--pc-block) 78%, transparent); box-shadow: inset 0 0 0 1px var(--pc-hair);
+  animation: s-pc-sec-in 440ms var(--ease-out) both; animation-delay: calc(var(--k, 0) * 130ms + 60ms);
+}
+.s-pc-sec__head { display: flex; align-items: center; gap: 8px; min-width: 0; height: 14px; }
+.s-pc-sec__head > b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10.5px/14px var(--font-sans); color: var(--text-secondary); }
+.s-pc-sec__body { display: flex; align-items: center; gap: 10px; min-width: 0; height: 13px; }
+.s-pc-sec__body > small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 9.5px/13px var(--font-sans); color: var(--text-subtle); }
+.s-pc-sec[data-shape="text"] .s-pc-sec__body > small { flex: 1 1 auto; }
+/* what it holds, drawn small after its words (it gives way first) */
+.s-pc-sec__wire { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.s-pc-sec__wire i { display: block; flex: 1 1 0; min-width: 6px; height: 3px; border-radius: 2px; background: var(--pc-wire); }
+.s-pc-sec__wire i[data-strong] { background: var(--pc-wire-strong); }
+.s-pc-sec__field { display: flex; align-items: center; gap: 3px; flex: 1 1 0; min-width: 0; }
+.s-pc-sec__field > i { flex: 0 0 24%; }
+.s-pc-sec__field > em { flex: 1 1 auto; height: 7px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--pc-wire-strong); }
+/* its buttons, in the app's colour (Kiln's ink until there is one) */
+.s-pc-sec__acts { display: inline-flex; gap: 3px; flex: none; margin-left: auto; }
+.s-pc-sec__acts > i { width: 14px; height: 6px; border-radius: 3px; background: color-mix(in oklab, var(--ink) 55%, transparent); }
+.s-pc-secs__more { flex: none; margin-top: auto; align-self: flex-end; padding: 0 2px; font: 500 10px/13px var(--font-sans); color: var(--text-subtle); animation: s-pc-sec-in 440ms var(--ease-out) both; animation-delay: calc(var(--k, 0) * 130ms + 60ms); }
+
+/* the area's header and footer: what every page of it shares, in the app's colours (theater/sketch.tsx `sketchVars`), round the place where each page goes */
+.s-pc-chrome { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--sk-bg); }
+.s-pc-chrome__bar, .s-pc-chrome__foot { display: flex; align-items: center; flex: none; background: color-mix(in oklab, var(--sk-card) 62%, var(--sk-bg)); }
+.s-pc-chrome__bar { gap: 7px; height: 26px; padding: 0 10px; border-bottom: 1px solid color-mix(in oklab, var(--sk-border) 80%, transparent); }
+.s-pc-chrome__bar > b { width: 30px; height: 6px; margin-right: 6px; border-radius: 3px; background: var(--sk-fg); opacity: .85; }
+.s-pc-chrome__bar > i, .s-pc-chrome__foot > i { height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--sk-mfg) 42%, transparent); }
+.s-pc-chrome__bar > i { width: 18px; }
+.s-pc-chrome__bar > em { width: 30px; height: 11px; margin-left: auto; border-radius: min(4px, var(--sk-radius)); background: var(--sk-pr); }
+.s-pc-chrome__page {
+  display: grid; place-items: center; flex: 1 1 0; min-height: 0; margin: 9px 10px; border-radius: 6px; border: 1px dashed color-mix(in oklab, var(--sk-mfg) 45%, transparent);
+  font: 500 10.5px/14px var(--font-sans); color: var(--sk-mfg); text-align: center;
+}
+.s-pc-chrome__foot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; height: 22px; padding: 0 12px; border-top: 1px solid color-mix(in oklab, var(--sk-border) 80%, transparent); }
+
+/* ready: its picture from the running app over what was drawn of it, faded in once it has arrived (cover, from its top) */
+.s-pc-shot, .s-pc-shot__under { position: absolute; inset: 0; }
+.s-pc-shot__img {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center;
+  opacity: 0; transform: scale(1.015); transition: opacity 620ms var(--ease-out), transform 900ms var(--ease-out);
+}
+.s-pc-shot[data-loaded] .s-pc-shot__img { opacity: 1; transform: none; }
+
+/* what moves over it while it is at work: a sheen while it is written (amber while it is fixed), a scan while it is checked, a sweep while it is mapped */
+.s-pc__fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.s-pc__screen[data-fx="sheen"] .s-pc__fx {
+  background: linear-gradient(102deg, transparent 32%, color-mix(in oklab, var(--pc-heat) 16%, transparent) 50%, transparent 68%) no-repeat; background-size: 260% 100%;
+  animation: s-pc-sheen 2.4s var(--ease-in-out) infinite;
+}
+.s-pc__screen[data-fx="scan"] .s-pc__fx {
+  background: linear-gradient(180deg, transparent 0, color-mix(in oklab, var(--amber) 9%, transparent) 70%, color-mix(in oklab, var(--amber) 70%, transparent) 97%, transparent 100%) no-repeat;
+  background-size: 100% 34%; animation: s-pc-scan 1.5s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+.s-pc__screen[data-fx="sweep"] .s-pc__fx {
+  background: linear-gradient(105deg, transparent 30%, color-mix(in oklab, var(--ink) 9%, transparent) 50%, transparent 70%) no-repeat; background-size: 250% 100%;
+  animation: s-pc-sheen 1.8s var(--ease-in-out) infinite;
+}
+/* written with no draft to show (a replay keeps none): its sections, or its kind, breathing */
+.s-pc[data-phase="writing"]:is([data-view="sections"], [data-view="wire"]) .s-pc__view:not([data-leaving]) > * { animation: s-pc-pulse 1.5s var(--ease-in-out) infinite alternate; }
+/* the board's sweep of Mapping as a card comes in: once, quickly */
+.s-pc[data-state="sweep"] .s-pc__fx { animation-duration: 820ms; animation-iteration-count: 1; }
+
+/* a press on a live page shows it in the window */
+.s-pc__open {
+  position: absolute; right: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 9px;
+  border-radius: var(--radius-pill); font: 600 11px/14px var(--font-sans); color: #fff; background: rgba(17, 17, 18, .72);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 6px 16px -6px rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  opacity: 0; transform: translateY(4px); transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-out); pointer-events: none;
+}
+.s-pc__open-i { width: 12px; height: 12px; }
+.s-pc[data-live]:focus-visible .s-pc__open { opacity: 1; transform: none; }
+@media (hover: hover) and (pointer: fine) { .s-pc[data-live]:hover .s-pc__open { opacity: 1; transform: none; } }
+
+/* ---------- what it is, and what it holds ---------- */
+.s-pc__info { position: relative; z-index: 1; display: grid; gap: 6px; min-width: 0; padding: 8px 10px 11px; }
+.s-pc__chips { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.s-pc-chip {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; min-width: 0; height: 20px; padding: 0 7px 0 5px; border-radius: 6px; white-space: nowrap;
+  font: 500 10.5px/14px var(--font-sans); color: var(--text-secondary); background: color-mix(in oklab, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 7%, transparent);
+}
+.s-pc-chip__i { width: 12px; height: 12px; color: var(--text-muted); }
+.s-pc-chip:is([data-k="model"], [data-k="who"]) { flex: 0 1 auto; overflow: hidden; }
+.s-pc-chip[data-k="who"] { flex-shrink: 100; }
+.s-pc-chip__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* (on a narrow card with a model, who it is for is its roles' initials in their colours, never bare dots: their names are in its tooltip) */
+.s-pc-chip__inis { display: none; gap: 2px; }
+.s-pc-ini {
+  display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; font: 700 8px/1 var(--font-sans); font-style: normal;
+  color: var(--ci, var(--text-secondary)); background: var(--c, color-mix(in oklab, var(--ink) 10%, transparent)); box-shadow: inset 0 0 0 1px var(--cl, transparent);
+}
+@container pc (max-width: 300px) {
+  .s-pc__chips:has(> [data-k="model"]) > [data-k="who"] { flex: none; gap: 0; padding: 0 4px; }
+  .s-pc__chips:has(> [data-k="model"]) > [data-k="who"] :is(.s-pc-chip__words, .s-pc-chip__dots) { display: none; }
+  .s-pc__chips:has(> [data-k="model"]) > [data-k="who"] .s-pc-chip__inis { display: inline-flex; }
+}
+.s-pc-chip__dots { display: inline-flex; flex: none; padding-left: 2px; }
+.s-pc-dot { width: 7px; height: 7px; margin-left: -2px; border-radius: 50%; background: var(--c, var(--text-muted)); box-shadow: 0 0 0 1.5px var(--ps-fill, var(--surface)); }
+.s-pc-dot:first-child { margin-left: 0; }
+.s-pc__foot { display: flex; align-items: center; gap: 8px; min-width: 0; font: 400 11.5px/15px var(--font-sans); color: var(--text-muted); }
+.s-pc__words { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: s-pc-word 360ms var(--ease-out) both; }
+.s-pc[data-why] .s-pc__words { color: var(--text-secondary); font-weight: 500; }
+.s-pc[data-phase="fixing"] .s-pc__words { color: var(--warning); font-weight: 500; }
+.s-pc[data-phase="failed"] .s-pc__words { color: var(--danger); font-weight: 500; }
+.s-pc__by { flex: none; font: 500 11px/15px var(--font-sans); color: var(--text-secondary); }
+
+/* the line while it is written: as far as it has come (its draft against its map), else a light running along it */
+.s-pc__line { position: absolute; left: 10px; right: 10px; bottom: 4px; z-index: 1; height: 2px; border-radius: 2px; overflow: hidden; background: var(--ps-track, var(--line)); animation: s-pc-word 420ms var(--ease-out) both; }
+.s-pc__line > i { position: absolute; inset: 0; border-radius: inherit; transform-origin: left center; background: linear-gradient(90deg, var(--ember), var(--amber)); }
+.s-pc__line[data-known] > i { transform: scaleX(var(--p, .1)); transition: transform 900ms var(--ease-out); }
+.s-pc__line:not([data-known]) > i { right: auto; width: 36%; animation: s-pc-run 1.7s var(--ease-in-out) infinite; }
+.s-pc[data-phase="checking"] .s-pc__line > i { animation: s-pc-breathe 1.1s var(--ease-in-out) infinite alternate; }
+.s-pc[data-phase="fixing"] .s-pc__line > i { background: linear-gradient(90deg, var(--warning), color-mix(in oklab, var(--warning) 40%, var(--amber))); }
+
+/* ---------- its states on the glass ---------- */
+/* drafted: sketched while the site map is written */
+.s-pc[data-phase="drafted"] { border-style: dashed; --pc-edge: color-mix(in oklab, var(--ink) 20%, transparent); background-color: var(--ps-pane, transparent); background-image: none; box-shadow: none; }
+.s-pc[data-phase="drafted"] .s-pc__title { color: var(--text-secondary); }
+.s-pc[data-phase="drafted"] .s-pc__screen { background: transparent; }
+.s-pc[data-phase="drafted"] .s-pc__view { background: transparent; }
+/* written, checked: warm; fixed: amber */
+.s-pc:is([data-phase="writing"], [data-phase="checking"]) { --pc-edge: color-mix(in oklab, var(--ember) 40%, transparent); --pc-ring: color-mix(in oklab, var(--ember) 12%, transparent); --pc-glow: color-mix(in oklab, var(--ember) 16%, transparent); }
+.s-pc[data-phase="fixing"] { --pc-edge: color-mix(in oklab, var(--warning) 48%, transparent); --pc-ring: color-mix(in oklab, var(--warning) 14%, transparent); --pc-glow: color-mix(in oklab, var(--warning) 14%, transparent); --pc-heat: var(--warning); }
+.s-pc:is([data-phase="writing"], [data-phase="checking"], [data-phase="fixing"]) .s-pc__glow { opacity: 1; }
+.s-pc:is([data-phase="writing"], [data-phase="checking"]) .s-pc__dots > i:first-child { background: color-mix(in oklab, var(--ember) 70%, transparent); }
+.s-pc[data-phase="fixing"] .s-pc__dots > i:first-child { background: color-mix(in oklab, var(--warning) 80%, transparent); }
+/* ready: a green hairline; live: its first dot lit */
+.s-pc[data-phase="ready"] { --pc-edge: color-mix(in oklab, var(--success) 26%, var(--ps-edge, var(--line))); }
+.s-pc[data-live] .s-pc__dots > i:first-child { background: var(--success); }
+/* needs work: the danger edge, its drawing quieted */
+.s-pc[data-phase="failed"] { --pc-edge: color-mix(in oklab, var(--danger) 50%, transparent); --pc-ring: color-mix(in oklab, var(--danger) 10%, transparent); }
+.s-pc[data-phase="failed"] .s-pc__screen, .s-pc[data-phase="stopped"] .s-pc__screen { filter: saturate(.35); }
+.s-pc[data-phase="stopped"] { opacity: .84; }
+/* the header and footer: quieter than its pages */
+.s-pc[data-chrome] .s-pc__title { font-weight: 500; color: var(--text-secondary); }
+/* live: a press shows it in the window; on screen, ringed in the light's colour; pinned there, marked */
+.s-pc[data-live] { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .s-pc[data-live]:hover { transform: translateY(-2px); --pc-edge: color-mix(in oklab, var(--success) 46%, transparent); box-shadow: inset 0 1px 0 0 var(--ps-shine, transparent), 0 0 0 3px var(--pc-ring), var(--ps-lift, var(--shadow-overlay)); }
+  .s-pc:not([data-live]):hover { --pc-edge: color-mix(in oklab, var(--ink) 22%, transparent); }
+}
+.s-pc[data-live]:active { transform: scale(.985); }
+.s-pc[data-showing] { --pc-edge: color-mix(in oklab, var(--success) 64%, transparent); --pc-ring: color-mix(in oklab, var(--success) 20%, transparent); }
+.s-pc:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* named in the thread: a ring of the focus colour round it for a moment */
+.s-pc[data-flash]::after {
+  content: ""; position: absolute; inset: 0; z-index: 4; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--focus) 70%, transparent); animation: s-pc-flash 1600ms var(--ease-out) both;
+}
+
+/* ---------- motion ---------- */
+@keyframes s-pc-pop { from { opacity: 0; transform: translateY(8px) scale(.95); } 60% { opacity: 1; } }
+@keyframes s-pc-xfade { from { opacity: 0; } }
+@keyframes s-pc-sec-in { from { opacity: 0; transform: translateY(5px); clip-path: inset(0 100% 0 0 round 6px); } 55% { opacity: 1; } to { clip-path: inset(0 0 0 0 round 6px); } }
+@keyframes s-pc-pill { from { opacity: 0; transform: scale(.86); filter: blur(2px); } }
+@keyframes s-pc-word { from { opacity: 0; transform: translateY(2px); filter: blur(1.5px); } }
+@keyframes s-pc-sheen { from { background-position: 125% 0; } to { background-position: -125% 0; } }
+@keyframes s-pc-scan { from { background-position: 0 -40%; } to { background-position: 0 140%; } }
+@keyframes s-pc-pulse { from { opacity: .62; } to { opacity: 1; } }
+@keyframes s-pc-run { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
+@keyframes s-pc-breathe { from { opacity: .45; } to { opacity: 1; } }
+@keyframes s-pc-listen { from { transform: scale(.8); } to { transform: scale(1.15); } }
+@keyframes s-pc-beacon { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--success) 0%, transparent); } }
+@keyframes s-pc-flash { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes s-pc-fade { from { opacity: 0; } }
+
+/* still: what changes is simply there (a fade at most); nothing sweeps, scans, breathes or runs */
+[data-motion="reduce"] .s-pc, [data-motion="reduce"] .s-pc :is(.s-pc-pill, .s-pc__words, .s-pc__line) { animation: s-pc-fade 200ms ease both !important; }
+[data-motion="reduce"] .s-pc :is(.s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *) { animation: none !important; }
+[data-motion="reduce"] :is(.s-pc, .s-pc__glow, .s-pc__dots > i, .s-pc-shot__img, .s-pc__line > i) { transition: none !important; }
+[data-motion="reduce"] .s-pc .s-pc-shot__img { transform: none; }
+[data-motion="reduce"] .s-pc .s-pc__line:not([data-known]) > i { width: 100%; opacity: .5; }
+@media (prefers-reduced-motion: reduce) {
+  .s-pc, .s-pc :is(.s-pc-pill, .s-pc__words, .s-pc__line) { animation: s-pc-fade 200ms ease both !important; }
+  .s-pc :is(.s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc__fx) { animation: none !important; }
+  .s-pc, .s-pc :is(.s-pc__glow, .s-pc__dots > i, .s-pc-shot__img, .s-pc__line > i) { transition: none !important; }
+  .s-pc .s-pc-shot__img { transform: none; }
+  .s-pc .s-pc__line:not([data-known]) > i { width: 100%; opacity: .5; }
+}

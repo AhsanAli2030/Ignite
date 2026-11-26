@@ -263,30 +263,30 @@ test.describe('the Brief view of an app', () => {
     await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeAttached();
   });
 
-  test('an app’s head counts no questions: while the round waits the plan’s steps say how many, and the head says Ready to build only once the interview is done', async ({ page, request }) => {
+  test('an app’s head counts no questions: while the round waits the plan’s steps say how many, and the head says Ready to approve only once the interview is done', async ({ page, request }) => {
     await scenario(request, 'DRAFTING', false);
     await open(page);
     const head = page.locator('.s-panel .k-briefpanel__head'), count = head.locator('.k-briefpanel__meta[aria-live="polite"]');
     await expect(count).toHaveText('');
     await expect(count).toBeAttached();   // the live region is there, saying nothing
     await expect(head).not.toContainText('more question');
-    await expect(head).not.toContainText('Ready to build');
+    await expect(head).not.toContainText('Ready to approve');
     await expect(head).not.toContainText('%');
     await expect(steps(page).locator('.k-planline__words')).toHaveText(/^Step 2 of 4\s*·\s*Answer 3 questions$/);
     await expect(step(page, /^Answer 3 questions$/)).toBeVisible();
     await scenario(request, 'DRAFTING');
     await open(page);
-    await expect(head).toContainText('Ready to build');
+    await expect(head).toContainText('Ready to approve');
     await expect(count).toHaveText('');
     await expect(step(page, /^Ready to approve$/)).toBeVisible();
     await expect(steps(page).locator('.k-planline__words')).toHaveText(/^Step 4 of 4\s*·\s*Ready to approve$/);
   });
 
-  test('"Ready to build" when the brief is ready: no count and no percentage', async ({ page, request }) => {
+  test('"Ready to approve" when the brief is ready: no count and no percentage', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');   // Harbour's interview is done, its brief ready
     await open(page);
     const head = page.locator('.s-panel .k-briefpanel__head');
-    await expect(head).toContainText('Ready to build');
+    await expect(head).toContainText('Ready to approve');
     await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
     await expect(head).not.toContainText('more question');
     await expect(head).not.toContainText('covered');
@@ -324,17 +324,17 @@ test.describe('the Brief view of an app', () => {
     page.on('request', (r) => { if (r.method() === 'GET' && BRIEF.test(r.url())) reads++; });
     await open(page);
     const state = page.locator('.s-panel .k-briefpanel__head .s-brief-state');
-    await expect(state).toContainText('Ready to build');
+    await expect(state).toContainText('Ready to approve');
     const box = await state.boundingBox(), before = reads;
     await writeKeeps(page);
     await expect.poll(() => reads).toBeGreaterThan(before);   // the brief is being read again (slowly: the stub holds it 900 ms)
     for (const wait of [0, 300, 300]) {
       await page.waitForTimeout(wait);
-      await expect(state).toContainText('Ready to build');
+      await expect(state).toContainText('Ready to approve');
       expect(await state.boundingBox()).toEqual(box);
     }
     await expect(page.locator('.k-toast')).toHaveText('Studio couldn’t save that to the brief.');
-    await expect(state).toContainText('Ready to build');
+    await expect(state).toContainText('Ready to approve');
   });
 
   test('a count that is not a count (below one) says nothing rather than something wrong', async ({ page, request }) => {
@@ -430,7 +430,7 @@ test.describe('the Brief view of an app', () => {
     await expect(thread(page).locator('.k-approval, .k-understood, .k-noted')).toHaveCount(0);
     await expect(approval(page)).toBeVisible();
     await expect(approval(page)).not.toHaveAttribute('aria-disabled', 'true');
-    await expect(page.locator('.k-briefpanel__head')).toContainText('Ready to build');
+    await expect(page.locator('.k-briefpanel__head')).toContainText('Ready to approve');
     await toggle(page).click();
     await expect(drawer(page).locator('.s-brief-decided li')).toHaveText([/^Sign-in: staff are invited/, 'Patients can move or cancel up to 24 hours before', 'A physio is never booked twice at once', 'Each clinic keeps its own opening hours']);
   });
@@ -452,7 +452,7 @@ test.describe('the Brief view of an app', () => {
   test('when the brief is ready, "Approve and build" waits in the canvas head (⌘↵ too); approving opens the build', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');   // Harbour's interview is done, its brief complete enough to approve
     await open(page);
-    await expect(page.locator('.k-briefpanel__head')).toContainText('Ready to build');
+    await expect(page.locator('.k-briefpanel__head')).toContainText('Ready to approve');
     await expect(approval(page)).toBeVisible();
     await expect(input(page)).toHaveAttribute('placeholder', 'Tell me what to change');
     await page.keyboard.press('ControlOrMeta+Enter');

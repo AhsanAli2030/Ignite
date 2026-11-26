@@ -1,0 +1,14 @@
+{"kind": "stateMachine", "name": "repairJobFlow", "label": "Repair job lifecycle", "subject": "RepairJob", "initial": "BOOKED", "states": ["BOOKED", "IN_REPAIR", "READY", "COLLECTED"], "final": ["COLLECTED"], "transitions": [
+  {"action": "startRepair", "label": "Start repair", "from": ["BOOKED"], "to": "IN_REPAIR", "roles": "MECHANIC|OWNER", "effects": [
+    {"set": {"inRepairAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Work has started on your bike", "kind": "repairJobs"}}
+  ]},
+  {"action": "markReady", "label": "Mark ready", "from": ["IN_REPAIR"], "to": "READY", "roles": "MECHANIC|OWNER", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your bike is ready to collect", "kind": "repairJobs"}}
+  ]},
+  {"action": "collect", "label": "Collected and paid", "from": ["READY"], "to": "COLLECTED", "roles": "OWNER", "input": {"method": {"type": "enum", "values": ["CARD", "CASH", "BANK_TRANSFER"], "required": true, "label": "Paid by"}}, "effects": [
+    {"set": {"collectedAt": "$now"}},
+    {"create": "Payment", "data": {"job": "$row.id", "amount": "$row.total", "method": "$input.method"}, "as": "made"}
+  ]}
+]}

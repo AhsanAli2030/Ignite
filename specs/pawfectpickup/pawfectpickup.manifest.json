@@ -1,0 +1,1262 @@
+{
+  "version": 2,
+  "app": {"name": "pawfectpickup", "title": "Pawfect Pickup", "description": "Dog owners book a groom and see when their dog is ready for pickup; groomers run their day and note coat and behaviour; the manager sets services and prices.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5870, "apiPort": 5871}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Dog owner", "staff": false, "description": "Books grooms for their dogs and sees when each is ready for pickup."},
+      {"name": "GROOMER", "label": "Groomer", "staff": true, "description": "Works through the day's appointments and notes each dog's coat and behaviour."},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Sets the services and prices and looks after the team's accounts."}
+    ],
+    "scopes": [
+      {"role": "OWNER", "principal": "OwnerProfile", "userField": "user", "entities": [
+        {"entity": "Dog", "via": "owner"},
+        {"entity": "Appointment", "via": "owner"},
+        {"entity": "GroomNote", "through": "dog"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Service",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text?", "price": "money", "durationMinutes": "int=60", "active": "boolean=true"},
+        "api": {"list": "OWNER|GROOMER|MANAGER", "detail": "OWNER|GROOMER|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["name", "price", "durationMinutes", "active"], "form": ["name", "description", "price", "durationMinutes", "active"], "search": ["name"]}
+      },
+      {
+        "model": "OwnerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "GROOMER|MANAGER|OWNER", "detail": "GROOMER|MANAGER|OWNER", "create": "GROOMER|MANAGER", "update": "GROOMER|MANAGER|OWNER", "delete": "GROOMER|MANAGER"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone", "user"], "search": ["fullName", "email"]},
+        "detail": {"include": {
+          "dogs": ["name", "breed", "coatType"],
+          "appointments": ["reference", "startsAt", "state"]
+        }}
+      },
+      {
+        "model": "Stylist",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "email": "email", "specialties": "string[]", "lastAppointmentAt": "datetime?"},
+        "system": ["lastAppointmentAt"],
+        "api": {"list": "GROOMER|MANAGER", "detail": "GROOMER|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["name", "email", "specialties"], "form": ["name", "email", "specialties"], "search": ["name"]}
+      },
+      {
+        "model": "Dog",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "owner": {"relation": "OwnerProfile", "onDelete": "Cascade", "inverse": "dogs"},
+          "breed": "string",
+          "birthDate": "date?",
+          "weightKg": "decimal?",
+          "coatType": {"values": ["SHORT", "MEDIUM", "LONG", "CURLY", "DOUBLE_COAT", "WIRE"], "optional": true},
+          "behaviour": "text?",
+          "photo": "image?"
+        },
+        "api": {"list": "GROOMER|MANAGER|OWNER", "detail": "GROOMER|MANAGER|OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "attachments": true,
+        "ui": {"list": ["photo", "name", "breed", "coatType", "owner"], "form": ["name", "breed", "birthDate", "weightKg", "coatType", "behaviour", "photo"], "search": ["name", "breed"]},
+        "detail": {"include": {
+          "notes": ["reference", "coatCondition", "behaviourNote", "writtenAt"],
+          "appointments": ["reference", "startsAt", "state"]
+        }}
+      },
+      {
+        "model": "GroomNote",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "dog": {"relation": "Dog", "onDelete": "Cascade", "inverse": "notes"},
+          "stylist": {"relation": "Stylist", "onDelete": "SetNull", "optional": true, "inverse": "notes"},
+          "coatCondition": "string?",
+          "behaviourNote": "text",
+          "beforePhoto": "image?",
+          "afterPhoto": "image?",
+          "writtenAt": "datetime=now"
+        },
+        "system": ["reference", "writtenAt"],
+        "numbering": {"field": "reference", "prefix": "NOTE-", "pad": 5, "start": 1},
+        "api": {"list": "GROOMER|MANAGER", "detail": "GROOMER|MANAGER", "create": "GROOMER|MANAGER", "update": "GROOMER|MANAGER", "delete": "MANAGER"},
+        "ui": {"list": ["reference", "dog", "stylist", "coatCondition", "writtenAt"], "form": ["dog", "stylist", "coatCondition", "behaviourNote", "beforePhoto", "afterPhoto"], "search": [
+          "coatCondition",
+          "behaviourNote"
+        ]}
+      },
+      {
+        "model": "Appointment",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "owner": {"relation": "OwnerProfile", "onDelete": "Restrict", "inverse": "appointments"},
+          "dog": {"relation": "Dog", "onDelete": "Restrict", "inverse": "appointments"},
+          "service": {"relation": "Service", "onDelete": "Restrict", "inverse": "appointments"},
+          "stylist": {"relation": "Stylist", "onDelete": "SetNull", "optional": true, "inverse": "appointments"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=60",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "price": "money",
+          "ownerNote": "text?",
+          "cancelReason": "string?",
+          "confirmedAt": "datetime?",
+          "startedAt": "datetime?",
+          "readyAt": "datetime?",
+          "collectedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "confirmedAt", "startedAt", "readyAt", "collectedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "GRM-", "pad": 5, "start": 1},
+        "api": {"list": "GROOMER|MANAGER|OWNER", "detail": "GROOMER|MANAGER|OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["CONFIRMED", "IN_PROGRESS"]}, "then": [
+              {"update": "Stylist", "where": {"id": "$row.stylist"}, "set": {"lastAppointmentAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Appointment",
+                "where": {"stylist": "$row.stylist", "id": {"ne": "$row.id"}, "state": ["CONFIRMED", "IN_PROGRESS"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That groomer already has a dog booked then.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["CONFIRMED", "IN_PROGRESS"]}, "then": [
+              {"update": "Stylist", "where": {"id": "$row.stylist"}, "set": {"lastAppointmentAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Appointment",
+                "where": {"stylist": "$row.stylist", "id": {"ne": "$row.id"}, "state": ["CONFIRMED", "IN_PROGRESS"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That groomer already has a dog booked then.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "dog", "service", "stylist", "startsAt", "endsAt", "state"], "form": ["dog", "service", "startsAt", "ownerNote", "price"], "search": ["reference"], "dateField": "startsAt"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "OWNER", "invite": {"by": "MANAGER", "roles": "GROOMER|MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "MANAGER"}
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "public-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "Pawfect Pickup", "tagline": "Book the groom. Know when to collect.", "logoIcon": "PawPrint"},
+    "design": {
+      "colors": {"background": "#E4E2D0", "foreground": "#262A20", "primary": "#C4260E", "primaryForeground": "#FFFFFF", "card": "#F7F5EA", "muted": "#D5D2BA", "mutedForeground": "#55574A", "accent": "#3F5E2E", "border": "#B9B59A", "dark": {
+        "background": "#1A1D16",
+        "foreground": "#EEF0E2",
+        "primary": "#EE6B50",
+        "primaryForeground": "#1A1D16",
+        "card": "#23271E",
+        "muted": "#2E3327",
+        "mutedForeground": "#B7BCA6",
+        "accent": "#A3C27F",
+        "border": "#444A3A"
+      }},
+      "typography": {"heading": "bitter", "body": "public-sans", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "outlinedBox": "bg-card border border-border p-5", "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "figureLine": "text-4xl font-medium text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]", "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t border-border pt-8 mt-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border shadow-none hover:border-foreground/40",
+          "title": "font-medium text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-card text-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "tab": "text-foreground font-medium data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "header": "font-bold text-foreground",
+          "day": "data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {"tile": "border border-border", "caption": "text-muted-foreground"}},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary/10 border border-primary text-foreground",
+          "laneHead": "font-bold text-foreground"
+        }},
+        "filters": {"variant": "rail"},
+        "thread": {"variant": "cards"},
+        "chart": {"variant": "split", "parts": {"title": "font-bold text-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/60 border border-dashed border-border",
+          "card": "bg-card border border-border"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-accent text-primary-foreground",
+          "row": "border-b border-dashed border-border"
+        }},
+        "attachments": {"variant": "grid"},
+        "notificationCenter": {"variant": "cards", "parts": {"item": "bg-card border border-border", "unreadDot": "bg-primary"}}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"OWNER": "owner-bookings", "GROOMER": "groomer-day", "MANAGER": "manager-board"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-3 sm:px-8", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border bg-muted", "children": [
+            {"el": "div", "class": "mx-auto max-w-[1200px] px-5 py-10 sm:px-8", "children": [
+              {"el": "div", "class": "border border-dashed border-border bg-card p-6 text-center", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Claim ticket"},
+                {"el": "p", "class": "text-title font-medium text-foreground mt-2", "text": "Ready-by time on every groom"},
+                {"el": "p", "class": "@mutedNote mt-1", "text": "Book online, then collect your dog against the ticket."},
+                {"el": "div", "class": "mt-4 flex justify-center gap-4 text-sm", "children": [
+                  {"el": "a", "to": "sign-in", "class": "underline", "text": "Sign in"},
+                  {"el": "a", "to": "sign-up", "class": "underline", "text": "Create an account"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "owner": {"layout": "account", "access": "OWNER", "basePath": "/my", "home": "owner-bookings", "menu": "owner", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 sm:px-8 py-2 bg-foreground text-background", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "px-5 sm:px-8 bg-card border-b-2 border-dashed border-border", "children": [
+              {"el": "navLinks", "variant": "tabs", "phone": "scroll", "label": "My pages", "links": [
+                {"label": "My bookings", "to": "owner-bookings"},
+                {"label": "Book a groom", "to": "appointment-book"},
+                {"label": "Prices", "to": "owner-services"},
+                {"label": "Dogs", "to": "owner-dogs"},
+                {"label": "Notifications", "to": "owner-inbox"},
+                {"label": "Your details", "to": "owner-profile"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "salon": {"layout": "console", "access": "GROOMER|MANAGER", "basePath": "/salon", "home": "groomer-day", "menu": "salon", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "div", "class": "bg-foreground text-background px-5 sm:px-8 py-1 text-xs flex justify-between", "children": [
+            {"el": "span", "text": "Ready-by times run the rack"},
+            {"el": "span", "text": "Tickets in, tickets out"}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "bg-card border-b-2 border-dashed border-border", "children": [
+            {"el": "div", "class": "grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-5 sm:px-8 py-3", "children": [
+              {"el": "div", "class": "flex justify-start", "children": [
+                {"el": "mobileNav", "show": "always", "variant": "full", "side": "bottom", "menu": "salon", "label": "Rack", "icon": "LayoutGrid", "theme": true, "account": false}
+              ]},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "smallPrint", "variant": "inline", "class": "px-5 sm:px-8 py-3 text-sm text-muted-foreground", "note": "Every dog goes home against its ticket."}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OWNER|GROOMER|MANAGER", "page": "owner-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "PawPrint"}],
+      "byRole": {"OWNER": [], "GROOMER": [{"label": "Your account", "page": "salon-profile", "icon": "KeyRound"}], "MANAGER": [{"label": "Your account", "page": "salon-profile", "icon": "KeyRound"}]}
+    }},
+    "footer": {"note": "© Pawfect Pickup"},
+    "menus": {
+      "owner": [
+        {"label": "Grooms", "items": [
+          {"label": "My bookings", "page": "owner-bookings", "icon": "CalendarCheck", "badge": {"entity": "Appointment", "states": ["READY"]}},
+          {"label": "Book a groom", "page": "appointment-book", "icon": "Scissors"},
+          {"label": "Prices", "page": "owner-services", "icon": "PoundSterling"}
+        ]},
+        {"label": "My dogs", "items": [
+          {"label": "Dogs", "page": "owner-dogs", "icon": "Dog"},
+          {"label": "Add a dog", "page": "owner-dog-new", "icon": "Bone"}
+        ]},
+        {"label": "Me", "items": [
+          {"label": "Notifications", "page": "owner-inbox", "icon": "BellRing", "badge": "unread"},
+          {"label": "Your details", "page": "owner-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "salon": [
+        {"label": "Today", "items": [
+          {"label": "My day", "page": "groomer-day", "icon": "CalendarClock", "roles": "GROOMER"},
+          {"label": "Salon board", "page": "manager-board", "icon": "Kanban", "roles": "MANAGER", "badge": {"entity": "Appointment", "states": ["REQUESTED"]}},
+          {"label": "Appointments", "page": "salon-appointments", "icon": "ClipboardList"}
+        ]},
+        {"label": "Dogs and owners", "items": [
+          {"label": "Dogs", "page": "salon-dogs", "icon": "Dog"},
+          {"label": "Groom notes", "page": "groom-notes", "icon": "NotebookPen"},
+          {"label": "Owners", "page": "salon-owners", "icon": "Users"}
+        ]},
+        {"label": "Salon", "items": [
+          {"label": "Services and prices", "page": "salon-services", "icon": "PoundSterling"},
+          {"label": "Groomers", "page": "salon-stylists", "icon": "Scissors"},
+          {"label": "Takings", "page": "takings", "icon": "ChartColumn", "roles": "MANAGER"},
+          {"label": "People", "page": "salon-people", "icon": "UserCog", "roles": "MANAGER"},
+          {"label": "Notifications", "page": "salon-inbox", "icon": "BellRing", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Service": {"name": "Service", "plural": "Services", "icon": "Sparkles"}, "OwnerProfile": {"name": "Owner", "plural": "Owners", "icon": "Users"}, "Stylist": {"name": "Groomer", "plural": "Groomers", "icon": "Scissors"}, "Dog": {"name": "Dog", "plural": "Dogs", "icon": "Dog"}, "GroomNote": {"name": "Groom note", "plural": "Groom notes", "icon": "NotebookPen"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarCheck"}},
+      "states": {"appointmentFlow": {
+        "REQUESTED": {"text": "Requested", "tone": "warning", "customerText": "Waiting for confirmation", "icon": "Hourglass"},
+        "CONFIRMED": {"text": "Confirmed", "tone": "info", "customerText": "Booked in", "icon": "BadgeCheck"},
+        "IN_PROGRESS": {"text": "In progress", "tone": "primary", "customerText": "Being groomed", "icon": "Scissors"},
+        "READY": {"text": "Ready for pickup", "tone": "success", "customerText": "Ready for pickup", "icon": "PawPrint"},
+        "COLLECTED": {"text": "Collected", "tone": "muted", "customerText": "Collected", "icon": "CheckCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "CircleX"}
+      }},
+      "fields": {"Appointment.startsAt": "Drop-off", "Appointment.endsAt": "Ready by", "Appointment.durationMinutes": "Length", "Dog.weightKg": "Weight (kg)"},
+      "formats": {"Dog.photo": {"image": {"size": "sm", "shape": "circle"}}, "GroomNote.beforePhoto": {"image": {"size": "sm", "shape": "square"}}, "GroomNote.afterPhoto": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-5 py-12 bg-muted bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:18px_18px]", "children": [
+          {"el": "div", "class": "w-full max-w-md", "children": [
+            {"el": "div", "class": "@outlinedBox border-dashed", "children": [
+              {"el": "p", "class": "@mutedNote", "text": "Pawfect Pickup · claim desk"},
+              {"el": "h1", "class": "@tightHeadline text-4xl mt-2", "text": "Collect your dog, find your ticket"},
+              {"el": "p", "class": "@mutedNote mt-3", "text": "Sign in with your email and password to see your bookings and when each dog is ready."},
+              {"el": "div", "class": "border-t border-dashed border-border my-6"},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "grid gap-4"},
+              {"el": "div", "class": "border-t border-dashed border-border my-6"},
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "New here?"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Create an owner account to add your dogs and book a groom."},
+              {"el": "a", "to": "sign-up", "class": "@quietAction mt-4 inline-block", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen flex items-center justify-center px-5 py-12 bg-muted bg-[radial-gradient(circle,var(--border)_1.5px,transparent_1.5px)] bg-[length:22px_22px]", "children": [
+          {"el": "div", "class": "w-full max-w-md", "children": [
+            {"el": "div", "class": "bg-card border border-border p-8 sm:p-10", "children": [
+              {"el": "brand", "variant": "name", "class": "mb-6"},
+              {"el": "h1", "class": "@tightHeadline text-4xl mb-3", "text": "Create your account"},
+              {"el": "p", "class": "@mutedNote mb-8", "text": "Tell us who you are and we will keep your dogs and their grooms in one place. You can book your first groom straight after."},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create account", "onDone": {"to": "owner-bookings", "toast": "Welcome to Pawfect Pickup"}},
+              {"el": "p", "class": "@mutedNote mt-6", "text": "Your details are used only for your bookings and pickup updates."}
+            ]},
+            {"el": "div", "class": "border-t border-dashed border-border mt-6 pt-5 flex items-center justify-between gap-4", "children": [
+              {"el": "p", "class": "@mutedNote", "text": "Already have an account?"},
+              {"el": "a", "to": "sign-in", "class": "font-medium text-foreground underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-bookings", "surface": "owner", "path": "/my", "title": "My bookings", "layout": "wide", "view": [
+        {"el": "use", "view": "claimTicket"},
+        {"el": "pageHeader", "eyebrow": "Your claim tickets", "title": "My grooms", "lead": "Every groom with the time your dog will be ready to collect.", "actions": [{"label": "Book a groom", "to": "appointment-book", "icon": "Scissors"}]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Dogs ready for pickup", "entity": "Appointment", "state": ["READY"]},
+          {"label": "Waiting for confirmation", "entity": "Appointment", "state": ["REQUESTED"]},
+          {"label": "Booked in", "entity": "Appointment", "state": ["CONFIRMED", "IN_PROGRESS"]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Ready now and coming up"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "Appointment", "filter": {"state": ["READY", "IN_PROGRESS", "CONFIRMED"]}, "sort": "startsAt:asc", "limit": 3},
+            "as": "a",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "a", "to": {"page": "owner-appointment", "params": {"id": "$a.id"}}, "class": "flex flex-1 items-center justify-between gap-4", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$a.dog.name}"},
+                    {"el": "span", "class": "@mutedNote", "text": " · {$a.service.name} · {$a.reference}"}
+                  ]},
+                  {"el": "span", "class": "text-lg font-medium text-foreground", "text": "Ready by {time:$a.endsAt}, {date:$a.endsAt}"}
+                ]},
+                {"el": "status", "value": "$a.state", "audience": "customer"}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@mutedNote", "text": "No dog is in the salon right now."}]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground", "text": "All my grooms"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Appointment", "sort": "startsAt:asc", "limit": 100},
+            "as": "a",
+            "search": true,
+            "filters": ["state"],
+            "caption": "My grooms",
+            "empty": "No grooms yet. Book the first one, or add your dog so the groomers know them.",
+            "columns": [
+              {"label": "Dog", "value": "{$a.dog.name} · {$a.reference}"},
+              {"label": "Service", "value": "{$a.service.name}", "hide": "sm"},
+              {"label": "Drop-off", "value": "{date:$a.startsAt} {time:$a.startsAt}", "hide": "md"},
+              {"label": "Ready by", "value": "{time:$a.endsAt}, {date:$a.endsAt}"},
+              {"label": "Price", "value": "{money:$a.price}", "align": "end", "hide": "sm"},
+              {"label": "Status", "status": "$a.state"}
+            ],
+            "to": {"page": "owner-appointment", "params": {"id": "$a.id"}},
+            "rowActions": ["moves"]
+          },
+          {"el": "div", "class": "mt-8 flex flex-wrap gap-4", "children": [
+            {"el": "a", "to": "appointment-book", "class": "@bigAction", "text": "Book a groom"},
+            {"el": "a", "to": "owner-dogs", "class": "@quietAction", "text": "My dogs"}
+          ]},
+          {"el": "use", "view": "perforation"}
+        ]}
+      ]},
+      {"id": "appointment-book", "surface": "owner", "path": "/my/book", "title": "Book a groom", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Book a groom", "title": "Book a groom", "lead": "Pick your dog, a service and a drop-off time. We will confirm and the ready-by time shows on your ticket."},
+        {"el": "form", "create": "Appointment", "onDone": {"to": "owner-bookings", "toast": "Groom requested. The salon will confirm it."}, "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Which dog?"},
+          {"el": "p", "class": "@mutedNote", "text": "Choose one of your own dogs."},
+          {"el": "field", "name": "dog"},
+          {"el": "p", "class": "@mutedNote", "children": [
+            "Not listed yet? ",
+            {"el": "a", "to": "owner-dog-new", "class": "underline", "text": "Add a dog first"},
+            "."
+          ]},
+          {"el": "use", "view": "perforation"},
+          {"el": "h2", "class": "text-title font-medium", "text": "Choose a service"},
+          {"el": "p", "class": "@mutedNote", "text": "The price and length of the service are copied onto your booking."},
+          {"el": "field", "name": "service"},
+          {"el": "field", "name": "price", "hint": "Enter the price shown for the service you chose."},
+          {"el": "p", "class": "@mutedNote", "children": [
+            {"el": "a", "to": "owner-services", "class": "underline", "text": "See all services and prices"}
+          ]},
+          {"el": "use", "view": "perforation"},
+          {"el": "h2", "class": "text-title font-medium", "text": "Drop-off time"},
+          {"el": "field", "name": "startsAt"},
+          {"el": "use", "view": "perforation"},
+          {"el": "h2", "class": "text-title font-medium", "text": "Anything we should know?"},
+          {"el": "field", "name": "ownerNote", "hint": "Nervous with dryers, a tangle behind the ears, anything that helps."},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "class": "@bigAction", "text": "Request this groom", "pendingText": "Requesting…"},
+          {"el": "p", "class": "@mutedNote", "text": "The salon will confirm your request, and a ready-by time will show on the ticket."}
+        ]}
+      ]},
+      {"id": "owner-appointment", "surface": "owner", "path": "/my/bookings/[id]", "title": "Booking {$page.a.reference}", "layout": "wide", "load": {"a": {"entity": "Appointment", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "a", "to": "owner-bookings", "class": "@mutedNote inline-flex items-center gap-1 mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my bookings"]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "label": "Your groom", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@mutedNote", "text": "{$page.a.reference}"},
+              {"el": "h1", "class": "@tightHeadline", "text": "{$page.a.dog.name}"},
+              {"el": "p", "class": "text-lede text-foreground", "text": "{$page.a.service.name}"},
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.a.state", "audience": "customer", "size": "lg"}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-1 md:text-right", "children": [
+              {"el": "p", "class": "@mutedNote", "text": "Ready by"},
+              {"el": "p", "class": "text-display font-medium text-foreground", "text": "{time:$page.a.endsAt}"},
+              {"el": "p", "class": "@mutedNote", "text": "{weekday:$page.a.endsAt}, {date:$page.a.endsAt}"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-8", "children": [{"el": "use", "view": "claimTicket"}]}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground mb-4", "text": "Your groom"},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@mutedNote", "text": "Drop-off"},
+                {"el": "dd", "class": "font-medium", "text": "{datetime:$page.a.startsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@mutedNote", "text": "Ready by"},
+                {"el": "dd", "class": "font-medium", "text": "{datetime:$page.a.endsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@mutedNote", "text": "Length"},
+                {"el": "dd", "class": "font-medium", "text": "{plural:$page.a.durationMinutes|# minute|# minutes}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@mutedNote", "text": "Groomer"},
+                {"el": "dd", "class": "font-medium", "text": "{$page.a.stylist.name}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@mutedNote", "text": "Dog"},
+                {"el": "dd", "children": [
+                  {"el": "a", "to": {"page": "owner-dog", "params": {"id": "$page.a.dog.id"}}, "class": "font-medium underline", "text": "{$page.a.dog.name}"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@outlinedBox space-y-2 self-start", "children": [
+            {"el": "p", "class": "@mutedNote", "text": "Price"},
+            {"el": "p", "class": "text-display font-medium text-foreground", "text": "{money:$page.a.price}"}
+          ]}
+        ]},
+        {"el": "use", "view": "perforation"},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground mb-4", "text": "Your note and progress"},
+            {"el": "p", "class": "@mutedNote mb-4", "when": {"$page.a.ownerNote": {"isNull": true}}, "text": "You sent no note with this request."},
+            {"el": "blockquote", "class": "@outlinedBox mb-6", "when": {"$page.a.ownerNote": {"isNull": false}}, "text": "“{$page.a.ownerNote}”"},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "@ruledRow", "when": {"$page.a.confirmedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "text": "Confirmed"},
+                {"el": "dd", "class": "@mutedNote", "text": "{datetime:$page.a.confirmedAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.a.startedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "text": "Groom started"},
+                {"el": "dd", "class": "@mutedNote", "text": "{datetime:$page.a.startedAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.a.readyAt": {"isNull": false}}, "children": [
+                {"el": "dt", "text": "Ready for pickup"},
+                {"el": "dd", "class": "@mutedNote", "text": "{datetime:$page.a.readyAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.a.collectedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "text": "Collected"},
+                {"el": "dd", "class": "@mutedNote", "text": "{datetime:$page.a.collectedAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.a.cancelledAt": {"isNull": false}}, "children": [
+                {"el": "dt", "text": "Cancelled"},
+                {"el": "dd", "class": "@mutedNote", "text": "{datetime:$page.a.cancelledAt}"}
+              ]}
+            ]},
+            {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.a.state": "REQUESTED"}, "text": "The salon has your request and will confirm it once a groomer is assigned."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground mb-4", "text": "Cancel this groom"},
+            {"el": "div", "when": {"$page.a.state": ["REQUESTED", "CONFIRMED"]}, "class": "@outlinedBox space-y-4", "children": [
+              {"el": "p", "class": "@mutedNote", "text": "You can cancel until 24 hours before drop-off. After that, please phone the salon."},
+              {"el": "button", "class": "bg-primary text-primary-foreground border border-primary px-6 py-3 font-medium", "action": {"transition": "appointmentFlow.cancelByOwner", "record": "$page.a"}, "text": "Cancel this booking", "pendingText": "Cancelling…", "onDone": {"to": "owner-bookings", "toast": "Your booking is cancelled."}}
+            ]},
+            {"el": "p", "class": "@mutedNote", "when": {"$page.a.state": ["IN_PROGRESS", "READY", "COLLECTED"]}, "text": "This groom is under way or finished, so it can no longer be cancelled here."},
+            {"el": "div", "class": "@outlinedBox space-y-2", "when": {"$page.a.state": "CANCELLED"}, "children": [
+              {"el": "p", "class": "font-medium", "text": "This booking was cancelled."},
+              {"el": "p", "class": "@mutedNote", "when": {"$page.a.cancelReason": {"isNull": false}}, "text": "Reason: {$page.a.cancelReason}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-dogs", "surface": "owner", "path": "/my/dogs", "title": "My dogs", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your dogs", "title": "My dogs", "lead": "Open a dog to see its details and past grooms.", "actions": [{"label": "Add a dog", "to": "owner-dog-new", "icon": "Plus"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Dog", "sort": "name:asc", "limit": 100},
+          "as": "d",
+          "children": [
+            {"el": "a", "to": {"page": "owner-dog", "params": {"id": "$d.id"}}, "class": "@outlinedBox flex items-center gap-4 hover:bg-muted", "children": [
+              {"el": "avatar", "name": "{$d.name}", "size": "lg"},
+              {"el": "span", "class": "flex flex-col", "children": [
+                {"el": "strong", "class": "text-lg font-medium", "text": "{$d.name}"},
+                {"el": "span", "class": "@mutedNote", "text": "{$d.breed}"},
+                {"el": "span", "class": "@tagPill mt-1 w-fit", "when": {"$d.coatType": {"isNull": false}}, "text": "{$d.coatType}"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "use", "view": "perforation"},
+            {"el": "emptyState", "icon": "Dog", "title": "No dogs yet", "text": "Add your first dog so you can book a groom.", "action": {"label": "Add a dog", "to": "owner-dog-new"}, "variant": "dashed"}
+          ]
+        },
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "a", "to": "owner-dog-new", "class": "@bigAction inline-block", "text": "Add a dog"}
+        ]}
+      ]},
+      {"id": "owner-dog-new", "surface": "owner", "path": "/my/dogs/new", "title": "Add a dog", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Before the first groom", "title": "Add a dog", "lead": "Tell us about your dog and what the groomers should know."},
+        {"el": "h2", "class": "text-title font-medium text-foreground mb-2", "text": "About your dog"},
+        {"el": "p", "class": "@mutedNote mb-4", "text": "Name, breed, birth date and weight."},
+        {"el": "form", "create": "Dog", "fields": ["name", "breed", "birthDate", "weightKg", "coatType", "behaviour", "photo"], "submit": "Save dog", "onDone": {"to": "owner-dogs", "toast": "{$result.name} is added"}},
+        {"el": "p", "class": "@mutedNote mt-4", "text": "Coat type, behaviour and a photo help groomers prepare before your dog arrives. Saving takes you back to your dogs."}
+      ]},
+      {"id": "owner-dog", "surface": "owner", "path": "/my/dogs/[id]", "title": "{$page.dog.name}", "layout": "wide", "load": {"dog": {"entity": "Dog", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "a", "to": "owner-dogs", "class": "@mutedNote", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my dogs"]},
+          {"el": "div", "class": "mt-6 grid gap-8 md:grid-cols-[160px_1fr_auto] items-center", "children": [
+            {"el": "avatar", "name": "{$page.dog.name}", "size": "xl", "variant": "rounded"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Dog ticket"},
+              {"el": "h1", "class": "@tightHeadline", "text": "{$page.dog.name}"},
+              {"el": "p", "class": "mt-2 text-lede text-foreground", "text": "{$page.dog.breed}"},
+              {"el": "div", "class": "mt-4 flex flex-wrap gap-2", "children": [
+                {"el": "span", "class": "@tagPill", "when": {"$page.dog.coatType": {"isNull": false}}, "text": "{$page.dog.coatType} coat"},
+                {"el": "span", "class": "@tagPill", "when": {"$page.dog.weightKg": {"isNull": false}}, "text": "{$page.dog.weightKg} kg"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "use", "view": "claimTicket"},
+              {"el": "a", "to": {"page": "owner-dog-edit", "params": {"id": "$page.dog.id"}}, "class": "@quietAction text-center", "text": "Edit details"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule mt-12", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Dog details"},
+          {"el": "dl", "class": "mt-6 grid gap-x-10 sm:grid-cols-2", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@mutedNote", "text": "Breed"},
+              {"el": "dd", "text": "{$page.dog.breed}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@mutedNote", "text": "Date of birth"},
+              {"el": "dd", "text": "{date:$page.dog.birthDate}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@mutedNote", "text": "Weight"},
+              {"el": "dd", "text": "{$page.dog.weightKg} kg"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@mutedNote", "text": "Coat"},
+              {"el": "dd", "text": "{$page.dog.coatType}"}
+            ]}
+          ]},
+          {"el": "div", "class": "@outlinedBox mt-6", "when": {"$page.dog.behaviour": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Behaviour"},
+            {"el": "p", "class": "mt-2 text-foreground", "text": "{$page.dog.behaviour}"}
+          ]}
+        ]},
+        {"el": "use", "view": "perforation"},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Grooms"},
+            {"el": "a", "to": "appointment-book", "class": "@bigAction", "text": "Book another groom"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Appointment", "filter": {"where": {"dog": "$page.dog"}}, "sort": "startsAt:desc", "limit": 50},
+            "as": "a",
+            "class": "mt-6",
+            "children": [
+              {"el": "a", "to": {"page": "owner-appointment", "params": {"id": "$a.id"}}, "class": "@ruledRow hover:bg-muted", "children": [
+                {"el": "span", "class": "block", "children": [
+                  {"el": "span", "class": "@labelPlate block", "text": "{$a.reference}"},
+                  {"el": "span", "class": "font-medium text-foreground block", "text": "{$a.service.name}"},
+                  {"el": "span", "class": "@mutedNote block", "text": "Drop-off {datetime:$a.startsAt} · {$a.stylist.name}"}
+                ]},
+                {"el": "span", "class": "text-right block", "children": [
+                  {"el": "span", "class": "text-title font-medium text-foreground block", "text": "{money:$a.price}"},
+                  {"el": "span", "class": "@mutedNote block", "text": "Ready by {time:$a.endsAt}"},
+                  {"el": "span", "class": "block", "text": "{$a.state}"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Scissors", "title": "No grooms yet for {$page.dog.name}", "text": "Book one and a ready-by time will show on its ticket.", "action": {"label": "Book a groom", "to": "appointment-book"}, "variant": "dashed"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "owner-dog-edit", "surface": "owner", "path": "/my/dogs/[id]/edit", "title": "Edit dog", "layout": "narrow", "load": {"dog": {"entity": "Dog", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": {"page": "owner-dog", "params": {"id": "$page.dog.id"}}, "class": "@mutedNote", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Back to {$page.dog.name}"]},
+        {"el": "h1", "class": "ds-display text-title mt-4", "text": "Edit {$page.dog.name}"},
+        {"el": "p", "class": "@mutedNote mt-2", "text": "Change what groomers see before the next visit."},
+        {"el": "use", "view": "perforation"},
+        {"el": "form", "edit": "$page.dog", "columns": 1, "class": "mt-6 grid gap-6", "fields": ["name", "breed", "birthDate", "weightKg", "coatType", "behaviour", "photo"], "submit": "Save changes", "onDone": {
+          "to": {"page": "owner-dog", "params": {"id": "$page.dog.id"}},
+          "toast": "Saved {$result.name}"
+        }},
+        {"el": "p", "class": "@mutedNote", "text": "Saving updates the details groomers read at your dog's next groom."}
+      ]},
+      {"id": "owner-services", "surface": "owner", "path": "/my/services", "title": "Services and prices", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Before you book", "title": "Services and prices", "lead": "What the salon offers, how long each groom takes and what it costs.", "actions": [{"label": "Book a groom", "to": "appointment-book", "icon": "Scissors"}]},
+        {"el": "section", "class": "mt-8", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Service", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100},
+            "as": "s",
+            "tag": "div",
+            "class": "border-t border-dashed border-border",
+            "empty": [
+              {"el": "use", "view": "perforation"},
+              {"el": "emptyState", "variant": "dashed", "icon": "Sparkles", "title": "Nothing to book yet", "text": "The salon has no services on offer right now. Check back soon, and your bookings stay where you left them.", "action": {"label": "See my bookings", "to": "owner-bookings"}}
+            ],
+            "children": [
+              {"el": "div", "class": "grid gap-4 border-b border-dashed border-border py-6 md:grid-cols-[1fr_auto_auto] md:items-center md:gap-10", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "{$s.name}"},
+                  {"el": "p", "class": "@mutedNote mt-1 max-w-xl", "text": "{$s.description}"}
+                ]},
+                {"el": "p", "class": "@mutedNote", "text": "Takes about {$s.durationMinutes} minutes"},
+                {"el": "div", "class": "flex items-center gap-4 md:justify-end", "children": [
+                  {"el": "p", "class": "text-3xl font-semibold text-foreground", "text": "{money:$s.price}"},
+                  {"el": "a", "to": "appointment-book", "class": "@quietAction", "text": "Book this"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "owner-profile", "surface": "owner", "path": "/my/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "OwnerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and sign-in"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "OwnerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone"]
+        }}
+      ]},
+      {"id": "owner-inbox", "surface": "owner", "path": "/my/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "groomer-day", "surface": "salon", "path": "/salon/day", "title": "My day", "roles": "GROOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Today at the salon", "title": "My day", "lead": "Dogs in by drop-off time, with coat and behaviour at a glance."},
+        {"el": "launcher", "menu": "salon", "variant": "tiles"},
+        {"el": "use", "view": "perforation"},
+        {"el": "section", "class": "grid gap-8 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Ready for pickup"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4 grid gap-3",
+              "source": {"entity": "Appointment", "filter": {"state": ["READY"]}, "sort": "startsAt:asc", "limit": 6},
+              "as": "r",
+              "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "No dogs waiting at the desk. Ready dogs show here for handing back."}
+              ],
+              "children": [
+                {"el": "div", "class": "@outlinedBox flex flex-wrap items-center justify-between gap-3", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@labelPlate", "text": "{$r.reference}"},
+                    {"el": "p", "class": "text-lg font-medium", "text": "{$r.dog.name} · {$r.service.name}"},
+                    {"el": "p", "class": "@mutedNote", "text": "Ready by {time:$r.endsAt}"}
+                  ]},
+                  {"el": "button", "action": {"transition": "appointmentFlow.collect", "record": "$r"}, "text": "Mark collected", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "@outlinedBox", "children": [
+            {"el": "h2", "class": "text-lg font-medium", "text": "After the groom"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Write down the coat and behaviour while you remember."},
+            {"el": "div", "class": "mt-4 flex flex-col gap-2", "children": [
+              {"el": "a", "class": "@bigAction text-center", "to": "groom-note-new", "text": "Write a groom note"},
+              {"el": "a", "class": "@quietAction text-center", "to": "groom-notes", "text": "All groom notes"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "Today's grooms"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "Confirmed, in progress, ready and collected, in drop-off order."},
+          {
+            "el": "schedule",
+            "variant": "timeline",
+            "view": "day",
+            "source": {"entity": "Appointment", "filter": {"state": ["CONFIRMED", "IN_PROGRESS", "READY", "COLLECTED"]}},
+            "start": "startsAt",
+            "end": "endsAt",
+            "resource": "stylist",
+            "laneSource": {"entity": "Stylist"},
+            "laneTitle": "name",
+            "open": 8,
+            "close": 18,
+            "as": "p",
+            "title": "{$p.dog.name} · {$p.service.name}",
+            "subtitle": "{$p.owner.fullName}",
+            "to": {"page": "salon-appointment", "params": {"id": "$p.id"}},
+            "live": 30
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "Move each dog along"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "Appointment", "filter": {"state": ["CONFIRMED", "IN_PROGRESS", "READY"]}, "sort": "startsAt:asc", "range": {"days": 1}, "limit": 50},
+            "as": "a",
+            "empty": [
+              {"el": "use", "view": "perforation"},
+              {"el": "p", "class": "@mutedNote", "text": "No grooms booked in today. Confirmed requests will appear here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                {"el": "div", "class": "min-w-[220px] flex-1", "children": [
+                  {"el": "p", "class": "text-lg font-medium", "text": "{time:$a.startsAt} · {$a.dog.name}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{$a.service.name} · {$a.owner.fullName}"},
+                  {"el": "p", "class": "@mutedNote", "when": {"$a.ownerNote": {"isNull": false}}, "text": "Owner says: {$a.ownerNote}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                  {"el": "status", "value": "$a.state"},
+                  {"el": "button", "action": {"transition": "appointmentFlow.start", "record": "$a"}, "text": "Start groom", "pendingText": "Starting…"},
+                  {"el": "button", "action": {"transition": "appointmentFlow.markReady", "record": "$a"}, "text": "Ready for pickup", "pendingText": "Saving…"},
+                  {"el": "button", "action": {"transition": "appointmentFlow.collect", "record": "$a"}, "text": "Mark collected", "pendingText": "Saving…"},
+                  {"el": "a", "class": "@mutedNote underline", "to": {"page": "salon-appointment", "params": {"id": "$a.id"}}, "text": "Open"},
+                  {"el": "a", "class": "@mutedNote underline", "to": {"page": "salon-dog", "params": {"id": "$a.dog.id"}}, "text": "Dog"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "Requests waiting for a groomer"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "A request can be confirmed once it has a groomer."},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Appointment", "filter": {"state": ["REQUESTED"]}, "sort": "startsAt:asc", "limit": 20},
+            "as": "q",
+            "empty": [
+              {"el": "use", "view": "perforation"},
+              {"el": "p", "class": "@mutedNote", "text": "No requests waiting. New ones from owners appear here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "{$q.reference}"},
+                  {"el": "p", "class": "font-medium", "text": "{$q.dog.name} · {$q.service.name} · {datetime:$q.startsAt}"},
+                  {"el": "p", "class": "@mutedNote", "text": "Groomer: {$q.stylist.name}"},
+                  {"el": "p", "class": "@mutedNote", "when": {"$q.ownerNote": {"isNull": false}}, "text": "{$q.ownerNote}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "button", "action": {"transition": "appointmentFlow.confirm", "record": "$q"}, "text": "Confirm", "pendingText": "Confirming…"},
+                  {"el": "a", "class": "@mutedNote underline", "to": {"page": "salon-appointment", "params": {"id": "$q.id"}}, "text": "Open"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "manager-board", "surface": "salon", "path": "/salon/board", "title": "Salon board", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "launcher", "variant": "tiles", "menu": "salon"},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Requests waiting for you"},
+            {
+              "el": "each",
+              "source": {"entity": "Appointment", "filter": {"state": ["REQUESTED"]}, "sort": "startsAt:asc", "limit": 4},
+              "as": "r",
+              "class": "mt-4 grid gap-3",
+              "children": [
+                {"el": "a", "to": {"page": "salon-appointment", "params": {"id": "$r.id"}}, "class": "@outlinedBox flex items-center justify-between gap-4 border-dashed", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$r.dog.name}"},
+                    {"el": "span", "class": "@mutedNote block", "text": "{$r.reference} · {$r.service.name} · {$r.owner.fullName}"}
+                  ]},
+                  {"el": "span", "class": "text-lg font-medium", "text": "{datetime:$r.startsAt}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "use", "view": "perforation"},
+                {"el": "p", "class": "@mutedNote", "text": "No requests are waiting. New ones appear here as owners book."}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "bg-muted p-5", "children": [
+            {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Groomers"},
+            {
+              "el": "each",
+              "source": {"entity": "Stylist", "sort": "name:asc", "limit": 8},
+              "as": "s",
+              "class": "mt-2",
+              "children": [
+                {"el": "a", "to": {"page": "stylist-record", "params": {"id": "$s.id"}}, "class": "@ruledRow border-dashed", "children": [
+                  {"el": "strong", "text": "{$s.name}"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$s.specialties}"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@mutedNote", "text": "No groomers yet."}]
+            },
+            {"el": "a", "to": "salon-stylists", "class": "@mutedNote underline mt-3 inline-block", "text": "See the whole team"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground mb-4", "text": "Grooms by step"},
+          {"el": "board", "variant": "columns", "source": {"entity": "Appointment", "sort": "startsAt:asc"}, "columns": ["REQUESTED", "CONFIRMED", "IN_PROGRESS", "READY", "COLLECTED"], "as": "a", "title": "{$a.dog.name}", "subtitle": "{$a.service.name} · {$a.owner.fullName}", "meta": "{$a.reference} · {money:$a.price} · {$a.stylist.name}", "person": "$a.stylist.name", "due": "$a.startsAt", "to": {"page": "salon-appointment", "params": {"id": "$a.id"}}, "live": 20}
+        ]}
+      ]},
+      {"id": "salon-appointments", "surface": "salon", "path": "/salon/appointments", "title": "Appointments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every groom booked at the salon"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Appointment",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "salon-appointment"},
+          "empty": "No grooms booked yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "In progress", "state": ["IN_PROGRESS"]},
+            {"label": "Ready for pickup", "state": ["READY"]},
+            {"label": "Collected", "state": ["COLLECTED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "salon-appointment", "surface": "salon", "path": "/salon/appointments/[id]", "title": "Appointment", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "salon-appointments", "label": "Appointments"}, "title": "{$page.r.reference}", "lead": "One groom, from request to pickup", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "salon-dogs", "surface": "salon", "path": "/salon/dogs", "title": "Dogs", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every dog we groom"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Dog",
+          "search": true,
+          "rowLink": {"page": "salon-dog"},
+          "empty": "No dogs registered yet.",
+          "facets": ["coatType"]
+        }}
+      ]},
+      {"id": "salon-dog", "surface": "salon", "path": "/salon/dogs/[id]", "title": "Dog", "layout": "wide", "load": {"r": {"entity": "Dog", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "salon-dogs", "label": "Dogs"}, "title": "{$page.r.name}", "lead": "Coat, behaviour and history"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "notes",
+            "columns": ["reference", "coatCondition", "behaviourNote", "writtenAt"],
+            "title": "Notes"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Appointments"
+          }}
+        ]}
+      ]},
+      {"id": "groom-notes", "surface": "salon", "path": "/salon/notes", "title": "Groom notes", "roles": "GROOMER|MANAGER", "layout": "wide", "query": {"dog": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Coat and behaviour", "title": "Groom notes", "lead": "What each groomer saw and did, newest first, with the before and after side by side.", "actions": [{"label": "Write a note", "to": "groom-note-new", "icon": "NotebookPen"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[240px_1fr]", "children": [
+          {"el": "aside", "class": "@outlinedBox self-start", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Find a note by dog"},
+            {"el": "a", "class": "block py-2 text-sm font-medium underline", "to": "groom-notes", "text": "All dogs"},
+            {
+              "el": "each",
+              "source": {"entity": "Dog", "sort": "name:asc", "limit": 100},
+              "as": "d",
+              "children": [
+                {"el": "a", "class": "block border-t border-dashed border-border py-2 text-sm hover:bg-muted", "to": {"page": "groom-notes", "query": {"dog": "$d.id"}}, "text": "{$d.name}"}
+              ],
+              "empty": [{"el": "p", "class": "@mutedNote", "text": "No dogs on the books yet."}]
+            }
+          ]},
+          {"el": "div", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "GroomNote", "sort": "writtenAt:desc", "limit": 50, "filter": {"where": {"dog": "$query.dog"}}},
+              "as": "n",
+              "children": [
+                {"el": "article", "class": "@outlinedBox mb-6 grid gap-5 md:grid-cols-[1fr_1.2fr]", "children": [
+                  {"el": "div", "class": "grid grid-cols-2 gap-2 self-start", "children": [
+                    {"el": "fileInput", "record": "$n", "field": "beforePhoto", "label": "Before", "readOnly": true},
+                    {"el": "fileInput", "record": "$n", "field": "afterPhoto", "label": "After", "readOnly": true}
+                  ]},
+                  {"el": "div", "class": "flex flex-col gap-3", "children": [
+                    {"el": "p", "class": "@labelPlate", "text": "{$n.reference} · {date:$n.writtenAt}"},
+                    {"el": "h2", "class": "ds-display text-2xl", "children": [
+                      {"el": "a", "to": {"page": "groom-note", "params": {"id": "$n.id"}}, "text": "{$n.dog.name}"}
+                    ]},
+                    {"el": "p", "class": "@mutedNote", "text": "Groomed by {$n.stylist.name}"},
+                    {"el": "span", "class": "@tagPill self-start", "when": {"$n.coatCondition": {"isNull": false}}, "text": "{$n.coatCondition}"},
+                    {"el": "p", "class": "text-sm", "text": "{$n.behaviourNote}"},
+                    {"el": "div", "class": "flex gap-4 text-sm font-medium", "children": [
+                      {"el": "a", "class": "underline", "to": {"page": "groom-note", "params": {"id": "$n.id"}}, "text": "Open note"},
+                      {"el": "a", "class": "underline", "to": {"page": "salon-dog", "params": {"id": "$n.dog.id"}}, "text": "See the dog"}
+                    ]}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "use", "view": "perforation"},
+                {"el": "emptyState", "icon": "NotebookPen", "title": "No notes for this dog yet", "text": "Write one after the next groom so the next groomer knows the coat and temperament.", "action": {"label": "Write a note", "to": "groom-note-new"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "groom-note-new", "surface": "salon", "path": "/salon/notes/new", "title": "New groom note", "roles": "GROOMER|MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "groom-notes", "label": "Groom notes"}, "lead": "Record how the dog's coat and behaviour were"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "GroomNote",
+          "mode": "create",
+          "fields": ["dog", "stylist", "coatCondition", "behaviourNote", "beforePhoto", "afterPhoto"],
+          "onSuccess": {"page": "groom-notes"}
+        }}
+      ]},
+      {"id": "groom-note", "surface": "salon", "path": "/salon/notes/[id]", "title": "Groom note", "layout": "wide", "load": {"r": {"entity": "GroomNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "groom-notes", "label": "Groom notes"}, "title": "{$page.r.reference}", "lead": "A note from a visit"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "salon-owners", "surface": "salon", "path": "/salon/owners", "title": "Owners", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The people who bring their dogs"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OwnerProfile",
+          "search": true,
+          "rowLink": {"page": "salon-owner"},
+          "empty": "No owners yet."
+        }}
+      ]},
+      {"id": "salon-owner", "surface": "salon", "path": "/salon/owners/[id]", "title": "Owner", "layout": "wide", "load": {"r": {"entity": "OwnerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "salon-owners", "label": "Owners"}, "title": "{$page.r.fullName}", "lead": "Contact details, dogs and bookings"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "dogs",
+            "columns": ["name", "breed", "coatType"],
+            "title": "Dogs"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Appointments"
+          }}
+        ]}
+      ]},
+      {"id": "salon-services", "surface": "salon", "path": "/salon/services", "title": "Services and prices", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What we offer and what it costs", "actions": [{"label": "New service", "to": "service-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Service",
+          "search": true,
+          "empty": "No services yet. Add the first one."
+        }}
+      ]},
+      {"id": "service-new", "surface": "salon", "path": "/salon/services/new", "title": "New service", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "salon-services", "label": "Services and prices"}, "lead": "Add something owners can book"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Service",
+          "mode": "create",
+          "fields": ["name", "description", "price", "durationMinutes", "active"],
+          "onSuccess": {"page": "salon-services"}
+        }}
+      ]},
+      {"id": "service-edit", "surface": "salon", "path": "/salon/services/[id]/edit", "title": "Edit service", "roles": "MANAGER", "layout": "narrow", "load": {"r": {"entity": "Service", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "salon-services", "label": "Services and prices"}, "lead": "Change a service or its price"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Service",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["name", "description", "price", "durationMinutes", "active"],
+          "onSuccess": {"page": "salon-services"}
+        }}
+      ]},
+      {"id": "salon-stylists", "surface": "salon", "path": "/salon/groomers", "title": "Groomers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The team who groom", "actions": [{"label": "New stylist", "to": "stylist-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Stylist",
+          "search": true,
+          "rowLink": {"page": "stylist-record"},
+          "empty": "No groomers added yet."
+        }}
+      ]},
+      {"id": "stylist-new", "surface": "salon", "path": "/salon/groomers/new", "title": "Add groomer", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "salon-stylists", "label": "Groomers"}, "lead": "Add someone to the team"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Stylist",
+          "mode": "create",
+          "fields": ["name", "email", "specialties"],
+          "onSuccess": {"page": "salon-stylists"}
+        }}
+      ]},
+      {"id": "stylist-edit", "surface": "salon", "path": "/salon/groomers/[id]/edit", "title": "Edit groomer", "roles": "MANAGER", "layout": "narrow", "load": {"r": {"entity": "Stylist", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "salon-stylists", "label": "Groomers"}, "lead": "Update a team member"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Stylist",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["name", "email", "specialties"],
+          "onSuccess": {"page": "salon-stylists"}
+        }}
+      ]},
+      {"id": "stylist-record", "surface": "salon", "path": "/salon/groomers/[id]", "title": "Groomer", "layout": "wide", "load": {"r": {"entity": "Stylist", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "salon-stylists", "label": "Groomers"}, "title": "{$page.r.name}", "lead": "A groomer and their work", "actions": [
+            {"label": "Edit", "to": {"page": "stylist-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "takings", "surface": "salon", "path": "/salon/takings", "title": "Grooms and takings", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Takings", "title": "Grooms and takings", "lead": "What collected grooms have brought in, week by week and service by service."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Taken from collected grooms, last 30 days", "entity": "Appointment", "metric": "sum.price", "state": ["COLLECTED"], "period": "30d", "format": "money", "compare": true},
+          {"label": "Grooms collected", "entity": "Appointment", "state": ["COLLECTED"], "period": "30d"},
+          {"label": "Ready, waiting for pickup", "entity": "Appointment", "state": ["READY"], "to": {"page": "salon-appointments"}}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Takings by week"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "How many grooms were collected and what they took each week."},
+          {"el": "chart", "source": {"entity": "Appointment", "filter": {"state": ["COLLECTED"]}, "limit": 100}, "field": "price", "date": "collectedAt", "by": "week", "periods": 12, "format": "money", "title": "Takings per week", "mark": "column", "compare": true}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Takings by service"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "Which services bring in the most collected grooms and money."},
+          {"el": "chart", "type": "bars", "group": "service", "source": {"entity": "Appointment", "filter": {"state": ["COLLECTED"]}, "limit": 100}, "field": "price", "format": "money", "title": "Takings by service"},
+          {"el": "a", "class": "inline-block mt-4 underline", "to": "salon-services", "text": "Check services and prices"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Collected grooms"},
+          {"el": "p", "class": "@mutedNote mb-4", "text": "The individual grooms behind the totals, most recently collected first."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Appointment", "filter": {"state": ["COLLECTED"]}, "sort": "collectedAt:desc", "limit": 50},
+            "as": "a",
+            "columns": [
+              {"label": "Ticket", "value": "{$a.reference}"},
+              {"label": "Dog", "value": "{$a.dog.name}"},
+              {"label": "Service", "value": "{$a.service.name}", "hide": "sm"},
+              {"label": "Groomer", "value": "{$a.stylist.name}", "hide": "md"},
+              {"label": "Collected", "value": "{datetime:$a.collectedAt}", "hide": "sm"},
+              {"label": "Price", "value": "{money:$a.price}", "align": "end"}
+            ],
+            "to": {"page": "salon-appointment", "params": {"id": "$a.id"}},
+            "empty": "No grooms have been collected yet. Mark a ready groom as collected and it shows here.",
+            "caption": "Collected grooms"
+          },
+          {"el": "a", "class": "inline-block mt-4 underline", "to": "salon-appointments", "text": "See every appointment"}
+        ]}
+      ]},
+      {"id": "salon-people", "surface": "salon", "path": "/salon/people", "title": "People", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Team", "title": "People", "lead": "Who on the team has an account, and who is still to be invited.", "actions": [{"label": "Add a groomer", "to": "stylist-new", "icon": "Scissors"}]},
+        {"el": "section", "class": "grid gap-4", "children": [
+          {"el": "h2", "class": "text-xl font-medium", "text": "Team accounts"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Stylist", "sort": "name:asc", "limit": 100},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "Scissors", "title": "No groomers yet", "text": "Add the first groomer to the team.", "action": {"label": "Add a groomer", "to": "stylist-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "class": "font-medium underline", "to": {"page": "stylist-record", "params": {"id": "$s.id"}}, "text": "{$s.name}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{$s.email}"}
+                ]},
+                {"el": "p", "class": "@mutedNote", "text": "{$s.specialties}"}
+              ]}
+            ]
+          },
+          {"el": "a", "class": "underline text-sm", "to": "salon-stylists", "text": "See the full groomer list"}
+        ]},
+        {"el": "use", "view": "perforation"},
+        {"el": "section", "class": "grid gap-4 mt-8", "children": [
+          {"el": "h2", "class": "text-xl font-medium", "text": "Invite a groomer"},
+          {"el": "p", "class": "@mutedNote", "text": "Invite a groomer by email, then manage pending invitations and accounts below."},
+          {"el": "userAdmin"}
+        ]}
+      ]},
+      {"id": "salon-profile", "surface": "salon", "path": "/salon/profile", "title": "Your account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Salon team", "title": "Your account", "lead": "Check the account you are signed in with and change your sign-in details."},
+        {"el": "use", "view": "perforation"},
+        {"el": "section", "class": "space-y-3", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Your account"},
+          {"el": "p", "class": "@mutedNote", "text": "Your name and email are what the salon team sees."},
+          {"el": "accountSettings", "sections": ["profile"], "variant": "stacked"}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-3", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Password"},
+          {"el": "p", "class": "@mutedNote", "text": "Change your password. Other devices are signed out when you do."},
+          {"el": "accountSettings", "sections": ["security"], "variant": "stacked"}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-3", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Two-step sign-in"},
+          {"el": "p", "class": "@mutedNote", "text": "Turn two-step sign-in on or off to protect your account. You set it up with an authenticator app and keep your recovery codes safe."}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-3", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Where you're signed in"},
+          {"el": "p", "class": "@mutedNote", "text": "Review active sessions and sign out of devices you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "salon-inbox", "surface": "salon", "path": "/salon/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "claimTicket": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 24, "width": 80, "height": 48, "rx": 6, "fill": "card", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 62, "y1": 24, "x2": 62, "y2": 72, "stroke": "foreground", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "circle", "cx": 62, "cy": 24, "r": 5, "fill": "background", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 62, "cy": 72, "r": 5, "fill": "background", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 18, "y1": 40, "x2": 50, "y2": 40, "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 18, "y1": 54, "x2": 42, "y2": 54, "stroke": "muted", "strokeWidth": 4, "round": true}
+        ]}
+      ],
+      "perforation": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 6, "y1": 48, "x2": 90, "y2": 48, "stroke": "border", "strokeWidth": 3, "strokeDasharray": "6 6", "round": true},
+          {"kind": "circle", "cx": 6, "cy": 48, "r": 5, "fill": "primary"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-2xl px-5 py-20 sm:px-8", "children": [
+        {"el": "p", "class": "@mutedNote", "text": "Ticket not found"},
+        {"el": "h1", "class": "@tightHeadline mt-3", "text": "We can't find that page"},
+        {"el": "p", "class": "@mutedNote mt-4", "text": "The link may be old, or the page has moved. Head back to sign in and pick up from there."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "a", "to": "sign-in", "class": "@bigAction inline-block", "text": "Back to sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

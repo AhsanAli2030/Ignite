@@ -140,6 +140,9 @@
 }
 .s-lw__device[data-shown] > iframe { opacity: 1; }
 .s-lw[data-state="asleep"] .s-lw__device > iframe { opacity: .25; filter: saturate(.4); }
+/* (asleep, the app's frame is gone from under the frost: the screen is the window's own ground, a calm panel in either theme, never the app's light ground
+   frosted to a muddy grey) */
+.s-lw[data-state="asleep"] .s-lw__body > .s-lw__device { background: var(--surface); }
 
 /* the frosted cover while a page opens (a short wait before it shows: a page already there never blinks) */
 .s-lw__cover, .s-lw__sleep {
@@ -195,6 +198,13 @@
 .s-lw__sketch-body > i:nth-child(3) { width: 64%; }
 .s-lw__sketch-body > i:nth-child(4) { width: 72%; }
 @keyframes s-lw-glow { from { opacity: .35; transform: translate(-8%, 6%); } to { opacity: .9; transform: translate(8%, -4%); } }
+/* a slim window (a column beside the conversation, a phone): its words alone, smaller, so the window's foot never cuts them */
+@container lw (max-width: 420px) {
+  .s-lw__none { gap: 4px; padding: 14px 16px; }
+  .s-lw__none > .s-lw__sketch { display: none; }
+  .s-lw__none > b { margin-top: 0; font-size: 14px; line-height: 19px; }
+  .s-lw__none > span { font-size: 12px; line-height: 17px; }
+}
 
 /* ---------- the app starting: a page in grey while it compiles ---------- */
 .s-lw__skel { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: var(--surface); }

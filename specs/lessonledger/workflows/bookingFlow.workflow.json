@@ -1,0 +1,61 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Lesson booking lifecycle",
+  "subject": "Booking",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "DECLINED", "CANCELLED", "COMPLETED"],
+  "final": ["DECLINED", "CANCELLED", "COMPLETED"],
+  "transitions": [
+    {"action": "confirm", "label": "Accept", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "TUTOR|MANAGER", "effects": [
+      {"set": {"confirmedAt": "$now"}},
+      {"notify": {"to": {"roles": ["PARENT"]}, "title": "Your lesson {reference} is confirmed", "kind": "bookings"}}
+    ]},
+    {"action": "decline", "label": "Decline", "from": ["REQUESTED"], "to": "DECLINED", "roles": "TUTOR|MANAGER", "pre": {"requireNote": true}, "effects": [
+      {"set": {"declinedAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["PARENT"]}, "title": "Your lesson {reference} was declined", "kind": "bookings"}}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["REQUESTED", "CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "PARENT|MANAGER",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.parent.user": "$actor.id"}, {"$actor.role": {"in": ["MANAGER"]}}]},
+          "message": "Only the parent on this lesson booking can do this."
+        }
+      ]},
+      "effects": [
+        {"set": {"cancelledAt": "$now"}},
+        {"notify": {"to": {"roles": ["TUTOR"]}, "title": "Lesson {reference} was cancelled", "kind": "bookings"}}
+      ]
+    },
+    {"action": "complete", "label": "Mark done", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "TUTOR", "effects": [{"set": {"completedAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "writeNote",
+      "label": "Write lesson note",
+      "subject": "Booking",
+      "roles": "TUTOR",
+      "when": ["CONFIRMED", "COMPLETED"],
+      "input": {"summary": {"type": "text", "required": true, "label": "What we covered"}, "homework": {"type": "text", "label": "Homework"}, "progress": {
+        "type": "enum",
+        "values": ["NEEDS_SUPPORT", "ON_TRACK", "EXCELLENT"],
+        "required": true,
+        "label": "Progress"
+      }},
+      "steps": [
+        {
+          "create": "LessonNote",
+          "data": {"tutor": "$row.tutor", "booking": "$row.id", "summary": "$input.summary", "homework": "$input.homework", "progress": "$input.progress"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["PARENT"]}, "title": "A new note for lesson {reference}", "kind": "bookings"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

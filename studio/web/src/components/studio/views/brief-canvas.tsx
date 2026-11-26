@@ -11,13 +11,14 @@
  * understood it, a chip, its story, each as its patch lands); a later scene plays once its patch has landed (patches come in a burst: it holds still a
  * moment first), after what plays before it. While Studio reads (`reading`), the app's card says so under the person's idea, and the camera stays calm: it
  * goes only where the change playing is, staying on the last one between plays, and a change to the app's scene once the film has moved on is drawn there in
- * place (`useDirector`). At rest the camera stays where the film left it (its last scene: no flight back to the whole); a load shows the end state and
- * plays nothing. The scene the camera is on glows softly behind it (`data-there`). The world is laid out wide in every pane but a phone's (its scenes one under another, 600 wide: `narrow`): the camera flies along it.
+ * place (`useDirector`). At rest the camera stays where the film left it (its last scene: no flight back to the whole; a workflow it drew close up widens to
+ * its module's whole card, `wide`); a load shows the end state and plays nothing. The scene the camera is on glows softly behind it (`data-there`). The world is laid out wide in every pane but a phone's (its scenes one under another, 600 wide: `narrow`): the camera flies along it.
  *
  * At its foot: the film's scenes as a row of buttons (App, Roles, Modules: one not written yet is there, locked, and says so; the scene playing has
  * the live dot), and Overview (the whole, small on purpose; scrolled sideways where they do not all fit): a press flies there, until the next change plays. Then
  * Skip while the film plays (every piece drawn at once, the camera where it is), else Play the film again (from nothing, as a new project's: the canvas stays
- * drawn, its pieces hidden until their time, and the button pressed is Skip, with the keyboard's focus still on it). Beside the canvas, a line for assistive
+ * drawn, its pieces hidden until their time, the camera cutting to the app rather than flying across nothing, and the button pressed is Skip, with the
+ * keyboard's focus still on it). The canvas fades into its ground under the foot and at its sides (brief-film.css). Beside the canvas, a line for assistive
  * technology that says the scene playing (on the page whatever is drawn). The person's own pan or zoom holds the camera where they put it until they press a
  * scene: a change then plays where it is.
  * The character goes with the camera (`onShow`, components/studio/theater/show.ts): as an act begins, to the piece its first cue is on; at each cue, its spark is
@@ -101,6 +102,11 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const INSETS = { top: 32, right: 32, bottom: 64, left: 32 };
 /** A phone's: the scenes have the pane's width. */
 const PHONE_INSETS = { top: 16, right: 16, bottom: 64, left: 16 };
+/**
+ * How far the film's modules are framed (canvas.tsx `cardsFloor`; the Build view's camera keeps `CARDS_FLOOR`): far enough that the modules' region is whole in a
+ * phone's pane (600 wide and its padding in about 340 px) and in a 1100 px window's: an overview, its names still read; a workflow is framed close on its own.
+ */
+const CARDS_WHOLE = 0.5;
 /** The least frame worth keeping beside what is drawn over the canvas (the map pane's old minimum): with less, the camera frames the whole canvas and the drawer covers part of it. */
 const ROOM = 320;
 /** Whether a canvas `w` wide keeps a frame worth reading beside what covers `cover` px of it. */
@@ -153,7 +159,14 @@ export type DirectorOpts = {
    * camera rests where the film left it.
    */
   working?: boolean;
+  /**
+   * At rest a workflow framed close widens to its module's whole card, when the act that drew it went to that card (the Brief view's film: its last workflow
+   * close up leaves the card cut by the pane's edge). Without it the camera rests on exactly what the play left it on.
+   */
+  wide?: boolean;
 };
+/** A piece framed close inside a module's card: a workflow, its states and moves, the card's quick actions. */
+const CLOSE = /^(flow|state|move|flows):/;
 /** Studio counts as still writing this long after its run ends: the run's last writes land (and play) after it says it is done. */
 const WORK_TAIL = 2500;
 /** True while `on`, and `ms` after it ends. */
@@ -203,12 +216,27 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
   const aimed = useRef<CameraAim | null>(null);   // where the play sent the camera last
   const eager = useRef(!!opts.from);   // the first play starts at once: an idea-only Brief's app plays as Studio reads
 
+  // the module's card the act playing last sent the camera to (`lane:<key>`, its whole card): a workflow of it framed close rests on the card
+  const card = useRef<string | null>(null);
+
   const give = (s: Stage) => { shownRef.current = s; setShown(s); };
   // (an act's closing 'fit' never takes the camera off the change it is on: the whole world's frame starts at Step 1, and a flight there and back read as
   // the camera wandering. The camera goes only where a change is; at rest it stays where the film left it, `toRest`)
-  const point = (a: CameraAim) => { if (a === 'fit' && aimed.current) return; aimed.current = a; setAim(a); };
-  /** At rest: the camera stays where the play left it (`rest`, what `fit` frames then). */
-  const toRest = () => { if (aimed.current) setRest(aimed.current); setAim('fit'); };
+  const point = (a: CameraAim) => {
+    if (a === 'fit' && aimed.current) return;
+    aimed.current = a;
+    if (a !== 'fit') card.current = 'key' in a && /^(lane|module):/.test(a.key) ? `lane:${a.key.slice(a.key.indexOf(':') + 1)}` : 'key' in a && CLOSE.test(a.key) ? card.current : null;
+    setAim(a);
+  };
+  /**
+   * At rest: the camera stays where the play left it (`rest`, what `fit` frames then), in the same scene. A workflow framed close (its card cut by the pane's
+   * edge, the people who work in it and its quick actions out of sight) widens to its module's whole card, when the act that drew it went to that card.
+   */
+  const toRest = () => {
+    const a = aimed.current;
+    if (a) setRest(latest.current.opts.wide && a !== 'fit' && 'key' in a && CLOSE.test(a.key) && card.current ? { key: card.current } : a);
+    setAim('fit');
+  };
   const play = useCallback(async () => {
     const { target: next, reduced: still_, paused: p } = latest.current;
     if (busy.current || p || next === played.current) return;
@@ -227,6 +255,7 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
     const now = () => latest.current.opts.now?.() ?? performance.now();
     const show = (k: string | null, spark: boolean, words?: string) => latest.current.opts.onShow?.(k, spark, words);
     for (const act of still_ ? still(acts) : acts) {
+      card.current = null;   // (a card is the one its own act goes to: a later act about one workflow keeps to that workflow)
       // what the act times is hidden until its world is on the canvas, then drawn in on its own clock
       setReveal(Object.fromEntries(Object.keys(act.reveal).map((k) => [k, Number.POSITIVE_INFINITY])));
       const reshaped = reshapes(shownRef.current, act.stage, latest.current.detail);
@@ -317,6 +346,7 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
     busy.current = false;
     landed.current = null;
     aimed.current = null;
+    card.current = null;
     const from = filmless(latest.current.target);
     played.current = from;
     give(from);
@@ -331,7 +361,11 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
   // (played once the render that let the last film go is on the page)
   useEffect(() => { if (again) void play(); }, [again, play]);
 
-  return { shown, aim, rest, reveal, playing, scene, adopt, skip, replay, active: () => busy.current, onApply: (at: number, keys: string[]) => landed.current?.(at, keys) };
+  return {
+    shown, aim, rest, reveal, playing, scene, adopt, skip, replay, active: () => busy.current,
+    /** A world is on the canvas: the act waiting for it (if one is) starts. Says whether one was. */
+    onApply: (at: number, keys: string[]) => { const f = landed.current; f?.(at, keys); return !!f; },
+  };
 }
 
 /** Where the camera is aimed, in a word (`fit`, `region:data`, `flow:appointmentFlow`, `data:Appointment`): the checks read it (`data-aim`, on the Build view's canvas too). */
@@ -423,10 +457,18 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   // was picked leaves the Brief with what it showed: its pieces are real now, and nothing is played again; the world makes room for them where they belong
   const [after, setAfter] = useState(false);
   const was = useRef(!!preview);
+  // a film played again from nothing has nothing drawn to fly over: the camera cuts to its first scene (no long flight across an empty canvas before the film
+  // starts) until the first act's world is on the canvas, and at most `LAND_MS`
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    if (!cut) return;
+    const t = setTimeout(() => setCut(false), LAND_MS);
+    return () => clearTimeout(t);
+  }, [cut]);
   const held = useRef(false);   // the person holds the camera (`taken`, below): the character does not go where it does not fly
   // a Brief that is only its idea (a new project): its app plays at once, from a canvas with nothing on it
   const [from] = useState(() => (ideaOnly(real) ? filmless(real) : undefined));
-  const director = useDirector(real, detail, reduced, !!preview, { onShow: (k, spark, words) => { if (spark || !k || !held.current) onShow?.(k, spark, words); }, from, working: reading });
+  const director = useDirector(real, detail, reduced, !!preview, { onShow: (k, spark, words) => { if (spark || !k || !held.current) onShow?.(k, spark, words); }, from, working: reading, wide: true });
   const { shown, aim, rest, reveal, playing, scene, adopt, onApply } = director;
   useEffect(() => {
     const ended = was.current && !preview;
@@ -493,7 +535,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
     piece: (k) => box.current?.querySelector<HTMLElement>(`${sel(k)}:not(g)`) ?? null,
     light: (keys) => setLit((was) => (was.join(' ') === keys.join(' ') ? was : keys)),
     heat: (k, on) => setHot((was) => (on ? (was.includes(k) ? was : [...was, k]) : was.filter((x) => x !== k))),
-    replay: () => { setTaken(false); setPicked(null); dir.current.replay(); },
+    replay: () => { setTaken(false); setPicked(null); setCut(true); dir.current.replay(); },
     playing: () => dir.current.active(),
   }), []);
 
@@ -549,10 +591,13 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
       >
         <style>{css}</style>
         <Canvas
-          input={input} detail={detail} reveal={reveal} camera={camera} rest={rest} keep follow={!taken} onTakeOver={() => setTaken(true)} insets={narrow ? PHONE_INSETS : INSETS} live={live} reduced={reduced} still={!!preview || after}
+          input={input} detail={detail} reveal={reveal} camera={camera} rest={rest} keep follow={!taken} onTakeOver={() => setTaken(true)} insets={narrow ? PHONE_INSETS : INSETS} live={live} reduced={reduced} still={!!preview || after} cut={cut}
+          // (a module's card, and the modules whole, framed down to `CARDS_WHOLE`: in a narrow pane its right column, the people and the quick actions, stays in view)
+          cardsFloor={CARDS_WHOLE}
           clear={clear}
           // the real world back: held a frame or two longer, so its camera cuts to it rather than flying
-          onApply={(at, keys) => { if (after && !preview) requestAnimationFrame(() => requestAnimationFrame(() => setAfter(false))); onApply(at, keys); }} overlay={overlay} onPress={(k) => onPress(k)}
+          // (and a film played again from nothing: once its first act has its world, the camera flies again)
+          onApply={(at, keys) => { if (after && !preview) requestAnimationFrame(() => requestAnimationFrame(() => setAfter(false))); if (onApply(at, keys) && cut) requestAnimationFrame(() => setCut(false)); }} overlay={overlay} onPress={(k) => onPress(k)}
         />
         {/* the foot (brief-film.css): the scenes, then Skip while the film plays or Play the film again at rest */}
         <div ref={feet} className="s-brief-canvas__foot">
@@ -567,7 +612,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
               ref={filmBtn} type="button" className="k-btn k-btn--secondary k-btn--sm s-brief-canvas__film" aria-label={film === 'again' ? 'Play the film again' : undefined}
               // (taken out of the page with the focus, a button may say it lost it: the focus is still its to give)
               onFocus={() => { filmFocus.current = true; }} onBlur={(e) => { if (e.currentTarget.isConnected) filmFocus.current = false; }}
-              onClick={film === 'skip' ? () => director.skip() : () => { setTaken(false); setPicked(null); director.replay(); }}
+              onClick={film === 'skip' ? () => director.skip() : () => { setTaken(false); setPicked(null); setCut(true); director.replay(); }}
             >
               <span className="k-btn__label">
                 {film === 'skip' ? <><Icon name="arrow-right" size="sm" />Skip</> : <><Icon name="arrow-counter-clockwise" size="sm" /><span className="s-brief-canvas__film-words">Play the film again</span></>}

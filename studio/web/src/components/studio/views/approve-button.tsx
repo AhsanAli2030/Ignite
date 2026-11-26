@@ -6,9 +6,10 @@
  * waits for its answers, Studio writes, a change asked for is being made, or a new look is being made: the server would refuse it then. Pressed (or ⌘↵ from
  * anywhere on the page) it approves the brief and the build takes the screen (`enterBuild`: the Build view at once, the conversation sliding away as the canvas
  * widens); its words turn to a check and "Approved" meanwhile. A refusal says why in a toast (`approveFailed`: a 409 says the brief moved on, or that Studio is
- * reading) and the button is the person's again.
+ * reading) and the button is the person's again. When the plan becomes ready while the person is on the page, the button arrives rather than appearing:
+ * it grows in, the head's other buttons making room, and a soft ring goes out from it once (`data-arrive`, brief-view.css; a fade under reduced motion).
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Kbds } from '@/components/kiln/kbd';
 import { toast } from '@/components/kiln/toast';
@@ -20,6 +21,9 @@ import { useApproveBrief, useJobs } from '@/lib/studio/api';
 import { lookAgainOf } from '@/lib/studio/brief-prep';
 import { approveFailed } from '@/lib/studio/failure';
 
+/** How long the button's arrival lasts (its growth, then its ring: brief-view.css). */
+const ARRIVE_MS = 1800;
+
 export function ApproveButton({ slug }: { slug: string }) {
   const { project: p, enterBuild } = useWorkspace();
   const { batch } = useInterview();
@@ -29,6 +33,16 @@ export function ApproveButton({ slug }: { slug: string }) {
   // (approved, it says so until the Build view takes its place: the project is seeded as approved a moment before the view changes)
   const shown = !!p && p.kind === 'APP' && (busy || (p.status === 'DRAFTING' && p.briefReady && !p.briefApproved));
   const held = approveHold(batch, lookAgainOf(jobs));
+  // the plan became ready while the person is here: the button arrives (`data-arrive`, brief-view.css: it grows in, its neighbours making room, then a soft
+  // ring goes out from it once). A page that opens with it there shows it at once
+  const [was, setWas] = useState(shown);
+  const [arrive, setArrive] = useState(false);
+  if (shown !== was) { setWas(shown); setArrive(shown); }
+  useEffect(() => {
+    if (!arrive) return;
+    const t = setTimeout(() => setArrive(false), ARRIVE_MS);
+    return () => clearTimeout(t);
+  }, [arrive]);
   const go = () => {
     if (!shown || held || busy) return;
     approve.mutate(undefined, { onSuccess: (r) => enterBuild({ job: r.job, project: { briefApproved: true, status: 'SPECCING' } }), onError: (e) => toast.error(approveFailed(e)) });
@@ -49,7 +63,7 @@ export function ApproveButton({ slug }: { slug: string }) {
   return (
     <button
       type="button" className="k-btn k-btn--primary k-btn--sm s-brief-approve" aria-disabled={held || busy ? true : undefined} aria-busy={approve.isPending || undefined}
-      data-held={held ? '' : undefined} {...tip(held)} onClick={go}
+      data-held={held ? '' : undefined} data-arrive={arrive ? '' : undefined} {...tip(held)} onClick={go}
     >
       <span className="k-btn__label">
         {busy ? <><Icon name="check" size="sm" />Approved</> : <>Approve and build{!held && <> <Kbds keys={['⌘', '↵']} hint /></>}</>}

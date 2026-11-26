@@ -1,0 +1,22 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookAppointment",
+    "label": "Book an appointment",
+    "roles": "PATIENT",
+    "input": {
+      "clinician": {"type": "ref", "entity": "Clinician", "required": true, "label": "Clinician"},
+      "startsAt": {"type": "datetime", "required": true, "label": "When"},
+      "visitType": {"type": "enum", "values": ["FIRST_VISIT", "CHECK_UP", "FOLLOW_UP", "URGENT"], "required": true, "label": "Visit type"},
+      "reason": {"type": "text", "label": "Reason"}
+    },
+    "steps": [
+      {
+        "create": "Appointment",
+        "data": {"reason": "$input.reason", "patient": "$actor.patientProfile.id", "startsAt": "$input.startsAt", "clinician": "$input.clinician", "visitType": "$input.visitType"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "New appointment booked", "kind": "appointments"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

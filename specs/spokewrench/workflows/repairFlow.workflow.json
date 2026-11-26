@@ -1,0 +1,86 @@
+{
+  "kind": "stateMachine",
+  "name": "repairFlow",
+  "label": "Repair lifecycle",
+  "subject": "Repair",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "QUOTED", "APPROVED", "IN_REPAIR", "READY", "COLLECTED", "CANCELLED"],
+  "final": ["COLLECTED", "CANCELLED"],
+  "transitions": [
+    {"action": "sendQuote", "label": "Send quote", "from": ["BOOKED"], "to": "QUOTED", "roles": "FRONT_COUNTER", "input": {"quote": {"type": "money", "required": true, "label": "Quote"}}, "effects": [
+      {"set": {"quotedAt": "$now"}},
+      {"set": {"quote": "$input.quote"}},
+      {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your quote for {service} is ready", "kind": "repairs"}}
+    ]},
+    {
+      "action": "approve",
+      "label": "Approve quote",
+      "from": ["QUOTED"],
+      "to": "APPROVED",
+      "roles": "CUSTOMER|FRONT_COUNTER",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["FRONT_COUNTER"]}}]},
+          "message": "Only the customer on this repair can do this."
+        }
+      ]},
+      "effects": [
+        {"set": {"approvedAt": "$now"}},
+        {"notify": {"to": {"roles": ["FRONT_COUNTER"]}, "title": "Quote approved for {service}", "kind": "repairs"}}
+      ]
+    },
+    {
+      "action": "decline",
+      "label": "Decline quote",
+      "from": ["QUOTED"],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|FRONT_COUNTER",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["FRONT_COUNTER"]}}]},
+          "message": "Only the customer on this repair can do this."
+        }
+      ]},
+      "effects": [{"set": {"cancelledAt": "$now"}}],
+      "ui": {"confirm": "Decline this quote and cancel the repair?"}
+    },
+    {"action": "startWork", "label": "Start repair", "from": ["APPROVED"], "to": "IN_REPAIR", "roles": "MECHANIC|FRONT_COUNTER", "effects": [{"set": {"inRepairAt": "$now"}}]},
+    {"action": "markReady", "label": "Mark ready", "from": ["IN_REPAIR"], "to": "READY", "roles": "MECHANIC|FRONT_COUNTER", "effects": [
+      {"set": {"readyAt": "$now"}},
+      {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your bike is ready to collect", "kind": "repairs"}}
+    ]},
+    {"action": "collect", "label": "Hand over bike", "from": ["READY"], "to": "COLLECTED", "roles": "FRONT_COUNTER", "pre": {"exists": [{"entity": "Payment", "where": {"repair": "$row.id"}, "message": "Add payments first."}]}, "effects": [
+      {"set": {"collectedAt": "$now"}}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|FRONT_COUNTER",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["FRONT_COUNTER"]}}]},
+          "message": "Only the customer on this repair can do this."
+        }
+      ]},
+      "effects": [{"set": {"cancelledAt": "$now"}}],
+      "ui": {"confirm": "Cancel this booking?"}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "takePayment",
+      "label": "Take payment",
+      "subject": "Repair",
+      "roles": "FRONT_COUNTER",
+      "when": ["READY"],
+      "input": {"method": {"type": "enum", "values": ["CARD", "CASH"], "required": true, "label": "Method"}},
+      "steps": [
+        {"create": "Payment", "data": {"amount": "$row.quote", "method": "$input.method", "repair": "$row.id"}, "as": "made"}
+      ],
+      "returns": {"id": "$made.id"},
+      "ui": {"successToast": "Payment recorded"}
+    }
+  ]
+}

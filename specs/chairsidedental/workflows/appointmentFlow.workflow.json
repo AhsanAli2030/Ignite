@@ -1,0 +1,39 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment lifecycle",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "confirm", "label": "Confirm", "from": ["BOOKED"], "to": "CONFIRMED", "roles": "RECEPTIONIST", "effects": [
+      {"set": {"confirmedAt": "$now"}},
+      {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Your appointment is confirmed", "kind": "appointments"}}
+    ]},
+    {"action": "complete", "label": "Complete visit", "from": ["BOOKED", "CONFIRMED"], "to": "COMPLETED", "roles": "DENTIST", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "cancel", "label": "Cancel", "from": ["BOOKED", "CONFIRMED"], "to": "CANCELLED", "roles": "RECEPTIONIST|DENTIST", "pre": {"requireNote": true}, "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Your appointment was cancelled", "kind": "appointments"}}
+    ]},
+    {"action": "missed", "label": "Mark missed", "from": ["BOOKED", "CONFIRMED"], "to": "NO_SHOW", "roles": "RECEPTIONIST|DENTIST", "effects": [{"set": {"noShowAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "sendReminder",
+      "label": "Send reminder",
+      "subject": "Appointment",
+      "roles": "RECEPTIONIST",
+      "when": ["BOOKED", "CONFIRMED"],
+      "steps": [
+        {"set": {"reminderSentAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["PATIENT"]},
+          "title": "Reminder: your dental visit on {startsAt}",
+          "kind": "appointments"
+        }}
+      ],
+      "ui": {"successToast": "Reminder sent"}
+    }
+  ]
+}

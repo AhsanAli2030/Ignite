@@ -9,9 +9,24 @@
 .s-brief-split > * { min-height: 0; min-width: 0; }
 .s-brief-map { display: grid; }   /* the map fills its pane */
 .s-brief-empty { align-self: center; justify-self: center; margin: 0; padding: 0 24px; font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
-.s-brief-state { flex: 1; min-width: 0; display: flex; align-items: center; }   /* the count, "Ready to build" or "approved": one at a time, left of the head */
-.s-brief-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); }
+.s-brief-state { flex: 1; min-width: 0; display: flex; align-items: center; }   /* the count, "Ready to approve" (a website's "Ready to build") or "approved": one at a time, left of the head */
+.s-brief-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); white-space: nowrap; }
 .s-brief-seg { flex: none; }
+/* the plan became ready while the person is here (approve-button.tsx `data-arrive`): Approve and build grows in from nothing (the head's other buttons slide
+   over to make room, not jump), then a soft ring of its own colour goes out from it once; "Ready to approve" fades in beside it. Reduced motion: both fade */
+.s-brief-approve[data-arrive] { overflow: hidden; white-space: nowrap; animation: s-approve-grow 520ms var(--ease-out) backwards, s-approve-ring 1100ms var(--ease-out) 600ms; }
+@keyframes s-approve-grow { from { max-width: 0; padding-inline: 0; margin-left: calc(-1 * var(--space-3)); opacity: 0; } to { max-width: 140px; opacity: 1; } }
+@keyframes s-approve-ring { from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 40%, transparent); } to { box-shadow: 0 0 0 10px transparent; } }
+.s-brief-panel:has(.s-brief-approve[data-arrive]) .s-brief-ready { animation: s-ready-in 420ms var(--ease-out) 160ms backwards; }
+@keyframes s-ready-in { from { opacity: 0; translate: -6px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .s-brief-approve[data-arrive], .s-brief-panel:has(.s-brief-approve[data-arrive]) .s-brief-ready { animation: s-ready-fade 240ms ease backwards; }
+}
+@keyframes s-ready-fade { from { opacity: 0; } }
+/* a narrow panel (a phone, a squeezed pane) keeps its head to one row, Approve and build whole: the Follow switch is named by its tooltip (as the Build head's
+   is), then "Ready to approve" gives its room to Approve and build, which says the same (the panel is Kiln's size container, `k-briefpanel`) */
+@container (max-width: 520px) { .s-brief-panel .s-follow__label { display: none; } }
+@container (max-width: 440px) { .s-brief-panel:has(.s-brief-approve) .s-brief-ready { display: none; } }
 
 /* an app's map: the one canvas (brief-canvas.tsx) fills its pane; the marks on its pieces are rules of its own <style> */
 .s-brief-canvas { position: relative; min-width: 0; min-height: 0; }

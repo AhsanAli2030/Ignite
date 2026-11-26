@@ -251,11 +251,12 @@ function appliedTo(brief: Brief, e: Parameters<typeof patchOfEvent>[0]): Brief {
 const NAME_MS = 600;
 
 /**
- * The page's own run, read to its end even when its stream is cut under the page (a proxy, a laptop that slept): the server's run goes on, and its own stream
- * (`followInterview`) says everything from the start, so it is read on from where this one stopped (as interview.tsx's own `resumed` does). When that stream has
- * nothing more, cannot be had, or is another run, the cut is the run's.
+ * A run read to its end even when its stream is cut under the page (a proxy, a laptop that slept): the page's own, or one it follows. The server's run goes on,
+ * and its own stream (`followInterview`) says everything from the start, so it is read on from where this one stopped (as interview.tsx's own `resumed` does):
+ * nothing already read comes again, so the round's questions arriving in the box are not taken away and written in again. When that stream has nothing more,
+ * cannot be had, or is another run, the cut is the run's. `signal`: the page left, and nothing is followed again.
  */
-async function* resumed(slug: string, own: AsyncGenerator<InterviewEvent>): AsyncGenerator<InterviewEvent> {
+async function* resumed(slug: string, own: AsyncGenerator<InterviewEvent>, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
   const had: string[] = [];
   try {
     for await (const e of own) { had.push(JSON.stringify(e)); yield e; }
@@ -264,10 +265,11 @@ async function* resumed(slug: string, own: AsyncGenerator<InterviewEvent>): Asyn
     if (!(e instanceof StreamDropped)) throw e;
   }
   for (let tries = 0; ; tries++) {
+    if (signal?.aborted) throw new StreamDropped();
     const before = had.length;
     let at = 0, over = false, other = false;
     try {
-      for await (const e of followInterview(slug)) {
+      for await (const e of followInterview(slug, signal)) {
         const said = JSON.stringify(e);
         if (at < had.length) { if (said !== had[at]) { other = true; break; } }
         else { had.push(said); yield e; }
@@ -558,7 +560,8 @@ export function useBatchHost(slug: string, p: Project | undefined, giveBack: (te
     if (ctl.signal.aborted || inRun.current) { tried.current = false; return; }
     const at = interviewStateOf(qc.getQueryData<Message[]>(keys.messages(slug)) ?? [], true);
     if (at === 'asking' || at === 'done') return;   // delivered: what is left of the run is its tail
-    await readRun(followInterview(slug, ctl.signal), { kind: at === 'working' ? 'answers' : 'read', you: '' });
+    // (read on through a cut, as a run of the page's own is: the questions in the box stay, and the line of steps does not go back)
+    await readRun(resumed(slug, followInterview(slug, ctl.signal), ctl.signal), { kind: at === 'working' ? 'answers' : 'read', you: '' });
   };
   useEffect(() => {
     if (away && messages && !tried.current) void follow();

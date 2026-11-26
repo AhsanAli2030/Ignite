@@ -1,0 +1,1321 @@
+{
+  "version": 2,
+  "app": {"name": "lessonledger", "title": "Lesson Ledger", "description": "A tutoring centre app where parents book weekly lessons for their child, tutors keep a timetable and write lesson notes, and the manager runs tutors and subjects.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5874, "apiPort": 5875}},
+  "backend": {
+    "roles": [
+      {"name": "PARENT", "label": "Parent", "staff": false, "description": "Books weekly lessons for their child and reads the lesson notes."},
+      {"name": "TUTOR", "label": "Tutor", "staff": true, "description": "Sees their timetable and writes a short note after each lesson."},
+      {"name": "MANAGER", "label": "Centre manager", "staff": true, "description": "Adds tutors and subjects and sees who is booked this week."}
+    ],
+    "scopes": [
+      {"role": "PARENT", "principal": "ParentProfile", "userField": "user", "entities": [
+        {"entity": "Student", "via": "parent"},
+        {"entity": "Booking", "via": "parent"},
+        {"entity": "LessonNote", "through": "booking"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "ParentProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "TUTOR|MANAGER|PARENT", "detail": "TUTOR|MANAGER|PARENT", "create": "TUTOR|MANAGER", "update": "TUTOR|MANAGER|PARENT", "delete": "TUTOR|MANAGER"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone", "user"], "search": ["fullName", "email"]},
+        "detail": {"include": {"children": ["name", "yearGroup"], "bookings": ["reference", "startsAt", "state"]}}
+      },
+      {
+        "model": "Student",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "parent": {"relation": "ParentProfile", "onDelete": "Restrict", "inverse": "children"}, "name": "string", "yearGroup": "int", "needs": "text?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "STU-", "pad": 5, "start": 1},
+        "api": {"list": "TUTOR|MANAGER|PARENT", "detail": "TUTOR|MANAGER|PARENT", "create": "PARENT", "update": "PARENT", "delete": "PARENT"},
+        "ui": {"list": ["name", "yearGroup", "parent"], "form": ["parent", "name", "yearGroup", "needs"], "search": ["name"]},
+        "detail": {"include": {"bookings": ["reference", "startsAt", "subject", "state"]}}
+      },
+      {
+        "model": "Subject",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "level": {"values": ["PRIMARY", "KS3", "GCSE", "A_LEVEL"]}, "description": "text?"},
+        "api": {"list": "TUTOR|MANAGER|PARENT", "detail": "TUTOR|MANAGER|PARENT", "create": "TUTOR|MANAGER", "update": "TUTOR|MANAGER", "delete": "TUTOR|MANAGER"},
+        "ui": {"list": ["name", "level"], "form": ["name", "level", "description"], "search": ["name"], "filters": {"levelFilter": {"field": "level", "op": "in"}}}
+      },
+      {
+        "model": "TutorProfile",
+        "label": ["fullName"],
+        "fields": {"fullName": "string", "email": "email!unique", "bio": "text?", "photo": "image?", "lastBookingAt": "datetime?"},
+        "system": ["lastBookingAt"],
+        "api": {"list": "TUTOR|MANAGER|PARENT", "detail": "TUTOR|MANAGER|PARENT", "create": "TUTOR|MANAGER", "update": "TUTOR|MANAGER", "delete": "TUTOR|MANAGER"},
+        "ui": {"list": ["photo", "fullName", "email"], "form": ["fullName", "email", "bio", "photo"], "search": ["fullName", "email"]},
+        "detail": {"include": {"subjects": ["subject", "note"], "bookings": ["reference", "startsAt", "state"]}}
+      },
+      {
+        "model": "TutorSubject",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "tutor": {"relation": "TutorProfile", "onDelete": "Cascade", "inverse": "subjects"}, "subject": {"relation": "Subject", "onDelete": "Restrict", "inverse": "tutors"}, "note": "string?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "TS-", "pad": 5, "start": 1},
+        "unique": [["tutor", "subject"]],
+        "api": {"list": "TUTOR|MANAGER", "detail": "TUTOR|MANAGER", "create": "TUTOR|MANAGER", "update": "TUTOR|MANAGER", "delete": "TUTOR|MANAGER"},
+        "ui": {"list": ["tutor", "subject", "note"], "form": ["tutor", "subject", "note"], "search": ["note"]}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "parent": {"relation": "ParentProfile", "onDelete": "Restrict", "inverse": "bookings"},
+          "student": {"relation": "Student", "onDelete": "Restrict", "inverse": "bookings"},
+          "subject": {"relation": "Subject", "onDelete": "Restrict", "inverse": "bookings"},
+          "tutor": {"relation": "TutorProfile", "onDelete": "Restrict", "inverse": "bookings"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=60",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "repeat": "recurrence?",
+          "declineReason": "string?",
+          "confirmedAt": "datetime?",
+          "declinedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "completedAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "declineReason", "confirmedAt", "declinedAt", "cancelledAt", "completedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "LSN-", "pad": 5, "start": 1},
+        "api": {"list": "TUTOR|MANAGER|PARENT", "detail": "TUTOR|MANAGER|PARENT", "create": "PARENT", "update": "PARENT", "delete": "PARENT"},
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["CONFIRMED"]}, "then": [
+              {"update": "TutorProfile", "where": {"id": "$row.tutor"}, "set": {"lastBookingAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Booking",
+                "where": {"tutor": "$row.tutor", "id": {"ne": "$row.id"}, "state": ["CONFIRMED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "The tutor already has a lesson then.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["CONFIRMED"]}, "then": [
+              {"update": "TutorProfile", "where": {"id": "$row.tutor"}, "set": {"lastBookingAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "Booking",
+                "where": {"tutor": "$row.tutor", "id": {"ne": "$row.id"}, "state": ["CONFIRMED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "The tutor already has a lesson then.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {
+          "list": ["reference", "student", "subject", "tutor", "startsAt", "state"],
+          "form": ["parent", "student", "subject", "tutor", "startsAt", "durationMinutes", "repeat"],
+          "search": ["reference"],
+          "dateField": "startsAt"
+        },
+        "detail": {"include": {"notes": ["summary", "homework", "progress"]}}
+      },
+      {
+        "model": "LessonNote",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "booking": {"relation": "Booking", "onDelete": "Restrict", "inverse": "notes"}, "tutor": {"relation": "TutorProfile", "onDelete": "Restrict", "inverse": "notes"}, "summary": "text", "homework": "text?", "progress": {"values": ["NEEDS_SUPPORT", "ON_TRACK", "EXCELLENT"]}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "NOTE-", "pad": 5, "start": 1},
+        "api": {"list": "TUTOR|MANAGER|PARENT", "detail": "TUTOR|MANAGER|PARENT", "create": "TUTOR|MANAGER", "update": "TUTOR|MANAGER", "delete": "TUTOR|MANAGER"},
+        "ui": {"list": ["reference", "booking", "tutor", "progress", "createdAt"], "form": ["booking", "tutor", "summary", "homework", "progress"], "search": ["summary"], "filters": {"progressFilter": {"field": "progress", "op": "in"}}}
+      }
+    ],
+    "auth": {"reset": true, "verify": "PARENT", "invite": {"by": "MANAGER", "roles": "TUTOR|MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "MANAGER"}
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "onest", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Lesson Ledger", "tagline": "Every lesson, written down and followed up", "logoIcon": "BookOpenCheck"},
+    "design": {
+      "colors": {"background": "#FFF6F1", "foreground": "#2A1730", "primary": "#762C8A", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F8E8EE", "mutedForeground": "#6A5568", "accent": "#A8308F", "border": "#EDD6DE", "dark": {
+        "background": "#1D1424",
+        "foreground": "#F7ECF3",
+        "primary": "#D79BEB",
+        "primaryForeground": "#26112E",
+        "card": "#291C32",
+        "muted": "#352440",
+        "mutedForeground": "#CDB5CC",
+        "accent": "#EE8BD2",
+        "border": "#4B3355"
+      }},
+      "typography": {"heading": "red-hat-display", "body": "onest", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tightHeadline": "font-bold tracking-tight text-foreground", "warmBand": "bg-muted text-foreground", "quietText": "text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "figureLine": "text-title font-bold tracking-tight text-foreground", "actionLink": "text-primary font-medium hover:underline", "softButton": "bg-muted text-foreground rounded-md font-medium", "marginEntry": "bg-card border border-border rounded-2xl shadow-lg border-l-4 border-l-primary", "ledgerSheet": "bg-card border border-border rounded-2xl shadow-xl", "ledgerRule": "border-b border-border", "tickNote": "bg-primary-soft text-primary rounded-full px-3 py-1 text-xs font-semibold", "penciledText": "text-muted-foreground text-sm"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-bold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "grid", "parts": {
+          "root": "border border-border rounded-xl bg-card",
+          "row": "border-b border-border",
+          "head": "font-bold text-foreground bg-muted"
+        }},
+        "tabs": {"variant": "vertical", "parts": {"tab": "font-medium text-muted-foreground", "panel": "text-foreground"}},
+        "calendar": {"variant": "year", "parts": {
+          "day": "rounded-md text-foreground",
+          "header": "font-bold text-foreground",
+          "heat": "bg-primary-soft"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "tile": "rounded-xl border border-border",
+          "counter": "text-muted-foreground",
+          "caption": "text-muted-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "rounded-lg bg-primary-soft text-foreground border border-border",
+          "day": "font-bold text-foreground",
+          "toolbar": "text-muted-foreground"
+        }},
+        "thread": {"variant": "lines", "parts": {"bubble": "text-foreground", "time": "text-muted-foreground"}},
+        "chart": {"variant": "bare", "parts": {"title": "font-bold text-foreground", "axis": "text-muted-foreground"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-bold tracking-tight text-primary",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "tabs", "parts": {"link": "font-semibold text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "list", "parts": {
+          "column": "rounded-xl bg-muted",
+          "columnTitle": "font-bold text-foreground",
+          "card": "rounded-lg bg-card border border-border"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary rounded-full",
+          "group": "font-bold text-foreground",
+          "milestone": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "groupLabel": "font-bold text-muted-foreground",
+          "unreadDot": "bg-primary"
+        }},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }},
+        "recurrence": {"variant": "sentence", "parts": {
+          "summary": "font-medium text-foreground",
+          "edit": "text-primary font-medium",
+          "panel": "rounded-xl bg-card border border-border"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"PARENT": "parent-home", "TUTOR": "tutor-timetable", "MANAGER": "manager-week"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-5xl grid-cols-[auto_1fr] items-center gap-6 px-6 py-3", "children": [
+              {"el": "div", "class": "border-r border-border pr-6", "children": [{"el": "brand", "variant": "stacked", "tagline": true}]},
+              {"el": "div", "class": "flex items-center justify-end", "children": [
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-muted border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto max-w-5xl px-6 py-10 text-center flex flex-col items-center gap-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "Lesson Ledger", "lines": [
+                  {"label": "Sign in", "to": "sign-in"},
+                  {"label": "Join as a parent", "to": "sign-up"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "stacked"}
+            ]}
+          ]}
+        ]
+      }},
+      "parent": {"layout": "account", "access": "PARENT", "basePath": "/lessons", "home": "parent-home", "menu": "parent", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "parent", "label": "My lessons", "children": [
+            {"el": "brand", "variant": "mark"},
+            {"el": "bell"},
+            {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+          ]}
+        ]
+      }},
+      "tutor": {"layout": "console", "access": "TUTOR", "basePath": "/tutor", "home": "tutor-timetable", "menu": "tutor", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "border-b border-border bg-background", "children": [
+              {"el": "div", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3", "children": [
+                {"el": "brand", "variant": "inline", "label": "Tutors"},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+                ]}
+              ]},
+              {"el": "div", "class": "mx-auto max-w-7xl px-6", "children": [
+                {"el": "navLinks", "variant": "tabs", "menu": "tutor", "phone": "scroll", "label": "Teaching sections"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3 text-sm text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Lesson notes go to parents as soon as you save them."},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]}
+        ]
+      }},
+      "manager": {"layout": "console", "access": "MANAGER", "basePath": "/centre", "home": "manager-week", "menu": "manager", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "Centre"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "themeToggle"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+              ]}
+            ]},
+            {"el": "div", "class": "px-6 border-t border-border", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "manager", "phone": "scroll", "label": "Centre sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Lesson Ledger · the centre's week, written down"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Join as a parent", "page": "sign-up", "icon": "HeartHandshake"}
+      ],
+      "byRole": {
+        "PARENT": [
+          {"label": "Your details", "page": "parent-profile", "icon": "IdCard"},
+          {"label": "Notifications", "page": "parent-inbox", "icon": "Bell"}
+        ],
+        "TUTOR": [
+          {"label": "Your profile", "page": "tutor-profile", "icon": "GraduationCap"},
+          {"label": "Notifications", "page": "tutor-inbox", "icon": "Bell"}
+        ],
+        "MANAGER": [
+          {"label": "Your account", "page": "manager-profile", "icon": "ShieldCheck"},
+          {"label": "Notifications", "page": "manager-inbox", "icon": "Bell"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Lesson Ledger"},
+    "menus": {
+      "parent": [
+        {"label": "Lessons", "items": [
+          {"label": "My lessons", "page": "parent-home", "icon": "House"},
+          {"label": "Bookings", "page": "parent-bookings", "icon": "CalendarDays"},
+          {"label": "Book a lesson", "page": "parent-book", "icon": "CalendarPlus"},
+          {"label": "My children", "page": "parent-children", "icon": "Baby"},
+          {"label": "Notes", "page": "parent-notes", "icon": "NotebookPen", "badge": "unread"}
+        ]}
+      ],
+      "tutor": [
+        {"label": "Teaching", "items": [
+          {"label": "My timetable", "page": "tutor-timetable", "icon": "CalendarClock"},
+          {"label": "Lessons", "page": "tutor-requests", "icon": "BookOpen", "badge": {"entity": "Booking", "states": ["REQUESTED"]}},
+          {"label": "Notes", "page": "tutor-notes", "icon": "NotebookPen"},
+          {"label": "Children", "page": "tutor-students", "icon": "Users"}
+        ]}
+      ],
+      "manager": [
+        {"label": "Centre", "items": [
+          {"label": "This week", "page": "manager-week", "icon": "CalendarRange"},
+          {"label": "Bookings", "page": "manager-bookings", "icon": "CalendarDays", "badge": {"entity": "Booking", "states": ["REQUESTED"]}},
+          {"label": "Tutors", "page": "manager-tutors", "icon": "GraduationCap"},
+          {"label": "Tutor subjects", "page": "manager-tutor-subjects", "icon": "Link"},
+          {"label": "Subjects", "page": "manager-subjects", "icon": "Library"},
+          {"label": "Families", "page": "manager-families", "icon": "HousePlus"},
+          {"label": "Children", "page": "manager-students", "icon": "Baby"},
+          {"label": "Notes", "page": "manager-notes", "icon": "NotebookPen"},
+          {"label": "People", "page": "manager-people", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"ParentProfile": {"name": "Parent", "plural": "Families", "icon": "HousePlus"}, "Student": {"name": "Child", "plural": "Children", "icon": "Baby"}, "Subject": {"name": "Subject", "plural": "Subjects", "icon": "Library"}, "TutorProfile": {"name": "Tutor", "plural": "Tutors", "icon": "GraduationCap"}, "TutorSubject": {"name": "Tutor subject", "plural": "Tutor subjects", "icon": "Link"}, "Booking": {"name": "Lesson", "plural": "Lessons", "icon": "CalendarDays"}, "LessonNote": {"name": "Lesson note", "plural": "Lesson notes", "icon": "NotebookPen"}},
+      "states": {"bookingFlow": {
+        "REQUESTED": {"text": "Requested", "tone": "info", "customerText": "Waiting for the tutor", "icon": "Hourglass"},
+        "CONFIRMED": {"text": "Confirmed", "tone": "success", "customerText": "Lesson confirmed", "icon": "CalendarCheck"},
+        "DECLINED": {"text": "Declined", "tone": "danger", "customerText": "Tutor could not take it", "icon": "CalendarX"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "Ban"},
+        "COMPLETED": {"text": "Completed", "tone": "primary", "customerText": "Lesson done", "icon": "CircleCheck"}
+      }},
+      "enums": {
+        "Subject.level": {"PRIMARY": {"text": "Primary"}, "KS3": {"text": "KS3"}, "GCSE": {"text": "GCSE"}, "A_LEVEL": {"text": "A-level"}},
+        "LessonNote.progress": {"NEEDS_SUPPORT": {"text": "Needs support", "icon": "LifeBuoy"}, "ON_TRACK": {"text": "On track", "icon": "TrendingUp"}, "EXCELLENT": {"text": "Excellent", "icon": "Star"}}
+      },
+      "fields": {"Student.yearGroup": "School year", "Student.needs": "Notes for tutors", "Booking.durationMinutes": "Length (minutes)", "Booking.repeat": "Repeats weekly"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "relative min-h-screen flex items-center justify-center px-4 py-12 bg-muted", "children": [
+          {"el": "img", "src": "unsplash:1503676260728-1c00da094a0b", "alt": "A tutor and a child working through a lesson at a table", "eager": true, "width": 2000, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "section", "class": "@ledgerSheet relative w-full max-w-md p-8 border-l-4 border-l-primary", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "h1", "class": "@tightHeadline text-title mt-6 pb-2 @ledgerRule", "text": "Welcome back"},
+            {"el": "p", "class": "@quietText mt-3", "text": "Sign in to see this week's lessons and the latest notes from tutors."},
+            {"el": "div", "class": "mt-6", "children": [{"el": "form", "action": {"auth": "signIn"}}]},
+            {"el": "p", "class": "@penciledText mt-8 pt-4 border-t border-border", "children": [
+              "New to Lesson Ledger? ",
+              {"el": "a", "to": "sign-up", "class": "@actionLink", "text": "Join as a parent"},
+              " and start booking weekly lessons."
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join as a parent", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background grid md:grid-cols-5", "children": [
+          {"el": "div", "class": "hidden md:block md:col-span-2 relative", "children": [
+            {"el": "img", "src": "unsplash:1503676260728-1c00da094a0b", "alt": "A child writing in an exercise book at a desk", "eager": true, "width": 900, "class": "absolute inset-0 h-full w-full object-cover"}
+          ]},
+          {"el": "section", "class": "md:col-span-3 flex items-center justify-center px-6 py-12", "children": [
+            {"el": "div", "class": "w-full max-w-lg", "children": [
+              {"el": "a", "to": "sign-in", "class": "@actionLink text-sm inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to sign in"]},
+              {"el": "h1", "class": "@tightHeadline text-display mt-6 pb-3 @ledgerRule", "text": "Start your child's first page"},
+              {"el": "p", "class": "@quietText mt-4 text-lede", "text": "Make a parent account, add your child, and book a weekly lesson. The tutor replies once they have seen your request."},
+              {"el": "div", "class": "@ledgerSheet mt-8 p-6 md:p-8", "children": [
+                {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground pb-3 @ledgerRule", "text": "Create your parent account"},
+                {"el": "p", "class": "@penciledText mt-3 mb-5", "text": "Your name, email and phone are how the centre reaches you about lessons."},
+                {"el": "form", "action": {"auth": "register"}, "submit": "Create my account", "onDone": {"to": "parent-home", "toast": "Welcome to Lesson Ledger"}}
+              ]},
+              {"el": "p", "class": "@quietText mt-6 text-sm", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "@actionLink", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-home", "surface": "parent", "path": "/lessons", "title": "My lessons", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-6 border-b border-border pb-4", "children": [
+          {"el": "div", "class": "space-y-1", "children": [
+            {"el": "h1", "class": "@tightHeadline text-display", "text": "My lessons"},
+            {"el": "p", "class": "@penciledText", "text": "What is coming up for your children, and what their tutors wrote down."}
+          ]},
+          {"el": "a", "to": "parent-book", "class": "inline-flex items-center gap-2 rounded-md bg-primary px-5 py-3 text-primary-foreground font-semibold", "children": [{"el": "icon", "icon": "CalendarPlus"}, "Book a lesson"]}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Confirmed lessons", "entity": "Booking", "state": ["CONFIRMED"], "to": {"page": "parent-bookings"}},
+          {"label": "Waiting for a tutor", "entity": "Booking", "state": ["REQUESTED"], "to": {"page": "parent-bookings"}},
+          {"label": "Notes from tutors", "entity": "LessonNote", "to": {"page": "parent-notes"}}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+              {"el": "h2", "class": "@tightHeadline text-title", "text": "Upcoming lessons"},
+              {"el": "a", "to": "parent-bookings", "class": "@actionLink text-sm", "text": "All bookings"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "CONFIRMED"]}, "sort": "startsAt:asc", "range": {"days": 90}, "limit": 8},
+              "as": "b",
+              "empty": [
+                {"el": "div", "class": "py-8 space-y-3", "children": [
+                  {"el": "p", "class": "text-lede @tightHeadline", "text": "No lessons coming up."},
+                  {"el": "p", "class": "@penciledText", "text": "Pick a child, a subject and a tutor, and the tutor will reply."},
+                  {"el": "a", "to": "parent-book", "class": "@actionLink", "text": "Book a weekly lesson"}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow py-4 hover:bg-primary-soft", "children": [
+                  {"el": "div", "class": "min-w-0 space-y-1", "children": [
+                    {"el": "p", "class": "text-lede font-bold text-foreground", "children": [
+                      {"el": "a", "to": {"page": "parent-booking", "params": {"id": "$b.id"}}, "text": "{$b.subject.name} · {$b.student.name}"}
+                    ]},
+                    {"el": "p", "class": "@penciledText", "text": "with {$b.tutor.fullName} · {$b.durationMinutes} min"},
+                    {"el": "p", "class": "@penciledText", "when": {"$b.repeat": {"isNull": false}}, "text": "Repeats weekly"}
+                  ]},
+                  {"el": "div", "class": "flex flex-col items-end gap-2 shrink-0", "children": [
+                    {"el": "p", "class": "font-bold tabular-nums text-foreground", "text": "{weekday:$b.startsAt} {day:$b.startsAt} · {time:$b.startsAt}"},
+                    {"el": "status", "value": "$b.state", "audience": "customer"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+              {"el": "h2", "class": "@tightHeadline text-title", "text": "Latest notes from tutors"},
+              {"el": "a", "to": "parent-notes", "class": "@actionLink text-sm", "text": "All notes"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "LessonNote", "sort": "createdAt:desc", "limit": 4},
+              "as": "n",
+              "empty": [
+                {"el": "div", "class": "py-8 space-y-2", "children": [
+                  {"el": "p", "class": "text-lede @tightHeadline", "text": "No notes yet."},
+                  {"el": "p", "class": "@penciledText", "text": "After each lesson your child's tutor writes a short note. It will show up here."}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "block border-b border-border py-4 space-y-2 hover:bg-primary-soft", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "p", "class": "font-bold text-foreground", "children": [
+                      {"el": "a", "to": {"page": "parent-note", "params": {"id": "$n.id"}}, "text": "{$n.booking} · {$n.tutor.fullName}"}
+                    ]},
+                    {"el": "span", "class": "@tickNote", "children": [{"el": "icon", "icon": "Check"}, " {$n.progress}"]}
+                  ]},
+                  {"el": "p", "class": "@penciledText line-clamp-3", "text": "{$n.summary}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "parent-bookings", "surface": "parent", "path": "/lessons/bookings", "title": "Lesson bookings", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "use", "view": "marginPage"},
+        {"el": "pageHeader", "title": "Every lesson, *soonest first*", "lead": "Search by child or subject, narrow by status, and open a lesson to see its notes.", "actions": [{"label": "Book a lesson", "to": "parent-book", "icon": "CalendarPlus"}]},
+        {"el": "section", "class": "mt-6", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Booking", "sort": "startsAt:asc", "limit": 100},
+            "as": "b",
+            "search": true,
+            "filters": ["state"],
+            "pageSize": 25,
+            "caption": "My children's lessons",
+            "columns": [
+              {"label": "Child", "value": "{$b.student.name}", "sort": "startsAt"},
+              {"label": "Subject", "value": "{$b.subject.name}"},
+              {"label": "Tutor", "value": "{$b.tutor.fullName}", "hide": "sm"},
+              {"label": "When", "value": "{datetime:$b.startsAt}"},
+              {"label": "Length", "value": "{$b.durationMinutes} min", "hide": "md"},
+              {"label": "Repeats", "value": "{$b.repeat}", "hide": "lg"},
+              {"label": "Status", "status": "$b.state"}
+            ],
+            "to": {"page": "parent-booking", "params": {"id": "$b.id"}},
+            "empty": "No lessons match. Clear the search, or book a first lesson."
+          }
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6", "children": [
+          {"el": "p", "class": "@quietText", "text": "Nothing booked for a child yet? Add them first, then pick a subject and tutor."},
+          {"el": "div", "class": "flex gap-4", "children": [
+            {"el": "a", "class": "@actionLink", "to": "parent-book", "text": "Book a lesson"},
+            {"el": "a", "class": "@actionLink", "to": "parent-children", "text": "My children"}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-booking", "surface": "parent", "path": "/lessons/bookings/[id]", "title": "Lesson {$page.b.reference}", "roles": "PARENT", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "max-w-3xl mx-auto space-y-10", "children": [
+          {"el": "a", "to": "parent-bookings", "class": "@actionLink text-sm inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All lessons"]},
+          {"el": "use", "view": "marginPage"},
+          {"el": "section", "class": "@ledgerSheet p-6 md:p-8 space-y-6", "children": [
+            {"el": "div", "class": "@ledgerRule pb-4 flex flex-wrap items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@tightHeadline text-display", "text": "{$page.b.subject.name}"},
+                {"el": "p", "class": "@quietText text-lede", "text": "{$page.b.student.name} · {$page.b.reference}"}
+              ]},
+              {"el": "status", "value": "$page.b.state", "audience": "customer"}
+            ]},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "@ruledRow py-3", "children": [
+                {"el": "dt", "class": "@penciledText", "text": "Starts"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{datetime:$page.b.startsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "children": [
+                {"el": "dt", "class": "@penciledText", "text": "Tutor"},
+                {"el": "dd", "class": "font-bold", "text": "{$page.b.tutor.fullName}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "children": [
+                {"el": "dt", "class": "@penciledText", "text": "Length"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{$page.b.durationMinutes} minutes"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "children": [
+                {"el": "dt", "class": "@penciledText", "text": "Ends"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{time:$page.b.endsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "children": [
+                {"el": "dt", "class": "@penciledText", "text": "Repeats"},
+                {"el": "dd", "children": [{"el": "recurrence", "record": "$page.b", "field": "repeat", "readOnly": true}]}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "when": {"$page.b.stateNote": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@penciledText", "text": "Tutor's reply"},
+                {"el": "dd", "text": "{$page.b.stateNote}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "when": {"$page.b.declineReason": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@penciledText", "text": "Reason"},
+                {"el": "dd", "text": "{$page.b.declineReason}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3 pt-2", "when": {"$page.b.state": ["REQUESTED", "CONFIRMED"]}, "children": [
+              {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "class": "@softButton px-4 py-2", "text": "Cancel this lesson", "pendingText": "Cancelling…", "onDone": {"to": "parent-bookings", "toast": "Lesson cancelled"}},
+              {"el": "p", "class": "@penciledText", "text": "Lessons can be cancelled up to 24 hours before they start."}
+            ]}
+          ]},
+          {"el": "section", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2", "text": "Tutor's notes"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "LessonNote", "filter": {"where": {"booking": "$page.b"}}, "sort": "createdAt:desc", "limit": 20},
+              "as": "n",
+              "empty": [
+                {"el": "p", "class": "@quietText", "text": "No note yet. Once the tutor has written one after the lesson, it will appear here."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "parent-note", "params": {"id": "$n.id"}}, "class": "@marginEntry block p-5 mb-3 space-y-2", "children": [
+                  {"el": "span", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "strong", "text": "{$n.tutor.fullName}"},
+                    {"el": "span", "class": "@tickNote", "text": "{$n.progress}"}
+                  ]},
+                  {"el": "span", "class": "block", "text": "{$n.summary}"},
+                  {"el": "span", "class": "@penciledText block", "when": {"$n.homework": {"isNull": false}}, "text": "Homework: {$n.homework}"},
+                  {"el": "use", "view": "tutorTick"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-2", "children": [
+            {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2", "text": "Lesson history"},
+            {"el": "div", "class": "@ruledRow py-3", "when": {"$page.b.confirmedAt": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@penciledText", "text": "Confirmed"},
+              {"el": "span", "class": "font-bold tabular-nums", "text": "{datetime:$page.b.confirmedAt}"}
+            ]},
+            {"el": "div", "class": "@ruledRow py-3", "when": {"$page.b.declinedAt": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@penciledText", "text": "Declined"},
+              {"el": "span", "class": "font-bold tabular-nums", "text": "{datetime:$page.b.declinedAt}"}
+            ]},
+            {"el": "div", "class": "@ruledRow py-3", "when": {"$page.b.cancelledAt": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@penciledText", "text": "Cancelled"},
+              {"el": "span", "class": "font-bold tabular-nums", "text": "{datetime:$page.b.cancelledAt}"}
+            ]},
+            {"el": "div", "class": "@ruledRow py-3", "when": {"$page.b.completedAt": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@penciledText", "text": "Completed"},
+              {"el": "span", "class": "font-bold tabular-nums", "text": "{datetime:$page.b.completedAt}"}
+            ]},
+            {"el": "p", "class": "@penciledText pt-2", "when": {"$page.b.state": "REQUESTED"}, "text": "Nothing has happened yet. The tutor will reply to this request."},
+            {"el": "a", "to": "parent-bookings", "class": "@actionLink inline-block pt-3", "text": "Back to all lessons"}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-book", "surface": "parent", "path": "/lessons/book", "title": "Book a lesson", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book a lesson", "lead": "Fill in the register page below. The tutor will reply to confirm or suggest another time."},
+        {"el": "form", "create": "Booking", "class": "mt-6 @ledgerSheet p-6 md:p-10 space-y-10", "onDone": {"to": "parent-bookings", "toast": "Lesson requested. The tutor will reply soon."}, "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-3 @ledgerRule pb-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline", "text": "Child and subject"},
+              {"el": "p", "class": "@penciledText mt-1", "text": "Choose which child the lesson is for and the subject to learn."},
+              {"el": "a", "to": "parent-child-new", "class": "@actionLink text-sm mt-2 inline-block", "text": "Add a child first"}
+            ]},
+            {"el": "div", "class": "md:col-span-2 grid gap-4", "children": [{"el": "field", "name": "student"}, {"el": "field", "name": "subject"}]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-3 @ledgerRule pb-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline", "text": "Tutor, start and length"},
+              {"el": "p", "class": "@penciledText mt-1", "text": "Pick a tutor, the first start time and how long the lesson lasts."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 grid gap-4", "children": [
+              {"el": "field", "name": "tutor"},
+              {"el": "field", "name": "startsAt"},
+              {"el": "field", "name": "durationMinutes"}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-3 @ledgerRule pb-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline", "text": "Weekly repeat"},
+              {"el": "p", "class": "@penciledText mt-1", "text": "Weekly lessons repeat every week at the same time."}
+            ]},
+            {"el": "div", "class": "md:col-span-2", "children": [{"el": "field", "name": "repeat", "label": "Repeats"}]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-3", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline", "text": "Send the request"},
+              {"el": "p", "class": "@penciledText mt-1", "text": "The tutor confirms it, and you will be notified."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex flex-wrap items-center gap-4", "children": [
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Request lesson", "pendingText": "Sending…"},
+              {"el": "a", "to": "parent-home", "class": "@actionLink", "text": "Back to my lessons"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-children", "surface": "parent", "path": "/lessons/children", "title": "My children", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "use", "view": "marginPage"},
+        {"el": "pageHeader", "title": "My children", "lead": "Open a child to see their lessons and the notes you've shared with tutors.", "actions": [{"label": "Add a child", "to": "parent-child-new", "icon": "Plus"}]},
+        {"el": "section", "class": "mt-6", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Student", "sort": "name:asc", "limit": 100},
+            "as": "s",
+            "caption": "My children",
+            "columns": [
+              {"label": "Name", "value": "{$s.name}"},
+              {"label": "School year", "value": "Year {$s.yearGroup}"},
+              {"label": "Notes for tutors", "value": "{$s.needs}", "hide": "sm"}
+            ],
+            "to": {"page": "parent-child", "params": {"id": "$s.id"}},
+            "empty": "No children added yet."
+          }
+        ]},
+        {"el": "section", "class": "mt-10 border-t border-border pt-6", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title", "text": "Add a child"},
+          {"el": "p", "class": "@quietText mt-2", "text": "Lessons are booked per child, so add each of them once with their school year and anything a tutor should know."},
+          {"el": "div", "class": "mt-4 flex gap-4", "children": [
+            {"el": "a", "class": "@actionLink", "to": "parent-child-new", "text": "Add a child"},
+            {"el": "a", "class": "@actionLink", "to": "parent-book", "text": "Book a lesson"}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-child-new", "surface": "parent", "path": "/lessons/children/new", "title": "Add a child", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "div", "class": "max-w-3xl mx-auto", "children": [
+          {"el": "use", "view": "marginPage"},
+          {"el": "pageHeader", "back": {"to": "parent-children", "label": "My children"}, "title": "Add a child", "lead": "Once saved, you can book weekly lessons for them. The tutor will reply to each request."},
+          {"el": "form", "create": "Student", "class": "mt-8", "onDone": {"to": "parent-children", "toast": "{$result.name} has been added"}, "children": [
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[14rem_1fr] py-8 @ledgerRule", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lg @tightHeadline", "text": "About your child"},
+                {"el": "p", "class": "mt-1 @penciledText", "text": "Fill in the child's name and school year."}
+              ]},
+              {"el": "div", "class": "grid gap-5", "children": [
+                {"el": "field", "name": "name", "label": "Name"},
+                {"el": "field", "name": "yearGroup", "label": "School year"}
+              ]}
+            ]},
+            {"el": "section", "class": "grid gap-6 md:grid-cols-[14rem_1fr] py-8", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lg @tightHeadline", "text": "Notes for tutors"},
+                {"el": "p", "class": "mt-1 @penciledText", "text": "Tell tutors anything that helps them teach this child, then save the child."}
+              ]},
+              {"el": "div", "class": "grid gap-5", "children": [
+                {"el": "field", "name": "needs", "label": "Notes for tutors", "rows": 5},
+                {"el": "error"},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "button", "action": "submit", "text": "Save child", "pendingText": "Saving…"},
+                  {"el": "a", "to": "parent-children", "class": "@actionLink", "text": "Cancel"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-child", "surface": "parent", "path": "/lessons/children/[id]", "title": "{$page.child.name}", "roles": "PARENT", "layout": "wide", "load": {"child": {"entity": "Student", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "parent-children", "label": "My children"}, "eyebrow": "Year {$page.child.yearGroup}", "title": "{$page.child.name}", "actions": [{"label": "Book a lesson", "to": "parent-book", "icon": "CalendarPlus"}]},
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "class": "@ledgerSheet p-6 h-fit", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "About {$page.child.name}"},
+            {"el": "facts", "record": "$page.child", "fields": ["name", "yearGroup", "needs"]},
+            {"el": "dialog", "title": "Edit {$page.child.name}", "description": "Change the details tutors see.", "trigger": [{"el": "icon", "icon": "Pencil"}, "Edit details"], "children": [
+              {"el": "form", "edit": "$page.child", "fields": ["name", "yearGroup", "needs"], "onDone": {"toast": "Details saved"}}
+            ]}
+          ]},
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline pb-2 @ledgerRule", "text": "Lessons"},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Booking", "filter": {"where": {"student": "$page.child"}}, "sort": "startsAt:asc", "limit": 30},
+                "as": "b",
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarPlus", "title": "No lessons yet", "text": "Book a weekly lesson for {$page.child.name} and it will appear here.", "action": {"label": "Book a lesson", "to": "parent-book"}}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow py-4", "children": [
+                    {"el": "a", "to": {"page": "parent-booking", "params": {"id": "$b.id"}}, "class": "flex-1", "children": [
+                      {"el": "strong", "class": "block text-lg @tightHeadline", "text": "{$b.subject}"},
+                      {"el": "span", "class": "@penciledText", "text": "{$b.tutor} · {$b.durationMinutes} min"}
+                    ]},
+                    {"el": "time", "class": "font-bold tabular-nums", "text": "{datetime:$b.startsAt}"},
+                    {"el": "status", "value": "$b.state", "audience": "customer"},
+                    {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$b"}, "when": {"$b.state": ["REQUESTED", "CONFIRMED"]}, "class": "@actionLink", "text": "Cancel", "pendingText": "Cancelling…"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between pb-2 @ledgerRule", "children": [
+                {"el": "h2", "class": "text-title @tightHeadline", "text": "Latest lesson notes"},
+                {"el": "a", "to": "parent-notes", "class": "@actionLink", "text": "All notes"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Booking", "filter": {"where": {"student": "$page.child"}}, "sort": "startsAt:desc", "limit": 5},
+                "as": "b",
+                "empty": [
+                  {"el": "p", "class": "@penciledText py-4", "text": "No notes yet. Tutors write one after each lesson."}
+                ],
+                "children": [
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "source": {"entity": "LessonNote", "filter": {"where": {"booking": "$b"}}, "sort": "createdAt:desc", "limit": 5},
+                    "as": "n",
+                    "children": [
+                      {"el": "a", "to": {"page": "parent-note", "params": {"id": "$n.id"}}, "class": "block py-4 @ledgerRule", "children": [
+                        {"el": "span", "class": "flex items-center justify-between gap-4", "children": [
+                          {"el": "strong", "class": "@tightHeadline", "text": "{$n.booking} · {$n.tutor}"},
+                          {"el": "span", "class": "@tickNote", "text": "{$n.progress}"}
+                        ]},
+                        {"el": "span", "class": "@penciledText mt-1 block", "text": "{$n.summary}"}
+                      ]}
+                    ]
+                  }
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-notes", "surface": "parent", "path": "/lessons/notes", "title": "Lesson notes", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "use", "view": "marginPage"},
+        {"el": "pageHeader", "title": "Lesson notes", "lead": "What tutors wrote after each lesson, newest first."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-8",
+          "source": {"entity": "LessonNote", "sort": "createdAt:desc", "limit": 50},
+          "as": "n",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "NotebookPen", "title": "No notes yet", "text": "Tutors write a note after each lesson. Book one, or check the lessons you have already asked for.", "action": {"label": "Book a lesson", "to": "parent-book"}},
+            {"el": "a", "class": "@actionLink mt-3 inline-block", "to": "parent-bookings", "text": "View my bookings"}
+          ],
+          "children": [
+            {"el": "a", "class": "@ruledRow py-4 hover:bg-primary-soft", "to": {"page": "parent-note", "params": {"id": "$n.id"}}, "children": [
+              {"el": "span", "class": "block", "children": [
+                {"el": "strong", "class": "text-lg @tightHeadline", "text": "{$n.booking}"},
+                {"el": "span", "class": "block @penciledText", "text": "{$n.tutor.fullName} · {date:$n.createdAt}"},
+                {"el": "span", "class": "block mt-1 text-foreground", "text": "{$n.summary}"}
+              ]},
+              {"el": "span", "class": "font-semibold text-primary whitespace-nowrap", "text": "{$n.progress}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "parent-note", "surface": "parent", "path": "/lessons/notes/[id]", "title": "Lesson note", "roles": "PARENT", "layout": "narrow", "load": {"n": {"entity": "LessonNote", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "parent-notes", "class": "@actionLink text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Back to all notes"]},
+        {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "marginPage"}]},
+        {"el": "pageHeader", "eyebrow": "Lesson note · {$page.n.booking.reference}", "title": "Note from {$page.n.tutor.fullName}", "lead": "Read what the tutor covered, the homework set and how your child is progressing."},
+        {"el": "article", "class": "@ledgerSheet p-6 mt-4", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 pb-4 @ledgerRule", "children": [
+            {"el": "h2", "class": "text-lg font-bold @tightHeadline", "text": "What we covered"},
+            {"el": "span", "class": "@tickNote", "text": "{$page.n.progress}"}
+          ]},
+          {"el": "p", "class": "py-4 text-foreground whitespace-pre-line", "text": "{$page.n.summary}"},
+          {"el": "div", "class": "pt-4 border-t border-border", "when": {"$page.n.homework": {"isNull": false}}, "children": [
+            {"el": "h3", "class": "font-bold @tightHeadline", "text": "Homework"},
+            {"el": "p", "class": "mt-2 text-foreground whitespace-pre-line", "text": "{$page.n.homework}"}
+          ]},
+          {"el": "div", "class": "mt-4 flex items-center gap-2 @quietText text-sm", "children": [{"el": "use", "view": "tutorTick"}, "Written by {$page.n.tutor.fullName}"]}
+        ]},
+        {"el": "section", "class": "@ledgerSheet p-6 mt-6", "children": [
+          {"el": "h2", "class": "text-lg font-bold @tightHeadline pb-3 @ledgerRule", "text": "The lesson"},
+          {"el": "dl", "children": [
+            {"el": "div", "class": "@ruledRow py-3", "children": [
+              {"el": "dt", "class": "@quietText", "text": "Reference"},
+              {"el": "dd", "class": "font-bold tabular-nums", "text": "{$page.n.booking.reference}"}
+            ]},
+            {"el": "each", "as": "b", "source": {"entity": "Booking", "limit": 100}, "children": [
+              {"el": "div", "class": "@ruledRow py-3", "when": {"$b.id": "$page.n.booking.id"}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Child"},
+                {"el": "dd", "class": "font-bold", "text": "{$b.student.name}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "when": {"$b.id": "$page.n.booking.id"}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Subject"},
+                {"el": "dd", "class": "font-bold", "text": "{$b.subject.name}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "when": {"$b.id": "$page.n.booking.id"}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Time"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{datetime:$b.startsAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow py-3", "when": {"$b.id": "$page.n.booking.id"}, "children": [
+                {"el": "dt", "class": "@quietText", "text": "Length"},
+                {"el": "dd", "class": "font-bold tabular-nums", "text": "{$b.durationMinutes} minutes"}
+              ]}
+            ]},
+            {"el": "div", "class": "@ruledRow py-3", "children": [
+              {"el": "dt", "class": "@quietText", "text": "Tutor"},
+              {"el": "dd", "class": "font-bold", "text": "{$page.n.tutor.fullName}"}
+            ]}
+          ]},
+          {"el": "a", "class": "@actionLink inline-block mt-4", "to": {"page": "parent-booking", "params": {"id": "$page.n.booking.id"}}, "text": "Open this lesson"}
+        ]}
+      ]},
+      {"id": "parent-profile", "surface": "parent", "path": "/lessons/profile", "title": "Your details", "roles": "PARENT", "layout": "narrow", "load": {"me": {"principal": "ParentProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and sign-in"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "ParentProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone"]
+        }}
+      ]},
+      {"id": "parent-inbox", "surface": "parent", "path": "/lessons/notifications", "title": "Notifications", "roles": "PARENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "tutor-timetable", "surface": "tutor", "path": "/tutor", "title": "My timetable", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My timetable", "lead": "Your week of lessons, and what needs an answer from you."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Requests waiting for you", "entity": "Booking", "state": ["REQUESTED"], "to": {"page": "tutor-requests"}},
+          {"label": "Confirmed lessons to teach", "entity": "Booking", "state": ["CONFIRMED"]},
+          {"label": "Lessons completed this month", "entity": "Booking", "state": ["COMPLETED"], "period": "30d", "compare": true}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-5 mt-10", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2", "text": "Requests waiting for you"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Booking", "filter": {"state": ["REQUESTED"]}, "sort": "startsAt:asc", "limit": 8},
+              "as": "b",
+              "empty": [
+                {"el": "p", "class": "@quietText py-6", "text": "No requests waiting. New ones from parents appear here."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow py-4 flex-wrap", "children": [
+                  {"el": "a", "to": {"page": "tutor-booking", "params": {"id": "$b.id"}}, "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block text-lg", "text": "{$b.student.name} · {$b.subject.name}"},
+                    {"el": "span", "class": "@penciledText font-semibold tabular-nums", "text": "{weekday:$b.startsAt} {date:$b.startsAt} {time:$b.startsAt} · {$b.durationMinutes} min"}
+                  ]},
+                  {"el": "div", "class": "flex gap-2", "children": [
+                    {"el": "button", "action": {"transition": "bookingFlow.confirm", "record": "$b"}, "class": "@softButton px-3 py-1.5", "text": "Accept", "pendingText": "Accepting…"},
+                    {"el": "button", "action": {"transition": "bookingFlow.decline", "record": "$b"}, "class": "@actionLink px-3 py-1.5", "text": "Decline"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2", "text": "Lessons by week"},
+            {"el": "chart", "source": {"entity": "Booking", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 8, "mark": "column", "variant": "bare", "title": "Lessons by week"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2 mb-4", "text": "My week"},
+          {
+            "el": "schedule",
+            "variant": "agenda",
+            "view": "week",
+            "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "REQUESTED"]}, "limit": 100},
+            "start": "startsAt",
+            "end": "endsAt",
+            "as": "b",
+            "title": "{$b.student.name} · {$b.subject.name}",
+            "subtitle": "{$b.reference}",
+            "to": {"page": "tutor-booking", "params": {"id": "$b.id"}},
+            "live": 60
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2", "text": "Confirmed lessons to finish"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "sort": "startsAt:asc", "limit": 10},
+            "as": "b",
+            "empty": [
+              {"el": "p", "class": "@quietText py-6", "text": "Nothing to finish. Accepted lessons show here until you mark them done."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow py-4 flex-wrap", "children": [
+                {"el": "a", "to": {"page": "tutor-booking", "params": {"id": "$b.id"}}, "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block text-lg", "text": "{$b.student.name} · {$b.subject.name}"},
+                  {"el": "span", "class": "@penciledText tabular-nums", "text": "{date:$b.startsAt} {time:$b.startsAt} · {$b.durationMinutes} min"}
+                ]},
+                {"el": "div", "class": "flex gap-2 items-center", "children": [
+                  {"el": "button", "action": {"transition": "bookingFlow.complete", "record": "$b"}, "class": "@softButton px-3 py-1.5", "text": "Mark done", "pendingText": "Saving…"},
+                  {"el": "dialog", "variant": "sheet", "title": "Lesson note", "description": "A short note the parent will read.", "trigger": [{"el": "span", "class": "@actionLink", "text": "Write note"}], "children": [{"el": "form", "action": {"procedure": "writeNote", "record": "$b"}}]}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "tutor-requests", "surface": "tutor", "path": "/tutor/lessons", "title": "Lessons", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Lesson requests and lessons I teach"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "tutor-booking"},
+          "empty": "No lessons yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Declined", "state": ["DECLINED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "Completed", "state": ["COMPLETED"]}
+          ]
+        }}
+      ]},
+      {"id": "tutor-booking", "surface": "tutor", "path": "/tutor/lessons/[id]", "title": "Lesson", "roles": "TUTOR", "layout": "wide", "load": {"r": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tutor-requests", "label": "Lessons"}, "title": "{$page.r.reference}", "lead": "The lesson, its moves and the note you write after it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookingFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "notes",
+            "columns": ["summary", "homework", "progress"],
+            "title": "Notes"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookingFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "tutor-notes", "surface": "tutor", "path": "/tutor/notes", "title": "Lesson notes", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Notes you have written"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LessonNote",
+          "search": true,
+          "rowLink": {"page": "tutor-note"},
+          "empty": "No notes yet. Write one from a confirmed lesson.",
+          "facets": ["progress"]
+        }}
+      ]},
+      {"id": "tutor-note", "surface": "tutor", "path": "/tutor/notes/[id]", "title": "Lesson note", "roles": "TUTOR", "layout": "wide", "load": {"r": {"entity": "LessonNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tutor-notes", "label": "Lesson notes"}, "title": "{$page.r.reference}", "lead": "What you wrote for the parent"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "tutor-students", "surface": "tutor", "path": "/tutor/children", "title": "Children", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The children on your timetable"},
+        {"el": "block", "block": {"type": "table", "entity": "Student", "search": true, "empty": "No children yet."}}
+      ]},
+      {"id": "tutor-profile", "surface": "tutor", "path": "/tutor/profile", "title": "Your profile", "roles": "TUTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Your profile", "lead": "What parents see about you, and how you sign in."},
+        {"el": "section", "class": "grid gap-6 border-b border-border py-8 md:grid-cols-[16rem_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Account settings"},
+            {"el": "p", "class": "@penciledText mt-2", "text": "Change password, email, two-step sign-in or close the account."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 py-8 md:grid-cols-[16rem_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight text-foreground", "text": "Where I'm signed in"},
+            {"el": "p", "class": "@penciledText mt-2", "text": "Review devices signed in and sign out of any of them."}
+          ]},
+          {"el": "div", "children": [{"el": "sessions", "variant": "list"}]}
+        ]}
+      ]},
+      {"id": "tutor-inbox", "surface": "tutor", "path": "/tutor/notifications", "title": "Notifications", "roles": "TUTOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "manager-week", "surface": "manager", "path": "/centre", "title": "This week", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "This week at the centre", "lead": "Who is booked with which tutor, and the requests still waiting for an answer."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Confirmed lessons", "entity": "Booking", "state": ["CONFIRMED"], "to": {"page": "manager-bookings"}},
+          {"label": "Requests waiting", "entity": "Booking", "state": ["REQUESTED"], "to": {"page": "manager-bookings"}},
+          {"label": "Lessons completed, last 30 days", "entity": "Booking", "state": ["COMPLETED"], "period": "30d", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-3", "text": "The week at the centre"},
+          {
+            "el": "schedule",
+            "variant": "grid",
+            "view": "week",
+            "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "CONFIRMED"]}, "limit": 100},
+            "start": "startsAt",
+            "end": "endsAt",
+            "resource": "tutor",
+            "laneSource": {"entity": "TutorProfile"},
+            "laneTitle": "fullName",
+            "open": 8,
+            "close": 20,
+            "skip": ["CANCELLED", "DECLINED"],
+            "as": "b",
+            "title": "{$b.student.name} · {$b.subject.name}",
+            "subtitle": "{$b.tutor.fullName}",
+            "to": {"page": "manager-booking", "params": {"id": "$b.id"}},
+            "live": 30
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-1", "text": "Requests still waiting"},
+          {"el": "p", "class": "@quietText mb-3", "text": "Accept or decline on the tutor's behalf, or open the lesson first."},
+          {"el": "each", "tag": "div", "source": {"entity": "Booking", "filter": {"state": ["REQUESTED"]}, "sort": "startsAt:asc", "limit": 20}, "as": "r", "empty": [{"el": "p", "class": "@quietText py-4", "text": "Nothing is waiting. Every request has an answer."}], "children": [
+            {"el": "div", "class": "@ruledRow py-3 flex-wrap", "children": [
+              {"el": "a", "class": "min-w-0", "to": {"page": "manager-booking", "params": {"id": "$r.id"}}, "children": [
+                {"el": "strong", "class": "block", "text": "{$r.student.name} · {$r.subject.name}"},
+                {"el": "span", "class": "@penciledText", "text": "{$r.tutor.fullName} · {datetime:$r.startsAt}"}
+              ]},
+              {"el": "div", "class": "flex gap-2", "children": [
+                {"el": "button", "action": {"transition": "bookingFlow.confirm", "record": "$r"}, "text": "Accept", "pendingText": "Accepting…"},
+                {"el": "button", "class": "@softButton px-3 py-1", "action": {"transition": "bookingFlow.decline", "record": "$r"}, "text": "Decline"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-8 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@tightHeadline text-title mb-1", "text": "Confirmed lessons per tutor"},
+            {"el": "a", "class": "@actionLink text-sm", "to": {"page": "manager-tutors"}, "text": "All tutors"},
+            {"el": "chart", "type": "bars", "variant": "bare", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "limit": 100}, "group": "tutor", "field": "count", "title": "Confirmed lessons per tutor"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@tightHeadline text-title mb-1", "text": "Confirmed lessons per subject"},
+            {"el": "a", "class": "@actionLink text-sm", "to": {"page": "manager-subjects"}, "text": "All subjects"},
+            {"el": "chart", "type": "bars", "variant": "bare", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "limit": 100}, "group": "subject", "field": "count", "title": "Confirmed lessons per subject"}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-bookings", "surface": "manager", "path": "/centre/bookings", "title": "Lesson bookings", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every lesson at the centre"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "manager-booking"},
+          "empty": "No lessons booked yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Declined", "state": ["DECLINED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "Completed", "state": ["COMPLETED"]}
+          ]
+        }}
+      ]},
+      {"id": "manager-booking", "surface": "manager", "path": "/centre/bookings/[id]", "title": "Lesson", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manager-bookings", "label": "Lesson bookings"}, "title": "{$page.r.reference}", "lead": "The lesson and its notes", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookingFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "notes",
+            "columns": ["summary", "homework", "progress"],
+            "title": "Notes"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookingFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "manager-tutors", "surface": "manager", "path": "/centre/tutors", "title": "Tutors", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who teaches here", "actions": [{"label": "New tutor profile", "to": "manager-tutor-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TutorProfile",
+          "search": true,
+          "rowLink": {"page": "manager-tutor"},
+          "empty": "No tutors yet. Add your first tutor."
+        }}
+      ]},
+      {"id": "manager-tutor-new", "surface": "manager", "path": "/centre/tutors/new", "title": "Add a tutor", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manager-tutors", "label": "Tutors"}, "lead": "Add a tutor, then invite them from People"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a tutor, then invite them from People"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TutorProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "bio", "photo"],
+              "onSuccess": {"page": "manager-tutors"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-tutor", "surface": "manager", "path": "/centre/tutors/[id]", "title": "Tutor", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "TutorProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manager-tutors", "label": "Tutors"}, "title": "{$page.r.fullName}", "lead": "This tutor's subjects and lessons"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "subjects",
+            "columns": ["subject", "note"],
+            "title": "Subjects"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "bookings",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Bookings"
+          }}
+        ]}
+      ]},
+      {"id": "manager-tutor-subjects", "surface": "manager", "path": "/centre/tutor-subjects", "title": "Tutor subjects", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who teaches what", "actions": [
+          {"label": "New tutor subject", "to": "manager-tutor-subject-new", "icon": "Plus"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TutorSubject",
+          "search": true,
+          "empty": "No subjects assigned. Link a tutor to a subject."
+        }}
+      ]},
+      {"id": "manager-tutor-subject-new", "surface": "manager", "path": "/centre/tutor-subjects/new", "title": "Assign a subject", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manager-tutor-subjects", "label": "Tutor subjects"}, "lead": "Parents can book this tutor for the subject"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Parents can book this tutor for the subject"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TutorSubject",
+              "mode": "create",
+              "fields": ["tutor", "subject", "note"],
+              "onSuccess": {"page": "manager-tutor-subjects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-subjects", "surface": "manager", "path": "/centre/subjects", "title": "Subjects", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What the centre teaches", "actions": [{"label": "New subject", "to": "manager-subject-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Subject",
+          "search": true,
+          "empty": "No subjects yet. Add the first.",
+          "facets": ["level"]
+        }}
+      ]},
+      {"id": "manager-subject-new", "surface": "manager", "path": "/centre/subjects/new", "title": "Add a subject", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manager-subjects", "label": "Subjects"}, "lead": "A subject parents can book"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "A subject parents can book"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Subject",
+              "mode": "create",
+              "fields": ["name", "level", "description"],
+              "onSuccess": {"page": "manager-subjects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-families", "surface": "manager", "path": "/centre/families", "title": "Families", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Parents who have signed up"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ParentProfile",
+          "search": true,
+          "rowLink": {"page": "manager-family"},
+          "empty": "No families yet."
+        }}
+      ]},
+      {"id": "manager-family", "surface": "manager", "path": "/centre/families/[id]", "title": "Family", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "ParentProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manager-families", "label": "Families"}, "title": "{$page.r.fullName}", "lead": "This family's children and lessons"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "children",
+            "columns": ["name", "yearGroup"],
+            "title": "Children"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "bookings",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Bookings"
+          }}
+        ]}
+      ]},
+      {"id": "manager-students", "surface": "manager", "path": "/centre/children", "title": "Children", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every child at the centre"},
+        {"el": "block", "block": {"type": "table", "entity": "Student", "search": true, "empty": "No children yet."}}
+      ]},
+      {"id": "manager-notes", "surface": "manager", "path": "/centre/notes", "title": "Lesson notes", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Notes written after lessons"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LessonNote",
+          "search": true,
+          "empty": "No notes yet.",
+          "facets": ["progress"]
+        }}
+      ]},
+      {"id": "manager-people", "surface": "manager", "path": "/centre/people", "title": "People", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Centre", "title": "People", "lead": "Everyone who can sign in to Lesson Ledger: tutors, parents and managers."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "div", "class": "@ruledRow pb-3", "children": [{"el": "h2", "class": "text-title @tightHeadline", "text": "Accounts"}]},
+          {"el": "p", "class": "@quietText mt-3 mb-6", "text": "See who can sign in to the centre and manage their access."},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "section", "class": "mt-12 @ledgerSheet p-6", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline", "text": "Invite a tutor"},
+          {"el": "p", "class": "@quietText mt-2", "text": "Invite a new tutor by email so they can sign in and join the centre. Use the invite button above the accounts, then choose the tutor role. Their profile page is added under Tutors."},
+          {"el": "a", "class": "@actionLink inline-block mt-4", "to": "manager-tutors", "text": "Go to Tutors"}
+        ]}
+      ]},
+      {"id": "manager-profile", "surface": "manager", "path": "/centre/profile", "title": "Your account", "roles": "MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Centre manager", "title": "Your account", "lead": "Your password, email and sign-in settings for Lesson Ledger."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2", "text": "Account settings"},
+          {"el": "p", "class": "@quietText mt-2 mb-4", "text": "Change your password and email, set up two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title @ledgerRule pb-2", "text": "Where I'm signed in"},
+          {"el": "p", "class": "@quietText mt-2 mb-4", "text": "These are the devices signed in to your account. End any you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "manager-inbox", "surface": "manager", "path": "/centre/notifications", "title": "Notifications", "roles": "MANAGER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "marginPage": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 18, "y": 12, "width": 60, "height": 72, "rx": 8, "fill": "surface", "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 34, "y1": 12, "x2": 34, "y2": 84, "stroke": "primary", "strokeWidth": 2.5, "opacity": 0.6},
+          {"kind": "line", "x1": 42, "y1": 34, "x2": 68, "y2": 34, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 42, "y1": 48, "x2": 68, "y2": 48, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 42, "y1": 62, "x2": 58, "y2": 62, "stroke": "border", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "tutorTick": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "surface", "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "4 6"},
+          {"kind": "polyline", "points": "30,50 43,63 68,33", "fill": "none", "stroke": "primary", "strokeWidth": 6, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-xl flex-col gap-4 px-6 py-24", "children": [
+        {"el": "h1", "class": "@tightHeadline text-display border-b border-border pb-3", "text": "This page isn't in the register"},
+        {"el": "p", "class": "@quietText", "text": "The page you asked for has been moved or never existed. Head back to sign in and pick up where you left off."},
+        {"el": "a", "to": "sign-in", "class": "@actionLink", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

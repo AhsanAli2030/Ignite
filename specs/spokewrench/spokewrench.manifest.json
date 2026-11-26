@@ -1,0 +1,1532 @@
+{
+  "version": 2,
+  "app": {"name": "spokewrench", "title": "Spoke & Wrench", "description": "Runs a bike repair shop: customers book a service and follow their bike's repair, the front counter books and takes payment, mechanics log work and parts.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5878, "apiPort": 5879}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Books a service for their bike and follows the repair."},
+      {"name": "FRONT_COUNTER", "label": "Front counter", "staff": true, "description": "Books repairs in, tracks them and takes payment."},
+      {"name": "MECHANIC", "label": "Mechanic", "staff": true, "description": "Does the repairs and logs the work and parts used."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Bike", "via": "owner"},
+        {"entity": "Repair", "via": "customer"},
+        {"entity": "PartUsed", "through": "repair"},
+        {"entity": "WorkLog", "through": "repair"},
+        {"entity": "Payment", "through": "repair"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "CUS-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_COUNTER|MECHANIC|CUSTOMER", "detail": "FRONT_COUNTER|MECHANIC|CUSTOMER", "create": "FRONT_COUNTER|MECHANIC", "update": "FRONT_COUNTER|MECHANIC|CUSTOMER", "delete": "FRONT_COUNTER|MECHANIC"},
+        "ui": {"list": ["reference", "fullName", "email", "phone"], "form": ["fullName", "email", "phone", "user"], "search": ["fullName", "email", "reference"]},
+        "detail": {"include": {
+          "bikes": ["make", "model", "kind"],
+          "repairs": ["reference", "service", "state", "dropOffDate"]
+        }}
+      },
+      {
+        "model": "Bike",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "owner": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "bikes"},
+          "make": "string",
+          "model": "string",
+          "kind": {"values": ["ROAD", "MOUNTAIN", "HYBRID", "E_BIKE", "KIDS", "OTHER"], "optional": true},
+          "photo": "image?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "BIKE-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_COUNTER|MECHANIC|CUSTOMER", "detail": "FRONT_COUNTER|MECHANIC|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["photo", "reference", "owner", "make", "model", "kind"], "form": ["owner", "make", "model", "kind", "photo"], "search": ["make", "model", "reference"], "filters": {"kindFilter": {"field": "kind", "op": "in"}}},
+        "detail": {"include": {"repairs": ["reference", "service", "state", "dropOffDate"]}}
+      },
+      {
+        "model": "Repair",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "repairs"},
+          "bike": {"relation": "Bike", "onDelete": "Restrict", "inverse": "repairs"},
+          "service": {"values": ["PUNCTURE", "TUNE_UP", "BRAKE_SERVICE", "GEAR_ADJUSTMENT", "FULL_OVERHAUL", "OTHER"]},
+          "issue": "text?",
+          "dropOffDate": "date",
+          "quote": "money?",
+          "partsCost": {"sum": "partsUsed.lineTotal"},
+          "workMinutes": {"sum": "workLogs.minutes"},
+          "quotedAt": "datetime?",
+          "approvedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "inRepairAt": "datetime?",
+          "readyAt": "datetime?",
+          "collectedAt": "datetime?"
+        },
+        "system": ["reference", "quote", "quotedAt", "approvedAt", "cancelledAt", "inRepairAt", "readyAt", "collectedAt"],
+        "numbering": {"field": "reference", "prefix": "REP-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_COUNTER|MECHANIC|CUSTOMER", "detail": "FRONT_COUNTER|MECHANIC|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "attachments": true,
+        "ui": {"list": ["reference", "customer", "bike", "service", "state", "dropOffDate", "quote"], "form": ["customer", "bike", "service", "issue", "dropOffDate"], "search": ["reference", "issue"], "dateField": "dropOffDate", "filters": {
+          "serviceFilter": {"field": "service", "op": "in"},
+          "stateFilter": {"field": "quote", "op": "in"}
+        }},
+        "detail": {"include": {
+          "partsUsed": ["part", "quantity", "unitPrice", "lineTotal"],
+          "workLogs": ["note", "minutes", "loggedAt"],
+          "payments": ["amount", "method", "paidAt"]
+        }}
+      },
+      {
+        "model": "Part",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "name": "string", "sku": "string!unique?", "price": "money", "stock": "int=0"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PART-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_COUNTER|MECHANIC", "detail": "FRONT_COUNTER|MECHANIC", "create": "FRONT_COUNTER|MECHANIC", "update": "FRONT_COUNTER|MECHANIC", "delete": "FRONT_COUNTER|MECHANIC"},
+        "ui": {"list": ["reference", "name", "sku", "price", "stock"], "form": ["name", "sku", "price", "stock"], "search": ["name", "sku", "reference"]},
+        "detail": {"include": {"uses": ["repair", "quantity", "unitPrice"]}}
+      },
+      {
+        "model": "PartUsed",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "repair": {"relation": "Repair", "onDelete": "Cascade", "inverse": "partsUsed"}, "part": {"relation": "Part", "onDelete": "Restrict", "inverse": "uses"}, "quantity": "int=1", "unitPrice": "money", "lineTotal": {"computed": "$row.quantity * $row.unitPrice", "type": "money"}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "USE-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_COUNTER|MECHANIC", "detail": "FRONT_COUNTER|MECHANIC", "create": "FRONT_COUNTER|MECHANIC", "update": "FRONT_COUNTER|MECHANIC", "delete": "FRONT_COUNTER|MECHANIC"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1."}],
+        "ui": {"list": ["reference", "repair", "part", "quantity", "unitPrice", "lineTotal"], "form": ["repair", "part", "quantity", "unitPrice"], "search": ["reference"]}
+      },
+      {
+        "model": "WorkLog",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "repair": {"relation": "Repair", "onDelete": "Cascade", "inverse": "workLogs"}, "note": "text", "minutes": "int=15", "loggedAt": "datetime=now"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "LOG-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_COUNTER|MECHANIC", "detail": "FRONT_COUNTER|MECHANIC", "create": "FRONT_COUNTER|MECHANIC", "update": "FRONT_COUNTER|MECHANIC", "delete": "FRONT_COUNTER|MECHANIC"},
+        "ui": {"list": ["reference", "repair", "note", "minutes", "loggedAt"], "form": ["repair", "note", "minutes"], "search": ["note", "reference"], "dateField": "loggedAt"}
+      },
+      {
+        "model": "Payment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "repair": {"relation": "Repair", "onDelete": "Cascade", "inverse": "payments"}, "amount": "money", "method": {"values": ["CARD", "CASH"]}, "paidAt": "datetime=now"},
+        "system": ["reference", "paidAt"],
+        "numbering": {"field": "reference", "prefix": "PAY-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_COUNTER|MECHANIC", "detail": "FRONT_COUNTER|MECHANIC", "create": "FRONT_COUNTER|MECHANIC", "update": "FRONT_COUNTER|MECHANIC", "delete": "FRONT_COUNTER|MECHANIC"},
+        "ui": {"list": ["reference", "repair", "amount", "method", "paidAt"], "form": ["repair", "amount", "method"], "search": ["reference"], "dateField": "paidAt", "filters": {"methodFilter": {"field": "method", "op": "in"}}}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "FRONT_COUNTER", "roles": "MECHANIC|FRONT_COUNTER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "FRONT_COUNTER"}
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "hanken-grotesk", "mode": "dark", "radius": "sm"},
+    "brand": {"name": "Spoke & Wrench", "tagline": "Every bike, from drop-off to pickup", "logoIcon": "Bike"},
+    "design": {
+      "colors": {"background": "#1B1206", "foreground": "#F5E9D0", "primary": "#F2A33A", "primaryForeground": "#1B1206", "card": "#261A0B", "muted": "#33240F", "mutedForeground": "#C9B38A", "accent": "#F2A33A", "border": "#4A3719", "dark": {
+        "background": "#150E04",
+        "foreground": "#F7ECD6",
+        "primary": "#F5AE45",
+        "primaryForeground": "#150E04",
+        "card": "#211608",
+        "muted": "#2E200D",
+        "mutedForeground": "#CDB88F",
+        "accent": "#F5AE45",
+        "border": "#4D3A1B"
+      }},
+      "typography": {"heading": "newsreader", "body": "hanken-grotesk", "headingWeight": 500, "headingTracking": "tight"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tightHeadline": "text-display font-semibold tracking-tighter leading-none text-foreground", "monoLabel": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "ruledRow": "border-b border-border py-4 flex items-baseline justify-between gap-4", "warmPanel": "bg-card border border-border p-6", "growButton": "inline-flex items-center px-4 py-2 rounded-sm bg-foreground text-background transition-transform hover:scale-105 active:scale-95", "outlineButton": "inline-flex items-center px-4 py-2 rounded-sm border border-border text-foreground transition-transform hover:scale-105 active:scale-95", "signalMark": "text-primary", "figureLine": "font-semibold tracking-tight leading-none text-title text-foreground", "sectionRule": "border-t border-border pt-8 mt-12", "leadSentence": "text-lede text-foreground max-w-2xl", "quietNote": "text-sm text-muted-foreground border-l-2 border-border pl-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-semibold tracking-tight leading-none text-foreground",
+          "lead": "text-muted-foreground",
+          "eyebrow": "font-mono text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border shadow-none",
+          "title": "font-semibold tracking-tight leading-none"
+        }},
+        "status": {"variant": "text", "parts": {"root": "font-mono text-xs uppercase tracking-wider"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "row": "border-b border-border",
+          "head": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "list": "border border-border",
+          "tab": "font-mono text-xs uppercase tracking-wider"
+        }},
+        "calendar": {"variant": "agenda", "parts": {
+          "day": "border-b border-border",
+          "header": "font-mono text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "border border-border",
+          "caption": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "lane": "border-b border-border",
+          "event": "bg-primary text-primary-foreground"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "title": "font-semibold tracking-tight text-foreground",
+          "header": "border-b border-border"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-semibold tracking-tight leading-none text-foreground",
+          "label": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-foreground hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "text", "face": "none", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "border-b border-border",
+          "card": "bg-card border border-border shadow-sm",
+          "columnTitle": "font-mono text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "gantt": {"variant": "lanes", "parts": {"bar": "bg-primary text-primary-foreground", "lane": "border-b border-border"}},
+        "attachments": {"variant": "grid", "parts": {"tile": "border border-border", "name": "font-mono text-xs"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border",
+          "groupLabel": "font-mono text-xs uppercase tracking-widest text-muted-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-2xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"CUSTOMER": "my-repairs", "FRONT_COUNTER": "repair-board", "MECHANIC": "workshop-queue"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background",
+        "main": "",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-baseline justify-between gap-6 px-6 py-4 md:px-10", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-6", "children": [
+                {"el": "navLinks", "variant": "plain", "label": "Entry", "phone": "hide", "class": "@monoLabel", "links": [
+                  {"label": "Sign in to your repairs", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Open a tag", "to": "sign-up", "when": "signedOut"}
+                ]},
+                {"el": "div", "class": "md:hidden", "children": [
+                  {"el": "mobileNav", "variant": "sheet", "label": "Menu", "links": [
+                    {"label": "Sign in to your repairs", "to": "sign-in", "when": "signedOut"},
+                    {"label": "Open a tag", "to": "sign-up", "when": "signedOut"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto max-w-7xl px-6 pb-12 pt-16 md:px-10", "children": [
+            {"el": "div", "class": "@sectionRule grid gap-8 md:grid-cols-[2fr_1fr]", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "p", "class": "@figureLine", "text": "Every bike, from drop-off to pickup."},
+                {"el": "p", "class": "@quietNote", "text": "The shop sends a quote before any work starts."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-3 md:items-end", "children": [{"el": "brand", "variant": "name"}, {"el": "smallPrint", "variant": "stacked"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "my-repairs", "menu": "account", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-6 px-6 md:px-10 py-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "variant": "underline", "menu": "account", "label": "My repairs", "class": "flex-1 font-mono text-xs uppercase tracking-widest"},
+              {"el": "accountMenu", "variant": "text", "label": "Your tag", "panel": "sheet", "side": "right", "signedOut": "links", "theme": true, "class": "hidden md:block"},
+              {"el": "mobileNav", "variant": "sheet", "side": "right", "label": "Menu", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-12", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 md:px-10 py-4", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Spoke & Wrench · tag every bike, tell every customer"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "FRONT_COUNTER", "basePath": "/desk", "home": "repair-board", "menu": "desk", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "variant": "panel", "label": "Front counter", "menu": "desk", "children": [
+            {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "left", "theme": true}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-border px-4 py-3", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "mobileNav", "menu": "desk", "show": "phone", "side": "left", "theme": true}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 flex items-center justify-between gap-4", "children": [
+            {"el": "span", "class": "@monoLabel", "text": "Spoke & Wrench · front counter"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "workshop": {"layout": "console", "access": "MECHANIC", "basePath": "/workshop", "home": "workshop-queue", "menu": "workshop", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "variant": "panel", "label": "Workshop", "children": [
+            {"el": "accountMenu", "variant": "text", "panel": "sheet", "side": "right", "signedOut": "links", "label": "Marta"}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-border px-4 py-3 bg-background", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "mobileNav", "menu": "workshop", "side": "right", "theme": true, "label": "Menu"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 flex items-center justify-between gap-4", "children": [{"el": "smallPrint", "variant": "inline", "note": "Workshop bench"}]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in to your repairs", "page": "sign-in", "icon": "Wrench"}],
+      "byRole": {"CUSTOMER": [], "FRONT_COUNTER": [], "MECHANIC": []}
+    }},
+    "footer": {"note": "© Spoke & Wrench"},
+    "menus": {
+      "account": [
+        {"label": "Repairs", "items": [
+          {"label": "My repairs", "page": "my-repairs", "icon": "Wrench"},
+          {"label": "Book a repair", "page": "book-repair", "icon": "CalendarPlus"}
+        ]},
+        {"label": "Bikes", "items": [
+          {"label": "My bikes", "page": "my-bikes", "icon": "Bike"},
+          {"label": "Add a bike", "page": "bike-new", "icon": "Plus"}
+        ]},
+        {"label": "Me", "items": [
+          {"label": "Updates", "page": "customer-inbox", "icon": "BellRing", "badge": "unread"},
+          {"label": "Your details", "page": "customer-profile", "icon": "Contact"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Counter", "items": [
+          {"label": "Repair board", "page": "repair-board", "icon": "KanbanSquare", "badge": {"entity": "Repair", "states": ["BOOKED"]}},
+          {"label": "All repairs", "page": "desk-repairs", "icon": "ClipboardList"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Customers", "page": "desk-customers", "icon": "Users"},
+          {"label": "Bikes", "page": "desk-bikes", "icon": "Bike"},
+          {"label": "People", "page": "desk-people", "icon": "ShieldCheck"}
+        ]},
+        {"label": "Workshop", "items": [
+          {"label": "Parts", "page": "desk-parts", "icon": "Cog"},
+          {"label": "Parts used", "page": "desk-parts-used", "icon": "Package"},
+          {"label": "Work log", "page": "desk-work-log", "icon": "NotebookPen"}
+        ]},
+        {"label": "Money", "items": [
+          {"label": "Payments", "page": "desk-payments", "icon": "Banknote"},
+          {"label": "Reports", "page": "desk-takings", "icon": "ChartColumn"},
+          {"label": "Updates", "page": "desk-inbox", "icon": "BellRing", "badge": "unread"}
+        ]}
+      ],
+      "workshop": [
+        {"label": "Jobs", "items": [
+          {"label": "Workshop queue", "page": "workshop-queue", "icon": "Wrench", "badge": {"entity": "Repair", "states": ["APPROVED"]}},
+          {"label": "Work log", "page": "workshop-work-log", "icon": "NotebookPen"},
+          {"label": "Log work", "page": "workshop-log-new", "icon": "Plus"}
+        ]},
+        {"label": "Stock", "items": [
+          {"label": "Parts", "page": "workshop-parts", "icon": "Cog"},
+          {"label": "Parts used", "page": "workshop-parts-used", "icon": "Package"},
+          {"label": "Bikes", "page": "workshop-bikes", "icon": "Bike"}
+        ]},
+        {"label": "Me", "items": [
+          {"label": "Updates", "page": "workshop-inbox", "icon": "BellRing", "badge": "unread"},
+          {"label": "Your settings", "page": "workshop-profile", "icon": "KeyRound"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Bike": {"name": "Bike", "plural": "Bikes", "icon": "Bike"}, "Repair": {"name": "Repair", "plural": "Repairs", "icon": "Wrench"}, "Part": {"name": "Part", "plural": "Parts", "icon": "Cog"}, "PartUsed": {"name": "Part used", "plural": "Parts used", "icon": "Package"}, "WorkLog": {"name": "Work log", "plural": "Work logs", "icon": "NotebookPen"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Banknote"}},
+      "states": {"repairFlow": {
+        "BOOKED": {"text": "Booked", "tone": "info", "customerText": "Booked in", "icon": "CalendarCheck"},
+        "QUOTED": {"text": "Quoted", "tone": "warning", "customerText": "Quote waiting for you", "icon": "FileText"},
+        "APPROVED": {"text": "Approved", "tone": "primary", "customerText": "Approved, waiting for a mechanic", "icon": "BadgeCheck"},
+        "IN_REPAIR": {"text": "In repair", "tone": "primary", "customerText": "Being repaired", "icon": "Wrench"},
+        "READY": {"text": "Ready", "tone": "success", "customerText": "Ready to collect", "icon": "PackageCheck"},
+        "COLLECTED": {"text": "Collected", "tone": "muted", "customerText": "Collected", "icon": "Handshake"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "Ban"}
+      }},
+      "enums": {
+        "Payment.method": {"CARD": {"text": "Card", "icon": "CreditCard"}, "CASH": {"text": "Cash", "icon": "Banknote"}},
+        "Bike.kind": {"ROAD": {"text": "Road"}, "MOUNTAIN": {"text": "Mountain"}, "HYBRID": {"text": "Hybrid"}, "E_BIKE": {"text": "E-bike"}, "KIDS": {"text": "Kids"}, "OTHER": {"text": "Other"}},
+        "Repair.service": {"PUNCTURE": {"text": "Puncture"}, "TUNE_UP": {"text": "Tune-up"}, "BRAKE_SERVICE": {"text": "Brake service"}, "GEAR_ADJUSTMENT": {"text": "Gear adjustment"}, "FULL_OVERHAUL": {"text": "Full overhaul"}, "OTHER": {"text": "Other"}}
+      },
+      "fields": {"Repair.partsCost": "Parts used", "Repair.workMinutes": "Minutes worked", "Bike.kind": "Type", "WorkLog.note": "Work done", "Repair.issue": "What is wrong"},
+      "formats": {"Bike.photo": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background text-foreground flex items-center", "children": [
+          {"el": "div", "class": "max-w-3xl mx-auto px-6 md:px-10 py-16 w-full", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Spoke & Wrench · repair tags"},
+            {"el": "h1", "class": "@tightHeadline mt-6", "text": "Every bike has a tag. Yours is waiting."},
+            {"el": "p", "class": "@leadSentence mt-6", "text": "Sign in with your email and password. Customers land on their repairs, the counter on the board, mechanics on the queue."},
+            {"el": "div", "class": "@warmPanel mt-10 max-w-md", "children": [
+              {"el": "div", "class": "mb-6", "children": [{"el": "use", "view": "repairTag"}]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "div", "class": "space-y-4", "children": [
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@growButton", "text": "Sign in", "pendingText": "Signing in…"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@sectionRule flex items-center justify-between gap-6 flex-wrap", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "New here?"},
+                {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Bring a bike in? Make an account to book a service and follow the repair."}
+              ]},
+              {"el": "a", "to": "sign-up", "class": "@outlineButton", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background text-foreground grid md:grid-cols-12 gap-10 px-6 md:px-16 py-16 items-start", "children": [
+          {"el": "section", "class": "md:col-span-6 md:pt-16", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "New customer · your tag starts here"},
+            {"el": "h1", "class": "@tightHeadline mt-6", "text": "Bring the bike. We'll keep track of the rest."},
+            {"el": "p", "class": "@leadSentence mt-8", "text": "Make an account to book a service, approve your quote and see when your bike is ready to collect."},
+            {"el": "p", "class": "@quietNote mt-10", "text": "Already have an account?"},
+            {"el": "a", "to": "sign-in", "class": "@outlineButton mt-4", "text": "Sign in"}
+          ]},
+          {"el": "section", "class": "md:col-span-6", "children": [
+            {"el": "div", "class": "@warmPanel", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-4 mb-6", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Your details"},
+                {"el": "use", "view": "repairTag"}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create my account", "onDone": {"to": "my-repairs", "toast": "Welcome to Spoke & Wrench"}},
+              {"el": "p", "class": "@quietNote mt-6", "text": "We use your email and phone only to tell you about your repairs."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-repairs", "surface": "account", "path": "/account", "title": "My repairs", "layout": "wide", "view": [
+        {"el": "section", "class": "flex flex-wrap items-end justify-between gap-6 pb-8 border-b border-border", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Your bikes in the shop"},
+            {"el": "h1", "class": "@tightHeadline", "text": "My repairs"},
+            {"el": "p", "class": "@leadSentence", "children": [
+              "Open tags: ",
+              {"el": "stat", "source": {
+                "entity": "Repair",
+                "filter": {"state": ["BOOKED", "QUOTED", "APPROVED", "IN_REPAIR", "READY"]}
+              }},
+              " bikes with us right now."
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "book-repair", "class": "@growButton", "text": "Book a repair"},
+            {"el": "a", "to": "my-bikes", "class": "@outlineButton", "text": "My bikes"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@monoLabel text-primary", "text": "Quote waiting for you"},
+          {"el": "each", "tag": "div", "class": "mt-4 grid gap-4 md:grid-cols-2", "source": {"entity": "Repair", "filter": {"state": ["QUOTED"]}, "sort": "dropOffDate:desc", "limit": 50}, "as": "r", "empty": [{"el": "p", "class": "@quietNote", "text": "No quotes are waiting on you."}], "children": [
+            {"el": "div", "class": "@warmPanel border-l-4 border-l-primary space-y-4", "children": [
+              {"el": "div", "class": "flex justify-between gap-4", "children": [
+                {"el": "span", "class": "@monoLabel", "text": "{$r.reference}"},
+                {"el": "status", "value": "$r.state", "audience": "customer"}
+              ]},
+              {"el": "h3", "class": "text-title font-semibold tracking-tight", "text": "{$r.bike}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "{$r.service} · dropped off {date:$r.dropOffDate}"},
+              {"el": "p", "class": "@figureLine", "text": "{money:$r.quote}"},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@growButton", "action": {"transition": "repairFlow.approve", "record": "$r"}, "text": "Approve quote", "pendingText": "Approving…"},
+                {"el": "button", "class": "@outlineButton", "action": {"transition": "repairFlow.decline", "record": "$r"}, "text": "Decline"},
+                {"el": "a", "to": {"page": "my-repair", "params": {"id": "$r.id"}}, "class": "@outlineButton", "text": "Open"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "In the shop"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "Repair", "filter": {"state": ["BOOKED", "APPROVED", "IN_REPAIR", "READY"]}, "sort": "dropOffDate:desc", "limit": 50},
+            "as": "r",
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-start gap-4 py-6", "children": [
+                {"el": "use", "view": "spokeWheel"},
+                {"el": "p", "class": "@leadSentence", "text": "Nothing in the workshop. Book your bike in and we will send a quote before any work starts."},
+                {"el": "a", "to": "book-repair", "class": "@growButton", "text": "Book a repair"}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow hover:bg-muted", "children": [
+                {"el": "a", "to": {"page": "my-repair", "params": {"id": "$r.id"}}, "class": "space-y-1", "children": [
+                  {"el": "span", "class": "block @monoLabel", "text": "{$r.reference} · {$r.service}"},
+                  {"el": "strong", "class": "block text-title font-semibold tracking-tight", "text": "{$r.bike}"}
+                ]},
+                {"el": "div", "class": "flex items-baseline gap-4", "children": [
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "Dropped off {date:$r.dropOffDate}"},
+                  {"el": "status", "value": "$r.state", "audience": "customer"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "Finished"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "Repair", "filter": {"state": ["COLLECTED", "CANCELLED"]}, "sort": "dropOffDate:desc", "limit": 50},
+            "as": "r",
+            "empty": [{"el": "p", "class": "@quietNote", "text": "Collected and cancelled repairs will be kept here."}],
+            "children": [
+              {"el": "div", "class": "@ruledRow hover:bg-muted", "children": [
+                {"el": "a", "to": {"page": "my-repair", "params": {"id": "$r.id"}}, "class": "text-foreground", "text": "{$r.bike} · {$r.service}"},
+                {"el": "div", "class": "flex items-baseline gap-4", "children": [
+                  {"el": "span", "class": "@monoLabel", "text": "{$r.reference}"},
+                  {"el": "status", "value": "$r.state", "audience": "customer"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-repair", "surface": "account", "path": "/account/repairs/[id]", "title": "Repair {$page.repair.reference}", "layout": "wide", "load": {"repair": {"entity": "Repair", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "a", "to": "my-repairs", "class": "@monoLabel inline-flex items-center gap-2 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my repairs"]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-12 gap-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-12", "children": [
+            {"el": "header", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "{$page.repair.reference}"},
+              {"el": "h1", "class": "@tightHeadline mt-3", "text": "{$page.repair.service} · {$page.repair.bike.reference}"},
+              {"el": "p", "class": "@leadSentence mt-4", "text": "Dropped off {date:$page.repair.dropOffDate}"},
+              {"el": "a", "to": {"page": "my-bike", "params": {"id": "$page.repair.bike.id"}}, "class": "@outlineButton mt-6", "text": "See this bike"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Where your repair is"},
+              {"el": "block", "block": {
+                "type": "progress",
+                "record": "repair",
+                "workflow": "repairFlow",
+                "path": ["BOOKED", "QUOTED", "APPROVED", "IN_REPAIR", "READY", "COLLECTED"]
+              }},
+              {"el": "p", "class": "@quietNote mt-6", "when": {"$page.repair.issue": {"isNull": false}}, "text": "{$page.repair.issue}"}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel mb-2", "text": "Parts used"},
+              {
+                "el": "each",
+                "source": "$page.repair.partsUsed",
+                "as": "u",
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "text": "{$u.part}"},
+                      {"el": "span", "class": "@monoLabel ml-3", "text": "× {$u.quantity} at {money:$u.unitPrice}"}
+                    ]},
+                    {"el": "span", "class": "@figureLine", "text": "{money:$u.lineTotal}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@quietNote", "text": "No parts fitted yet. Anything the mechanic fits will be listed here."}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel mb-2", "text": "Work notes"},
+              {
+                "el": "each",
+                "source": "$page.repair.workLogs",
+                "as": "w",
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "children": [
+                      {"el": "span", "class": "@monoLabel block mb-1", "text": "{datetime:$w.loggedAt}"},
+                      {"el": "span", "text": "{$w.note}"}
+                    ]},
+                    {"el": "span", "class": "@monoLabel", "text": "{$w.minutes} min"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@quietNote", "text": "No work logged yet. The mechanic's notes appear here once work starts."}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [{"el": "attachments", "record": "$page.repair", "title": "Files"}]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "div", "class": "@warmPanel space-y-6", "children": [
+              {"el": "use", "view": "repairTag"},
+              {"el": "status", "value": "$page.repair.state", "audience": "customer", "size": "lg"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Your quote"},
+                {"el": "p", "class": "@figureLine mt-2", "when": {"$page.repair.quote": {"isNull": false}}, "text": "{money:$page.repair.quote}"},
+                {"el": "p", "class": "@quietNote mt-2", "when": {"$page.repair.quote": {"isNull": true}}, "text": "No quote yet. The shop will send one before any work starts."}
+              ]},
+              {"el": "div", "class": "space-y-3", "when": {"$page.repair.state": "QUOTED"}, "children": [
+                {"el": "p", "class": "@quietNote", "text": "Work only starts once you approve."},
+                {"el": "button", "action": {"transition": "repairFlow.approve", "record": "$page.repair"}, "class": "@growButton", "text": "Approve quote", "pendingText": "Approving…"},
+                {"el": "button", "action": {"transition": "repairFlow.decline", "record": "$page.repair"}, "class": "@outlineButton", "text": "Decline quote", "pendingText": "Declining…"}
+              ]},
+              {"el": "button", "when": {"$page.repair.state": "BOOKED"}, "action": {"transition": "repairFlow.cancel", "record": "$page.repair"}, "class": "@outlineButton", "text": "Cancel booking", "pendingText": "Cancelling…"},
+              {"el": "dl", "class": "space-y-3", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Dropped off"},
+                  {"el": "dd", "text": "{date:$page.repair.dropOffDate}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "when": {"$page.repair.quotedAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Quoted"},
+                  {"el": "dd", "text": "{date:$page.repair.quotedAt}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "when": {"$page.repair.approvedAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Approved"},
+                  {"el": "dd", "text": "{date:$page.repair.approvedAt}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "when": {"$page.repair.inRepairAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Work started"},
+                  {"el": "dd", "text": "{date:$page.repair.inRepairAt}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "when": {"$page.repair.readyAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Ready"},
+                  {"el": "dd", "text": "{date:$page.repair.readyAt}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "when": {"$page.repair.collectedAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Collected"},
+                  {"el": "dd", "text": "{date:$page.repair.collectedAt}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "when": {"$page.repair.cancelledAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Cancelled"},
+                  {"el": "dd", "text": "{date:$page.repair.cancelledAt}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "book-repair", "surface": "account", "path": "/account/book", "title": "Book a repair", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "label": "Book a repair", "children": [
+          {"el": "div", "class": "@warmPanel space-y-6", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "New tag · drop-off"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Which bike is coming in?"},
+            {"el": "p", "class": "@quietNote", "text": "Pick one of your bikes, say what needs doing and choose a day. The shop will send a quote before any work starts."},
+            {
+              "el": "form",
+              "action": {"procedure": "bookRepair"},
+              "columns": 1,
+              "fields": [
+                "bike",
+                "service",
+                {"name": "issue", "rows": 4, "placeholder": "A rubbing rear brake, a slow leak, a clicking chain…"},
+                "dropOffDate"
+              ],
+              "submit": "Book the repair",
+              "onDone": {"to": "my-repairs", "toast": "Repair booked. We'll send a quote soon."}
+            },
+            {"el": "div", "class": "@sectionRule flex flex-wrap gap-4 items-baseline justify-between", "children": [
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Bike not listed?"},
+              {"el": "a", "to": "bike-new", "class": "@outlineButton", "text": "Add a bike first"},
+              {"el": "a", "to": "my-bikes", "class": "@monoLabel", "text": "See my bikes"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-bikes", "surface": "account", "path": "/account/bikes", "title": "My bikes", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 mb-10", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Your workshop tags"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Your bikes"},
+            {"el": "p", "class": "@leadSentence", "text": "Open a bike to see its details and every repair it has had."}
+          ]},
+          {"el": "div", "class": "flex gap-3", "children": [
+            {"el": "a", "to": "bike-new", "class": "@growButton", "text": "Add a bike"},
+            {"el": "a", "to": "book-repair", "class": "@outlineButton", "text": "Book a repair"}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Bike", "sort": "make:asc", "limit": 100},
+          "as": "b",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "children": [
+            {"el": "card", "title": "{$b.make} {$b.model}", "subtitle": "{$b.kind}", "meta": "{$b.reference}", "to": {"page": "my-bike", "params": {"id": "$b.id"}}}
+          ],
+          "empty": [
+            {"el": "div", "class": "@sectionRule flex flex-col items-start gap-5", "children": [
+              {"el": "use", "view": "spokeWheel"},
+              {"el": "h2", "class": "@figureLine", "text": "No bikes on file yet"},
+              {"el": "p", "class": "@quietNote", "text": "Add the bike you ride and it will be ready to book in for a repair."},
+              {"el": "div", "class": "flex gap-3", "children": [
+                {"el": "a", "to": "bike-new", "class": "@growButton", "text": "Add your first bike"},
+                {"el": "a", "to": "book-repair", "class": "@outlineButton", "text": "Book a repair"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "bike-new", "surface": "account", "path": "/account/bikes/new", "title": "Add a bike", "layout": "wide", "view": [
+        {"el": "a", "to": "my-bikes", "class": "@monoLabel inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My bikes"]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "label": "Add a bike", "children": [
+          {"el": "div", "class": "@warmPanel relative grid gap-8", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+              {"el": "div", "class": "grid gap-3", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "New tag · BIKE-"},
+                {"el": "h1", "class": "@tightHeadline", "text": "Add a bike"},
+                {"el": "p", "class": "@leadSentence", "text": "Tell us what you ride, so the shop knows it when it arrives."}
+              ]},
+              {"el": "use", "view": "repairTag"}
+            ]},
+            {
+              "el": "form",
+              "create": "Bike",
+              "class": "grid gap-6",
+              "children": [
+                {"el": "div", "class": "grid gap-4", "children": [
+                  {"el": "h2", "class": "@monoLabel", "text": "Your bike"},
+                  {"el": "p", "class": "@quietNote", "text": "The make, model and type of the bike you want to add."},
+                  {"el": "field", "name": "make"},
+                  {"el": "field", "name": "model"},
+                  {"el": "field", "name": "kind"}
+                ]},
+                {"el": "div", "class": "@sectionRule grid gap-4 mt-2", "children": [
+                  {"el": "h2", "class": "@monoLabel", "text": "Photo"},
+                  {"el": "p", "class": "@quietNote", "text": "A photo helps the shop recognise it at drop-off."},
+                  {"el": "field", "name": "photo"}
+                ]},
+                {"el": "error"},
+                {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                  {"el": "button", "action": "submit", "class": "@growButton bg-primary text-primary-foreground", "text": "Save bike", "pendingText": "Saving…"},
+                  {"el": "a", "to": "my-bikes", "class": "@outlineButton", "text": "Cancel"}
+                ]}
+              ],
+              "onDone": {"to": {"page": "my-bike", "params": {"id": "$result.id"}}, "toast": "Bike added"}
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-bike", "surface": "account", "path": "/account/bikes/[id]", "title": "{$page.bike.make} {$page.bike.model}", "layout": "wide", "load": {"bike": {"entity": "Bike", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "my-bikes", "class": "@monoLabel", "children": ["← My bikes"]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-12 mt-6", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "{$page.bike.reference}"},
+            {"el": "h1", "class": "@tightHeadline mt-2", "text": "{$page.bike.make} {$page.bike.model}"},
+            {"el": "p", "class": "@leadSentence mt-4", "text": "{$page.bike.kind} bike. Every repair it has had is below, newest first."},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Repair history"},
+              {
+                "el": "each",
+                "source": {"entity": "Repair", "filter": {"where": {"bike": "$page.bike"}}, "sort": "dropOffDate:desc", "limit": 50},
+                "as": "r",
+                "empty": [
+                  {"el": "div", "class": "@warmPanel mt-6 flex items-center gap-6", "children": [
+                    {"el": "use", "view": "spokeWheel"},
+                    {"el": "p", "class": "@quietNote", "text": "No repairs yet. Book this bike in and it will show up here."}
+                  ]}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "my-repair", "params": {"id": "$r.id"}}, "class": "@ruledRow hover:bg-muted", "children": [
+                    {"el": "span", "children": [
+                      {"el": "span", "class": "@monoLabel block", "text": "{$r.reference} · {$r.state}"},
+                      {"el": "strong", "class": "text-lg", "text": "{$r.service}"},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Dropped off {date:$r.dropOffDate}"}
+                    ]},
+                    {"el": "span", "class": "text-right", "children": [
+                      {"el": "span", "class": "@figureLine block", "text": "{money:$r.quote}", "when": {"$r.quote": {"isNull": false}}},
+                      {"el": "span", "class": "@monoLabel block", "text": "Ready {date:$r.readyAt}", "when": {"$r.readyAt": {"isNull": false}}},
+                      {"el": "span", "class": "@monoLabel block", "text": "Collected {date:$r.collectedAt}", "when": {"$r.collectedAt": {"isNull": false}}}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "div", "class": "@warmPanel space-y-6", "children": [
+              {"el": "use", "view": "repairTag"},
+              {"el": "img", "src": "{$page.bike.photo.url}", "alt": "{$page.bike.make} {$page.bike.model}", "width": 480, "class": "w-full aspect-[4/3] object-cover border border-border", "when": {"$page.bike.photo": {"isNull": false}}},
+              {"el": "dl", "class": "space-y-3", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Ticket"},
+                  {"el": "dd", "text": "{$page.bike.reference}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Make"},
+                  {"el": "dd", "text": "{$page.bike.make}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Model"},
+                  {"el": "dd", "text": "{$page.bike.model}"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "dt", "class": "@monoLabel", "text": "Type"},
+                  {"el": "dd", "text": "{$page.bike.kind}"}
+                ]}
+              ]},
+              {"el": "a", "to": {"page": "book-repair"}, "class": "@growButton w-full justify-center bg-primary text-primary-foreground", "children": ["Book a repair for this bike"]},
+              {"el": "dialog", "title": "Edit this bike", "trigger": [{"el": "span", "class": "@outlineButton w-full justify-center", "text": "Edit details"}], "children": [
+                {"el": "form", "edit": "$page.bike", "fields": ["make", "model", "kind", "photo"], "onDone": {
+                  "to": {"page": "my-bike", "params": {"id": "$page.bike.id"}},
+                  "toast": "Bike saved"
+                }}
+              ]},
+              {"el": "a", "to": "bike-new", "class": "@quietNote block", "children": ["Add another bike"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-profile", "surface": "account", "path": "/account/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and sign-in security"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CustomerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone"]
+        }}
+      ]},
+      {"id": "customer-inbox", "surface": "account", "path": "/account/notifications", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "repair-board", "surface": "desk", "path": "/desk", "title": "Repair board", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Front counter · oldest drop-off first"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Repair board"}
+          ]},
+          {"el": "a", "to": "desk-book", "class": "@growButton", "text": "New booking"}
+        ]},
+        {"el": "p", "class": "@leadSentence mt-6", "children": [
+          {"el": "stat", "source": {"entity": "Repair", "filter": {"state": ["BOOKED", "READY"]}}},
+          " bikes are waiting on you: quotes to send and bikes to hand over."
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "Waiting for a quote"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Repair", "filter": {"state": ["BOOKED"]}, "sort": "dropOffDate:asc", "limit": 30},
+            "as": "r",
+            "empty": [
+              {"el": "div", "class": "@quietNote mt-4", "text": "No bookings waiting for a quote. New ones appear here the moment a customer books."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                {"el": "a", "to": {"page": "desk-repair", "params": {"id": "$r.id"}}, "class": "min-w-0 block", "children": [
+                  {"el": "span", "class": "@monoLabel block", "text": "{$r.reference} · {$r.service} · drop-off {date:$r.dropOffDate}"},
+                  {"el": "span", "class": "block text-title font-semibold tracking-tight", "text": "{$r.bike}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$r.customer}"}
+                ]},
+                {"el": "form", "action": {"transition": "repairFlow.sendQuote", "record": "$r"}, "submit": "Send quote", "class": "flex items-end gap-3"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "Ready to hand over"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Repair", "filter": {"state": ["READY"]}, "sort": "dropOffDate:asc", "limit": 30},
+            "as": "r",
+            "empty": [
+              {"el": "div", "class": "@quietNote mt-4", "text": "Nothing is ready for pickup yet. Bikes show here when the workshop marks them ready."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                {"el": "a", "to": {"page": "desk-repair", "params": {"id": "$r.id"}}, "class": "min-w-0 block", "children": [
+                  {"el": "span", "class": "@monoLabel block", "text": "{$r.reference} · {$r.service}"},
+                  {"el": "span", "class": "block text-title font-semibold tracking-tight", "text": "{$r.bike}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$r.customer} · quote {money:$r.quote}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-end gap-3", "children": [
+                  {"el": "form", "action": {"procedure": "takePayment", "record": "$r"}, "submit": "Take payment", "class": "flex items-end gap-3"},
+                  {"el": "button", "action": {"transition": "repairFlow.collect", "record": "$r"}, "class": "@outlineButton", "text": "Hand over bike", "pendingText": "Handing over…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-6", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "Repairs by step"},
+            {"el": "a", "to": "desk-repairs", "class": "text-sm underline", "text": "All repairs as a table"}
+          ]},
+          {"el": "board", "variant": "lanes", "source": {"entity": "Repair", "sort": "dropOffDate:asc"}, "as": "r", "title": "{$r.bike}", "subtitle": "{$r.customer} · {$r.service}", "meta": "{$r.reference} · drop-off {date:$r.dropOffDate}", "to": {"page": "desk-repair", "params": {"id": "$r.id"}}, "live": 20}
+        ]}
+      ]},
+      {"id": "desk-repairs", "surface": "desk", "path": "/desk/repairs", "title": "All repairs", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every repair on record, newest first", "actions": [{"label": "New repair", "to": "desk-book", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Repair",
+          "titleField": "reference",
+          "fields": ["customer", "bike", "service"],
+          "rowLink": {"page": "desk-repair"},
+          "sort": "dropOffDate:desc"
+        }}
+      ]},
+      {"id": "desk-repair", "surface": "desk", "path": "/desk/repairs/[id]", "title": "Repair {$page.repair.reference}", "roles": "FRONT_COUNTER", "layout": "wide", "load": {"repair": {"entity": "Repair", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "desk-repairs", "class": "@monoLabel", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All repairs"]},
+        {"el": "div", "class": "mt-6 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "{$page.repair.reference}"},
+            {"el": "h1", "class": "@tightHeadline mt-2", "text": "{$page.repair.bike.reference}"},
+            {"el": "p", "class": "@leadSentence mt-4", "children": [
+              "{$page.repair.service} for ",
+              {"el": "a", "to": {"page": "desk-customer", "params": {"id": "$page.repair.customer.id"}}, "class": "underline", "text": "{$page.repair.customer.fullName}"},
+              ", dropped off {date:$page.repair.dropOffDate}."
+            ]},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel", "text": "What is wrong"},
+              {"el": "p", "class": "mt-3 text-lede text-foreground", "when": {"$page.repair.issue": {"isNull": false}}, "text": "{$page.repair.issue}"},
+              {"el": "p", "class": "@quietNote mt-3", "when": {"$page.repair.issue": {"isNull": true}}, "text": "No issue was described when this repair was booked."}
+            ]},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "@monoLabel", "text": "Parts used"},
+                {"el": "a", "to": "desk-parts-used", "class": "@monoLabel underline", "text": "All parts used"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "PartUsed", "filter": {"where": {"repair": "$page.repair"}}, "sort": "createdAt:desc", "limit": 50},
+                "as": "u",
+                "empty": [
+                  {"el": "p", "class": "@quietNote mt-4", "text": "No parts fitted yet. Mechanics log them from the workshop."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "a", "to": {"page": "desk-part", "params": {"id": "$u.part.id"}}, "class": "text-foreground", "text": "{$u.part.name}"},
+                    {"el": "span", "class": "@monoLabel", "text": "{$u.quantity} × {money:$u.unitPrice}"},
+                    {"el": "span", "class": "@figureLine", "text": "{money:$u.lineTotal}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "@monoLabel", "text": "Work logs"},
+                {"el": "a", "to": "desk-work-log", "class": "@monoLabel underline", "text": "All work logs"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "WorkLog", "filter": {"where": {"repair": "$page.repair"}}, "sort": "loggedAt:desc", "limit": 50},
+                "as": "w",
+                "empty": [{"el": "p", "class": "@quietNote mt-4", "text": "No work logged yet."}],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "text-foreground", "text": "{$w.note}"},
+                      {"el": "p", "class": "@monoLabel mt-1", "text": "{datetime:$w.loggedAt}"}
+                    ]},
+                    {"el": "span", "class": "@monoLabel whitespace-nowrap", "text": "{$w.minutes} min"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "@monoLabel", "text": "Payments"},
+                {"el": "a", "to": "desk-payments", "class": "@monoLabel underline", "text": "All payments"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "Payment", "filter": {"where": {"repair": "$page.repair"}}, "sort": "paidAt:desc", "limit": 20},
+                "as": "p",
+                "empty": [
+                  {"el": "p", "class": "@quietNote mt-4", "text": "Nothing paid yet. Payment is taken in full when the bike is ready."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "a", "to": {"page": "desk-payment", "params": {"id": "$p.id"}}, "class": "@monoLabel underline", "text": "{$p.reference}"},
+                    {"el": "span", "class": "@monoLabel", "text": "{$p.method} · {datetime:$p.paidAt}"},
+                    {"el": "span", "class": "@figureLine", "text": "{money:$p.amount}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "@warmPanel self-start flex flex-col gap-6", "children": [
+            {"el": "use", "view": "repairTag"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Step"},
+              {"el": "div", "class": "mt-2 text-title", "children": [{"el": "status", "value": "$page.repair.state"}]}
+            ]},
+            {"el": "div", "when": {"$page.repair.quote": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Quote"},
+              {"el": "p", "class": "@figureLine mt-2", "text": "{money:$page.repair.quote}"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Next move"},
+              {"el": "form", "when": {"$page.repair.state": "BOOKED"}, "action": {"transition": "repairFlow.sendQuote", "record": "$page.repair"}, "submit": "Send quote"},
+              {"el": "button", "when": {"$page.repair.state": "QUOTED"}, "action": {"transition": "repairFlow.approve", "record": "$page.repair"}, "class": "@growButton", "text": "Approve for customer", "pendingText": "Approving…"},
+              {"el": "button", "when": {"$page.repair.state": "QUOTED"}, "action": {"transition": "repairFlow.decline", "record": "$page.repair"}, "class": "@outlineButton", "text": "Decline quote"},
+              {"el": "button", "when": {"$page.repair.state": "APPROVED"}, "action": {"transition": "repairFlow.startWork", "record": "$page.repair"}, "class": "@growButton", "text": "Start repair", "pendingText": "Starting…"},
+              {"el": "button", "when": {"$page.repair.state": "IN_REPAIR"}, "action": {"transition": "repairFlow.markReady", "record": "$page.repair"}, "class": "@growButton", "text": "Mark ready", "pendingText": "Saving…"},
+              {"el": "form", "when": {"$page.repair.state": "READY"}, "action": {"procedure": "takePayment", "record": "$page.repair"}, "submit": "Take payment"},
+              {"el": "button", "when": {"$page.repair.state": "READY"}, "action": {"transition": "repairFlow.collect", "record": "$page.repair"}, "class": "@outlineButton", "text": "Hand over bike", "pendingText": "Handing over…"},
+              {"el": "button", "when": {"$page.repair.state": "BOOKED"}, "action": {"transition": "repairFlow.cancel", "record": "$page.repair"}, "class": "@outlineButton", "text": "Cancel booking"},
+              {"el": "p", "class": "@quietNote", "when": {"$page.repair.state": ["COLLECTED", "CANCELLED"]}, "text": "This repair is closed. Nothing more to do."}
+            ]},
+            {"el": "dl", "class": "border-t border-border pt-4", "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Customer"},
+                {"el": "dd", "children": [
+                  {"el": "a", "to": {"page": "desk-customer", "params": {"id": "$page.repair.customer.id"}}, "class": "underline", "text": "{$page.repair.customer.fullName}"}
+                ]}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Bike"},
+                {"el": "dd", "children": [
+                  {"el": "a", "to": {"page": "desk-bike", "params": {"id": "$page.repair.bike.id"}}, "class": "underline", "text": "{$page.repair.bike.reference}"}
+                ]}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Dropped off"},
+                {"el": "dd", "text": "{date:$page.repair.dropOffDate}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.repair.quotedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Quoted"},
+                {"el": "dd", "text": "{date:$page.repair.quotedAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.repair.approvedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Approved"},
+                {"el": "dd", "text": "{date:$page.repair.approvedAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.repair.inRepairAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "In repair"},
+                {"el": "dd", "text": "{date:$page.repair.inRepairAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.repair.readyAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Ready"},
+                {"el": "dd", "text": "{date:$page.repair.readyAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.repair.collectedAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Collected"},
+                {"el": "dd", "text": "{date:$page.repair.collectedAt}"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "when": {"$page.repair.cancelledAt": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@monoLabel", "text": "Cancelled"},
+                {"el": "dd", "text": "{date:$page.repair.cancelledAt}"}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@monoLabel mb-3", "text": "Files"},
+              {"el": "attachments", "record": "$page.repair"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-book", "surface": "desk", "path": "/desk/book", "title": "Book a repair in", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@warmPanel space-y-8", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "New ticket"},
+              {"el": "h1", "class": "@tightHeadline", "text": "Book a repair in"}
+            ]},
+            {"el": "form", "action": {"procedure": "bookForCustomer"}, "fields": ["customer", "bike", "service", "issue", "dropOffDate"], "submit": "Book it in", "onDone": {"to": "repair-board", "toast": "Repair booked in"}},
+            {"el": "p", "class": "@quietNote", "text": "The shop will send a quote before any work starts."},
+            {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+              {"el": "a", "to": "desk-customer-new", "class": "@outlineButton", "text": "Add a new customer"},
+              {"el": "a", "to": "desk-customers", "class": "@monoLabel", "text": "Find a customer"},
+              {"el": "a", "to": "desk-repairs", "class": "@monoLabel", "text": "All repairs"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who brings bikes to the shop", "actions": [{"label": "New customer profile", "to": "desk-customer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "CustomerProfile",
+          "titleField": "reference",
+          "fields": ["fullName", "email", "phone"],
+          "rowLink": {"page": "desk-customer"}
+        }}
+      ]},
+      {"id": "desk-customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "Customer", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "Contact details, bikes and repairs of one customer"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "bikes",
+              "columns": ["make", "model", "kind"],
+              "title": "Bikes"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "repairs",
+              "columns": ["reference", "service", "state", "dropOffDate"],
+              "title": "Repairs"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-customer-new", "surface": "desk", "path": "/desk/customers/new", "title": "Add a customer", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-customers", "label": "Customers"}, "lead": "Add a walk-in customer"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "CustomerProfile",
+            "mode": "create",
+            "fields": ["fullName", "email", "phone", "user"],
+            "onSuccess": {"page": "desk-customers"}
+          }}
+        ]}
+      ]},
+      {"id": "desk-bikes", "surface": "desk", "path": "/desk/bikes", "title": "Bikes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every bike the shop has seen"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Bike",
+          "titleField": "reference",
+          "fields": ["photo", "owner", "make"],
+          "image": "photo",
+          "rowLink": {"page": "desk-bike"}
+        }}
+      ]},
+      {"id": "desk-bike", "surface": "desk", "path": "/desk/bikes/[id]", "title": "Bike", "layout": "wide", "load": {"r": {"entity": "Bike", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-bikes", "label": "Bikes"}, "title": "{$page.r.reference}", "lead": "A bike, its owner and past repairs"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "repairs",
+              "columns": ["reference", "service", "state", "dropOffDate"],
+              "title": "Repairs"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-parts", "surface": "desk", "path": "/desk/parts", "title": "Parts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What the shop stocks and what it costs", "actions": [{"label": "New part", "to": "desk-part-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Part",
+          "titleField": "reference",
+          "fields": ["name", "sku", "price"],
+          "rowLink": {"page": "desk-part"}
+        }}
+      ]},
+      {"id": "desk-part", "surface": "desk", "path": "/desk/parts/[id]", "title": "Part", "layout": "wide", "load": {"r": {"entity": "Part", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-parts", "label": "Parts"}, "title": "{$page.r.name}", "lead": "One part, its price, stock and where it was used"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "uses",
+              "columns": ["repair", "quantity", "unitPrice"],
+              "title": "Uses"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-part-new", "surface": "desk", "path": "/desk/parts/new", "title": "Add a part", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-parts", "label": "Parts"}, "lead": "Add a part or accessory to stock"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Part",
+            "mode": "create",
+            "fields": ["name", "sku", "price", "stock"],
+            "onSuccess": {"page": "desk-parts"}
+          }}
+        ]}
+      ]},
+      {"id": "desk-parts-used", "surface": "desk", "path": "/desk/parts-used", "title": "Parts used", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Parts fitted on repairs"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "PartUsed",
+          "titleField": "reference",
+          "fields": ["repair", "part", "quantity"]
+        }}
+      ]},
+      {"id": "desk-work-log", "surface": "desk", "path": "/desk/work-log", "title": "Work log", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Work done on each repair"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "WorkLog",
+          "titleField": "reference",
+          "fields": ["repair", "note", "minutes"],
+          "sort": "loggedAt:desc"
+        }}
+      ]},
+      {"id": "desk-payments", "surface": "desk", "path": "/desk/payments", "title": "Payments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Payments taken at pickup"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Payment",
+          "titleField": "reference",
+          "fields": ["repair", "amount", "method"],
+          "rowLink": {"page": "desk-payment"},
+          "sort": "paidAt:desc"
+        }}
+      ]},
+      {"id": "desk-payment", "surface": "desk", "path": "/desk/payments/[id]", "title": "Payment", "layout": "wide", "load": {"r": {"entity": "Payment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-payments", "label": "Payments"}, "title": "{$page.r.reference}", "lead": "One payment and the repair it settled"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-takings", "surface": "desk", "path": "/desk/reports", "title": "Reports", "layout": "wide", "view": [
+        {"el": "header", "children": [
+          {"el": "p", "class": "@monoLabel", "text": "Counter · reports"},
+          {"el": "h1", "class": "@tightHeadline mt-3", "text": "Where the bikes are, and what they brought in"},
+          {"el": "p", "class": "@leadSentence mt-4", "text": "Repairs by step, how long they take, and the week's takings."}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-12 mt-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Repairs by step"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Repair", "limit": 100}, "group": "state", "field": "count", "title": "Repairs at each step", "variant": "bare", "class": "mt-4"},
+            {"el": "div", "class": "flex gap-6 mt-4", "children": [
+              {"el": "a", "to": "repair-board", "class": "@outlineButton", "text": "Open the repair board"},
+              {"el": "a", "to": "desk-repairs", "class": "@outlineButton", "text": "All repairs"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 @warmPanel", "children": [
+            {"el": "use", "view": "repairTag"},
+            {"el": "p", "class": "@monoLabel mt-4", "text": "Waiting on someone"},
+            {"el": "figures", "variant": "ruled", "class": "mt-4", "items": [
+              {"label": "Booked, need a quote", "entity": "Repair", "state": ["BOOKED"], "to": {"page": "desk-repairs"}},
+              {"label": "Quoted, waiting for the customer", "entity": "Repair", "state": ["QUOTED"], "to": {"page": "desk-repairs"}},
+              {"label": "In repair", "entity": "Repair", "state": ["IN_REPAIR"], "to": {"page": "desk-repairs"}},
+              {"label": "Ready to collect", "entity": "Repair", "state": ["READY"], "to": {"page": "desk-repairs"}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@monoLabel", "text": "Drop-off to ready"},
+          {"el": "h2", "class": "@figureLine mt-3", "text": "Days each finished repair took"},
+          {
+            "el": "each",
+            "source": {"entity": "Repair", "filter": {"state": ["READY", "COLLECTED"]}, "sort": "readyAt:desc", "limit": 12},
+            "as": "r",
+            "class": "mt-6",
+            "empty": [
+              {"el": "p", "class": "@quietNote", "text": "No repair has reached ready yet. Days appear here once the first bike is marked ready."},
+              {"el": "use", "view": "spokeWheel"}
+            ],
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "desk-repair", "params": {"id": "$r.id"}}, "let": {"days": {"diff": ["$r.dropOffDate", "$r.readyAt", "days"]}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "span", "class": "@monoLabel block", "text": "{$r.reference}"},
+                  {"el": "strong", "text": "{$r.customer} · {$r.service}"}
+                ]},
+                {"el": "span", "class": "@figureLine", "text": "{$days} days"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@monoLabel", "text": "Takings per week"},
+          {"el": "chart", "type": "stackedBars", "source": {"entity": "Payment", "limit": 100}, "date": "paidAt", "by": "week", "periods": 10, "group": "method", "field": "amount", "format": "money", "title": "Card and cash, by week", "variant": "bare", "class": "mt-4"},
+          {"el": "a", "to": "desk-payments", "class": "@outlineButton mt-6", "text": "See every payment"}
+        ]}
+      ]},
+      {"id": "desk-people", "surface": "desk", "path": "/desk/people", "title": "People", "layout": "wide", "view": [
+        {"el": "p", "class": "@monoLabel", "text": "Accounts and access"},
+        {"el": "h1", "class": "@tightHeadline", "text": "People"},
+        {"el": "p", "class": "@leadSentence mt-4", "text": "Everyone with an account in the shop, staff and customers. Change a role, pause an account or send a reset link."},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Accounts"},
+          {"el": "p", "class": "@quietNote mt-3 mb-6", "text": "To bring a new mechanic in, use the invite button here: they get an emailed link to choose a password and create their workshop account. Invitations still waiting are listed with the accounts."},
+          {"el": "userAdmin", "variant": "table"}
+        ]}
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your settings", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Front counter", "title": "Your settings", "lead": "Change your password, email and two-step sign-in, or close your account."},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@figureLine", "text": "Your account"},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@figureLine", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote mt-4", "text": "Sign out of any session you don't recognise."},
+          {"el": "div", "class": "mt-6", "children": [{"el": "sessions"}]}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "workshop-queue", "surface": "workshop", "path": "/workshop", "title": "Workshop queue", "roles": "MECHANIC", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Workshop · oldest drop-off first"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Bikes to work on"}
+          ]},
+          {"el": "p", "class": "flex items-baseline gap-2 @leadSentence", "children": [
+            {"el": "span", "class": "@figureLine", "children": [
+              {"el": "stat", "source": {"entity": "Repair", "filter": {"state": ["APPROVED", "IN_REPAIR"]}}}
+            ]},
+            {"el": "span", "text": "waiting on you"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Repair", "filter": {"state": ["APPROVED", "IN_REPAIR"]}, "sort": "dropOffDate:asc", "limit": 50},
+            "as": "r",
+            "live": 30,
+            "empty": [
+              {"el": "div", "class": "@warmPanel flex items-center gap-6", "children": [
+                {"el": "use", "view": "spokeWheel"},
+                {"el": "p", "class": "@leadSentence", "text": "Nothing on the stands. Approved repairs appear here as soon as a customer says yes."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                {"el": "a", "class": "flex-1 min-w-64", "to": {"page": "workshop-repair", "params": {"id": "$r.id"}}, "children": [
+                  {"el": "span", "class": "@monoLabel block", "text": "{$r.reference} · {$r.service} · in {date:$r.dropOffDate}"},
+                  {"el": "span", "class": "@figureLine mt-1 block", "text": "{$r.bike}"},
+                  {"el": "span", "class": "@quietNote mt-2 block", "text": "{$r.issue}", "when": {"$r.issue": {"isNull": false}}}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "status", "value": "$r.state"},
+                  {"el": "button", "class": "@growButton", "action": {"transition": "repairFlow.startWork", "record": "$r"}, "text": "Start repair", "pendingText": "Starting…", "when": {"$r.state": "APPROVED"}},
+                  {"el": "button", "class": "@growButton", "action": {"transition": "repairFlow.markReady", "record": "$r"}, "text": "Mark ready", "pendingText": "Saving…", "when": {"$r.state": "IN_REPAIR"}}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@figureLine", "text": "Log work or a part"},
+          {"el": "p", "class": "@quietNote mt-3 mb-6", "text": "Record what you did or what you fitted while it is fresh."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@growButton", "to": "workshop-log-new", "text": "Log work"},
+            {"el": "a", "class": "@growButton", "to": "workshop-part-used-new", "text": "Log a part"},
+            {"el": "a", "class": "@outlineButton", "to": "workshop-work-log", "text": "Work log"},
+            {"el": "a", "class": "@outlineButton", "to": "workshop-parts-used", "text": "Parts used"}
+          ]}
+        ]}
+      ]},
+      {"id": "workshop-repair", "surface": "workshop", "path": "/workshop/repairs/[id]", "title": "Repair {$page.r.reference}", "layout": "wide", "load": {"r": {"entity": "Repair", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "workshop-queue", "class": "@monoLabel inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Workshop queue"]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] mt-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "{$page.r.reference}"},
+            {"el": "h1", "class": "@tightHeadline mt-2", "text": "{$page.r.bike}"},
+            {"el": "p", "class": "@leadSentence mt-4", "text": "{$page.r.service} for {$page.r.customer}, dropped off {date:$page.r.dropOffDate}."},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "What is wrong"},
+              {"el": "p", "class": "@quietNote mt-3", "text": "{$page.r.issue}", "when": {"$page.r.issue": {"isNull": false}}},
+              {"el": "p", "class": "@quietNote mt-3", "text": "No issue was written down at booking.", "when": {"$page.r.issue": {"isNull": true}}}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Work done"},
+                {"el": "a", "to": "workshop-log-new", "class": "@outlineButton", "children": ["Log work"]}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "WorkLog", "filter": {"where": {"repair": "$page.r"}}, "sort": "loggedAt:desc", "limit": 50},
+                "as": "w",
+                "empty": [
+                  {"el": "div", "class": "@quietNote mt-4", "children": [
+                    {"el": "p", "text": "No work logged yet. Add a note when you touch this bike."}
+                  ]}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@monoLabel", "text": "{datetime:$w.loggedAt}"},
+                      {"el": "p", "class": "mt-1", "text": "{$w.note}"}
+                    ]},
+                    {"el": "p", "class": "@figureLine whitespace-nowrap", "text": "{$w.minutes} min"}
+                  ]}
+                ]
+              },
+              {"el": "p", "class": "@monoLabel mt-4", "text": "Total {$page.r.workMinutes} minutes worked"}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Parts fitted"},
+                {"el": "a", "to": "workshop-part-used-new", "class": "@outlineButton", "children": ["Log a part"]}
+              ]},
+              {"el": "each", "source": {"entity": "PartUsed", "filter": {"where": {"repair": "$page.r"}}, "limit": 50}, "as": "u", "empty": [{"el": "div", "class": "@quietNote mt-4", "children": [{"el": "p", "text": "No parts fitted yet."}]}], "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "text": "{$u.part}"},
+                    {"el": "p", "class": "@monoLabel mt-1", "text": "{$u.quantity} × {money:$u.unitPrice}"}
+                  ]},
+                  {"el": "p", "class": "@figureLine whitespace-nowrap", "text": "{money:$u.lineTotal}"}
+                ]}
+              ]},
+              {"el": "p", "class": "@monoLabel mt-4", "text": "Parts cost {money:$page.r.partsCost}"}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "div", "class": "@warmPanel space-y-6", "children": [
+              {"el": "use", "view": "repairTag"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Step"},
+                {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "button", "action": {"transition": "repairFlow.startWork", "record": "$page.r"}, "text": "Start repair", "pendingText": "Starting…", "class": "@growButton justify-center"},
+                {"el": "button", "action": {"transition": "repairFlow.markReady", "record": "$page.r"}, "text": "Mark ready", "pendingText": "Saving…", "class": "@growButton justify-center"}
+              ]},
+              {"el": "div", "class": "border-t border-border pt-4", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Minutes worked"},
+                {"el": "p", "class": "@figureLine mt-2", "text": "{$page.r.workMinutes}"}
+              ]},
+              {"el": "div", "class": "border-t border-border pt-4", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Parts cost"},
+                {"el": "p", "class": "@figureLine mt-2", "text": "{money:$page.r.partsCost}"}
+              ]},
+              {"el": "facts", "record": "$page.r", "fields": ["bike", "customer", "dropOffDate", "approvedAt", "inRepairAt", "readyAt"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "workshop-log-new", "surface": "workshop", "path": "/workshop/work-log/new", "title": "Log work", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "workshop-work-log", "label": "Work log"}, "lead": "Note what you did and how long it took"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "WorkLog",
+            "mode": "create",
+            "fields": ["repair", "note", "minutes"],
+            "onSuccess": {"page": "workshop-work-log"}
+          }}
+        ]}
+      ]},
+      {"id": "workshop-part-used-new", "surface": "workshop", "path": "/workshop/parts-used/new", "title": "Log a part", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "workshop-parts-used", "label": "Parts used"}, "lead": "Record a part fitted on a repair"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "PartUsed",
+            "mode": "create",
+            "fields": ["repair", "part", "quantity", "unitPrice"],
+            "onSuccess": {"page": "workshop-parts-used"}
+          }}
+        ]}
+      ]},
+      {"id": "workshop-work-log", "surface": "workshop", "path": "/workshop/work-log", "title": "Work log", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Work done on repairs", "actions": [{"label": "New work log", "to": "workshop-log-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "WorkLog",
+          "titleField": "reference",
+          "fields": ["repair", "note", "minutes"],
+          "sort": "loggedAt:desc"
+        }}
+      ]},
+      {"id": "workshop-parts-used", "surface": "workshop", "path": "/workshop/parts-used", "title": "Parts used", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Parts fitted on repairs", "actions": [{"label": "New part used", "to": "workshop-part-used-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "PartUsed",
+          "titleField": "reference",
+          "fields": ["repair", "part", "quantity"]
+        }}
+      ]},
+      {"id": "workshop-parts", "surface": "workshop", "path": "/workshop/parts", "title": "Parts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is on the shelf"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Part",
+          "titleField": "reference",
+          "fields": ["name", "sku", "price"]
+        }}
+      ]},
+      {"id": "workshop-bikes", "surface": "workshop", "path": "/workshop/bikes", "title": "Bikes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Bikes in the system"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Bike",
+          "titleField": "reference",
+          "fields": ["photo", "owner", "make"],
+          "image": "photo"
+        }}
+      ]},
+      {"id": "workshop-profile", "surface": "workshop", "path": "/workshop/profile", "title": "Your settings", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Workshop · your account"},
+            {"el": "h1", "class": "@tightHeadline", "text": "Your settings"},
+            {"el": "p", "class": "@quietNote", "text": "Change your password, email and two-step sign-in, or close your account."}
+          ]},
+          {"el": "div", "class": "@warmPanel", "children": [
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-10 lg:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@figureLine", "text": "Where you're signed in"},
+            {"el": "p", "class": "@quietNote", "text": "Review the devices and sessions signed in to your account and sign out the ones you don't recognise."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "workshop-inbox", "surface": "workshop", "path": "/workshop/notifications", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "repairTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "24,12 72,12 84,28 84,84 12,84 12,24", "fill": "none", "stroke": "border", "strokeWidth": 3},
+          {"kind": "circle", "cx": 30, "cy": 28, "r": 6, "fill": "background", "stroke": "primary", "strokeWidth": 3},
+          {"kind": "path", "d": "M30 22 C40 8 60 6 76 14", "fill": "none", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 24, "y1": 52, "x2": 72, "y2": 52, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 24, "y1": 66, "x2": 56, "y2": 66, "stroke": "border", "strokeWidth": 2}
+        ]}
+      ],
+      "spokeWheel": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 38, "fill": "none", "stroke": "border", "strokeWidth": 3},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 5, "fill": "primary", "stroke": "none"},
+          {"kind": "line", "x1": 48, "y1": 10, "x2": 48, "y2": 86, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 10, "y1": 48, "x2": 86, "y2": 48, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 21, "y1": 21, "x2": 75, "y2": 75, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 75, "y1": 21, "x2": 21, "y2": 75, "stroke": "border", "strokeWidth": 1.5}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-2xl px-6 py-24", "children": [
+        {"el": "p", "class": "@monoLabel", "text": "Tag not found"},
+        {"el": "h1", "class": "@tightHeadline mt-4", "text": "This bike isn't on the rack."},
+        {"el": "p", "class": "@leadSentence mt-6", "text": "The page you asked for has been collected or never existed. Head back to the front counter."},
+        {"el": "a", "to": "sign-in", "class": "@growButton mt-8", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

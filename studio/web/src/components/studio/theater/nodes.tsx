@@ -9,21 +9,21 @@
  * neutral surfaces, hairlines, ink, and no coloured edge for any state. A role's colour is the same everywhere it appears: the moves
  * it makes on a workflow (the one rich thing on the canvas), its dot in a legend, on a page, a demo person, the thin top edge of its area.
  */
-import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { EdgeLabelRenderer, Handle, Position, getSmoothStepPath, useStore, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
-import type { MachineTransition, PageMapSection, Sketch } from 'studio-shared';
+import type { MachineTransition, Sketch } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { HEAD, ROW, columnWords, shownColumns } from '@/components/studio/spec/erd-model';
 import { ARROW, boxWidth } from '@/components/studio/spec/workflow-model';
-import { srcUrl } from '@/lib/studio/api';
 import { LIST } from '@/lib/studio/theater/film-world';
 import { roleVars, toneOf } from '@/lib/studio/theater/roles';
 import type {
   AreaData, CountsData, FlowsListData, LookData, MachineData, MoveEdgeData, PageNodeData, PersonData, RegionData, RelationEdgeData, SeedTableData, StateNodeData, TableData,
 } from '@/lib/studio/theater/world';
 import { cn } from '@/lib/utils';
-import { KIND, cardState, human, plainTitle, type CardState } from './pages';
+import { AgentBadge, KindWire, SectionWire, Shot, StatePill } from './page-card-parts';
+import { KIND, cardState, human, plainTitle } from './pages';
 import { PageSketch } from './sketch';
 import { phaseClass, useActiveRoles, usePhase, useStage, type Phase, type StageState } from './store';
 
@@ -72,6 +72,24 @@ const useRoleName = (role: string) => useStage((s) => toneOf(s.roles, role)?.lab
 export function RoleDot({ role, size = 8 }: { role: string; size?: number }) {
   const line = useRoleLine(role);
   return <span aria-hidden className="inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: line ?? 'var(--text-muted)' }} />;
+}
+
+/**
+ * A role as its initial in its colours (the film's people's avatars, small): where a box has no room for a role's name, who it waits for still reads, not a
+ * bare dot. Grey for a role the project does not know.
+ */
+export function RoleInitial({ role }: { role: string }) {
+  const tone = useStage((s) => toneOf(s.roles, role));
+  const name = useRoleName(role);
+  const v = tone ? roleVars(tone) : null;
+  return (
+    <span
+      aria-hidden className="grid size-[15px] shrink-0 place-items-center rounded-full text-[9px] font-bold leading-none"
+      style={v ? { background: v.chip, color: v.ink, boxShadow: `inset 0 0 0 1px ${v.line}` } : { background: 'var(--muted)', color: 'var(--muted-foreground)' }}
+    >
+      {(name.trim().match(/\p{L}|\p{N}/u)?.[0] ?? '?').toUpperCase()}
+    </span>
+  );
 }
 
 /** A role named quietly, its dot and its name (a page's people, a sign-up's, a piece's facts; `lg`: a one-step action's in a part's lane of the film). */
@@ -249,7 +267,7 @@ export function RelationEdge({ sourceX, sourceY, targetX, targetY, sourcePositio
  * A workflow's card: its title, its line under it, its roles as a legend (each a button: who can do what), what the roles shown can do, then its diagram
  * (spec/workflow-model.ts): boxes and the moves between them, the one thing on the card with colour. Quiet: a hairline and the card's surface. Where the
  * world draws the interview's film, its line in Simple is the film's (`caption`: "A booking goes: Booked → In progress → Completed"); Technical, and every
- * other world, keeps its count of states and moves.
+ * other world, keeps its count of states and moves. In the film (Simple) what each of its people can do is said under its legend until a role is pressed.
  */
 export const MachineNode = memo(function MachineNode({ data }: NodeProps<Node<MachineData, 'machine'>>) {
   const ph = usePhase(data.key);
@@ -285,8 +303,10 @@ export const MachineNode = memo(function MachineNode({ data }: NodeProps<Node<Ma
           </ol>
         )}
         {data.roles.length > 0 && <div className="mt-4 flex w-fit flex-wrap gap-1.5" role="group" aria-label="Who can do what" data-own-hover>{data.roles.map((r) => <RoleToggle key={r} machine={machine} role={r} />)}</div>}
-        {/* what the roles shown can do (read out as it changes): the drawing leaves room over its boxes for a line a role */}
+        {/* what the roles shown can do (read out as it changes): the drawing leaves room over its boxes for a line a role. In the film (Simple), with no role
+            pressed, that room says what each of its people can do (up to three), quieter: the card reads whole, with no gap over its drawing */}
         <div className="mt-3" role="status" aria-live="polite">{active && <RoleLines machine={machine} roles={active.split('|')} />}</div>
+        {!active && data.film && simple && data.roles.length > 0 && <div className="-mt-px opacity-80"><RoleLines machine={machine} roles={data.roles.slice(0, 3)} /></div>}
       </header>
     </article>
   );
@@ -393,7 +413,8 @@ const useMovedOnBy = (machine: string, state: string) => useStage((s) => [...new
 
 /**
  * A state: a box on the card's raised surface with a hairline of ink round it, its name, and one quiet line under it saying what happens there: it
- * starts here, it ends here, it stops here, else it waits for whoever moves it on (their dots, their names read out; its facts name them). The first has a small ink dot
+ * starts here, it ends here, it stops here, else it waits for whoever moves it on (one role whose name fits: its dot and its name; else each role's initial in
+ * its colours; their names read out; its facts name them). The first has a small ink dot
  * before its name, a good end an ink edge inside its hairline, a bad end its name muted. Every box of a workflow is as wide as its widest: the world
  * gives a state's node its own name's width, and the box is drawn around the same middle as wide as the workflow's widest node. While roles are shown
  * on its workflow, a box none of them moves to or from fades back. The pointer on it, or on one of its moves, lights it with a step of the surface
@@ -429,6 +450,9 @@ export const StateNode = memo(function StateNode({ data, width = 0 }: NodeProps<
   const who = by ? by.split('|') : [];
   const said = technical ? raw : data.initial ? 'Start' : data.final ? (data.bad ? 'Stops here' : 'Ends here') : null;
   const dots = !technical && !data.initial && !data.final && who.length > 0;
+  const names = who.map((r) => toneOf(book, r)?.label ?? human(r.replace(/^@/, '').toLowerCase()));
+  // (its line at 12 px: "Waits for", a dot and the name, about 6.4 px a letter, in the box's room inside its padding)
+  const named = who.length === 1 && (10 + names[0].length) * 6.4 + 14 <= w - 32;
   return (
     <div className="relative h-full w-full">
       <Handle type="target" position={Position.Top} className={HIDDEN_HANDLE} />
@@ -449,8 +473,10 @@ export const StateNode = memo(function StateNode({ data, width = 0 }: NodeProps<
             {dots && (
               <>
                 <span aria-hidden>Waits for</span>
-                <span className="flex shrink-0 items-center gap-1">{who.map((r) => <RoleDot key={r} role={r} />)}</span>
-                <span className="k-sr">Waits for {who.map((r) => toneOf(book, r)?.label ?? human(r.replace(/^@/, '').toLowerCase())).join(', ')}</span>
+                {/* one role whose name fits the box: its dot and its name; else each role's initial in its colours (never a bare dot: who it is reads) */}
+                {named ? <span aria-hidden className="flex min-w-0 items-center gap-1"><RoleDot role={who[0]} size={6} /><span className="truncate text-[var(--text-secondary)]">{names[0]}</span></span>
+                  : <span aria-hidden className="flex shrink-0 items-center gap-0.5">{who.map((r) => <RoleInitial key={r} role={r} />)}</span>}
+                <span className="k-sr">Waits for {names.join(', ')}</span>
               </>
             )}
             {data.loops.length > 0 && <span className="min-w-0 truncate">↻ {data.loops.join(', ')}</span>}
@@ -754,47 +780,6 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps<Node<Pers
 
 /* ---------- the site map, then the pages ---------- */
 
-/** A page's state, in words: quiet while it is planned, made or ready (its spinner says it is at work), in Kiln's tones only when it needs the person. */
-const TONE: Record<CardState['tone'], string> = {
-  quiet: 'bg-muted text-muted-foreground',
-  work: 'bg-muted text-[var(--text)]',
-  warn: 'bg-warning-soft text-[var(--warning)]',
-  bad: 'bg-danger-soft text-danger',
-  ok: 'bg-muted text-[var(--text-secondary)]',
-};
-
-function Bar({ w = 'flex-1', strong }: { w?: string; strong?: boolean }) {
-  return <span className={cn('block h-1 rounded-full', w, strong ? 'bg-muted-foreground/45' : 'bg-muted-foreground/20')} />;
-}
-
-/** What a mapped section holds, drawn in a line or three: a table, a form's fields, a record's facts, its buttons. */
-function SectionWire({ s, kind, accent }: { s: PageMapSection; kind: string; accent?: string }) {
-  const fields = s.shows?.fields ?? [];
-  const cols = Math.max(2, Math.min(4, fields.length || 3));
-  const table = !!s.shows && (kind === 'list' || fields.length > 3) && kind !== 'form';
-  const form = !!s.shows && kind === 'form';
-  return (
-    <div className="rounded-[4px] border border-border bg-background/50 px-1.5 py-1.5" title={s.intent}>
-      <span className="block truncate text-[10px] font-medium text-muted-foreground">{s.title}</span>
-      <div className="mt-1.5 space-y-1">
-        {table && [0, 1, 2].map((r) => <div key={r} className="flex gap-1">{Array.from({ length: cols }, (_, c) => <Bar key={c} strong={r === 0} />)}</div>)}
-        {form && [0, 1].map((r) => <div key={r} className="flex items-center gap-1.5"><Bar w="w-1/5" strong /><span className="block h-2.5 flex-1 rounded-[3px] border border-border" /></div>)}
-        {!!s.shows && !table && !form && [0, 1].map((r) => <div key={r} className="flex gap-1.5"><Bar w="w-1/4" strong /><Bar w="w-1/2" /></div>)}
-        {!s.shows && <><Bar w="w-4/5" /><Bar w="w-3/5" /></>}
-        {!!s.actions?.length && <div className="flex gap-1 pt-0.5">{s.actions.slice(0, 3).map((a) => <span key={a} className="block h-2 w-8 rounded-full bg-foreground/60" style={accent ? { background: accent } : undefined} />)}</div>}
-      </div>
-    </div>
-  );
-}
-
-/** A page not mapped yet, drawn as its kind: a list's rows, a record's facts, a form's fields, a home's blocks. */
-function KindWire({ kind }: { kind: string }) {
-  if (kind === 'list') return <div className="space-y-1.5">{[0, 1, 2, 3].map((r) => <div key={r} className="flex gap-1">{[0, 1, 2].map((c) => <Bar key={c} strong={r === 0} />)}</div>)}</div>;
-  if (kind === 'form' || kind === 'settings' || kind === 'auth') return <div className="space-y-1.5">{[0, 1, 2].map((r) => <div key={r} className="flex items-center gap-1.5"><Bar w="w-1/5" strong /><span className="block h-2.5 flex-1 rounded-[3px] border border-border" /></div>)}</div>;
-  if (kind === 'record') return <div className="space-y-1.5"><Bar w="w-2/5" strong />{[0, 1, 2].map((r) => <div key={r} className="flex gap-1.5"><Bar w="w-1/4" /><Bar w="w-1/2" /></div>)}</div>;
-  return <div className="space-y-1.5"><span className="block h-6 rounded-[3px] bg-muted-foreground/10" /><div className="grid grid-cols-3 gap-1">{[0, 1, 2].map((c) => <span key={c} className="block h-4 rounded-[3px] border border-border" />)}</div></div>;
-}
-
 export const AreaNode = memo(function AreaNode({ data }: NodeProps<Node<AreaData, 'area'>>) {
   const ph = usePhase(data.key);
   const tone = useStage((s) => (data.role ? toneOf(s.roles, data.role) : null));
@@ -826,30 +811,8 @@ export const AreaNode = memo(function AreaNode({ data }: NodeProps<Node<AreaData
   );
 });
 
-/** A page's picture from the running app; if it cannot be had (gone, or no API to ask), what was drawn of the page instead. */
-export function Shot({ src, alt, className, children }: { src: string; alt: string; className?: string; children: ReactNode }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (failed === src) return <>{children}</>;
-  // eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API
-  return <img src={srcUrl(src)} alt={alt} className={className} onError={() => setFailed(src)} />;
-}
-
-/** The badge of the agent on a page: its mapper on the site map, its writer on the wall of pages (a Kiln icon, never a figure). */
-function AgentBadge({ icon, label }: { icon: string; label: string }) {
-  return (
-    <span className="world-pop absolute -top-4 right-3 flex items-center gap-1.5 rounded-full bg-card py-0.5 pr-2.5 pl-2 text-[12px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--line-strong),var(--shadow-sm)]">
-      <Icon name={icon} size="sm" />{label}
-    </span>
-  );
-}
-
-function StatePill({ state }: { state: CardState }) {
-  return (
-    <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', TONE[state.tone])}>
-      {state.spin && <span className="k-spinner size-2.5 border" aria-hidden />}{state.label}
-    </span>
-  );
-}
+// (the picture is drawn by ./page-card-parts.tsx: the Build HUD reads it from here)
+export { Shot };
 
 /** A page: its card in the site map (what it is, who it is for, its sections once mapped), then its browser frame on the wall. */
 export const PageNode = memo(function PageNode({ data, width = 320 }: NodeProps<Node<PageNodeData, 'page'>>) {

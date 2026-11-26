@@ -1,0 +1,1340 @@
+{
+  "version": 2,
+  "app": {"name": "pottingbench", "title": "Potting Bench", "description": "Customers order plants for pickup and track when they are ready; staff pick orders and keep stock; the owner manages plants, prices and weekly orders.", "currency": "USD", "locale": "en-US", "timezone": "UTC", "dev": {"webPort": 5872, "apiPort": 5873}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Orders plants for pickup and checks when the order is ready."},
+      {"name": "STAFF", "label": "Nursery staff", "staff": true, "description": "Picks and pots orders and keeps stock counts for each plant."},
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Adds plants and prices and reviews the week's orders."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "CUS-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|OWNER|CUSTOMER", "detail": "STAFF|OWNER|CUSTOMER", "create": "STAFF|OWNER", "update": "STAFF|OWNER|CUSTOMER", "delete": "STAFF|OWNER"},
+        "ui": {"list": ["reference", "fullName", "email", "phone"], "form": ["fullName", "phone", "user", "email"], "search": ["fullName", "email"]},
+        "detail": {"include": {"orders": ["reference", "pickupDate", "total"]}}
+      },
+      {
+        "model": "Plant",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "name": "string", "species": "string?", "category": {"values": ["HOUSEPLANT", "HERB", "SHRUB", "PERENNIAL", "TREE", "SUCCULENT"]}, "potSize": {"values": ["POT_9_CM", "POT_1_L", "POT_3_L", "POT_10_L"], "optional": true}, "price": "money", "photo": "image?", "description": "text?", "stock": {"sum": "adjustments.change"}, "active": "boolean=true"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PLT-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|OWNER|CUSTOMER", "detail": "STAFF|OWNER|CUSTOMER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "attachments": true,
+        "ui": {"list": ["photo", "name", "category", "potSize", "price", "stock", "active"], "form": ["name", "species", "category", "potSize", "price", "photo", "description", "active"], "search": ["name", "species"], "public": ["name", "species", "category", "potSize", "price", "photo", "description", "stock"], "filters": {
+          "categoryFilter": {"field": "category", "op": "in"},
+          "potSizeFilter": {"field": "potSize", "op": "in"}
+        }},
+        "publicWhere": {"active": [true]},
+        "detail": {"include": {"adjustments": ["change", "reason", "note", "recordedAt"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "pickupDate": "date", "note": "text?", "total": {"sum": "lines.amount"}, "pickingAt": "datetime?", "pottingAt": "datetime?", "readyAt": "datetime?", "collectedAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "pickingAt", "pottingAt", "readyAt", "collectedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|OWNER|CUSTOMER", "detail": "STAFF|OWNER|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["reference", "customer", "pickupDate", "total", "state"], "form": ["pickupDate", "note"], "search": ["reference"], "dateField": "pickupDate"},
+        "detail": {"include": {"lines": ["plant", "quantity", "unitPrice", "amount"]}}
+      },
+      {
+        "model": "OrderLine",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "plant": {"relation": "Plant", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money?", "amount": {"computed": "$row.unitPrice * $row.quantity", "type": "money"}},
+        "system": ["reference", "unitPrice"],
+        "numbering": {"field": "reference", "prefix": "LIN-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|OWNER", "detail": "STAFF|OWNER", "create": "STAFF|OWNER", "update": "STAFF|OWNER", "delete": "STAFF|OWNER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Order at least one."}],
+        "ui": {"list": ["order", "plant", "quantity", "amount"], "form": ["order", "plant", "quantity"], "search": ["reference"]}
+      },
+      {
+        "model": "StockAdjustment",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "plant": {"relation": "Plant", "onDelete": "Cascade", "inverse": "adjustments"},
+          "change": "int",
+          "reason": {"values": ["DELIVERY", "NEW_BATCH_POTTED", "PICKED_FOR_ORDER", "DAMAGED", "CORRECTION"]},
+          "note": "string?",
+          "recordedAt": "datetime=now"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "ADJ-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|OWNER", "detail": "STAFF|OWNER", "create": "STAFF|OWNER", "update": "STAFF|OWNER", "delete": "STAFF|OWNER"},
+        "ui": {"list": ["recordedAt", "plant", "change", "reason", "note"], "form": ["plant", "change", "reason", "note"], "search": ["note"], "dateField": "recordedAt"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "OWNER", "roles": "STAFF|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "public-sans", "mode": "light", "radius": "xl"},
+    "brand": {"name": "Potting Bench", "tagline": "Plants ordered, potted and ready to collect", "logoIcon": "Sprout"},
+    "design": {
+      "colors": {"background": "#E3F1DD", "foreground": "#10301B", "primary": "#1B6A35", "primaryForeground": "#F3FBF0", "card": "#F3FAF0", "muted": "#D0E6C8", "mutedForeground": "#3D5E45", "accent": "#26803B", "border": "#B0D3A8", "dark": {
+        "background": "#0C1D12",
+        "foreground": "#E2F1DE",
+        "primary": "#6FD08A",
+        "primaryForeground": "#08160C",
+        "card": "#13281A",
+        "muted": "#1A3623",
+        "mutedForeground": "#A3C6AB",
+        "accent": "#7FDB94",
+        "border": "#2A4934"
+      }},
+      "typography": {"heading": "lexend", "body": "public-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none", "radius": "xl"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "styles": {"hairlineBar": "border-b border-border text-foreground", "staffBar": "border-b border-border text-foreground", "deskStrip": "border-t border-border px-4 py-1.5 text-xs text-muted-foreground tabular-nums sm:px-6", "sectionRule": "border-t border-border py-8", "openingSplit": "grid items-end gap-6 lg:grid-cols-12", "openingWords": "lg:col-span-5", "openingRecord": "lg:col-span-7", "openingLine": "text-4xl font-bold leading-[1.02] tracking-tight text-foreground md:text-6xl", "nextRecordCard": "rounded-t-[3rem] rounded-b-xl border border-border bg-card p-6", "smallLabel": "text-xs font-medium text-muted-foreground", "timeFigure": "text-2xl font-bold leading-none tabular-nums tracking-tight text-foreground", "priceFigure": "font-bold tabular-nums text-foreground", "columnBoard": "grid gap-4 md:grid-cols-2 xl:grid-cols-4", "boardColumn": "flex min-w-0 flex-col gap-2 border-t-2 border-primary pt-2", "columnHeading": "flex items-baseline justify-between text-base font-bold tracking-tight text-foreground", "columnCount": "text-2xl font-bold leading-none tabular-nums text-primary", "markCard": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card px-4 pb-3 pt-4", "markCardAlert": "@markCard border-accent", "alertFlag": "inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-background", "pillRack": "flex flex-wrap gap-2", "openPill": "inline-flex items-center rounded-full border border-border px-4 py-1.5 text-sm font-semibold tabular-nums text-foreground hover:border-primary hover:text-primary", "pickedPill": "inline-flex items-center rounded-full bg-primary px-4 py-1.5 text-sm font-bold tabular-nums text-primary-foreground", "titledShelf": "grid gap-4 border-t border-border py-6 md:grid-cols-[15rem_1fr] md:gap-8", "shelfTitle": "text-lg font-bold tracking-tight text-foreground", "shelfHelp": "mt-1 text-sm text-muted-foreground", "historySpine": "mx-auto flex max-w-2xl flex-col border-l-2 border-primary pl-6", "historyStep": "relative border-b border-border py-4", "historyStepActions": "mt-3 flex flex-wrap gap-2", "alertNote": "border-l-2 border-accent pl-3 text-sm text-foreground", "signInPanel": "flex min-h-[40vh] flex-col justify-end bg-primary p-8 text-primary-foreground lg:min-h-screen lg:p-12", "signInLine": "text-5xl font-bold leading-[0.98] tracking-tight md:text-7xl", "signInForm": "flex items-center justify-center bg-background p-8", "nameplate": "block whitespace-nowrap text-[13.5vw] font-bold leading-[0.85] tracking-tighter text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-3xl font-bold tracking-tight text-foreground",
+          "eyebrow": "text-sm font-medium normal-case tracking-normal text-muted-foreground",
+          "lead": "text-base text-muted-foreground",
+          "root": "border-b border-border pb-4"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-semibold text-foreground",
+          "control": "rounded-2xl border-border bg-card text-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "error": "text-xs font-semibold text-accent"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card text-card-foreground",
+          "title": "text-base font-bold tracking-tight text-foreground",
+          "meta": "text-xs text-muted-foreground",
+          "price": "font-bold tabular-nums text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"text": "text-xs font-semibold"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "icon": "text-primary",
+          "title": "text-lg font-bold tracking-tight text-foreground",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs font-semibold normal-case tracking-normal text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "text-sm tabular-nums text-foreground",
+          "empty": "text-sm text-muted-foreground"
+        }},
+        "siteFooter": {"variant": "bigBrand", "parts": {
+          "wordmark": "font-bold tracking-tighter text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "rounded-full text-sm font-semibold", "count": "font-bold tabular-nums"}},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "rounded-full font-medium tabular-nums",
+          "month": "font-bold tracking-tight"
+        }},
+        "gallery": {"variant": "grid", "parts": {
+          "tile": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card",
+          "caption": "text-sm font-medium text-foreground",
+          "image": "rounded-t-[1.75rem]"
+        }},
+        "filters": {"variant": "bar", "parts": {
+          "pill": "rounded-full text-sm font-semibold",
+          "clear": "text-sm text-muted-foreground"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "text-sm font-medium text-muted-foreground",
+          "total": "font-bold tabular-nums tracking-tight text-foreground",
+          "delta": "text-xs font-semibold text-accent",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "label": "text-xs font-medium text-muted-foreground",
+          "value": "font-bold tabular-nums tracking-tight text-foreground"
+        }},
+        "timeline": {"variant": "line", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"mark": "text-primary", "wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-sm font-medium text-muted-foreground hover:text-foreground",
+          "badge": "font-bold tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "button",
+          "parts": {"face": "bg-primary font-bold text-primary-foreground", "link": "text-sm font-semibold text-foreground hover:text-primary", "who": "text-sm font-semibold", "item": "text-sm"},
+          "face": "circle",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "themeToggle": {"variant": "icon", "parts": {"icon": "text-muted-foreground"}},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-background text-foreground",
+          "link": "text-base font-semibold text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "board": {"variant": "lanes", "parts": {
+          "column": "border-t-2 border-primary",
+          "card": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card",
+          "columnTitle": "font-semibold tracking-tight text-foreground",
+          "count": "font-bold tabular-nums text-primary"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "rounded-full bg-primary text-primary-foreground",
+          "lane": "border-b border-border",
+          "barName": "text-xs font-semibold"
+        }},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "rounded-2xl border-2 border-dashed border-border bg-card",
+          "chip": "rounded-full border border-border bg-muted text-sm",
+          "limits": "text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "border-b border-border",
+          "itemTitle": "font-semibold text-foreground",
+          "time": "text-xs tabular-nums text-muted-foreground",
+          "spine": "bg-primary"
+        }},
+        "headerBar": {"variant": "static", "parts": {"root": "text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-background text-foreground"}},
+        "footerLinks": {"variant": "inline", "parts": {"line": "text-sm text-muted-foreground hover:text-foreground"}},
+        "schedule": {"variant": "cards"}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 py-6 sm:px-6", "narrow": "mx-auto w-full max-w-4xl px-4 py-6 sm:px-6"},
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"CUSTOMER": "plants", "STAFF": "order-board", "OWNER": "week"}, "registerPage": "join"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "shop-home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@hairlineBar bg-background", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-3 sm:px-6", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "show": "phone", "label": "Menu", "links": [
+                  {"label": "Plants on sale", "to": "shop-home"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Create your account", "to": "join", "when": "signedOut"}
+                ]},
+                {"el": "navLinks", "variant": "underline", "label": "Main", "links": [
+                  {"label": "Plants on sale", "to": "shop-home", "exact": true},
+                  {"label": "Create account", "to": "join", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in to order"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "children": [
+            {"el": "band", "tone": "accent", "pad": "lg", "width": "wide", "label": "Start an order", "children": [
+              {"el": "div", "class": "flex flex-col items-start gap-5 md:flex-row md:items-center md:justify-between", "children": [
+                {"el": "h2", "class": "text-4xl font-bold leading-tight tracking-tight md:text-5xl", "text": "Pick your plants. We pot them. You collect."},
+                {"el": "a", "to": "join", "when": "signedOut", "class": "inline-flex items-center rounded-full bg-background px-6 py-3 text-base font-bold text-foreground", "text": "Create your account"},
+                {"el": "a", "to": "plants", "when": "signedIn", "class": "inline-flex items-center rounded-full bg-background px-6 py-3 text-base font-bold text-foreground", "text": "Browse the plants"}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]}
+        ]
+      }},
+      "shop": {"layout": "account", "access": "CUSTOMER", "basePath": "/shop", "home": "plants", "menu": "shop", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "mx-auto w-full max-w-2xl px-4 py-6 sm:px-6",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@hairlineBar", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-2xl flex-col items-center gap-3 px-4 py-4 sm:px-6", "children": [
+              {"el": "div", "class": "flex w-full items-center justify-between gap-3", "children": [
+                {"el": "mobileNav", "menu": "shop", "label": "Menu"},
+                {"el": "brand", "variant": "inline"},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "bell"},
+                  {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button"}
+                ]}
+              ]},
+              {"el": "navLinks", "menu": "shop", "variant": "pill", "label": "Shop", "phone": "scroll", "class": "w-full justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto w-full max-w-2xl border-t border-border px-4 py-4 text-center sm:px-6", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Pickup at the nursery bench, ready when we say so."}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "STAFF|OWNER", "basePath": "/desk", "home": "order-board", "menu": "desk", "chrome": {
+        "frame": "rail",
+        "class": "bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Nursery desk", "children": [
+            {"el": "brand", "variant": "mark", "home": "order-board"},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk", "class": "flex-1"},
+            {"el": "div", "class": "flex flex-col items-center gap-2 pb-3", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "sheet", "side": "right"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "md:hidden @hairlineBar", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-2", "children": [
+              {"el": "mobileNav", "menu": "desk", "show": "phone", "theme": true},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "sheet", "side": "right"}
+            ]}
+          ]},
+          {"el": "div", "class": "hidden md:block @staffBar", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3", "children": [
+              {"el": "breadcrumbs", "variant": "chevron"},
+              {"el": "smallPrint", "variant": "inline", "note": "Potting Bench desk"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@deskStrip", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Plants ordered, potted and ready to collect"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "CUSTOMER", "page": "shop-notifications"}, "account": {
+      "signedOut": [{"label": "Sign in to order", "page": "sign-in", "icon": "Sprout"}],
+      "byRole": {"CUSTOMER": [], "STAFF": [{"label": "Your settings", "page": "desk-profile", "icon": "KeyRound"}], "OWNER": [{"label": "Your settings", "page": "desk-profile", "icon": "KeyRound"}]}
+    }},
+    "footer": {"note": "© Potting Bench", "about": "A small plant nursery. Order online, collect in person."},
+    "menus": {
+      "shop": [
+        {"label": "Shop", "items": [
+          {"label": "Plants", "page": "plants", "icon": "Leaf"},
+          {"label": "New order", "page": "order-new", "icon": "ShoppingBasket"},
+          {"label": "My orders", "page": "my-orders", "icon": "PackageCheck", "badge": {"entity": "Order", "states": ["READY"]}},
+          {"label": "Notifications", "page": "shop-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Your details", "page": "my-profile", "icon": "Contact"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Orders", "items": [
+          {"label": "Order queue", "page": "order-board", "icon": "KanbanSquare", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "All orders", "page": "orders", "icon": "ClipboardList"},
+          {"label": "What to pick", "page": "order-lines", "icon": "ListChecks"},
+          {"label": "Notifications", "page": "desk-notifications", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Nursery", "items": [
+          {"label": "Stock", "page": "desk-plants", "icon": "Sprout"},
+          {"label": "Stock log", "page": "stock-log", "icon": "History"},
+          {"label": "Record stock change", "page": "stock-new", "icon": "PackagePlus"}
+        ]},
+        {"label": "Owner", "items": [
+          {"label": "This week", "page": "week", "icon": "CalendarDays", "roles": "OWNER"},
+          {"label": "Reports", "page": "reports", "icon": "BarChart3"},
+          {"label": "Customers", "page": "customers", "icon": "Users", "roles": "OWNER"},
+          {"label": "People", "page": "people", "icon": "UserCog", "roles": "OWNER"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Contact"}, "Plant": {"name": "Plant", "plural": "Plants", "icon": "Leaf"}, "Order": {"name": "Order", "plural": "Orders", "icon": "ShoppingBasket"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListChecks"}, "StockAdjustment": {"name": "Stock adjustment", "plural": "Stock log", "icon": "History"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "Order received", "icon": "ClipboardCheck"},
+        "PICKING": {"text": "Picking", "tone": "warning", "customerText": "We are picking your order", "icon": "Hand"},
+        "POTTING": {"text": "Potting", "tone": "warning", "customerText": "We are potting your order", "icon": "Shovel"},
+        "READY": {"text": "Ready for pickup", "tone": "success", "customerText": "Ready for pickup", "icon": "PackageCheck"},
+        "COLLECTED": {"text": "Collected", "tone": "muted", "customerText": "Collected", "icon": "CheckCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "XCircle"}
+      }},
+      "enums": {
+        "Plant.potSize": {"POT_9_CM": {"text": "9 cm pot"}, "POT_1_L": {"text": "1 L pot"}, "POT_3_L": {"text": "3 L pot"}, "POT_10_L": {"text": "10 L pot"}},
+        "StockAdjustment.reason": {"DELIVERY": {"text": "Delivery", "icon": "Truck"}, "NEW_BATCH_POTTED": {"text": "New batch potted", "icon": "Shovel"}, "PICKED_FOR_ORDER": {"text": "Picked for order", "icon": "Hand"}, "DAMAGED": {"text": "Damaged", "icon": "TriangleAlert"}, "CORRECTION": {"text": "Correction", "icon": "PencilLine"}}
+      },
+      "bands": {"Plant.stock": [
+        {"lt": 1, "text": "Sold out", "tone": "danger"},
+        {"lt": 5, "text": "Low stock", "tone": "warning"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Plant.potSize": "Pot size", "Plant.active": "On sale", "Order.pickupDate": "Pickup date"},
+      "formats": {"Plant.photo": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "shop-home", "surface": "entry", "path": "/", "title": "Potting Bench", "layout": "wide", "view": [
+        {"el": "section", "class": "pt-6", "children": [{"el": "p", "class": "@nameplate", "text": "Potting Bench"}]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "@openingSplit", "children": [
+            {"el": "div", "class": "@openingWords flex flex-col gap-5", "children": [
+              {"el": "h1", "class": "@openingLine", "text": "Fresh plants, potted and waiting for you"},
+              {"el": "p", "class": "text-lg text-muted-foreground", "text": "Pick your plants, choose a pickup day, and we will tell you the moment your order is ready to collect."},
+              {"el": "div", "class": "@pillRack", "children": [
+                {"el": "a", "to": "join", "class": "@pickedPill", "text": "Create an account"},
+                {"el": "a", "to": "sign-in", "class": "@openPill", "text": "Sign in to order"}
+              ]}
+            ]},
+            {"el": "div", "class": "@openingRecord flex justify-end", "children": [{"el": "use", "view": "plantTag"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "mb-6 flex flex-wrap items-baseline justify-between gap-3", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Plants on sale"},
+            {"el": "p", "class": "@shelfHelp", "text": "Sign in to order. Sold-out plants are marked."}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Plant", "public": true, "sort": "name:asc", "limit": 60},
+            "as": "p",
+            "tag": "div",
+            "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-4",
+            "empty": [
+              {"el": "emptyState", "title": "No plants on sale right now", "text": "New plants are potted every week. Create an account and check back soon.", "action": {"label": "Create an account", "to": "join"}}
+            ],
+            "children": [
+              {"el": "card", "let": {"soldOut": {"if": {"$p.stock": {"lt": 1}}, "then": true, "else": false}}, "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.species}", "meta": "{$p.category} · {$p.potSize}", "price": "$p.price", "badge": "Sold out", "badgeWhen": "$soldOut", "to": "sign-in"}
+            ]
+          },
+          {"el": "p", "class": "mt-6 @shelfHelp", "text": "Want to order? Sign in or create an account first."}
+        ]},
+        {"el": "section", "class": "pb-6", "children": [{"el": "use", "view": "seedlingRow"}]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-2", "children": [
+          {"el": "section", "class": "@signInPanel", "children": [
+            {"el": "div", "class": "mb-8", "children": [{"el": "use", "view": "plantTag"}]},
+            {"el": "h1", "class": "@signInLine", "text": "Plants, potted and waiting for you."},
+            {"el": "div", "class": "mt-10", "children": [{"el": "use", "view": "seedlingRow"}]}
+          ]},
+          {"el": "section", "class": "@signInForm", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h2", "class": "text-3xl font-bold tracking-tight text-foreground", "text": "Sign in to Potting Bench"},
+              {"el": "p", "class": "mt-2 mb-6 text-sm text-muted-foreground", "text": "Use the email and password you signed up with. Staff and the owner sign in here too."},
+              {"el": "form", "action": {"auth": "signIn"}},
+              {"el": "div", "class": "@sectionRule mt-8", "children": [
+                {"el": "h3", "class": "@shelfTitle", "text": "New here?"},
+                {"el": "p", "class": "@shelfHelp", "text": "Make a customer account to order plants for pickup."},
+                {"el": "a", "to": "join", "class": "@openPill mt-4", "text": "Create an account"}
+              ]},
+              {"el": "a", "to": "shop-home", "class": "mt-4 inline-block text-sm text-muted-foreground underline", "text": "Back to the plants on sale"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-2", "children": [
+          {"el": "section", "class": "@signInPanel", "children": [
+            {"el": "div", "class": "mb-8", "children": [{"el": "use", "view": "plantTag"}]},
+            {"el": "h1", "class": "@signInLine", "text": "Order today, collect when it's ready."},
+            {"el": "div", "class": "mt-10", "children": [{"el": "use", "view": "seedlingRow"}]}
+          ]},
+          {"el": "section", "class": "@signInForm", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h2", "class": "text-3xl font-bold tracking-tight text-foreground", "text": "Create your account"},
+              {"el": "p", "class": "mt-2 mb-6 text-sm text-muted-foreground", "text": "Your name, email and an optional phone, then a password. You will land on the plant list."},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "plants"}},
+              {"el": "div", "class": "@sectionRule mt-8", "children": [
+                {"el": "h3", "class": "@shelfTitle", "text": "Already have an account?"},
+                {"el": "a", "to": "sign-in", "class": "@openPill mt-4", "text": "Sign in instead"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "plants",
+        "surface": "shop",
+        "path": "/shop/plants",
+        "title": "Plants",
+        "roles": "CUSTOMER",
+        "layout": "narrow",
+        "query": {"q": "string", "category": {"of": "Plant.category", "multiple": true}, "potSize": {"of": "Plant.potSize", "multiple": true}},
+        "view": [
+          {"el": "section", "class": "pb-8", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["READY", "POTTING", "PICKING", "PLACED"]}, "sort": "pickupDate:asc", "limit": 1},
+              "as": "o",
+              "children": [
+                {"el": "div", "class": "@nextRecordCard block", "children": [
+                  {"el": "p", "class": "@smallLabel", "text": "Your next pickup"},
+                  {"el": "p", "class": "@openingLine mt-2", "children": [
+                    {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "text": "{date:$o.pickupDate}"}
+                  ]},
+                  {"el": "div", "class": "mt-4 flex items-center justify-between gap-4", "children": [
+                    {"el": "status", "value": "$o.state", "audience": "customer"},
+                    {"el": "span", "class": "@priceFigure", "text": "{money:$o.total}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "@nextRecordCard flex items-center gap-4", "children": [
+                  {"el": "use", "view": "plantTag"},
+                  {"el": "div", "children": [
+                    {"el": "h1", "class": "text-2xl font-bold tracking-tight", "text": "Plants"},
+                    {"el": "p", "class": "@smallLabel mt-1", "text": "No order waiting for you. Pick something green and choose a pickup day."},
+                    {"el": "a", "to": "order-new", "class": "@openPill mt-3", "text": "Start an order"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "form", "action": {"query": "plants"}, "class": "flex flex-col gap-3", "children": [
+              {"el": "input", "name": "q", "type": "text", "placeholder": "Search plants by name"},
+              {"el": "choice", "name": "category", "as": "c", "multiple": true, "class": "@pillRack", "option": {
+                "class": "@openPill aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": ["{$c.label}"]
+              }},
+              {"el": "choice", "name": "potSize", "as": "s", "multiple": true, "class": "@pillRack", "option": {
+                "class": "@openPill aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": ["{$s.label}"]
+              }},
+              {"el": "button", "action": "submit", "text": "Find plants", "class": "self-start"}
+            ]}
+          ]},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "h2", "class": "@shelfTitle mb-4", "text": "Plants on sale"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-4 sm:grid-cols-2",
+              "source": {"entity": "Plant", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 60, "query": {
+                "q": "$query.q",
+                "categoryFilter": "$query.category",
+                "potSizeFilter": "$query.potSize"
+              }},
+              "as": "p",
+              "children": [
+                {"el": "card", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.species}", "meta": "{$p.category} · {$p.potSize}", "price": "$p.price", "to": {"page": "plant", "params": {"id": "$p.id"}}, "ratio": "landscape", "children": [
+                  {"el": "p", "class": "@timeFigure text-base", "when": {"$p.stock": {"gt": 0}}, "text": "{$p.stock} in stock"},
+                  {"el": "p", "class": "font-bold text-accent", "when": {"$p.stock": {"lt": 1}}, "text": "Sold out"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "title": "No plants match", "text": "Clear a filter or search a shorter name.", "action": {"label": "Show all plants", "to": "plants"}}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "h2", "class": "@shelfTitle mb-2", "text": "Past orders"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Order", "filter": {"state": ["COLLECTED"]}, "sort": "pickupDate:desc", "limit": 5},
+              "as": "h",
+              "children": [
+                {"el": "a", "to": {"page": "my-order", "params": {"id": "$h.id"}}, "class": "flex items-baseline justify-between border-b border-border py-2 text-sm text-muted-foreground", "children": [
+                  {"el": "span", "text": "{$h.reference} · {date:$h.pickupDate}"},
+                  {"el": "span", "class": "tabular-nums", "text": "{money:$h.total}"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@smallLabel", "text": "Collected orders will be listed here."}]
+            },
+            {"el": "use", "view": "seedlingRow"}
+          ]}
+        ]
+      },
+      {"id": "plant", "surface": "shop", "path": "/shop/plants/[id]", "title": "{$page.plant.name}", "roles": "CUSTOMER", "layout": "narrow", "load": {"plant": {"entity": "Plant", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "plants", "class": "inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All plants"]},
+        {"el": "section", "class": "@markCard mt-4 grid gap-6 md:grid-cols-[14rem_1fr]", "children": [
+          {"el": "img", "src": "{$page.plant.photo.url}", "alt": "{$page.plant.name}", "width": 480, "class": "aspect-square w-full rounded-t-[2rem] rounded-b-lg bg-muted object-cover", "when": {"$page.plant.photo": {"isNull": false}}},
+          {"el": "div", "class": "flex min-w-0 flex-col gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@smallLabel", "text": "{$page.plant.category} · {$page.plant.species}"},
+              {"el": "h1", "class": "text-title font-semibold tracking-tight text-foreground", "text": "{$page.plant.name}"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-end gap-x-8 gap-y-3", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "Price"},
+                {"el": "p", "class": "@timeFigure", "text": "{money:$page.plant.price}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "In stock"},
+                {"el": "p", "class": "@timeFigure", "text": "{$page.plant.stock}", "when": {"$page.plant.stock": {"gte": 1}}},
+                {"el": "p", "class": "@alertFlag", "text": "Sold out", "when": {"$page.plant.stock": {"lt": 1}}}
+              ]}
+            ]},
+            {"el": "p", "class": "@alertNote", "text": "Only {plural:$page.plant.stock|# left|# left} — order soon.", "when": {"all": [{"$page.plant.stock": {"gte": 1}}, {"$page.plant.stock": {"lt": 5}}]}},
+            {"el": "div", "class": "@pillRack", "children": [
+              {"el": "a", "to": "order-new", "class": "@pickedPill", "when": {"$page.plant.stock": {"gte": 1}}, "children": ["Order for pickup"]},
+              {"el": "a", "to": "plants", "class": "@openPill", "children": ["Keep browsing"]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@titledShelf mt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "About this plant"},
+            {"el": "p", "class": "@shelfHelp", "text": "Read this before you decide to order."}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "p", "class": "text-base text-foreground", "text": "{$page.plant.description}", "when": {"$page.plant.description": {"isNull": false}}},
+            {"el": "facts", "record": "$page.plant", "fields": ["potSize", "category", "species"], "variant": "list"}
+          ]}
+        ]}
+      ]},
+      {"id": "order-new", "surface": "shop", "path": "/shop/orders/new", "title": "New order", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "section", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "plantTag"},
+          {"el": "h1", "class": "text-3xl font-bold tracking-tight", "text": "New order"}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "What is in stock"},
+            {"el": "p", "class": "@shelfHelp", "text": "Sold-out plants are marked. Open a plant for its details."}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Plant", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 60},
+            "as": "p",
+            "children": [
+              {"el": "a", "to": {"page": "plant", "params": {"id": "$p.id"}}, "class": "flex items-baseline justify-between border-b border-border py-2", "children": [
+                {"el": "span", "class": "text-foreground", "text": "{$p.name}"},
+                {"el": "span", "class": "text-sm tabular-nums text-muted-foreground", "when": {"$p.stock": {"gt": 0}}, "text": "{$p.stock} in stock · {money:$p.price}"},
+                {"el": "span", "class": "text-sm font-bold text-accent", "when": {"$p.stock": {"lt": 1}}, "text": "Sold out"}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@smallLabel", "text": "No plants are on sale right now."}]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "children": [
+          {"el": "div", "class": "@markCard", "children": [
+            {"el": "div", "class": "@titledShelf border-t-0 pt-0", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "@shelfTitle", "text": "Pickup details"},
+                {"el": "p", "class": "@shelfHelp", "text": "Choose the day you will collect, and leave the nursery a note if you like."}
+              ]},
+              {"el": "form", "create": "Order", "fields": ["pickupDate", "note"], "submit": "Place order", "onDone": {
+                "to": "my-orders",
+                "toast": "Order placed. We will tell you as it moves along."
+              }}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "a", "to": "plants", "class": "@openPill", "text": "Back to plants"},
+          {"el": "a", "to": "my-orders", "class": "@openPill ml-2", "text": "My orders"}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "shop", "path": "/shop/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center justify-between gap-4 pb-6", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "plantTag"},
+            {"el": "h1", "class": "text-3xl font-bold tracking-tight text-foreground", "text": "My orders"}
+          ]},
+          {"el": "a", "to": "order-new", "class": "inline-flex items-center rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground", "children": ["New order"]}
+        ]},
+        {"el": "p", "class": "pb-4 text-sm text-muted-foreground", "text": "Open an order to see where it is and when it is ready."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col",
+          "source": {"entity": "Order", "sort": "pickupDate:desc", "limit": 50},
+          "as": "o",
+          "empty": [
+            {"el": "emptyState", "icon": "Sprout", "title": "No orders yet", "text": "Pick a few plants and choose a day to collect them.", "action": {"label": "Browse plants", "to": "plants"}},
+            {"el": "div", "class": "pt-4 text-center", "children": [
+              {"el": "a", "to": "order-new", "class": "text-sm font-semibold text-primary underline", "children": ["Or start an order"]}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "sectionRule flex items-center justify-between gap-4 border-t border-border py-5 hover:bg-muted", "children": [
+              {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "flex flex-1 flex-col gap-1", "children": [
+                {"el": "span", "class": "smallLabel text-xs font-medium text-muted-foreground", "text": "{$o.reference} · Pickup"},
+                {"el": "span", "class": "timeFigure text-2xl font-bold leading-none tabular-nums tracking-tight text-foreground", "text": "{date:$o.pickupDate}"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "span", "class": "priceFigure font-bold tabular-nums text-foreground", "text": "{money:$o.total}"},
+                {"el": "div", "children": [{"el": "status", "value": "$o.state", "audience": "customer"}]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-order", "surface": "shop", "path": "/shop/orders/[id]", "title": "Order {$page.o.reference}", "roles": "CUSTOMER", "layout": "narrow", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "a", "to": "my-orders", "class": "inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My orders"]},
+        {"el": "section", "class": "@markCard mt-4 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@smallLabel", "text": "Pickup date"},
+              {"el": "p", "class": "@timeFigure", "text": "{date:$page.o.pickupDate}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.o.state", "audience": "customer"}]}
+          ]},
+          {"el": "h1", "class": "text-xl font-bold tracking-tight text-foreground", "text": "Order {$page.o.reference}"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Placed {date:$page.o.createdAt}"},
+          {"el": "p", "class": "@alertNote", "when": {"$page.o.note": {"isNull": false}}, "text": "Your note: {$page.o.note}"}
+        ]},
+        {"el": "section", "class": "@sectionRule mt-6", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Where your order is"},
+          {"el": "ol", "class": "@historySpine mt-4", "children": [
+            {"el": "li", "class": "@historyStep", "children": [
+              {"el": "strong", "text": "Order received"},
+              {"el": "p", "class": "@smallLabel", "text": "{datetime:$page.o.createdAt}"}
+            ]},
+            {"el": "li", "class": "@historyStep", "when": {"$page.o.pickingAt": {"isNull": false}}, "children": [
+              {"el": "strong", "text": "We are picking your order"},
+              {"el": "p", "class": "@smallLabel", "text": "{datetime:$page.o.pickingAt}"}
+            ]},
+            {"el": "li", "class": "@historyStep", "when": {"$page.o.pottingAt": {"isNull": false}}, "children": [
+              {"el": "strong", "text": "We are potting your order"},
+              {"el": "p", "class": "@smallLabel", "text": "{datetime:$page.o.pottingAt}"}
+            ]},
+            {"el": "li", "class": "@historyStep", "when": {"$page.o.readyAt": {"isNull": false}}, "children": [
+              {"el": "strong", "text": "Ready for pickup"},
+              {"el": "p", "class": "@smallLabel", "text": "{datetime:$page.o.readyAt}"}
+            ]},
+            {"el": "li", "class": "@historyStep", "when": {"$page.o.collectedAt": {"isNull": false}}, "children": [
+              {"el": "strong", "text": "Collected"},
+              {"el": "p", "class": "@smallLabel", "text": "{datetime:$page.o.collectedAt}"}
+            ]},
+            {"el": "li", "class": "@historyStep", "when": {"$page.o.cancelledAt": {"isNull": false}}, "children": [
+              {"el": "strong", "text": "Cancelled"},
+              {"el": "p", "class": "@smallLabel", "text": "{datetime:$page.o.cancelledAt}"},
+              {"el": "p", "class": "@alertNote mt-2", "when": {"$page.o.stateNote": {"isNull": false}}, "text": "{$page.o.stateNote}"}
+            ]},
+            {"el": "li", "class": "@historyStep", "when": {"$page.o.state": ["PLACED", "PICKING"]}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Need to change your mind? You can cancel until potting starts."},
+              {"el": "form", "class": "@historyStepActions", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "submit": "Cancel order"}
+            ]},
+            {"el": "li", "class": "@historyStep", "when": {"$page.o.state": ["POTTING", "READY"]}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Potting has started, so this order can no longer be cancelled. Message the nursery if something has changed."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Plants in this order"},
+          {"el": "div", "class": "mt-3 flex flex-col", "children": [
+            {"el": "each", "source": "$page.o.lines", "as": "l", "tag": "div", "class": "flex flex-col", "empty": [{"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "This order has no plants on it."}], "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4 border-b border-border py-3", "children": [
+                {"el": "div", "children": [
+                  {"el": "span", "class": "font-semibold text-foreground", "text": "{$l.plant}"},
+                  {"el": "p", "class": "@smallLabel", "text": "{$l.quantity} × {money:$l.unitPrice}"}
+                ]},
+                {"el": "span", "class": "@priceFigure", "text": "{money:$l.amount}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex items-baseline justify-between pt-4", "children": [
+              {"el": "span", "class": "text-base font-bold text-foreground", "text": "Total"},
+              {"el": "span", "class": "@timeFigure", "text": "{money:$page.o.total}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-notifications", "surface": "shop", "path": "/shop/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-profile", "surface": "shop", "path": "/shop/profile", "title": "Your details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and sign-in settings"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CustomerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone", "email"]
+        }}
+      ]},
+      {"id": "order-board", "surface": "desk", "path": "/desk", "title": "Order queue", "roles": "STAFF|OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "plantTag"},
+          {"el": "pageHeader", "title": "Order queue", "lead": "What to pick, pot and hand over, soonest pickup first."}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@smallLabel", "text": "Next up"},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "PICKING", "POTTING", "READY"]}, "sort": "pickupDate:asc", "limit": 1},
+            "as": "o",
+            "live": 20,
+            "empty": [
+              {"el": "emptyState", "icon": "Sprout", "title": "Nothing waiting on the bench", "text": "New orders show up here as soon as customers place them.", "action": {"label": "See all orders", "to": "orders"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@nextRecordCard grid gap-4 md:grid-cols-[1fr_auto] md:items-end", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "p", "class": "@timeFigure text-4xl md:text-5xl", "text": "{date:$o.pickupDate}"},
+                  {"el": "p", "class": "text-lg font-bold text-foreground", "text": "{$o.reference} · {$o.customer.fullName}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{money:$o.total}"},
+                  {"el": "p", "class": "@alertNote", "when": {"$o.note": {"isNull": false}}, "text": "{$o.note}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$o.state"}]}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                  {"el": "button", "action": {"transition": "orderFlow.startPicking", "record": "$o"}, "text": "Start picking", "pendingText": "Starting…"},
+                  {"el": "button", "action": {"transition": "orderFlow.startPotting", "record": "$o"}, "text": "Start potting", "pendingText": "Starting…"},
+                  {"el": "button", "action": {"transition": "orderFlow.markReady", "record": "$o"}, "text": "Mark ready", "pendingText": "Saving…"},
+                  {"el": "button", "action": {"transition": "orderFlow.collect", "record": "$o"}, "text": "Mark collected", "pendingText": "Saving…"},
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@openPill", "text": "Open order"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "mb-3 flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Orders on the board"},
+            {"el": "a", "to": "orders", "class": "@openPill", "text": "All orders"}
+          ]},
+          {"el": "board", "variant": "lanes", "source": {"entity": "Order", "sort": "pickupDate:asc"}, "as": "o", "columns": ["PLACED", "PICKING", "POTTING", "READY"], "title": "{$o.reference}", "subtitle": "{$o.customer.fullName}", "meta": "{money:$o.total}", "due": "$o.pickupDate", "to": {"page": "order", "params": {"id": "$o.id"}}, "live": 20}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "mb-3 flex flex-wrap items-baseline justify-between gap-2", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "What to pick"},
+              {"el": "p", "class": "@shelfHelp", "text": "Lines in pickup order. When a plant runs short, check its stock or record a change."}
+            ]},
+            {"el": "div", "class": "@pillRack", "children": [
+              {"el": "a", "to": "order-lines", "class": "@openPill", "text": "All lines"},
+              {"el": "a", "to": "desk-plants", "class": "@openPill", "text": "Stock"},
+              {"el": "a", "to": "stock-new", "class": "@openPill", "text": "Record stock change"}
+            ]}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "OrderLine", "limit": 12},
+            "as": "l",
+            "caption": "Order lines to pick",
+            "columns": [
+              {"label": "Order", "value": "{$l.order.reference}"},
+              {"label": "Plant", "value": "{$l.plant.name}"},
+              {"label": "Qty", "value": "{$l.quantity}", "align": "end"}
+            ],
+            "to": {"page": "order-line", "params": {"id": "$l.id"}},
+            "empty": "No lines waiting to be picked."
+          }
+        ]}
+      ]},
+      {"id": "week", "surface": "desk", "path": "/desk/week", "title": "This week", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "plantTag"},
+          {"el": "pageHeader", "title": "This week", "lead": "Pickups in time order, then what sold and what is running low."}
+        ]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "orders placed", "entity": "Order", "period": "7d"},
+          {"label": "collected", "entity": "Order", "state": ["COLLECTED"], "period": "7d"},
+          {"label": "in orders", "entity": "Order", "metric": "sum.total", "period": "7d", "format": "money"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Next pickup"},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "PICKING", "POTTING", "READY"]}, "sort": "pickupDate:asc", "limit": 1, "range": {"days": 7}},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "icon": "Sprout", "title": "No pickups waiting", "text": "New orders show up here as customers place them.", "action": {"label": "Open the queue", "to": "order-board"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@nextRecordCard block", "children": [
+                {"el": "a", "class": "block", "to": {"page": "order", "params": {"id": "$n.id"}}, "children": [
+                  {"el": "span", "class": "@timeFigure block", "text": "{weekday:$n.pickupDate}, {date:$n.pickupDate}"},
+                  {"el": "span", "class": "mt-2 block text-lg font-bold text-foreground", "text": "{$n.customer} · {$n.reference}"}
+                ]},
+                {"el": "div", "class": "mt-3 flex items-center gap-4", "children": [
+                  {"el": "status", "value": "$n.state"},
+                  {"el": "span", "class": "@priceFigure", "text": "{money:$n.total}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Pickups due this week"},
+          {"el": "p", "class": "@shelfHelp mb-3", "text": "Open orders by pickup day. Later days are in smaller type."},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "PICKING", "POTTING", "READY"]}, "sort": "pickupDate:asc", "limit": 60, "range": {"days": 7}},
+            "as": "d",
+            "groupBy": {"day": "pickupDate"},
+            "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing is due this week."}],
+            "children": [
+              {"el": "h3", "class": "mt-4 text-sm font-bold text-primary", "text": "{weekday:$d.date}, {day:$d.date}"},
+              {"el": "each", "source": "$d.items", "as": "o", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border py-2 text-sm text-foreground", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "text": "{$o.reference} · {$o.customer}"},
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "status", "value": "$o.state", "size": "sm"},
+                    {"el": "span", "class": "@priceFigure", "text": "{money:$o.total}"}
+                  ]}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "a", "class": "@openPill mt-4", "to": "order-board", "text": "Open the order queue"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Best-selling plants"},
+          {"el": "p", "class": "@shelfHelp mb-3", "text": "Quantity ordered, by plant."},
+          {"el": "chart", "type": "bars", "source": {"entity": "OrderLine", "limit": 100}, "group": "plant", "field": "quantity", "variant": "bare", "title": "Plants ordered"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Plants below five in stock"},
+          {"el": "p", "class": "@shelfHelp mb-3", "text": "Lowest first. Top these up from the stock page."},
+          {"el": "each", "source": {"entity": "Plant", "filter": {"where": {"active": true}}, "sort": "stock:asc", "limit": 6}, "as": "p", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No plants on sale yet."}], "children": [
+            {"el": "a", "class": "flex items-center justify-between border-b border-border py-2 text-sm", "to": {"page": "desk-plant", "params": {"id": "$p.id"}}, "children": [
+              {"el": "span", "class": "text-foreground", "text": "{$p.name} · {$p.category}"},
+              {"el": "span", "class": "@timeFigure text-base text-accent", "text": "{$p.stock}"}
+            ]}
+          ]},
+          {"el": "a", "class": "@openPill mt-4", "to": "desk-plants", "text": "All stock"}
+        ]},
+        {"el": "use", "view": "seedlingRow"}
+      ]},
+      {"id": "orders", "surface": "desk", "path": "/desk/orders", "title": "Orders", "roles": "STAFF|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All customer orders"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "search": true,
+          "sort": "pickupDate:desc",
+          "rowLink": {"page": "order"},
+          "empty": "No orders yet. They appear here when customers place them.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Placed", "state": ["PLACED"]},
+            {"label": "Picking", "state": ["PICKING"]},
+            {"label": "Potting", "state": ["POTTING"]},
+            {"label": "Ready for pickup", "state": ["READY"]},
+            {"label": "Collected", "state": ["COLLECTED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "order", "surface": "desk", "path": "/desk/orders/[id]", "title": "Order {$page.o.reference}", "roles": "STAFF|OWNER", "layout": "narrow", "load": {"o": {"entity": "Order", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "breadcrumbs"},
+        {"el": "div", "class": "mt-4 flex items-center gap-3", "children": [
+          {"el": "div", "class": "w-16 shrink-0", "children": [{"el": "use", "view": "plantTag"}]},
+          {"el": "h1", "class": "text-4xl font-bold tracking-tight text-foreground", "text": "Order {$page.o.reference}"}
+        ]},
+        {"el": "section", "class": "@markCard mt-6", "children": [
+          {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@smallLabel", "text": "Customer"},
+              {"el": "p", "class": "text-lg font-bold text-foreground", "text": "{$page.o.customer}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@smallLabel", "text": "Pickup date"},
+              {"el": "p", "class": "@timeFigure", "text": "{date:$page.o.pickupDate}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.o.state"}]}
+          ]},
+          {"el": "p", "class": "@alertNote mt-4", "when": {"$page.o.note": {"isNull": false}}, "text": "{$page.o.note}"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle mb-2", "text": "Progress"},
+          {"el": "div", "class": "@historySpine", "children": [
+            {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow"}},
+            {"el": "div", "class": "@historyStepActions", "children": [
+              {"el": "block", "block": {"type": "workflowActions", "record": "o", "workflow": "orderFlow"}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle mb-2", "text": "Lines to pick"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "OrderLine", "filter": {"where": {"order": "$page.o"}}, "limit": 100},
+            "as": "l",
+            "columns": [
+              {"label": "Plant", "value": "{$l.plant}"},
+              {"label": "Quantity", "value": "{$l.quantity}", "align": "end"},
+              {"label": "Unit price", "value": "{money:$l.unitPrice}", "align": "end", "hide": "sm"},
+              {"label": "Amount", "value": "{money:$l.amount}", "align": "end"}
+            ],
+            "empty": "No lines on this order."
+          },
+          {"el": "p", "class": "mt-4 flex items-baseline justify-between border-t border-border pt-3", "children": [
+            {"el": "span", "class": "@smallLabel", "text": "Total"},
+            {"el": "span", "class": "text-2xl @priceFigure", "text": "{money:$page.o.total}"}
+          ]}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "desk", "path": "/desk/order-lines", "title": "Order lines", "roles": "STAFF|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Plants to pick for each order"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": true,
+          "rowLink": {"page": "order-line"},
+          "empty": "Nothing to pick yet."
+        }}
+      ]},
+      {"id": "order-line", "surface": "desk", "path": "/desk/order-lines/[id]", "title": "Order line", "roles": "STAFF|OWNER", "layout": "narrow", "load": {"line": {"entity": "OrderLine", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "order-lines", "class": "smallLabel inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "What to pick"]},
+        {"el": "div", "class": "@markCard mt-4 flex flex-col gap-5", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@smallLabel", "text": "Pick"},
+              {"el": "h1", "class": "text-title font-bold tracking-tight text-foreground", "text": "{$page.line.plant}"}
+            ]},
+            {"el": "div", "class": "text-right", "children": [
+              {"el": "p", "class": "@smallLabel", "text": "Quantity"},
+              {"el": "p", "class": "@timeFigure", "text": "{$page.line.quantity}"}
+            ]}
+          ]},
+          {"el": "hr", "class": "border-border"},
+          {"el": "dl", "class": "grid grid-cols-2 gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@smallLabel", "text": "Unit price"},
+              {"el": "dd", "class": "@priceFigure", "text": "{money:$page.line.unitPrice}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@smallLabel", "text": "Amount"},
+              {"el": "dd", "class": "@priceFigure", "text": "{money:$page.line.amount}"}
+            ]}
+          ]},
+          {"el": "div", "class": "@historyStepActions", "children": [
+            {"el": "a", "to": {"page": "order", "params": {"id": "$page.line.order.id"}}, "class": "@openPill", "children": ["Open order {$page.line.order}"]},
+            {"el": "a", "to": {"page": "desk-plant", "params": {"id": "$page.line.plant.id"}}, "class": "@openPill", "children": ["See the plant"]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-plants", "surface": "desk", "path": "/desk/plants", "title": "Stock", "roles": "STAFF|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every plant and how many we have", "actions": [{"label": "New plant", "to": "plant-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Plant",
+          "search": true,
+          "rowLink": {"page": "desk-plant"},
+          "empty": "No plants yet. The owner can add the first one.",
+          "facets": ["category", "potSize"]
+        }}
+      ]},
+      {"id": "desk-plant", "surface": "desk", "path": "/desk/plants/[id]", "title": "{$page.plant.name}", "roles": "STAFF|OWNER", "layout": "wide", "load": {"plant": {"entity": "Plant", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "desk-plants", "class": "smallLabel inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All stock"]},
+        {"el": "div", "class": "mt-4 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "article", "class": "@nextRecordCard lg:col-span-7", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "{$page.plant.reference} · {$page.plant.category}"},
+                {"el": "h1", "class": "text-3xl font-bold tracking-tight text-foreground", "text": "{$page.plant.name}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$page.plant.species}"}
+              ]},
+              {"el": "div", "children": [{"el": "use", "view": "plantTag"}]}
+            ]},
+            {"el": "img", "src": "{$page.plant.photo.url}", "alt": "{$page.plant.name}", "width": 640, "class": "mt-4 aspect-[4/3] w-full rounded-xl object-cover", "when": {"$page.plant.photo": {"isNull": false}}},
+            {"el": "div", "class": "mt-6 grid grid-cols-3 gap-4 border-t border-border pt-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "Price"},
+                {"el": "p", "class": "@priceFigure text-2xl", "text": "{money:$page.plant.price}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "In stock"},
+                {"el": "p", "class": "@timeFigure", "text": "{$page.plant.stock}"},
+                {"el": "p", "class": "@alertNote mt-1", "when": {"$page.plant.stock": {"lt": 1}}, "text": "Sold out"},
+                {"el": "p", "class": "@alertNote mt-1", "when": {"$page.plant.stock": {"gte": 1, "lt": 5}}, "text": "Low stock"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@smallLabel", "text": "Pot size"},
+                {"el": "p", "class": "text-base font-semibold", "text": "{$page.plant.potSize}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "On sale: {$page.plant.active}"}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-4 text-sm text-foreground", "text": "{$page.plant.description}"},
+            {"el": "div", "class": "@historyStepActions", "children": [
+              {"el": "dialog", "title": "Adjust stock", "description": "Record a delivery, a new batch, damage or a correction.", "trigger": ["Adjust stock"], "children": [
+                {"el": "form", "action": {"procedure": "adjustStock", "record": "$page.plant"}, "onDone": {"toast": "Stock adjusted"}}
+              ]},
+              {"el": "a", "to": {"page": "plant-edit", "params": {"id": "$page.plant.id"}}, "roles": "OWNER", "class": "@openPill", "text": "Edit plant"}
+            ]}
+          ]},
+          {"el": "section", "class": "lg:col-span-5", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Adjustment history"},
+            {"el": "p", "class": "@shelfHelp", "text": "Every change to this plant's stock, newest first."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-3",
+              "source": {"entity": "StockAdjustment", "filter": {"where": {"plant": "$page.plant"}}, "sort": "recordedAt:desc", "limit": 50},
+              "as": "a",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No stock changes yet. Use Adjust stock to record the first one."}
+              ],
+              "children": [
+                {"el": "div", "class": "@historyStep flex items-baseline justify-between gap-3", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "text-sm font-semibold", "text": "{$a.reason}"},
+                    {"el": "p", "class": "@smallLabel", "text": "{datetime:$a.recordedAt} {$a.note}"}
+                  ]},
+                  {"el": "p", "class": "@timeFigure", "text": "{$a.change}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "plant-new", "surface": "desk", "path": "/desk/plants/new", "title": "Add a plant", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-plants", "label": "Stock"}, "lead": "Add a plant to the shop"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Plant",
+            "mode": "create",
+            "fields": ["name", "species", "category", "potSize", "price", "photo", "description", "active"],
+            "onSuccess": {"page": "desk-plants"}
+          }}
+        ]}
+      ]},
+      {"id": "plant-edit", "surface": "desk", "path": "/desk/plants/[id]/edit", "title": "Edit plant", "roles": "OWNER", "layout": "narrow", "load": {"r": {"entity": "Plant", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "desk-plants", "label": "Stock"}, "lead": "Update this plant"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Plant",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["name", "species", "category", "potSize", "price", "photo", "description", "active"],
+            "onSuccess": {"page": "desk-plants"}
+          }}
+        ]}
+      ]},
+      {"id": "stock-log", "surface": "desk", "path": "/desk/stock", "title": "Stock log", "roles": "STAFF|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every change to a plant's stock count and why", "actions": [{"label": "New stock adjustment", "to": "stock-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StockAdjustment",
+          "search": true,
+          "sort": "recordedAt:desc",
+          "rowLink": {"page": "stock-entry"},
+          "empty": "No stock changes recorded yet.",
+          "facets": ["reason"]
+        }}
+      ]},
+      {"id": "stock-entry", "surface": "desk", "path": "/desk/stock/[id]", "title": "Stock adjustment", "roles": "STAFF|OWNER", "layout": "narrow", "load": {"adj": {"entity": "StockAdjustment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "stock-log", "class": "text-sm text-muted-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Stock log"]},
+        {"el": "div", "class": "mt-4 flex items-center gap-3", "children": [
+          {"el": "div", "class": "w-14", "children": [{"el": "use", "view": "plantTag"}]},
+          {"el": "h1", "class": "text-3xl font-bold tracking-tight text-foreground", "text": "Stock adjustment"}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "md", "children": [
+          {"el": "div", "class": "@markCard", "children": [
+            {"el": "p", "class": "@smallLabel", "text": "{$page.adj.reference}"},
+            {"el": "p", "class": "@timeFigure mt-2", "text": "{$page.adj.change}"},
+            {"el": "p", "class": "mt-1 text-sm text-foreground", "text": "{$page.adj.plant} · {$page.adj.reason}"},
+            {"el": "p", "class": "@smallLabel mt-1", "text": "Recorded {datetime:$page.adj.recordedAt}"},
+            {"el": "p", "class": "@alertNote mt-4", "when": {"$page.adj.note": {"isNull": false}}, "text": "{$page.adj.note}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Details"},
+            {"el": "p", "class": "@shelfHelp", "text": "What changed and why."}
+          ]},
+          {"el": "facts", "record": "$page.adj", "fields": ["plant", "change", "reason", "note", "recordedAt"]}
+        ]},
+        {"el": "div", "class": "flex gap-2", "children": [
+          {"el": "a", "class": "@openPill", "to": "stock-log", "text": "Back to stock log"},
+          {"el": "a", "class": "@openPill", "to": "stock-new", "text": "Record another change"}
+        ]}
+      ]},
+      {"id": "stock-new", "surface": "desk", "path": "/desk/stock/new", "title": "Record stock change", "roles": "STAFF|OWNER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "stock-log", "label": "Stock log"}, "lead": "Log a delivery, a damaged plant or a correction"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "StockAdjustment",
+            "mode": "create",
+            "fields": ["plant", "change", "reason", "note"],
+            "onSuccess": {"page": "stock-log"}
+          }}
+        ]}
+      ]},
+      {"id": "customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who orders from the nursery"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "customer"},
+          "empty": "No customers have signed up yet."
+        }}
+      ]},
+      {"id": "customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "{$page.c.fullName}", "roles": "OWNER", "layout": "narrow", "load": {"c": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "customers", "class": "smallLabel inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All customers"]},
+        {"el": "div", "class": "@markCard mt-4 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "smallLabel", "text": "{$page.c.reference}"},
+              {"el": "h1", "class": "text-title font-bold tracking-tight text-foreground", "text": "{$page.c.fullName}"}
+            ]},
+            {"el": "use", "view": "plantTag"}
+          ]},
+          {"el": "dl", "class": "grid gap-4 border-t border-border pt-4 sm:grid-cols-2", "children": [
+            {"el": "div", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Email"},
+              {"el": "dd", "class": "font-medium text-foreground", "children": [{"el": "a", "href": "mailto:{$page.c.email}", "text": "{$page.c.email}"}]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "class": "smallLabel", "text": "Phone"},
+              {"el": "dd", "class": "font-medium text-foreground", "text": "{$page.c.phone}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "sectionRule mt-6", "children": [
+          {"el": "h2", "class": "shelfTitle", "text": "Their orders"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Order", "filter": {"where": {"customer": "$page.c"}}, "sort": "pickupDate:desc", "limit": 50},
+            "as": "o",
+            "columns": [
+              {"label": "Order", "value": "{$o.reference}"},
+              {"label": "Pickup", "value": "{date:$o.pickupDate}"},
+              {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+              {"label": "Step", "status": "$o.state"}
+            ],
+            "to": {"page": "order", "params": {"id": "$o.id"}},
+            "empty": "No orders from this customer yet."
+          }
+        ]}
+      ]},
+      {"id": "reports", "surface": "desk", "path": "/desk/reports", "title": "Reports", "roles": "STAFF|OWNER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "plantTag"},
+          {"el": "pageHeader", "eyebrow": "The digest", "title": "Reports", "lead": "Where the nursery stands, in plain numbers."}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "@titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Best sellers"},
+              {"el": "p", "class": "@shelfHelp", "text": "See which plants have the most quantity ordered."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "chart", "type": "bars", "source": {"entity": "OrderLine", "limit": 100}, "group": "plant", "field": "quantity", "title": "Quantity ordered by plant", "variant": "bare"},
+              {"el": "a", "class": "mt-3 inline-block text-sm font-semibold text-primary", "to": "desk-plants", "text": "Open a plant from the stock list"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "@titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Plants below five in stock"},
+              {"el": "p", "class": "@shelfHelp", "text": "Find plants running low and go adjust their stock."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Plant", "filter": {"where": {"active": true}}, "sort": "stock:asc", "limit": 8},
+                "as": "p",
+                "columns": [
+                  {"label": "Plant", "value": "{$p.name}"},
+                  {"label": "Category", "value": "{$p.category}", "hide": "sm"},
+                  {"label": "Pot", "value": "{$p.potSize}", "hide": "md"},
+                  {"label": "In stock", "value": "{$p.stock}", "align": "end"}
+                ],
+                "to": {"page": "desk-plant", "params": {"id": "$p.id"}},
+                "caption": "Lowest stock first",
+                "empty": "Every plant has five or more in stock."
+              },
+              {"el": "div", "children": [
+                {"el": "a", "class": "@openPill", "to": "stock-new", "text": "Record a stock change"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "roles": "OWNER", "children": [
+          {"el": "div", "class": "@titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "This week's orders"},
+              {"el": "p", "class": "@shelfHelp", "text": "Orders placed, collected and their value this week."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "figures", "variant": "inline", "items": [
+                {"label": "orders placed", "entity": "Order", "period": "7d"},
+                {"label": "collected", "entity": "Order", "metric": "by.state.COLLECTED", "period": "7d"},
+                {"label": "in value", "entity": "Order", "metric": "sum.total", "period": "7d", "format": "money"}
+              ]},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Order", "sort": "pickupDate:asc", "limit": 8},
+                "as": "o",
+                "columns": [
+                  {"label": "Order", "value": "{$o.reference}"},
+                  {"label": "Customer", "value": "{$o.customer}", "hide": "sm"},
+                  {"label": "Pickup", "value": "{date:$o.pickupDate}"},
+                  {"label": "Total", "value": "{money:$o.total}", "align": "end"}
+                ],
+                "to": {"page": "order", "params": {"id": "$o.id"}},
+                "caption": "Next pickups",
+                "empty": "No orders yet this week."
+              },
+              {"el": "div", "class": "@pillRack", "children": [
+                {"el": "a", "class": "@openPill", "to": "week", "text": "The week in full"},
+                {"el": "a", "class": "@openPill", "to": "orders", "text": "All orders"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "pt-6", "children": [{"el": "use", "view": "seedlingRow"}]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Who can work in the nursery desk, and what each of them may do."},
+        {"el": "div", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Staff accounts"},
+            {"el": "p", "class": "@shelfHelp", "text": "See everyone with staff or owner access and change their roles or remove access."}
+          ]},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "div", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Invitations"},
+            {"el": "p", "class": "@shelfHelp", "text": "Invite a new staff member by email with a role. Pending invitations are listed in the account list above."}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Use Invite in the staff accounts toolbar: they get an emailed link to choose a password."}
+        ]}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "STAFF|OWNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your settings", "roles": "STAFF|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings"},
+        {"el": "div", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Your account"},
+            {"el": "p", "class": "@shelfHelp", "text": "Change your password, email and two-step sign-in, or close your account."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]}
+        ]},
+        {"el": "div", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Where you're signed in"},
+            {"el": "p", "class": "@shelfHelp", "text": "Sign out of any device you don't recognize."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "plantTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 48, "y1": 62, "x2": 48, "y2": 92, "stroke": "foreground", "strokeWidth": 4, "round": true},
+          {"kind": "path", "d": "M24 60V28a24 24 0 0 1 48 0v32q-24 8-48 0Z", "fill": "card", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 48, "cy": 24, "r": 5, "fill": "background", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 36, "y1": 42, "x2": 60, "y2": 42, "stroke": "foreground", "strokeWidth": 3, "round": true, "opacity": 0.5},
+          {"kind": "line", "x1": 36, "y1": 51, "x2": 54, "y2": 51, "stroke": "mark", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "seedlingRow": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M8 72h24l-3 18H11Z", "fill": "current"},
+          {"kind": "path", "d": "M36 72h24l-3 18H39Z", "fill": "current"},
+          {"kind": "path", "d": "M64 72h24l-3 18H67Z", "fill": "current"},
+          {"kind": "path", "d": "M20 72V60q-8-2-10-10 8 0 10 6", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M48 72V44q-10-2-12-12 10 0 12 8q2-10 12-12 0 10-12 14", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M76 72V50q8-2 10-10-8 0-10 8", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-2xl flex-col items-start gap-4 px-4 py-20 sm:px-6", "children": [
+        {"el": "use", "view": "plantTag"},
+        {"el": "h1", "class": "text-4xl font-bold tracking-tight text-foreground", "text": "This page isn't on the bench"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The link may be old, or the plant has been sold. Head back to what's on sale."},
+        {"el": "a", "to": "shop-home", "class": "inline-flex items-center rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground", "text": "See the plants"}
+      ]}
+    ]
+  }
+}
