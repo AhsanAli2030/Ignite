@@ -117,12 +117,19 @@ Before the look agent starts, saved looks (`studio/design-library/apps/`) are fi
 
 ### The app while it is built (`src/build-shots.ts`, `appLive` in `pages-run.ts`)
 
-As soon as pages are ready the page writers generate the app with them (a placeholder for the rest), ask the worker to
-start it (`build.live`) and photograph every ready page as the running app shows it — signed in as a demo user whose
-role may open it, one browser kept open, two pictures at a time. The Build page swaps each card's sketch for the
-picture (`build.shot`, files in `<jobDir>/shots/page-<id>.png`). Another round runs when more pages are ready, at most
-every 8 seconds, and once more at the end for the pages not photographed yet. Pages with a `[param]` in their address
-stay sketches. Nothing in it can fail a build; `STUDIO_LIVE=off` skips it.
+Following a Spec whose data is loaded, the app is generated the moment the site map is known, every page a placeholder
+(its API, kit and chrome go in and its API starts again once, while the writers start), and each area's first page is
+opened once while the generator still prunes and pushes the schema, so the dev server has compiled the kit and the
+layouts before the first ready page is asked for. As soon as pages are ready they go into it (in process, in a second),
+the worker is asked to show it (`build.live`; it tells the live window, `build.app`, once the API answers and the website
+serves a small file, then opens the newest pages once) and every ready page is photographed as the running app shows it —
+signed in as a demo user whose role may open it, one browser kept open (its dev-server reload socket left unconnected, so
+a round's rewrite never reloads a page being photographed), three pictures at a time, one that doesn't come tried again.
+The Build page swaps each card's sketch for the picture (`build.shot`, files in `<jobDir>/shots/page-<id>.png`). Another
+round runs when more pages are ready, and once more at the end; the pages not photographed by the launch are taken after it.
+Pages with a `[param]` in their address are photographed once a picture showed a link to one of their records. Nothing in
+it can fail a build; `STUDIO_LIVE=off` skips the pictures. On a machine of 16 GB or less the web's compiler starts only once
+the last page is ready (`STUDIO_TYPEWATCH`, see studio/README.md).
 
 Shared pieces:
 - `src/agent.ts`: an agent session with MCP tools only, and usage priced per model (and cache TTL) as it streams.

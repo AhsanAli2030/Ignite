@@ -1,0 +1,51 @@
+{
+  "kind": "stateMachine",
+  "name": "mealFlow",
+  "label": "Meal lifecycle",
+  "subject": "Meal",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED", "CLOSED"],
+  "final": ["CLOSED"],
+  "transitions": [
+    {"action": "publish", "label": "Publish menu", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "MANAGER", "effects": [
+      {"set": {"publishedAt": "$now"}},
+      {"notify": {"to": {"roles": ["MEMBER"]}, "title": "New menu: {mealType} on {date}", "kind": "meals"}}
+    ]},
+    {"action": "close", "label": "Close meal", "from": ["PUBLISHED"], "to": "CLOSED", "roles": "MANAGER|KITCHEN", "effects": [{"set": {"closedAt": "$now"}}], "ui": {"confirm": "Close this meal? Attendance can no longer be changed."}}
+  ],
+  "procedures": [
+    {
+      "name": "skipMeal",
+      "label": "Skip this meal",
+      "subject": "Meal",
+      "roles": "MEMBER",
+      "when": ["PUBLISHED"],
+      "input": {"reason": {"type": "string", "label": "Reason"}},
+      "steps": [
+        {
+          "create": "MealSkip",
+          "data": {"meal": "$row.id", "member": "$actor.memberProfile.id", "reason": "$input.reason"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"},
+      "ui": {"successToast": "You are skipped for this meal."}
+    },
+    {
+      "name": "markAte",
+      "label": "Mark member ate",
+      "subject": "Meal",
+      "roles": "KITCHEN|MANAGER",
+      "when": ["PUBLISHED", "CLOSED"],
+      "input": {"member": {"type": "ref", "entity": "MemberProfile", "required": true, "label": "Member"}, "guests": {"type": "int", "label": "Guests"}},
+      "steps": [
+        {
+          "create": "MealEntry",
+          "data": {"meal": "$row.id", "price": "$row.price", "guests": {"coalesce": ["$input.guests", 0]}, "member": "$input.member"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

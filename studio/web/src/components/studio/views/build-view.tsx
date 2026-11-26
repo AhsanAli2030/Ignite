@@ -88,7 +88,13 @@ export default function BuildView() {
   // the stage is the canvas (the database, the demo data, the look) or the Pages Studio (the site map, the pages, the launch): the build's own place
   // (`studioOf`), unless the person picked a step of the other one in the head; a step of the studio picked while the build is there follows the build
   const state = stateOf(run, planned?.run, project);
-  const auto = app && studioOf(stage, state);
+  // once the Pages Studio has come on for a build being made, it stays: the planner starting its site map over (its draft back to a few pages)
+  // sent the stage back to the Look and then forward again (petalroute, 2026-11-26). A replay, another build or the person's own pick still decide.
+  const [studied, setStudied] = useState<string | null>(null);
+  const runKey = stage.th?.mode === 'live' ? (shownBuild?.job.id ?? beside?.job?.id ?? null) : null;
+  const autoNowRaw = app && studioOf(stage, state);
+  if (autoNowRaw && runKey && studied !== runKey) setStudied(runKey);
+  const auto = autoNowRaw || (!!runKey && studied === runKey);
   const autoNow = useRef(auto);
   useLayoutEffect(() => { autoNow.current = auto; });
   if (auto && typeof aim === 'string' && STUDIO_SCENES.has(aim)) setAim(null);   // (the build has come to the step picked ahead of it: it is followed)

@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "membershipFlow", "label": "Membership lifecycle", "subject": "Membership", "initial": "ACTIVE", "states": ["ACTIVE", "EXPIRED", "CANCELLED"], "final": ["EXPIRED", "CANCELLED"], "transitions": [
+  {
+    "action": "expire",
+    "label": "Expire",
+    "from": ["ACTIVE"],
+    "to": "EXPIRED",
+    "roles": "system",
+    "effects": [
+      {"set": {"expiredAt": "$now"}},
+      {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your membership has expired", "kind": "memberships"}}
+    ],
+    "timeout": {"after": "P0D", "since": "endsOn"}
+  },
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["ACTIVE"],
+    "to": "CANCELLED",
+    "roles": "FRONT_DESK",
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your membership was cancelled", "kind": "memberships"}}
+    ],
+    "ui": {"confirm": "Cancel this membership?"}
+  }
+]}

@@ -1,0 +1,18 @@
+{"kind": "stateMachine", "name": "lessonFlow", "label": "Lesson lifecycle", "subject": "Lesson", "initial": "SCHEDULED", "states": ["SCHEDULED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "complete", "label": "Log lesson", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TUTOR|FRONT_DESK", "pre": {"requireFields": ["notes"]}, "effects": [
+    {"set": {"completedAt": "$now"}},
+    {"notify": {"to": {"roles": ["PARENT"]}, "title": "Lesson notes are in for {subject}", "kind": "lessons"}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["SCHEDULED"],
+    "to": "CANCELLED",
+    "roles": "FRONT_DESK",
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"notify": {"to": {"roles": ["PARENT", "TUTOR"]}, "title": "A lesson was cancelled", "kind": "lessons"}}
+    ],
+    "ui": {"confirm": "Cancel this lesson?"}
+  }
+]}

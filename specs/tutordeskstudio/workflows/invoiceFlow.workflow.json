@@ -1,0 +1,21 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "DRAFT", "states": ["DRAFT", "SENT", "PAID", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {"action": "send", "label": "Send to parent", "from": ["DRAFT"], "to": "SENT", "roles": "FRONT_DESK", "pre": {"exists": [{"entity": "InvoiceLine", "where": {"invoice": "$row.id"}, "message": "Add invoice lines first."}]}, "effects": [
+    {"set": {"sentAt": "$now"}},
+    {"notify": {"to": {"roles": ["PARENT"]}, "title": "Invoice {month} is ready to pay", "kind": "invoices"}}
+  ]},
+  {
+    "action": "pay",
+    "label": "Pay now",
+    "from": ["SENT"],
+    "to": "PAID",
+    "roles": "PARENT|FRONT_DESK",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.parent.user": "$actor.id"}, {"$actor.role": {"in": ["FRONT_DESK"]}}]},
+        "message": "Only the parent on this invoice can do this."
+      }
+    ]},
+    "effects": [{"set": {"paidAt": "$now"}}]
+  },
+  {"action": "void", "label": "Void", "from": ["DRAFT", "SENT"], "to": "VOID", "roles": "FRONT_DESK", "effects": [{"set": {"voidAt": "$now"}}], "ui": {"confirm": "Void this invoice?"}}
+]}

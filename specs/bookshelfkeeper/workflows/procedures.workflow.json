@@ -1,0 +1,30 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "reserveCopy",
+    "label": "Reserve a copy",
+    "roles": "CUSTOMER",
+    "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "quantity": {"type": "int", "required": true, "label": "Copies"}},
+    "steps": [
+      {
+        "create": "Reservation",
+        "data": {"book": "$input.book", "customer": "$actor.customerProfile.id", "quantity": "$input.quantity"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"}
+  },
+  {
+    "name": "requestSpecialOrder",
+    "label": "Request a special order",
+    "roles": "CUSTOMER",
+    "input": {"title": {"type": "string", "required": true, "label": "Title"}, "author": {"type": "string", "label": "Author"}, "quantity": {"type": "int", "required": true, "label": "Copies"}},
+    "steps": [
+      {
+        "create": "SpecialOrder",
+        "data": {"title": "$input.title", "author": "$input.author", "customer": "$actor.customerProfile.id", "quantity": "$input.quantity"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

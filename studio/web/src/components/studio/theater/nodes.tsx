@@ -160,7 +160,8 @@ function RoleLines({ machine, roles }: { machine: string; roles: string[] }) {
 
 /**
  * A region: its heading over a hairline, when it has one (the film's first scene, the app, is bare: its name is its heading). In the film a heading has
- * its step over it (`eyebrow`, in Studio's ember) and a line under it that says what the region shows (theater/film-world.ts `bandOf` sizes them).
+ * its step over it (`eyebrow`, in Studio's ember) and a line under it that says what the region shows ("Who uses Leash Lane", who it is for); a long title
+ * wraps whole (theater/film-world.ts `bandOf` sizes them).
  */
 export const RegionNode = memo(function RegionNode({ data }: NodeProps<Node<RegionData, 'region'>>) {
   const ph = usePhase(`region:${data.region}`);
@@ -178,7 +179,7 @@ export const RegionNode = memo(function RegionNode({ data }: NodeProps<Node<Regi
               <span aria-hidden className="h-[3px] w-8 rounded-full bg-[var(--ember)]" />{data.eyebrow}
             </p>
           )}
-          <h2 className="pointer-events-auto m-0 w-fit text-[48px] font-semibold leading-[56px] tracking-[-0.02em] text-[var(--text)]">{data.title}</h2>
+          <h2 className="pointer-events-auto m-0 w-fit max-w-full text-[48px] font-semibold leading-[56px] tracking-[-0.02em] text-[var(--text)] [overflow-wrap:anywhere]">{data.title}</h2>
           {data.line && <p className="pointer-events-auto m-0 mt-2.5 w-fit max-w-full text-[22px] leading-[32px] text-[var(--text-muted)] [overflow-wrap:anywhere]">{data.line}</p>}
         </div>
       )}

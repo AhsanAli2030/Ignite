@@ -1,0 +1,1697 @@
+{
+  "version": 2,
+  "app": {"name": "kilnclub", "title": "Kiln Club", "description": "Runs a pottery studio: front desk sells memberships and books kiln slots, teachers run workshops, members book classes and follow their pieces through firing.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5918, "apiPort": 5919}},
+  "backend": {
+    "roles": [
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Sells memberships and books kiln slots."},
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Runs workshops and sees who enrolled."},
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Books workshops and tracks their fired pieces."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "Membership", "via": "member"},
+        {"entity": "Enrolment", "via": "member"},
+        {"entity": "KilnSlot", "via": "member"},
+        {"entity": "Piece", "via": "member"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?", "experience": {"values": ["BEGINNER", "INTERMEDIATE", "ADVANCED"], "default": "BEGINNER"}},
+        "api": {"list": "FRONT_DESK|TEACHER|MEMBER", "detail": "FRONT_DESK|TEACHER|MEMBER", "create": "FRONT_DESK", "update": "FRONT_DESK|MEMBER", "delete": "FRONT_DESK"},
+        "ui": {"list": ["fullName", "email", "phone", "experience"], "form": ["fullName", "email", "phone", "experience", "user"], "search": ["fullName", "email"]},
+        "detail": {"include": {
+          "memberships": ["reference", "plan", "endsOn", "state"],
+          "enrolments": ["reference", "workshop", "state"],
+          "kilnSlots": ["reference", "startsAt", "state"],
+          "pieces": ["reference", "title", "state"]
+        }}
+      },
+      {
+        "model": "Membership",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "memberships"}, "plan": {"values": ["MONTHLY", "QUARTERLY", "ANNUAL"], "default": "MONTHLY"}, "startsOn": "date=now", "endsOn": "date", "price": "money", "kilnHours": "int=0", "expiredAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "expiredAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "MEM-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|MEMBER", "detail": "FRONT_DESK|MEMBER", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "ui": {"list": ["reference", "member", "plan", "startsOn", "endsOn", "price", "state"], "form": ["member", "plan", "startsOn", "endsOn", "price", "kilnHours"], "search": ["reference"]}
+      },
+      {
+        "model": "Workshop",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "description": "text?",
+          "level": {"values": ["BEGINNER", "INTERMEDIATE", "ADVANCED", "ALL_LEVELS"], "default": "ALL_LEVELS"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=120",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "capacity": "int=8",
+          "price": "money",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["reference", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "WSH-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TEACHER|MEMBER", "detail": "FRONT_DESK|TEACHER|MEMBER", "create": "TEACHER", "update": "TEACHER", "delete": "TEACHER"},
+        "invariants": [{"test": {"$row.capacity": {"gte": 1}}, "message": "A workshop needs at least one place."}],
+        "ui": {"list": ["reference", "title", "level", "startsAt", "capacity", "price", "state"], "form": ["title", "description", "level", "startsAt", "durationMinutes", "capacity", "price"], "search": [
+          "title",
+          "reference"
+        ]},
+        "detail": {"include": {"enrolments": ["reference", "member", "state"]}}
+      },
+      {
+        "model": "Enrolment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "workshop": {"relation": "Workshop", "onDelete": "Restrict", "inverse": "enrolments"}, "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "enrolments"}, "note": "string?", "bookedAt": "datetime?", "attendedAt": "datetime?", "cancelledAt": "datetime?", "waitlistedAt": "datetime?"},
+        "system": ["reference", "bookedAt", "attendedAt", "cancelledAt", "waitlistedAt"],
+        "numbering": {"field": "reference", "prefix": "ENR-", "pad": 5, "start": 1},
+        "unique": [["workshop", "member"]],
+        "api": {"list": "FRONT_DESK|TEACHER|MEMBER", "detail": "FRONT_DESK|TEACHER|MEMBER", "create": "FRONT_DESK|MEMBER", "update": "FRONT_DESK|TEACHER", "delete": "FRONT_DESK"},
+        "ui": {"list": ["reference", "workshop", "member", "state"], "form": ["workshop", "member", "note"], "search": ["reference"]}
+      },
+      {
+        "model": "Kiln",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "type": {"values": ["ELECTRIC", "GAS", "RAKU"], "default": "ELECTRIC"}, "maxTemperature": "int=1280", "lastKilnSlotAt": "datetime?"},
+        "system": ["lastKilnSlotAt"],
+        "api": {"list": "FRONT_DESK|TEACHER|MEMBER", "detail": "FRONT_DESK|TEACHER|MEMBER", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "ui": {"list": ["name", "type", "maxTemperature"], "form": ["name", "type", "maxTemperature"], "search": ["name"]},
+        "detail": {"include": {"slots": ["reference", "member", "startsAt", "state"]}}
+      },
+      {
+        "model": "KilnSlot",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "kiln": {"relation": "Kiln", "onDelete": "Restrict", "inverse": "slots"},
+          "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "kilnSlots"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=240",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "firingType": {"values": ["BISQUE", "GLAZE"], "default": "BISQUE"},
+          "cost": "money?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["reference", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "KLN-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TEACHER|MEMBER", "detail": "FRONT_DESK|TEACHER|MEMBER", "create": "FRONT_DESK|MEMBER", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["BOOKED"]}, "then": [
+              {"update": "Kiln", "where": {"id": "$row.kiln"}, "set": {"lastKilnSlotAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "KilnSlot",
+                "where": {"kiln": "$row.kiln", "id": {"ne": "$row.id"}, "state": ["BOOKED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That kiln is already booked then.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["BOOKED"]}, "then": [
+              {"update": "Kiln", "where": {"id": "$row.kiln"}, "set": {"lastKilnSlotAt": "$now"}, "require": true, "message": "That no longer exists."},
+              {
+                "find": "KilnSlot",
+                "where": {"kiln": "$row.kiln", "id": {"ne": "$row.id"}, "state": ["BOOKED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That kiln is already booked then.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "kiln", "member", "startsAt", "firingType", "state"], "form": ["kiln", "member", "startsAt", "durationMinutes", "firingType", "cost"], "search": ["reference"], "dateField": "startsAt"},
+        "detail": {"include": {"pieces": ["reference", "title", "state"]}}
+      },
+      {
+        "model": "Piece",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "pieces"},
+          "title": "string",
+          "clay": {"values": ["STONEWARE", "PORCELAIN", "EARTHENWARE"], "default": "STONEWARE"},
+          "photo": "image?",
+          "shelf": "string?",
+          "kilnSlot": {"relation": "KilnSlot", "onDelete": "SetNull", "optional": true, "inverse": "pieces"},
+          "glazedAt": "datetime?",
+          "glazeFiredAt": "datetime?",
+          "readyAt": "datetime?"
+        },
+        "system": ["reference", "glazedAt", "glazeFiredAt", "readyAt"],
+        "numbering": {"field": "reference", "prefix": "PC-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|TEACHER|MEMBER", "detail": "FRONT_DESK|TEACHER|MEMBER", "create": "FRONT_DESK|MEMBER", "update": "FRONT_DESK|MEMBER", "delete": "FRONT_DESK"},
+        "attachments": true,
+        "ui": {"list": ["photo", "reference", "title", "member", "clay", "shelf", "state"], "form": ["member", "title", "clay", "photo", "shelf", "kilnSlot"], "search": ["title", "reference"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "MEMBER", "invite": {"by": "FRONT_DESK", "roles": "TEACHER|FRONT_DESK"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "FRONT_DESK"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "work-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Kiln Club", "tagline": "Made by hand, fired together", "logoIcon": "Flame"},
+    "design": {
+      "colors": {"background": "#F2E9DC", "foreground": "#2A211B", "primary": "#0A4A9A", "primaryForeground": "#FFFFFF", "card": "#FAF5EC", "muted": "#E6DaC8", "mutedForeground": "#6A5B4E", "accent": "#0F5CB0", "border": "#D2C2AD", "dark": {
+        "background": "#1E1814",
+        "foreground": "#F1E9DE",
+        "primary": "#7FAEEA",
+        "primaryForeground": "#0B2036",
+        "card": "#28211C",
+        "muted": "#342B24",
+        "mutedForeground": "#BDAE9D",
+        "accent": "#7FAEEA",
+        "border": "#4A3E34"
+      }},
+      "typography": {"heading": "space-grotesk", "body": "work-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"quietNote": "text-sm text-muted-foreground", "makerTag": "inline-block font-mono uppercase tracking-[0.12em] text-xs text-muted-foreground", "footMark": "flex items-center gap-4 pb-6 border-b border-border", "shelfRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "shelfRowLast": "flex items-center justify-between gap-4 py-4", "glazeFigure": "font-mono text-4xl font-semibold tracking-tight text-foreground", "kilnNumber": "font-mono tabular-nums text-sm text-foreground", "bisquePlate": "rounded-2xl border border-border bg-card p-6", "clayBand": "rounded-3xl bg-muted text-foreground p-8 sm:p-12", "cobaltBand": "rounded-3xl bg-primary text-primary-foreground p-8 sm:p-12", "firingChip": "inline-flex items-center rounded-full border border-border bg-muted px-3 py-0.5 font-mono text-xs uppercase tracking-wider text-foreground", "chosenChip": "inline-flex items-center rounded-full border border-foreground bg-foreground px-3 py-0.5 font-mono text-xs uppercase tracking-wider text-background", "searchSlab": "w-full rounded-2xl border border-border bg-card px-5 py-4 text-lg", "studioTitle": "text-display font-semibold tracking-tight text-foreground", "firstLine": "text-sm text-muted-foreground max-w-prose"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight",
+          "eyebrow": "font-mono uppercase tracking-[0.12em] text-xs text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "bg-card border border-border rounded-lg"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border rounded-2xl",
+          "title": "font-semibold tracking-tight",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-muted text-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "row": "border-b border-dashed border-border",
+          "head": "text-muted-foreground uppercase tracking-wider text-xs"
+        }},
+        "tabs": {"variant": "underline"},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border bg-card",
+          "header": "font-mono uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "gallery": {"variant": "carousel", "parts": {
+          "tile": "rounded-2xl border border-border",
+          "caption": "font-mono text-xs text-muted-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-lg",
+          "laneHead": "font-mono uppercase text-xs text-muted-foreground"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "root": "bg-card border border-border rounded-2xl",
+          "title": "font-mono uppercase tracking-wider text-xs",
+          "total": "font-mono"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium text-[15px] hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "text-foreground font-medium",
+          "panel": "bg-background text-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "border-b border-border",
+          "card": "bg-card border border-border rounded-xl",
+          "columnTitle": "font-mono uppercase tracking-wider text-xs"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary rounded-full",
+          "group": "font-mono uppercase text-xs text-muted-foreground"
+        }},
+        "attachments": {"variant": "list", "parts": {
+          "file": "border-b border-border",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border",
+          "unreadDot": "bg-primary",
+          "groupLabel": "font-mono uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-3xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"FRONT_DESK": "front-desk-today", "TEACHER": "teacher-workshops", "MEMBER": "my-pieces"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-4 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "inline", "tagline": true},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in to the studio"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-10", "children": [
+            {"el": "div", "class": "@footMark", "children": [{"el": "use", "view": "makerMark"}, {"el": "brand", "variant": "name"}]},
+            {"el": "div", "class": "pt-6 flex items-center justify-between gap-4", "children": [
+              {"el": "p", "class": "@makerTag", "text": "Fired together"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "FRONT_DESK", "basePath": "/desk", "home": "front-desk-today", "menu": "desk", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 sm:px-8 h-14", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "mobileNav", "show": "always", "menu": "desk", "variant": "sheet", "side": "left", "label": "Menu", "theme": true},
+                {"el": "brand", "variant": "inline", "label": "Desk", "home": "front-desk-today"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 sm:px-8 py-3 flex items-center justify-between gap-4", "children": [
+            {"el": "smallPrint", "variant": "inline", "class": "@quietNote"},
+            {"el": "span", "class": "@makerTag", "text": "Kiln Club desk"}
+          ]}
+        ]
+      }},
+      "teaching": {"layout": "console", "access": "TEACHER", "basePath": "/teaching", "home": "teacher-workshops", "menu": "teaching", "chrome": {
+        "frame": "drawer",
+        "class": "bg-background",
+        "main": "w-full",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 sm:px-8 h-14", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "mobileNav", "show": "always", "variant": "sheet", "side": "left", "menu": "teaching", "label": "Menu", "theme": true},
+                {"el": "brand", "variant": "inline", "label": "Teaching", "home": "teacher-workshops"}
+              ]},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 sm:px-8 py-3", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Teacher desk · workshops and who enrolled", "class": "@quietNote"}
+          ]}
+        ]
+      }},
+      "member": {"layout": "account", "access": "MEMBER", "basePath": "/me", "home": "my-pieces", "menu": "member", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 sm:px-8 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "Member"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "member"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-5 sm:px-8 pb-28 pt-6 text-center", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Made by hand, fired together"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in to the studio", "page": "sign-in", "icon": "Flame"}],
+      "byRole": {"FRONT_DESK": [{"label": "Desk settings", "page": "desk-profile", "icon": "KeyRound"}], "TEACHER": [{"label": "Teacher settings", "page": "teacher-profile", "icon": "Settings"}], "MEMBER": [
+        {"label": "Your details", "page": "my-profile", "icon": "Contact"},
+        {"label": "Your settings", "page": "my-settings", "icon": "Settings"}
+      ]}
+    }},
+    "footer": {"note": "© Kiln Club"},
+    "menus": {
+      "desk": [
+        {"label": "Today", "items": [
+          {"label": "Today at the studio", "page": "front-desk-today", "icon": "Sun"},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Members", "items": [
+          {"label": "Members", "page": "desk-members", "icon": "Users"},
+          {"label": "Memberships", "page": "desk-memberships", "icon": "IdCard", "badge": {"entity": "Membership", "states": ["ACTIVE"]}}
+        ]},
+        {"label": "Kiln", "items": [
+          {"label": "Kiln calendar", "page": "desk-kiln-calendar", "icon": "CalendarDays"},
+          {"label": "Kiln bookings", "page": "desk-kiln-slots", "icon": "ListChecks"},
+          {"label": "Kilns", "page": "desk-kilns", "icon": "Flame"},
+          {"label": "Pieces board", "page": "desk-pieces-board", "icon": "Columns3"}
+        ]},
+        {"label": "Classes", "items": [
+          {"label": "Workshops", "page": "desk-workshops", "icon": "Brush"},
+          {"label": "Enrolments", "page": "desk-enrolments", "icon": "ClipboardList", "badge": {"entity": "Enrolment", "states": ["WAITLISTED"]}}
+        ]},
+        {"label": "Studio", "items": [
+          {"label": "Studio activity", "page": "desk-reports", "icon": "ChartColumn"},
+          {"label": "People", "page": "desk-people", "icon": "UserCog"}
+        ]}
+      ],
+      "teaching": [
+        {"label": "Teaching", "items": [
+          {"label": "My workshops", "page": "teacher-workshops", "icon": "Brush"},
+          {"label": "Enrolments", "page": "teacher-enrolments", "icon": "ClipboardList", "badge": {"entity": "Enrolment", "states": ["WAITLISTED"]}},
+          {"label": "New workshop", "page": "teacher-workshop-new", "icon": "Plus"},
+          {"label": "Notifications", "page": "teacher-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "member": [
+        {"label": "My pieces", "items": [
+          {"label": "My pieces", "page": "my-pieces", "icon": "Amphora"},
+          {"label": "Add a piece", "page": "my-piece-new", "icon": "Plus"}
+        ]},
+        {"label": "Classes", "items": [
+          {"label": "Workshops", "page": "my-workshops", "icon": "Brush"},
+          {"label": "My bookings", "page": "my-enrolments", "icon": "Ticket"}
+        ]},
+        {"label": "Kiln", "items": [
+          {"label": "Kiln calendar", "page": "my-kiln-calendar", "icon": "CalendarDays"},
+          {"label": "My kiln slots", "page": "my-kiln-slots", "icon": "Flame"}
+        ]},
+        {"label": "Membership", "items": [
+          {"label": "My membership", "page": "my-membership", "icon": "IdCard"},
+          {"label": "Notifications", "page": "my-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"MemberProfile": {"name": "Member", "plural": "Members", "icon": "User"}, "Membership": {"name": "Membership", "plural": "Memberships", "icon": "IdCard"}, "Workshop": {"name": "Workshop", "plural": "Workshops", "icon": "Brush"}, "Enrolment": {"name": "Enrolment", "plural": "Enrolments", "icon": "ClipboardList"}, "Kiln": {"name": "Kiln", "plural": "Kilns", "icon": "Flame"}, "KilnSlot": {"name": "Kiln slot", "plural": "Kiln slots", "icon": "CalendarClock"}, "Piece": {"name": "Piece", "plural": "Pieces", "icon": "Amphora"}},
+      "states": {
+        "membershipFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "BadgeCheck"}, "EXPIRED": {"text": "Expired", "tone": "muted", "icon": "Hourglass"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "workshopFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarCheck"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "enrolmentFlow": {"BOOKED": {"text": "Booked", "tone": "success", "icon": "Ticket"}, "WAITLISTED": {"text": "Waiting list", "tone": "warning", "icon": "Clock"}, "ATTENDED": {"text": "Attended", "tone": "muted", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "kilnSlotFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarClock"}, "COMPLETED": {"text": "Done", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "pieceFlow": {"DRYING": {"text": "Drying", "tone": "muted", "icon": "Wind"}, "BISQUE": {"text": "Bisque fired", "tone": "warning", "icon": "Flame"}, "GLAZED": {"text": "Glazed", "tone": "info", "icon": "PaintBucket"}, "GLAZE_FIRED": {"text": "Glaze fired", "tone": "primary", "icon": "Flame"}, "READY": {"text": "Ready to collect", "tone": "success", "icon": "PackageCheck"}}
+      }
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "relative min-h-screen flex items-center justify-center px-5 py-12 sm:justify-start sm:px-16", "children": [
+          {"el": "img", "src": "unsplash:1565193566173-7a0ee3dbe261", "alt": "Hands shaping a pot on the wheel at the studio", "eager": true, "width": 1800, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "absolute inset-0 bg-foreground/25"},
+          {"el": "section", "class": "relative w-full max-w-md rounded-2xl border border-border bg-card p-8 sm:p-10", "children": [
+            {"el": "div", "class": "flex items-center gap-3 pb-6 border-b border-border", "children": [
+              {"el": "icon", "icon": "Flame", "class": "h-7 w-7 text-primary"},
+              {"el": "span", "class": "@makerTag", "text": "Kiln Club"}
+            ]},
+            {"el": "h1", "class": "mt-6 text-title font-semibold tracking-tight text-foreground", "text": "Sign in to Kiln Club"},
+            {"el": "p", "class": "mt-2 @firstLine", "text": "Enter your email and password to land on your pieces, workshops or the day's desk."},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "mt-4 w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-8 pt-6 border-t border-border", "children": [
+              {"el": "p", "class": "@makerTag", "text": "New to Kiln Club?"},
+              {"el": "p", "class": "mt-2 @quietNote", "text": "Members can make an account and start logging pieces."},
+              {"el": "a", "to": "sign-up", "class": "mt-3 inline-flex items-center gap-2 text-sm font-medium text-foreground underline underline-offset-4", "children": ["Join the studio", {"el": "icon", "icon": "ArrowRight"}]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join Kiln Club", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background px-5 py-12 sm:px-8", "children": [
+          {"el": "div", "class": "mx-auto w-full max-w-md", "children": [
+            {"el": "div", "class": "@footMark", "children": [
+              {"el": "icon", "icon": "Flame", "class": "h-7 w-7 text-primary"},
+              {"el": "span", "class": "@makerTag", "text": "Kiln Club · Membership"}
+            ]},
+            {"el": "h1", "class": "mt-8 text-title font-semibold tracking-tight text-foreground", "text": "Join Kiln Club"},
+            {"el": "section", "class": "mt-6", "children": [
+              {"el": "h2", "class": "@makerTag", "text": "Your details"},
+              {"el": "p", "class": "mt-2 mb-6 @firstLine", "text": "Your name, email, phone and experience set up your member profile. Pieces, workshop places and kiln slots you book will be listed under it."},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "my-pieces", "toast": "Welcome to the studio."}},
+              {"el": "p", "class": "mt-4 @quietNote", "text": "We create your account and take you to your pieces."}
+            ]},
+            {"el": "div", "class": "mt-10 pt-6 border-t border-border", "children": [
+              {"el": "p", "class": "@makerTag", "text": "Already a member?"},
+              {"el": "a", "to": "sign-in", "class": "mt-3 inline-flex items-center gap-2 text-sm font-medium text-foreground underline underline-offset-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to sign in"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "front-desk-today", "surface": "desk", "path": "/desk", "title": "Today at the studio", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "span", "class": "@makerTag", "text": "Front desk"}
+        ]},
+        {"el": "h1", "class": "@studioTitle mt-3", "text": "Today at the studio"},
+        {"el": "form", "action": {"query": "desk-members"}, "class": "mt-6 flex w-full max-w-3xl gap-2", "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search members", "placeholder": "Find a member by name or email", "class": "@searchSlab"},
+          {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-2xl bg-foreground px-6 text-sm font-medium text-background", "text": "Search"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-2", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@makerTag", "text": "Recent members"},
+            {
+              "el": "each",
+              "source": {"entity": "MemberProfile", "sort": "createdAt:desc", "limit": 4},
+              "as": "m",
+              "empty": [
+                {"el": "p", "class": "@quietNote pt-3", "text": "No members yet. Add the first one from the Members page."}
+              ],
+              "children": [
+                {"el": "a", "class": "@shelfRow", "to": {"page": "desk-member", "params": {"id": "$m.id"}}, "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$m.fullName}"},
+                  {"el": "span", "class": "@kilnNumber", "text": "{$m.email}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@makerTag", "text": "Recent pieces"},
+            {"el": "each", "source": {"entity": "Piece", "sort": "createdAt:desc", "limit": 4}, "as": "p", "empty": [{"el": "p", "class": "@quietNote pt-3", "text": "No pieces logged yet."}], "children": [
+              {"el": "a", "class": "@shelfRow", "to": {"page": "desk-piece", "params": {"id": "$p.id"}}, "children": [
+                {"el": "span", "class": "font-medium", "text": "{$p.title}"},
+                {"el": "span", "class": "@kilnNumber", "text": "{$p.reference} · {$p.state}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 border-b border-border pb-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Kiln slots today"},
+            {"el": "a", "class": "@kilnNumber underline", "to": "desk-kiln-calendar", "text": "Kiln calendar"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "KilnSlot", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 30},
+            "as": "s",
+            "empty": [
+              {"el": "p", "class": "@quietNote pt-4", "text": "No kiln time is booked today. Book a slot from the kiln calendar."}
+            ],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "a", "class": "flex min-w-0 flex-1 items-center gap-5", "to": {"page": "desk-kiln-slot", "params": {"id": "$s.id"}}, "children": [
+                  {"el": "span", "class": "@kilnNumber w-16", "text": "{time:$s.startsAt}"},
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "text": "{$s.kiln.name}"},
+                    {"el": "span", "class": "@quietNote block", "text": "{$s.member.fullName} · {$s.firingType} · {$s.durationMinutes} min"}
+                  ]}
+                ]},
+                {"el": "button", "action": {"transition": "kilnSlotFlow.complete", "record": "$s"}, "class": "rounded-full border border-border px-4 py-1 text-sm hover:bg-muted", "text": "Mark done", "pendingText": "Saving…"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 border-b border-border pb-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Workshops coming up"},
+            {"el": "a", "class": "@kilnNumber underline", "to": "desk-workshops", "text": "All workshops"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Workshop", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 6},
+            "as": "w",
+            "empty": [
+              {"el": "p", "class": "@quietNote pt-4", "text": "No workshops are scheduled. Teachers add them from their own area."}
+            ],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "a", "class": "flex min-w-0 flex-1 items-center gap-5", "to": {"page": "desk-workshop", "params": {"id": "$w.id"}}, "children": [
+                  {"el": "span", "class": "@kilnNumber w-28", "text": "{date:$w.startsAt} {time:$w.startsAt}"},
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "text": "{$w.title}"},
+                    {"el": "span", "class": "@quietNote block", "text": "{$w.level} · {plural:$w.capacity|# place|# places}"}
+                  ]}
+                ]},
+                {"el": "button", "action": {"transition": "workshopFlow.complete", "record": "$w"}, "class": "rounded-full border border-border px-4 py-1 text-sm hover:bg-muted", "text": "Mark complete", "pendingText": "Saving…"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 border-b border-border pb-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Pieces waiting for the next step"},
+            {"el": "a", "class": "@kilnNumber underline", "to": "desk-pieces-board", "text": "Pieces board"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Piece", "filter": {"state": ["DRYING", "BISQUE", "GLAZED", "GLAZE_FIRED"]}, "sort": "createdAt:asc", "limit": 12},
+            "as": "p",
+            "empty": [{"el": "p", "class": "@quietNote pt-4", "text": "Every piece is ready to collect."}],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "a", "class": "flex min-w-0 flex-1 items-center gap-5", "to": {"page": "desk-piece", "params": {"id": "$p.id"}}, "children": [
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "text": "{$p.title}"},
+                    {"el": "span", "class": "@quietNote block", "text": "{$p.member.fullName} · {$p.clay} · shelf {$p.shelf}"}
+                  ]},
+                  {"el": "span", "class": "@firingChip", "text": "{$p.state}"}
+                ]},
+                {"el": "button", "when": {"$p.state": "DRYING"}, "action": {"transition": "pieceFlow.toBisque", "record": "$p"}, "class": "rounded-full bg-primary px-4 py-1 text-sm text-primary-foreground", "text": "Bisque fired"},
+                {"el": "button", "when": {"$p.state": "BISQUE"}, "action": {"transition": "pieceFlow.toGlazed", "record": "$p"}, "class": "rounded-full bg-primary px-4 py-1 text-sm text-primary-foreground", "text": "Glazed"},
+                {"el": "button", "when": {"$p.state": "GLAZED"}, "action": {"transition": "pieceFlow.toGlazeFired", "record": "$p"}, "class": "rounded-full bg-primary px-4 py-1 text-sm text-primary-foreground", "text": "Glaze fired"},
+                {"el": "button", "when": {"$p.state": "GLAZE_FIRED"}, "action": {"transition": "pieceFlow.markReady", "record": "$p"}, "class": "rounded-full bg-primary px-4 py-1 text-sm text-primary-foreground", "text": "Ready to collect"}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "mt-6", "children": [{"el": "use", "view": "firingCones"}]}
+        ]}
+      ]},
+      {"id": "desk-members", "surface": "desk", "path": "/desk/members", "title": "Members", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone who has joined the studio", "actions": [{"label": "New member profile", "to": "desk-member-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-members"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search members", "placeholder": "Search members"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "MemberProfile", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Email", "value": "{$r.email}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Experience", "value": "{$r.experience}", "hide": "sm"}
+            ],
+            "to": {"page": "desk-member", "params": {"id": "$r.id"}},
+            "caption": "Members",
+            "empty": "No members yet. Add one at the desk or wait for sign-ups."
+          }
+        ]}
+      ]},
+      {"id": "desk-member-new", "surface": "desk", "path": "/desk/members/new", "title": "Add a member", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-members", "label": "Members"}, "lead": "Register someone who joined at the desk"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "create",
+          "fields": ["fullName", "email", "phone", "experience", "user"],
+          "onSuccess": {"page": "desk-members"}
+        }}
+      ]},
+      {"id": "desk-member", "surface": "desk", "path": "/desk/members/[id]", "title": "Member", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-members", "label": "Members"}, "title": "{$page.r.fullName}", "lead": "Details, memberships, bookings and pieces for one member"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "memberships",
+            "columns": ["reference", "plan", "endsOn", "state"],
+            "title": "Memberships"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "enrolments",
+            "columns": ["reference", "workshop", "state"],
+            "title": "Enrolments"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "kilnSlots",
+            "columns": ["reference", "startsAt", "state"],
+            "title": "Kiln slots"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "pieces",
+            "columns": ["reference", "title", "state"],
+            "title": "Pieces"
+          }}
+        ]}
+      ]},
+      {"id": "desk-memberships", "surface": "desk", "path": "/desk/memberships", "title": "Memberships", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every membership sold, active or not", "actions": [{"label": "New membership", "to": "desk-membership-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-memberships"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search memberships", "placeholder": "Search memberships"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Membership", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Member", "value": "{$r.member}"},
+              {"label": "Plan", "value": "{$r.plan}", "hide": "sm"},
+              {"label": "Starts on", "value": "{date:$r.startsOn}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "desk-membership", "params": {"id": "$r.id"}},
+            "caption": "Memberships",
+            "empty": "No memberships sold yet. Sell the first one."
+          }
+        ]}
+      ]},
+      {"id": "desk-membership-new", "surface": "desk", "path": "/desk/memberships/new", "title": "Sell a membership", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-memberships", "label": "Memberships"}, "lead": "Choose the member, plan, dates and price"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Membership",
+          "mode": "create",
+          "fields": ["member", "plan", "startsOn", "endsOn", "price", "kilnHours"],
+          "onSuccess": {"page": "desk-memberships"}
+        }}
+      ]},
+      {"id": "desk-membership", "surface": "desk", "path": "/desk/memberships/[id]", "title": "Membership", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Membership", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-memberships", "label": "Memberships"}, "title": "{$page.r.reference}", "lead": "One membership and what it allows", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "membershipFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "membershipFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "desk-kiln-calendar", "surface": "desk", "path": "/desk/kiln-calendar", "title": "Kiln calendar", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Kiln"},
+            {"el": "h1", "class": "@studioTitle", "text": "Kiln calendar"},
+            {"el": "p", "class": "@firstLine", "text": "See free and booked times for each kiln. Click a booking to open it."}
+          ]}
+        ]},
+        {"el": "div", "class": "flex flex-wrap gap-3 pb-6", "children": [
+          {"el": "a", "to": "desk-kiln-slot-new", "class": "@chosenChip", "text": "Book a kiln slot"},
+          {"el": "a", "to": "desk-kiln-slots", "class": "@firingChip", "text": "All bookings"},
+          {"el": "a", "to": "desk-kilns", "class": "@firingChip", "text": "Kilns"}
+        ]},
+        {
+          "el": "schedule",
+          "variant": "grid",
+          "view": "week",
+          "source": {"entity": "KilnSlot", "filter": {"state": ["BOOKED", "COMPLETED"]}, "limit": 100},
+          "start": "startsAt",
+          "end": "endsAt",
+          "resource": "kiln",
+          "laneSource": {"entity": "Kiln", "limit": 50},
+          "laneTitle": "name",
+          "skip": ["CANCELLED"],
+          "open": 8,
+          "close": 21,
+          "as": "s",
+          "title": "{$s.member.fullName}",
+          "subtitle": "{$s.firingType}",
+          "to": {"page": "desk-kiln-slot", "params": {"id": "$s.id"}},
+          "live": 30,
+          "height": "70vh"
+        }
+      ]},
+      {"id": "desk-kiln-slots", "surface": "desk", "path": "/desk/kiln-slots", "title": "Kiln bookings", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every kiln slot booked, soonest first", "actions": [{"label": "New kiln slot", "to": "desk-kiln-slot-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-kiln-slots"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search kiln slots", "placeholder": "Search kiln slots"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "KilnSlot", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Kiln", "value": "{$r.kiln}"},
+              {"label": "Member", "value": "{$r.member}", "hide": "sm"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "desk-kiln-slot", "params": {"id": "$r.id"}},
+            "caption": "Kiln bookings",
+            "empty": "No kiln slots booked. Book one from the kiln calendar."
+          }
+        ]}
+      ]},
+      {"id": "desk-kiln-slot-new", "surface": "desk", "path": "/desk/kiln-slots/new", "title": "Book a kiln slot", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-kiln-slots", "label": "Kiln bookings"}, "lead": "Pick the kiln, member and time"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "KilnSlot",
+          "mode": "create",
+          "fields": ["kiln", "member", "startsAt", "durationMinutes", "firingType", "cost"],
+          "onSuccess": {"page": "desk-kiln-slots"}
+        }}
+      ]},
+      {"id": "desk-kiln-slot", "surface": "desk", "path": "/desk/kiln-slots/[id]", "title": "Kiln slot", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "KilnSlot", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-kiln-slots", "label": "Kiln bookings"}, "title": "{$page.r.reference}", "lead": "One booking and the pieces in it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "kilnSlotFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "pieces",
+            "columns": ["reference", "title", "state"],
+            "title": "Pieces"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "kilnSlotFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-kilns", "surface": "desk", "path": "/desk/kilns", "title": "Kilns", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The studio's kilns", "actions": [{"label": "New kiln", "to": "desk-kiln-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-kilns"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search kilns", "placeholder": "Search kilns"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Kiln", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Type", "value": "{$r.type}"},
+              {"label": "Max temperature", "value": "{$r.maxTemperature}", "hide": "sm"}
+            ],
+            "to": {"page": "desk-kiln", "params": {"id": "$r.id"}},
+            "caption": "Kilns",
+            "empty": "No kilns added yet. Add the first kiln."
+          }
+        ]}
+      ]},
+      {"id": "desk-kiln-new", "surface": "desk", "path": "/desk/kilns/new", "title": "Add a kiln", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-kilns", "label": "Kilns"}, "lead": "Name, type and top temperature"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Kiln",
+          "mode": "create",
+          "fields": ["name", "type", "maxTemperature"],
+          "onSuccess": {"page": "desk-kilns"}
+        }}
+      ]},
+      {"id": "desk-kiln", "surface": "desk", "path": "/desk/kilns/[id]", "title": "Kiln", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Kiln", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-kilns", "label": "Kilns"}, "title": "{$page.r.name}", "lead": "One kiln and its bookings"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "slots",
+            "columns": ["reference", "member", "startsAt", "state"],
+            "title": "Slots"
+          }}
+        ]}
+      ]},
+      {"id": "desk-pieces-board", "surface": "desk", "path": "/desk/pieces", "title": "Pieces board", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "pageHeader", "eyebrow": "FIRING LADDER", "title": "Pieces by firing step", "lead": "Follow every piece from drying to ready to collect. Move one to its next step or open it.", "actions": [{"label": "Add a piece", "to": "desk-piece-new", "icon": "Plus"}]}
+        ]},
+        {"el": "board", "variant": "list", "source": {"entity": "Piece", "limit": 100}, "as": "p", "title": "{$p.title}", "subtitle": "{$p.member.fullName}", "meta": "{$p.clay} · {$p.shelf}", "to": {"page": "desk-piece", "params": {"id": "$p.id"}}, "add": "desk-piece-new", "live": 20},
+        {"el": "div", "class": "pt-8", "children": [{"el": "use", "view": "firingCones"}]}
+      ]},
+      {"id": "desk-piece-new", "surface": "desk", "path": "/desk/pieces/new", "title": "Add a piece", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Log a piece for a member"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Piece",
+          "mode": "create",
+          "fields": ["member", "title", "clay", "photo", "shelf", "kilnSlot"]
+        }}
+      ]},
+      {"id": "desk-piece", "surface": "desk", "path": "/desk/pieces/[id]", "title": "Piece", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Piece", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.r.title}", "lead": "Where one piece is in firing", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "pieceFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "pieceFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-workshops", "surface": "desk", "path": "/desk/workshops", "title": "Workshops", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "All workshops, upcoming first"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-workshops"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search workshops", "placeholder": "Search workshops"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Workshop", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Level", "value": "{$r.level}", "hide": "sm"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "desk-workshop", "params": {"id": "$r.id"}},
+            "caption": "Workshops",
+            "empty": "No workshops scheduled. Teachers add them."
+          }
+        ]}
+      ]},
+      {"id": "desk-workshop", "surface": "desk", "path": "/desk/workshops/[id]", "title": "Workshop", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Workshop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-workshops", "label": "Workshops"}, "title": "{$page.r.title}", "lead": "One workshop and who is enrolled", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "workshopFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "enrolments",
+            "columns": ["reference", "member", "state"],
+            "title": "Enrolments"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "workshopFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-enrolments", "surface": "desk", "path": "/desk/enrolments", "title": "Enrolments", "roles": "FRONT_DESK", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Bookings and waiting lists across workshops"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "desk-enrolments"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search enrolments", "placeholder": "Search enrolments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Enrolment", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Workshop", "value": "{$r.workshop}"},
+              {"label": "Member", "value": "{$r.member}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "desk-enrolment", "params": {"id": "$r.id"}},
+            "caption": "Enrolments",
+            "empty": "No enrolments yet."
+          }
+        ]}
+      ]},
+      {"id": "desk-enrolment", "surface": "desk", "path": "/desk/enrolments/[id]", "title": "Enrolment", "roles": "FRONT_DESK", "layout": "wide", "load": {"r": {"entity": "Enrolment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-enrolments", "label": "Enrolments"}, "title": "{$page.r.reference}", "lead": "One place or waiting-list spot", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "enrolmentFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "enrolmentFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "desk-reports", "surface": "desk", "path": "/desk/reports", "title": "Studio activity", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6 border-b border-border", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Studio activity"},
+            {"el": "h1", "class": "@studioTitle", "text": "This week at the kiln"}
+          ]}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Active memberships", "entity": "Membership", "state": ["ACTIVE"], "to": "desk-memberships"},
+          {"label": "Workshops scheduled", "entity": "Workshop", "state": ["SCHEDULED"], "to": "desk-workshops"},
+          {"label": "Kiln slots booked", "entity": "KilnSlot", "state": ["BOOKED"], "to": "desk-kiln-slots"},
+          {"label": "On a waiting list", "entity": "Enrolment", "state": ["WAITLISTED"], "to": "desk-enrolments"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 pb-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Active memberships"},
+            {"el": "a", "class": "@quietNote underline", "to": "desk-memberships", "text": "All memberships"}
+          ]},
+          {"el": "p", "class": "@firstLine pb-2", "text": "Soonest to end first, with the kiln hours each one includes."},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Membership", "filter": {"state": ["ACTIVE"]}, "sort": "endsOn:asc", "limit": 12},
+            "as": "m",
+            "columns": [
+              {"label": "Member", "value": "{$m.member.fullName}"},
+              {"label": "Reference", "value": "{$m.reference}", "hide": "sm"},
+              {"label": "Plan", "value": "{$m.plan}", "hide": "sm"},
+              {"label": "Ends", "value": "{date:$m.endsOn}"},
+              {"label": "Kiln hours", "value": "{$m.kilnHours}", "align": "end", "hide": "md"},
+              {"label": "State", "status": "$m.state", "align": "end"}
+            ],
+            "to": {"page": "desk-membership", "params": {"id": "$m.id"}},
+            "empty": "No active memberships. Sell one from the Memberships page."
+          }
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 pb-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Workshop fill rate"},
+            {"el": "a", "class": "@quietNote underline", "to": "desk-workshops", "text": "All workshops"}
+          ]},
+          {"el": "p", "class": "@firstLine pb-2", "text": "Scheduled workshops in time order. Open one to see its places and waiting list."},
+          {
+            "el": "each",
+            "source": {"entity": "Workshop", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 50},
+            "as": "w",
+            "empty": [
+              {"el": "p", "class": "@quietNote py-6", "text": "No workshops scheduled. Teachers add them from their own area."}
+            ],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "a", "class": "flex flex-1 items-center gap-4", "to": {"page": "desk-workshop", "params": {"id": "$w.id"}}, "children": [
+                  {"el": "span", "class": "@kilnNumber w-28", "text": "{weekday:$w.startsAt} {time:$w.startsAt}"},
+                  {"el": "span", "class": "flex-1 text-lg font-medium", "text": "{$w.title}"},
+                  {"el": "span", "class": "@kilnNumber hidden sm:inline", "text": "{$w.level} · {plural:$w.capacity|# place|# places}"}
+                ]},
+                {"el": "status", "value": "$w.state"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 pb-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Kiln hours booked this week"},
+            {"el": "div", "class": "flex gap-4", "children": [
+              {"el": "a", "class": "@quietNote underline", "to": "desk-kiln-calendar", "text": "Calendar"},
+              {"el": "a", "class": "@quietNote underline", "to": "desk-kiln-slots", "text": "All bookings"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "KilnSlot", "filter": {"state": ["BOOKED"]}, "range": {"days": 7}, "sort": "startsAt:asc", "limit": 100},
+            "as": "d",
+            "groupBy": {"day": "startsAt"},
+            "empty": [
+              {"el": "p", "class": "@quietNote py-6", "text": "No kiln time booked this week. Book a slot from the kiln calendar."}
+            ],
+            "children": [
+              {"el": "h3", "class": "@makerTag pt-6 pb-1", "text": "{weekday:$d.date} {day:$d.date}"},
+              {"el": "each", "source": "$d.items", "as": "s", "children": [
+                {"el": "a", "class": "@shelfRow", "to": {"page": "desk-kiln-slot", "params": {"id": "$s.id"}}, "children": [
+                  {"el": "span", "class": "@kilnNumber w-16", "text": "{time:$s.startsAt}"},
+                  {"el": "span", "class": "flex-1 text-lg font-medium", "text": "{$s.kiln.name} · {$s.member.fullName}"},
+                  {"el": "span", "class": "@kilnNumber", "text": "{$s.firingType} · {$s.durationMinutes} min"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "desk-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6 border-b border-border", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "pageHeader", "eyebrow": "Studio", "title": "People", "lead": "Everyone with an account at Kiln Club, and the way in for new teachers."}
+        ]},
+        {"el": "section", "class": "pt-10", "children": [
+          {"el": "span", "class": "@makerTag", "text": "Accounts"},
+          {"el": "p", "class": "@firstLine mt-2", "text": "Review everyone who has an account and manage their access."},
+          {"el": "div", "class": "mt-6", "children": [{"el": "userAdmin", "variant": "table"}]}
+        ]},
+        {"el": "section", "class": "pt-12", "children": [
+          {"el": "span", "class": "@makerTag", "text": "Members"},
+          {"el": "p", "class": "@firstLine mt-2", "text": "Member profiles by name, with how much clay they have behind them."},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "MemberProfile", "sort": "fullName:asc", "limit": 100},
+            "as": "m",
+            "columns": [
+              {"label": "Name", "value": "{$m.fullName}", "sort": "fullName"},
+              {"label": "Email", "value": "{$m.email}", "hide": "sm"},
+              {"label": "Phone", "value": "{$m.phone}", "hide": "md"},
+              {"label": "Experience", "value": "{$m.experience}", "align": "end"}
+            ],
+            "to": {"page": "desk-member", "params": {"id": "$m.id"}},
+            "search": true,
+            "variant": "rows",
+            "empty": "No members have signed up yet.",
+            "caption": "Members"
+          }
+        ]},
+        {"el": "section", "class": "pt-12 max-w-xl", "children": [
+          {"el": "span", "class": "@makerTag", "text": "Invite a teacher"},
+          {"el": "p", "class": "@firstLine mt-2", "text": "Teachers get an emailed link to choose a password, then can run their own workshops. Use Invite in the accounts table above and choose the Teacher role."}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "FRONT_DESK", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/settings", "title": "Your settings", "roles": "FRONT_DESK", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6 border-b border-border", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Desk"},
+            {"el": "h1", "class": "@studioTitle", "text": "Your settings"}
+          ]}
+        ]},
+        {"el": "section", "class": "py-8 border-b border-border", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Your account"},
+          {"el": "p", "class": "@firstLine mb-6", "text": "Change your password, email, two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "py-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@firstLine mb-6", "text": "Review your active sessions and sign out of any you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "teacher-workshops", "surface": "teaching", "path": "/teaching", "title": "My workshops", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "pageHeader", "eyebrow": "Teaching", "title": "My workshops", "lead": "Search by title or reference. The calendar shows where your sessions fall.", "actions": [{"label": "Add a workshop", "to": "teacher-workshop-new", "icon": "Plus"}]}
+        ]},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "class": "mt-6",
+          "source": {"entity": "Workshop", "sort": "startsAt:asc", "limit": 100},
+          "as": "w",
+          "search": true,
+          "pageSize": 6,
+          "caption": "All my workshops",
+          "parts": {"toolbar": "[&_input]:text-xl [&_input]:py-5 [&_input]:rounded-2xl"},
+          "columns": [
+            {"label": "Workshop", "value": "{$w.title}", "sort": "title"},
+            {"label": "Reference", "value": "{$w.reference}", "hide": "sm"},
+            {"label": "Starts", "value": "{date:$w.startsAt} · {time:$w.startsAt}", "hide": "md", "sort": "startsAt"},
+            {"label": "Places", "value": "{$w.capacity}", "align": "end", "hide": "sm"},
+            {"label": "State", "status": "$w.state"}
+          ],
+          "to": {"page": "teacher-workshop", "params": {"id": "$w.id"}},
+          "rowActions": ["moves"],
+          "empty": "No workshops yet. Add your first one and members can book a place."
+        },
+        {"el": "p", "class": "mt-12 @firstLine", "text": "Coming weeks"},
+        {"el": "calendar", "variant": "agenda", "class": "mt-2", "source": {"entity": "Workshop", "filter": {"state": ["SCHEDULED"]}, "limit": 50}, "date": "startsAt"}
+      ]},
+      {"id": "teacher-workshop-new", "surface": "teaching", "path": "/teaching/workshops/new", "title": "New workshop", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-workshops", "label": "My workshops"}, "lead": "Title, level, time, places and price"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Workshop",
+          "mode": "create",
+          "fields": ["title", "description", "level", "startsAt", "durationMinutes", "capacity", "price"],
+          "onSuccess": {"page": "teacher-workshops"}
+        }}
+      ]},
+      {"id": "teacher-workshop", "surface": "teaching", "path": "/teaching/workshops/[id]", "title": "Workshop", "roles": "TEACHER", "layout": "wide", "load": {"r": {"entity": "Workshop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-workshops", "label": "My workshops"}, "title": "{$page.r.title}", "lead": "One workshop with its enrolments", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "workshopFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "enrolments",
+            "columns": ["reference", "member", "state"],
+            "title": "Enrolments"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "workshopFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "teacher-enrolments", "surface": "teaching", "path": "/teaching/enrolments", "title": "Enrolments", "roles": "TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Who has booked or is waiting"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "teacher-enrolments"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search enrolments", "placeholder": "Search enrolments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Enrolment", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Workshop", "value": "{$r.workshop}"},
+              {"label": "Member", "value": "{$r.member}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "teacher-enrolment", "params": {"id": "$r.id"}},
+            "caption": "Enrolments",
+            "empty": "Nobody has enrolled yet."
+          }
+        ]}
+      ]},
+      {"id": "teacher-enrolment", "surface": "teaching", "path": "/teaching/enrolments/[id]", "title": "Enrolment", "roles": "TEACHER", "layout": "wide", "load": {"r": {"entity": "Enrolment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-enrolments", "label": "Enrolments"}, "title": "{$page.r.reference}", "lead": "One member's place on a workshop", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "enrolmentFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "enrolmentFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "teacher-inbox", "surface": "teaching", "path": "/teaching/notifications", "title": "Notifications", "roles": "TEACHER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "teacher-profile", "surface": "teaching", "path": "/teaching/settings", "title": "Your settings", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "pageHeader", "eyebrow": "Account", "title": "Your settings", "lead": "Your sign-in details and the places you are signed in."}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Your account"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Change your password, email or two-step sign-in."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "my-pieces", "surface": "member", "path": "/me", "title": "My pieces", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "aside", "class": "lg:order-2", "children": [
+            {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+              {"el": "use", "view": "makerMark"},
+              {"el": "span", "class": "@makerTag", "text": "Your shelf"}
+            ]},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Piece", "sort": "createdAt:desc"},
+              "as": "p",
+              "search": true,
+              "pageSize": 8,
+              "caption": "Search your pieces",
+              "columns": [
+                {"label": "Piece", "value": "{$p.title}"},
+                {"label": "Reference", "value": "{$p.reference}", "hide": "sm"},
+                {"label": "Shelf", "value": "{$p.shelf}", "hide": "md"},
+                {"label": "Stage", "status": "$p.state", "align": "end"}
+              ],
+              "to": {"page": "my-piece", "params": {"id": "$p.id"}},
+              "empty": "No pieces on your shelf yet. Log your first one."
+            }
+          ]},
+          {"el": "div", "class": "lg:order-1", "children": [
+            {"el": "h1", "class": "@studioTitle", "text": "My pieces"},
+            {"el": "p", "class": "@firstLine mt-3", "text": "Everything you have made, and where it is on the way to ready."},
+            {"el": "figures", "variant": "lead", "class": "mt-8", "items": [
+              {"label": "Ready to collect", "entity": "Piece", "state": ["READY"]},
+              {"label": "Drying", "entity": "Piece", "state": ["DRYING"]},
+              {"label": "Bisque fired", "entity": "Piece", "state": ["BISQUE"]}
+            ]},
+            {"el": "h2", "class": "text-lg font-semibold tracking-tight mt-10", "text": "Ready for your glaze"},
+            {
+              "el": "each",
+              "source": {"entity": "Piece", "filter": {"state": ["BISQUE"]}, "sort": "createdAt:desc", "limit": 20},
+              "as": "g",
+              "children": [
+                {"el": "div", "class": "@shelfRow", "children": [
+                  {"el": "a", "to": {"page": "my-piece", "params": {"id": "$g.id"}}, "class": "font-medium", "text": "{$g.title}"},
+                  {"el": "button", "action": {"transition": "pieceFlow.toGlazed", "record": "$g"}, "text": "Mark glazed", "pendingText": "Saving…"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@quietNote", "text": "Nothing is waiting on a glaze."}]
+            },
+            {"el": "div", "class": "mt-8 flex items-center justify-between gap-4", "children": [
+              {"el": "use", "view": "firingCones"},
+              {"el": "a", "to": "my-piece-new", "class": "@chosenChip", "text": "Log a new piece"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-piece-new", "surface": "member", "path": "/me/pieces/new", "title": "Add a piece", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "New piece"},
+            {"el": "h1", "class": "@studioTitle", "text": "Add a piece"}
+          ]}
+        ]},
+        {"el": "form", "create": "Piece", "fields": ["title", "clay", "photo"], "submit": "Save piece", "onDone": {"to": "my-pieces", "toast": "Piece saved. It starts on the drying shelf."}},
+        {"el": "p", "class": "@firstLine mt-4", "text": "Saving adds the piece to My pieces at the drying step; the front desk moves it up the firing ladder from there."}
+      ]},
+      {"id": "my-piece", "surface": "member", "path": "/me/pieces/[id]", "title": "{$page.piece.title}", "roles": "MEMBER", "layout": "narrow", "load": {"piece": {"entity": "Piece", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "my-pieces", "class": "@quietNote inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My pieces"]},
+        {"el": "div", "class": "flex items-center gap-4 mt-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "{$page.piece.reference}"},
+            {"el": "h1", "class": "@studioTitle", "text": "{$page.piece.title}"}
+          ]}
+        ]},
+        {"el": "div", "class": "flex flex-wrap items-center gap-4 mt-6", "children": [
+          {"el": "status", "value": "$page.piece.state"},
+          {"el": "use", "view": "firingCones"}
+        ]},
+        {"el": "img", "src": "{$page.piece.photo.url}", "alt": "{$page.piece.title}", "width": 900, "class": "mt-6 w-full max-h-96 object-cover rounded-2xl border border-border", "when": {"$page.piece.photo": {"isNull": false}}},
+        {
+          "el": "facts",
+          "record": "$page.piece",
+          "fields": ["clay", "shelf"],
+          "items": [{"label": "Firing slot", "value": "{$page.piece.kilnSlot.reference}", "icon": "Flame"}],
+          "class": "mt-6"
+        },
+        {"el": "div", "class": "flex flex-wrap gap-3 mt-6 pt-6 border-t border-border", "children": [
+          {"el": "button", "action": {"transition": "pieceFlow.toGlazed", "record": "$page.piece"}, "text": "Mark as glazed", "pendingText": "Saving…"},
+          {"el": "a", "to": {"page": "my-kiln-slot", "params": {"id": "$page.piece.kilnSlot.id"}}, "when": {"$page.piece.kilnSlot": {"isNull": false}}, "class": "@quietNote inline-flex items-center gap-1 underline", "children": [{"el": "icon", "icon": "Flame"}, "View the firing slot"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mb-2", "text": "Progress"},
+          {"el": "p", "class": "@firstLine mb-4", "text": "Each firing step with the date it was reached."},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "piece",
+            "workflow": "pieceFlow",
+            "audience": "customer"
+          }},
+          {"el": "dl", "class": "mt-4", "children": [
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Glazed"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{datetime:$page.piece.glazedAt}"}
+            ]},
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Glaze fired"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{datetime:$page.piece.glazeFiredAt}"}
+            ]},
+            {"el": "div", "class": "@shelfRowLast", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Ready to collect"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{datetime:$page.piece.readyAt}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-workshops", "surface": "member", "path": "/me/workshops", "title": "Workshops", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Classes"},
+            {"el": "h1", "class": "@studioTitle", "text": "Upcoming workshops"}
+          ]}
+        ]},
+        {"el": "p", "class": "@firstLine mb-6", "text": "Open a workshop to book a place, or to join the waiting list when it is full."},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "source": {"entity": "Workshop", "filter": {"state": ["SCHEDULED"]}, "sort": "startsAt:asc", "limit": 50},
+          "as": "w",
+          "caption": "Workshops",
+          "columns": [
+            {"label": "Workshop", "value": "{$w.title}"},
+            {"label": "Level", "value": "{$w.level}", "hide": "sm"},
+            {"label": "Starts", "value": "{date:$w.startsAt} · {time:$w.startsAt}"},
+            {"label": "Length", "value": "{$w.durationMinutes} min", "hide": "md"},
+            {"label": "Places", "value": "{plural:$w.capacity|# place|# places}", "hide": "md"},
+            {"label": "Price", "value": "{money:$w.price}", "align": "end"}
+          ],
+          "to": {"page": "my-workshop", "params": {"id": "$w.id"}},
+          "empty": "No workshops are scheduled right now. Check back soon, or look at the kiln calendar."
+        }
+      ]},
+      {"id": "my-workshop", "surface": "member", "path": "/me/workshops/[id]", "title": "{$page.w.title}", "roles": "MEMBER", "layout": "narrow", "load": {"w": {"entity": "Workshop", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "my-workshops", "class": "@quietNote inline-flex items-center gap-1 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All workshops"]},
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "class": "flex-1", "children": [
+            {"el": "span", "class": "@makerTag", "text": "{$page.w.reference}"},
+            {"el": "h1", "class": "@studioTitle mt-1", "text": "{$page.w.title}"},
+            {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$page.w.state"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-2", "text": "About this workshop"},
+          {"el": "p", "class": "@firstLine mb-4", "text": "{$page.w.description}", "when": {"$page.w.description": {"isNull": false}}},
+          {"el": "dl", "children": [
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Level"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{$page.w.level}"}
+            ]},
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Starts"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{datetime:$page.w.startsAt}"}
+            ]},
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Length"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{$page.w.durationMinutes} minutes"}
+            ]},
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Places"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{plural:$page.w.capacity|# place|# places}"}
+            ]},
+            {"el": "div", "class": "@shelfRowLast", "children": [
+              {"el": "dt", "class": "@quietNote", "text": "Price"},
+              {"el": "dd", "class": "@kilnNumber", "text": "{money:$page.w.price}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "when": {"$page.w.state": "SCHEDULED"}, "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-2", "text": "Book your place"},
+          {"el": "p", "class": "@firstLine mb-4", "text": "Book a place while there is room. If the workshop is full, join the waiting list and the front desk will offer you a place when someone cancels."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "action": {"procedure": "bookPlace", "record": "$page.w"}, "text": "Book a place", "pendingText": "Booking…", "onDone": {"to": "my-enrolments"}},
+            {"el": "button", "action": {"procedure": "joinWaitlist", "record": "$page.w"}, "text": "Join the waiting list", "pendingText": "Joining…", "onDone": {"to": "my-enrolments"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-2", "text": "Your booking for this workshop"},
+          {
+            "el": "each",
+            "source": {"entity": "Enrolment", "filter": {"state": ["BOOKED", "WAITLISTED"], "where": {"workshop": "$page.w.id"}}, "limit": 5},
+            "as": "e",
+            "empty": [
+              {"el": "p", "class": "@quietNote", "text": "You have no booking for this workshop yet. Book a place above."}
+            ],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "a", "to": "my-enrolments", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "@kilnNumber", "text": "{$e.reference}"},
+                  {"el": "span", "class": "@quietNote block", "text": "{$e.note}"}
+                ]},
+                {"el": "status", "value": "$e.state"}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "my-enrolments", "class": "@quietNote inline-flex items-center gap-1 mt-4", "children": ["See all your bookings", {"el": "icon", "icon": "ArrowRight"}]}
+        ]}
+      ]},
+      {"id": "my-enrolments", "surface": "member", "path": "/me/enrolments", "title": "My bookings", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Workshops"},
+            {"el": "h1", "class": "@studioTitle", "text": "My bookings"},
+            {"el": "p", "class": "@firstLine", "text": "Places you hold, spots on a waiting list, and classes you have attended."}
+          ]}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Enrolment", "limit": 100},
+          "as": "e",
+          "variant": "rows",
+          "caption": "My workshop bookings",
+          "search": true,
+          "filters": ["state"],
+          "pageSize": 25,
+          "columns": [
+            {"label": "Workshop", "value": "{$e.workshop.title}"},
+            {"label": "Reference", "value": "{$e.reference}", "hide": "sm"},
+            {"label": "Booked", "value": "{date:$e.bookedAt}", "hide": "md"},
+            {"label": "State", "status": "$e.state"}
+          ],
+          "to": {"page": "my-workshop", "params": {"id": "$e.workshop.id"}},
+          "rowActions": ["moves"],
+          "empty": "No bookings yet. Pick an upcoming workshop and book a place."
+        },
+        {"el": "div", "class": "@shelfRowLast", "children": [
+          {"el": "p", "class": "@quietNote", "text": "Nothing booked? See what is coming up."},
+          {"el": "a", "to": "my-workshops", "class": "@chosenChip", "text": "Browse workshops"}
+        ]}
+      ]},
+      {"id": "my-kiln-calendar", "surface": "member", "path": "/me/kiln-calendar", "title": "Kiln calendar", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "pageHeader", "eyebrow": "Kiln time", "title": "Kiln calendar", "lead": "See each kiln's free and booked times. Open a booked slot to see its details."}
+        ]},
+        {"el": "schedule", "variant": "grid", "view": "week", "source": {"entity": "KilnSlot", "filter": {"state": ["BOOKED"]}, "limit": 100}, "start": "startsAt", "end": "endsAt", "resource": "kiln", "laneSource": {"entity": "Kiln"}, "laneTitle": "name", "laneNote": "type", "open": 8, "close": 22, "skip": ["CANCELLED"], "as": "s", "title": "{$s.firingType} · {$s.member.fullName}", "subtitle": "{$s.reference}", "to": {"page": "my-kiln-slot", "params": {"id": "$s.id"}}, "live": 30, "height": "60vh"},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 pb-3 border-b border-border", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "My upcoming slots"},
+            {"el": "a", "class": "@quietNote underline", "to": "my-kiln-slots", "text": "All my kiln slots"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "KilnSlot", "filter": {"state": ["BOOKED"]}, "sort": "startsAt:asc", "limit": 10},
+            "as": "k",
+            "empty": [
+              {"el": "emptyState", "icon": "Flame", "title": "No kiln slots booked", "text": "Pick a free time on the calendar above, or ask the front desk to book one for you.", "variant": "plain"}
+            ],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "a", "class": "flex-1", "to": {"page": "my-kiln-slot", "params": {"id": "$k.id"}}, "children": [
+                  {"el": "span", "class": "block text-lg font-medium", "text": "{$k.kiln.name}"},
+                  {"el": "span", "class": "block @kilnNumber", "text": "{datetime:$k.startsAt} · {$k.firingType} · {money:$k.cost}"}
+                ]},
+                {"el": "status", "value": "$k.state"},
+                {"el": "button", "action": {"transition": "kilnSlotFlow.cancel", "record": "$k"}, "text": "Cancel", "pendingText": "Cancelling…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-kiln-slots", "surface": "member", "path": "/me/kiln-slots", "title": "My kiln slots", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Kiln"},
+            {"el": "h1", "class": "@studioTitle", "text": "My kiln slots"},
+            {"el": "p", "class": "@firstLine", "text": "Kiln time you have booked, soonest first. Open one to see its pieces."}
+          ]}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "KilnSlot", "sort": "startsAt:asc", "limit": 100},
+          "as": "s",
+          "variant": "rows",
+          "caption": "My kiln slots",
+          "search": true,
+          "filters": ["state"],
+          "pageSize": 25,
+          "columns": [
+            {"label": "Kiln", "value": "{$s.kiln.name}"},
+            {"label": "Reference", "value": "{$s.reference}", "hide": "sm"},
+            {"label": "Starts", "value": "{datetime:$s.startsAt}", "hide": "sm"},
+            {"label": "Length", "value": "{$s.durationMinutes} min", "hide": "md"},
+            {"label": "Firing", "value": "{$s.firingType}", "hide": "md"},
+            {"label": "State", "status": "$s.state"}
+          ],
+          "to": {"page": "my-kiln-slot", "params": {"id": "$s.id"}},
+          "rowActions": ["moves"],
+          "empty": "No kiln slots yet. Open the kiln calendar and book a free time."
+        },
+        {"el": "div", "class": "@shelfRowLast", "children": [
+          {"el": "p", "class": "@quietNote", "text": "Need kiln time? Free times are on the calendar."},
+          {"el": "a", "to": "my-kiln-calendar", "class": "@chosenChip", "text": "Open kiln calendar"}
+        ]}
+      ]},
+      {"id": "my-kiln-slot", "surface": "member", "path": "/me/kiln-slots/[id]", "title": "Kiln slot {$page.slot.reference}", "roles": "MEMBER", "layout": "narrow", "load": {"slot": {"entity": "KilnSlot", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "my-kiln-slots", "class": "@quietNote inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My kiln slots"]},
+        {"el": "div", "class": "flex items-center gap-4 mt-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Your kiln slot"},
+            {"el": "h1", "class": "@studioTitle", "text": "{$page.slot.kiln.name}"},
+            {"el": "p", "class": "@kilnNumber", "text": "{$page.slot.reference} · {datetime:$page.slot.startsAt}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@shelfRow mt-6", "children": [
+          {"el": "status", "value": "$page.slot.state"},
+          {"el": "use", "view": "firingCones"}
+        ]},
+        {"el": "facts", "record": "$page.slot", "fields": [
+          "kiln",
+          "startsAt",
+          "durationMinutes",
+          "endsAt",
+          "firingType",
+          "cost",
+          "completedAt",
+          "cancelledAt"
+        ]},
+        {"el": "div", "class": "pt-6 flex flex-wrap items-center gap-4", "when": {"$page.slot.state": "BOOKED"}, "children": [
+          {"el": "button", "action": {"transition": "kilnSlotFlow.cancel", "record": "$page.slot"}, "text": "Cancel this slot", "pendingText": "Cancelling…", "onDone": {"to": "my-kiln-slots", "toast": "Kiln slot cancelled"}},
+          {"el": "a", "to": "my-kiln-calendar", "class": "@quietNote underline", "text": "Book another time on the calendar"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "span", "class": "@makerTag", "text": "Pieces in this firing"},
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mb-2", "text": "What is loaded"},
+          {
+            "el": "each",
+            "source": {"entity": "Piece", "filter": {"where": {"kilnSlot": "$page.slot"}}, "sort": "title:asc", "limit": 50},
+            "as": "p",
+            "empty": [
+              {"el": "emptyState", "icon": "Amphora", "title": "No pieces in this firing yet", "text": "When the studio loads your pieces into this slot they appear here.", "action": {"label": "See my pieces", "to": "my-pieces"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "my-piece", "params": {"id": "$p.id"}}, "class": "@shelfRow", "children": [
+                {"el": "span", "class": "flex items-center gap-4", "children": [
+                  {"el": "icon", "icon": "Amphora"},
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "text-lg", "text": "{$p.title}"},
+                    {"el": "small", "class": "@kilnNumber block", "text": "{$p.clay} · Shelf {$p.shelf}"}
+                  ]}
+                ]},
+                {"el": "icon", "icon": "ChevronRight"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-membership", "surface": "member", "path": "/me/membership", "title": "My membership", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "pageHeader", "eyebrow": "Membership", "title": "My membership", "lead": "Your plan, its dates and the kiln hours that come with it."}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Membership", "sort": "endsOn:desc", "limit": 1},
+          "as": "m",
+          "empty": [
+            {"el": "emptyState", "icon": "IdCard", "title": "No membership yet", "text": "The front desk sells memberships. Ask at the studio and it will show up here.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "section", "class": "mt-8", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4 pb-4 border-b border-border", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@makerTag", "text": "{$m.reference}"},
+                  {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "{$m.plan} plan"}
+                ]},
+                {"el": "status", "value": "$m.state"}
+              ]},
+              {"el": "dl", "children": [
+                {"el": "div", "class": "@shelfRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Starts"},
+                  {"el": "dd", "class": "@kilnNumber", "text": "{date:$m.startsOn}"}
+                ]},
+                {"el": "div", "class": "@shelfRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Ends"},
+                  {"el": "dd", "class": "@kilnNumber", "text": "{date:$m.endsOn}"}
+                ]},
+                {"el": "div", "class": "@shelfRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Price"},
+                  {"el": "dd", "class": "@kilnNumber", "text": "{money:$m.price}"}
+                ]},
+                {"el": "div", "class": "@shelfRow", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Kiln hours included"},
+                  {"el": "dd", "class": "@kilnNumber", "text": "{$m.kilnHours}"}
+                ]},
+                {"el": "div", "class": "@shelfRow", "when": {"$m.expiredAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Expired on"},
+                  {"el": "dd", "class": "@kilnNumber", "text": "{date:$m.expiredAt}"}
+                ]},
+                {"el": "div", "class": "@shelfRowLast", "when": {"$m.cancelledAt": {"isNull": false}}, "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Cancelled on"},
+                  {"el": "dd", "class": "@kilnNumber", "text": "{date:$m.cancelledAt}"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-4 pt-6", "children": [
+                {"el": "a", "to": "my-kiln-calendar", "class": "@chosenChip", "children": [{"el": "icon", "icon": "CalendarDays"}, "Book kiln time"]},
+                {"el": "a", "to": "my-profile", "class": "@firingChip", "children": [{"el": "icon", "icon": "Contact"}, "Your details"]}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "text-lg font-semibold tracking-tight pb-2 border-b border-border", "text": "Earlier memberships"},
+          {
+            "el": "each",
+            "source": {"entity": "Membership", "filter": {"state": ["EXPIRED", "CANCELLED"]}, "sort": "endsOn:desc", "limit": 50},
+            "as": "e",
+            "empty": [
+              {"el": "p", "class": "@quietNote pt-4", "text": "Nothing earlier. Expired or cancelled memberships will be listed here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium", "text": "{$e.plan}"},
+                  {"el": "p", "class": "@kilnNumber", "text": "{$e.reference} · {date:$e.startsOn} – {date:$e.endsOn}"}
+                ]},
+                {"el": "status", "value": "$e.state", "variant": "text"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-profile", "surface": "member", "path": "/me/profile", "title": "My profile", "roles": "MEMBER", "layout": "narrow", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Member sheet"},
+            {"el": "h1", "class": "@studioTitle", "text": "{$page.me.fullName}"}
+          ]}
+        ]},
+        {"el": "section", "class": "border-t border-border py-6", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 pb-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Your details"},
+            {"el": "dialog", "title": "Edit your details", "description": "Changes save to your member profile straight away.", "trigger": [{"el": "span", "text": "Edit details"}], "children": [
+              {"el": "form", "edit": "$page.me", "fields": ["fullName", "email", "phone", "experience"], "onDone": {"to": "my-profile", "toast": "Your details are saved."}}
+            ]}
+          ]},
+          {"el": "facts", "record": "$page.me", "fields": ["fullName", "email", "phone", "experience"]}
+        ]},
+        {"el": "section", "class": "border-t border-border py-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight pb-2", "text": "Your memberships"},
+          {
+            "el": "each",
+            "source": {"entity": "Membership", "sort": "startsOn:desc", "limit": 20},
+            "as": "m",
+            "empty": [
+              {"el": "emptyState", "icon": "IdCard", "title": "No membership yet", "text": "The front desk sells memberships. Ask them at the studio and it will show up here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@shelfRow", "children": [
+                {"el": "a", "to": "my-membership", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "block text-lg", "text": "{$m.plan} plan"},
+                    {"el": "span", "class": "@kilnNumber", "text": "{$m.reference} · {date:$m.startsOn} – {date:$m.endsOn} · {$m.kilnHours} kiln hours · {money:$m.price}"}
+                  ]}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$m.state"}]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-settings", "surface": "member", "path": "/me/settings", "title": "Your settings", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4 pb-6", "children": [
+          {"el": "use", "view": "makerMark"},
+          {"el": "div", "children": [
+            {"el": "span", "class": "@makerTag", "text": "Account"},
+            {"el": "h1", "class": "@studioTitle", "text": "Your settings"}
+          ]}
+        ]},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+        {"el": "p", "class": "@quietNote mt-4", "children": [
+          "Studio details such as your phone and experience live in ",
+          {"el": "a", "to": "my-profile", "class": "underline", "text": "your profile"},
+          "."
+        ]},
+        {"el": "div", "class": "mt-10 pt-6 border-t border-border", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mb-1", "text": "Where you're signed in"},
+          {"el": "p", "class": "@firstLine mb-4", "text": "Sign out any browser or device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "my-inbox", "surface": "member", "path": "/me/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "makerMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 14, "width": 68, "height": 68, "rx": 18, "fill": "card", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 22, "fill": "none", "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "3 5", "round": true},
+          {"kind": "path", "d": "M38 62 C34 50 38 38 48 34 C58 38 62 50 58 62 Z", "fill": "primary", "stroke": "foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "firingCones": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 80, "x2": 88, "y2": 80, "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M12 80 L18 56 L24 80", "fill": "muted", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M28 80 L35 46 L42 80", "fill": "muted", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M46 80 L54 36 L62 80", "fill": "muted", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M66 80 L73 26 L80 80", "fill": "primary", "stroke": "foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-20", "children": [
+        {"el": "p", "class": "@makerTag", "text": "Error 404"},
+        {"el": "h1", "class": "@studioTitle mt-4", "text": "This piece isn't on the shelf"},
+        {"el": "p", "class": "@firstLine mt-4", "text": "The page you were after has been moved or was never fired. Head back to the studio door and sign in."},
+        {"el": "a", "to": "sign-in", "class": "@chosenChip mt-8", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

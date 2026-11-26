@@ -31,7 +31,7 @@ import type { CinderApi } from '@/hooks/use-cinder';
 import type { Project } from '@/lib/mock/studio/schemas';
 import type { Detail } from '@/lib/studio/detail';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
-import { BURST_CHARGE, type CrewMember } from '@/lib/studio/theater/crew';
+import type { CrewMember } from '@/lib/studio/theater/crew';
 import { roleBook } from '@/lib/studio/theater/roles';
 import { launchSteps, type SiteScene } from '@/lib/studio/theater/site-director';
 import { lookTokens, siteCrewExit, siteCrewWords, type DesignOrigin } from '@/lib/studio/theater/site-run';
@@ -42,6 +42,9 @@ import { SiteLiveWindow, type SiteWindowShows } from './site-live-window';
 import { JUST_MS, Ring, Waiting, useBusyInView, useJustReady } from './pages-studio';
 import './pages-studio.css';
 import './site-stage.css';
+
+/** The person's character winds up as the burst starts, and lets go this long after (ms): as the crew flies out to the pages. */
+const DELIGHT_AFTER = 450;
 
 /* ---------- the design scene ---------- */
 
@@ -425,7 +428,7 @@ function Board({ film, project, detail, cinder, overview, pin, setPin, settled }
     if (!cinder || !frame.bursting || reduced || !settled || burst.current === key) return;
     burst.current = key;
     cinder.cue?.('wind');
-    window.setTimeout(() => void cinder.react('delight'), BURST_CHARGE);
+    window.setTimeout(() => void cinder.react('delight'), DELIGHT_AFTER);
   }, [cinder, frame.bursting, reduced, settled, runId, sc.burstAt]);
   useEffect(() => {
     if (!cinder || ended || !settled || phone && !windowOpen) return;

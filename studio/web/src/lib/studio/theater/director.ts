@@ -11,9 +11,9 @@
 import { machineOf, workflowKey, type Brief, type DbStep } from 'studio-shared';
 import { erdDoc } from '@/components/studio/spec/erd-model';
 import { happyPath, machineMoves } from '@/components/studio/spec/workflow-model';
-import type { BuildState } from '@/components/studio/build/build-state';
+import type { BuildPage, BuildState } from '@/components/studio/build/build-state';
 import type { SpecState } from '@/lib/studio/spec-state';
-import { dbTimes } from './schedule';
+import { dbTimes, presentAt } from './schedule';
 import { demoOf } from './world';
 import type { Beat, DbFrame, DbState, Drafts, Frame, LaunchStep, Milestones, RailStatus, RunEnd, SceneKey, Schedule, Sizes } from './types';
 
@@ -43,9 +43,12 @@ export function sizesOf(spec: SpecState, brief: Brief | null, sample?: Record<st
   // (the tables whose demo rows the schema shows, in the order they go in: the world draws a panel for each of the same list)
   const featured = demoOf({ spec, brief, sample }, doc).map(({ model, rows }) => ({ model, rows: rows.length }));
   const people = (seed?.logins.length ? seed.logins : spec.seed?.demo ?? []).map((u) => u.email);
-  // (the board's tiles: its pages, and an area's header and footer each)
-  const tiles = (spec.screens?.pages.length ?? 0) + Object.keys(spec.screens?.surfaces ?? {}).length;
-  return { tables, relations, machines, other, art: !!spec.look?.art, featured, people, tiles };
+  // (the board's tiles: its pages, and an area's header and footer each; its pages in its reading order, area after area as their pages come)
+  const plan = spec.screens?.pages ?? [];
+  const tiles = plan.length + Object.keys(spec.screens?.surfaces ?? {}).length;
+  const areas = [...new Set(plan.map((p) => p.surface))];
+  const order = areas.flatMap((a) => plan.filter((p) => p.surface === a).map((p) => p.id));
+  return { tables, relations, machines, other, art: !!spec.look?.art, featured, people, tiles, order };
 }
 
 /* ---------- the frame ---------- */
@@ -54,11 +57,14 @@ export type DirectorInput = {
   /** ms since the Approve */
   t: number;
   spec: SpecState;
+  /** The Build as the board shows it (at the presentation clock, use-theater.ts). */
   build: BuildState | null;
   drafts: Drafts;
   m: Milestones;
   name: string;
   end: RunEnd;
+  /** The Spec as the board shows it (at the presentation clock), for the site map's words: its mappers and how many pages are mapped. The Spec when not given. */
+  board?: SpecState;
 };
 
 /**
@@ -139,41 +145,52 @@ export function liveTimes(sc: Schedule, _m?: Milestones): { sitemap: number; pag
 }
 
 /**
- * How often the clock should tick at `t` (Hz): fast while something is performed (the canvas's film, the board's reveal and the burst, the pages finished
- * meanwhile turning ready one after another, the launch and the end card), slow while the pages are only being written, still once the end has been seen.
+ * How often the clock should tick at `t` (Hz): fast while something is performed (the canvas's film, the board revealed and what the build did meanwhile
+ * played on it until it meets the build, the pages turning ready one after another, the launch and the end card), slow while the pages are only being
+ * written, still once the end has been seen.
  */
 export function hzAt(sc: Schedule, t: number, over: number | null): 10 | 2 | 0 {
   const x = sc.intro;
   if (x.end !== null && over !== null && t > Math.max(x.end, over) + 8000) return 0;
   if (t < sc.performedEnd) return 10;
+  if (x.caught === null || t < x.caught + 1500) return 10;
   const lastRelease = Math.max(Number.NEGATIVE_INFINITY, ...Object.values(x.released));
   const intro = t < Math.max(x.pages ?? Number.POSITIVE_INFINITY, lastRelease) + 1500;
   const ending = x.launch !== null && t >= x.launch - 1500;
   return intro || ending ? 10 : 2;
 }
 
+/** A page that turned ready, as it was just before: being checked (a writer's), being fixed (a fixer's), else still to be made (the plan's). */
+const before = (p: BuildPage): BuildPage => (p.by && /^fixer/.test(p.by) ? { ...p, state: 'fixing' }
+  : p.by && /^[wr]\d+$/.test(p.by) ? { ...p, state: 'checking' }
+  : { ...p, state: 'planned', by: undefined, shot: undefined, shotPath: undefined, errors: undefined, reason: undefined });
+
 /**
- * The Build as the film shows it at `t` (the theater's `build`): before the burst only the site map (every page planned, nobody at work on one yet: the
- * board is being revealed); from then on as it is, but for the pages finished while the film was still playing, each shown as being checked until its
- * moment comes in the pages scene (`intro.released`, one after another). The same object while nothing it shows changes.
+ * The Build as the board shows it at `t` (the theater's `build`): the Build at the presentation clock (use-theater.ts folds it there: what the build did
+ * meanwhile is played in fast motion), but for the pages that turned ready together, each shown as it was just before until its own moment comes
+ * (`intro.released`, one after another). The same object while nothing it shows changes.
  */
 export function shownBuild(build: BuildState | null, sc: Schedule, t: number): BuildState | null {
   if (!build) return build;
-  const x = sc.intro, from = x.burstAt ?? x.pages;
-  if (from === null || t < from) {
-    if (!build.pages.some((p) => p.state && p.state !== 'planned')) return build;
-    return { ...build, pages: build.pages.map((p) => (p.state && p.state !== 'planned' ? { ...p, state: 'planned', by: undefined, shot: undefined, shotPath: undefined, errors: undefined, reason: undefined } : p)) };
-  }
-  if (!build.pages.some((p) => p.state === 'ready' && (x.released[p.id] ?? -1) > t)) return build;
-  return { ...build, pages: build.pages.map((p) => (p.state === 'ready' && (x.released[p.id] ?? -1) > t ? { ...p, state: 'checking' } : p)) };
+  const r = sc.intro.released;
+  const held = (p: BuildPage) => p.state === 'ready' && (r[p.id] ?? Number.NEGATIVE_INFINITY) > t;
+  if (!build.pages.some(held)) return build;
+  return { ...build, pages: build.pages.map((p) => (held(p) ? before(p) : p)) };
 }
 
-/** What `shownBuild` depends on at `t`, in a word: before the burst, or how many finished pages are shown by then. */
+/** What `shownBuild` adds at `t`, in a word: how many of the pages that turned ready are shown ready by then. */
 export function shownKey(sc: Schedule, t: number): string {
-  const x = sc.intro, from = x.burstAt ?? x.pages;
-  if (from === null || t < from) return 'map';
-  return `pages:${Object.values(x.released).filter((at) => at <= t).length}`;
+  return `${Object.values(sc.intro.released).filter((at) => at <= t).length}`;
 }
+
+/** The pages the planner has drafted so far that can be drawn (an id, an area, an address and a title). */
+const draftedCount = (drafts: Drafts) => (drafts.screens ?? []).filter((p) => p && typeof p === 'object' && p.id && p.surface && p.path && p.title).length;
+
+/**
+ * The site map has something for the board to show: it landed, or the planner has drafted a few of its pages (live), or the build lists its pages. Until it
+ * has, the stage keeps the canvas's last scene once its film is over (`Frame.hold`), never an empty board.
+ */
+export const mapShows = (m: Milestones, drafts: Drafts, build: BuildState | null) => m.frame !== null || draftedCount(drafts) >= 3 || !!build?.pages.length;
 
 export function direct(i: DirectorInput, sc: Schedule): Frame {
   const { t, spec, build, drafts, m, name, end } = i;
@@ -197,14 +214,23 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
   // (the end as the film shows it: `end` is the theater's, at the end card's moment)
   if (end.kind === 'ready' && end.at !== null && t >= end.at) scene = 'launch';
   if (end.kind === 'stopped' && end.at !== null && t >= end.at && !beat) scene = 'launch';
+  // the canvas's film is over and the site map has nothing to show yet: the stage holds the canvas's last scene (its camera, its picture: the look whole)
+  // while the site map is planned, never an empty board (2026-11-26 film plan §A.1); not for a run that performed none of it (its scenes collapsed at its start)
+  const played = !beat && scene === 'sitemap' && t >= sc.performedEnd && !mapShows(m, drafts, build)
+    ? [...sc.beats].reverse().find((b) => b.scene !== 'intro' && (b.mode === 'performed' || b.mode === 'cut-in') && b.end <= t && b.end - b.start >= 1000) ?? null
+    : null;
+  const hold = played?.scene ?? null;
 
+  // the board's moment (the presentation clock, schedule.ts `presentAt`): the site map's words say what the board shows
+  const shownAt = presentAt(sc.intro, t);
+  const board = i.board ?? spec;
   const pages = (spec.screens?.pages ?? []).length;
   const areas = Object.keys(spec.screens?.surfaces ?? {}).length;
-  const drafted = (drafts.screens ?? []).filter((p) => p && typeof p === 'object' && p.id && p.surface && p.path && p.title).length;
-  const mapped = Object.keys(m.mapAt).length;
-  const mapping = spec.agents.filter((a) => a.id.startsWith('map-') && a.state === 'working').length;
+  const drafted = draftedCount(drafts);
+  const mapped = Object.values(m.mapAt).filter((x) => x <= shownAt).length;
+  const mapping = board.agents.filter((a) => a.id.startsWith('map-') && a.state === 'working').length;
   // how many pages the mappers will map ("Mapping pages — 7 of 20 mapped"); routine pages are built from the plan
-  const progress = /(\d+) of (\d+)/.exec(spec.lanes.screens.text ?? '');
+  const progress = /(\d+) of (\d+)/.exec(board.lanes.screens.text ?? '');
   const target = progress ? Number(progress[2]) : null;
   const phase: Frame['map']['phase'] = m.frame === null ? (drafted ? 'drafting' : 'waiting')
     : mapped === 0 && !mapping ? 'frame'
@@ -224,27 +250,29 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
   const active = bPages.filter((p) => p.state === 'writing' || p.state === 'checking' || p.state === 'fixing' || (drafts.pages[p.id] && p.state !== 'ready')).map((p) => p.id);
   const pagesFocus = shots[0]?.[0] ?? (active.length ? active[Math.floor(t / 4000) % active.length] : null);
 
-  // the camera (`zoom: 'region'` with a `focus`: the region where it can be read whole, else the piece being made in it; canvas.tsx `targetOf`)
+  // the camera (`zoom: 'region'` with a `focus`: the region where it can be read whole, else the piece being made in it; canvas.tsx `targetOf`); held on the
+  // canvas's last scene as it ended, while the site map has nothing to show
   const reveal = sc.reveal;
+  const tc = played ? played.end - 1 : t;
   let camera: Frame['camera'];
-  switch (scene) {
+  switch (hold ?? scene) {
     // the intro opens on the first scene played: the database's card
     case 'intro': camera = first === 'data' ? { region: 'data', focus: 'db', zoom: 'region' } : { region: first === 'workflows' ? 'workflows' : first === 'demo' ? 'demo' : 'look', zoom: 'region' }; break;
     case 'data': {
       // the database's card while it powers on (and while the stage waits for it to begin), then the card and the tables drawn so far (`+A,B`:
       // canvas.tsx frames them together, widening as each draws in, on the newest where they no longer fit), then the whole schema
-      const shown = reveal.data.tables.filter((x) => x.at <= t);
+      const shown = reveal.data.tables.filter((x) => x.at <= tc);
       camera = !shown.length ? { region: 'data', focus: 'db', zoom: 'region' }
-        : t >= reveal.data.overviewAt ? { region: 'data', zoom: 'whole' }
+        : tc >= reveal.data.overviewAt ? { region: 'data', zoom: 'whole' }
         : { region: 'data', focus: `+${shown.map((x) => x.id).join(',')}`, zoom: 'region' };
       break;
     }
     case 'workflows': {
       // a few machines: the camera visits each; many: it holds the region while they draw (no hopping, where the region can be read whole)
-      const now = [...reveal.flows.machines].reverse().find((x) => x.at <= t) ?? reveal.flows.machines[0];
+      const now = [...reveal.flows.machines].reverse().find((x) => x.at <= tc) ?? reveal.flows.machines[0];
       // …and once every machine is drawn, a wide shot of them all, the sign-ups and actions beside them
-      camera = now && reveal.flows.machines.length <= 3 && t < reveal.flows.otherAt ? { region: 'workflows', focus: now.key, zoom: 'item' }
-        : { region: 'workflows', ...(now && t < reveal.flows.otherAt ? { focus: now.key } : {}), zoom: 'region' };
+      camera = now && reveal.flows.machines.length <= 3 && tc < reveal.flows.otherAt ? { region: 'workflows', focus: now.key, zoom: 'item' }
+        : { region: 'workflows', ...(now && tc < reveal.flows.otherAt ? { focus: now.key } : {}), zoom: 'region' };
       break;
     }
     // the look: taken in whole while it is painted (its palette, its type and the screen painted in it are one picture: read close, one is cut)
@@ -253,10 +281,10 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
       // on the schema: the whole of it while the rows load (each table's panel opening), then the camera glides from table to table as each one's rows type
       // in (held whole where the turns come too fast to follow: a scene squeezed, a cut-in), the schema whole again with every row in, then the demo data's own
       // region: its summary and the people you can sign in as (unless the scene ends before they could be seen)
-      const D = demoAt(reveal, t);
+      const D = demoAt(reveal, tc);
       const over = beat ? beat.end : Number.POSITIVE_INFINITY;
-      camera = D.turn && t < reveal.demo.overviewAt && D.span >= 900 ? { region: 'data', focus: D.turn, zoom: 'region' }
-        : t >= reveal.demo.countsAt && (over - reveal.demo.countsAt >= 1500 || !reveal.demo.tables.length) ? { region: 'demo', focus: reveal.demo.people.length ? 'people' : 'counts', zoom: 'region' }
+      camera = D.turn && tc < reveal.demo.overviewAt && D.span >= 900 ? { region: 'data', focus: D.turn, zoom: 'region' }
+        : tc >= reveal.demo.countsAt && (over - reveal.demo.countsAt >= 1500 || !reveal.demo.tables.length) ? { region: 'demo', focus: reveal.demo.people.length ? 'people' : 'counts', zoom: 'region' }
         : { region: 'data', zoom: 'whole' };
       break;
     }
@@ -386,5 +414,7 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
     canSkip: !sc.skipped && t < sc.performedEnd,
     accent: t >= sc.reveal.look.accentAt || (sc.skipped && m.look !== null),
     db,
+    hold,
+    at: shownAt,
   };
 }

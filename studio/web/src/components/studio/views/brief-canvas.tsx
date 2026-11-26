@@ -37,12 +37,17 @@
  * `--s-brief-over-left` at the left (the sides swapped), so a thing at the foot stays within `calc(12px + var(--s-brief-over, 0px))` of that edge.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useViewport } from '@xyflow/react';
+import { useParams } from 'next/navigation';
 import type { AskedQuestion, Brief, SiteBrief } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
+import { accentFor } from '@/components/studio/theater/brand-mark';
 import { Canvas, type CameraAim } from '@/components/studio/theater/canvas';
 import { standOf } from '@/components/studio/theater/show';
+import type { Project } from '@/lib/mock/studio/schemas';
+import { keys } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
 import { FILM_SCENES, type FilmScene } from '@/lib/studio/brief/film';
 import { actsOf, blank, calm, filmless, ideaOnly, introOnly, notesOf, reshapes, sectionsOf, still, type Act, type Cue, type Mark, type Note, type Stage, type previewOf } from '@/lib/studio/brief/stage';
@@ -548,8 +553,13 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   }, [told]);
   // pressed: the scene the camera is on; at rest, the one it rests on (else the first written, which the canvas frames)
   const there = regionOf(camera === 'fit' ? rest ?? { region: foot.find((f) => f.written)?.k ?? (input.site ? 'intro' : 'workflows') } : camera);
-  // the canvas takes the app's colours only where it draws a look made for the Brief (the Build view's world): the film stays in Studio's
+  // the canvas's own accent (the Build view's look scene washing it into the app's) only where it draws a look made for the Brief; the film's app wears the
+  // app's colours on its own card (theater/film-nodes.tsx: `--app-*` once its look is made, the project's accent before, `--app-seed`)
   const live = useMemo(() => ({ accent: (!input.regions || input.regions.includes('look')) && !!input.brief?.look }), [input]);
+  // the project's accent (its tile's on Home: picked from its slug), for the app's card before its look is made
+  const slug = useParams<{ slug?: string }>()?.slug;
+  const qc = useQueryClient();
+  const seed = (slug ? qc.getQueryData<Project>(keys.project(slug))?.accent : undefined) ?? accentFor(slug || real.name);
   const [lit, setLit] = useState<string[]>([]);
   const [hot, setHot] = useState<string[]>([]);
   // (the handle is made once: what it reads of the director, it reads as it is when asked)
@@ -608,7 +618,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
       <div
         // (`data-there`: the film's scene the camera is on, its glow lit behind it: app/globals.css `.world-aura`)
         ref={box} className="s-brief-canvas" data-aim={aimKey} data-scene={scene ?? undefined} data-there={there && isFilm(there) ? there : undefined} data-reading={reading ? '' : undefined}
-        style={cover ? ({ [edge === 'left' ? '--s-brief-over-left' : '--s-brief-over']: `${cover}px` } as CSSProperties) : undefined}
+        style={{ ['--app-seed' as string]: seed, ...(cover ? { [edge === 'left' ? '--s-brief-over-left' : '--s-brief-over']: `${cover}px` } : {}) } as CSSProperties}
         onPointerOver={(e) => point(pointedAt(e.target as Element))}
         onPointerLeave={() => point(null)}
         onFocus={(e) => point(pointedAt(e.target as Element))}

@@ -38,6 +38,8 @@ export type CrewMember = {
   mood: CrewMood;
   /** The mood it arrives in, for its first moments: a fixer looks at what it found, concerned, then works. */
   arriving?: CrewMood;
+  /** A writer's work on what it stands on: writing it (or about to: its next page), or the page it put while the checker reads it. */
+  how?: 'writing' | 'next' | 'put';
 };
 
 /** The site map as the mappers see it at the clock. */
@@ -82,7 +84,7 @@ export function crewOf(build: BuildState | null, tracks: readonly Track[], draft
       const name = w[1] === 'w' ? `Writer ${w[2]}` : `Fresh writer ${w[2]}`;
       const doing = at.on.startsWith('area:') ? 'Header and footer'
         : at.how === 'writing' ? `Writing ${titleOf(at.id)}` : at.how === 'next' ? `Starting ${titleOf(at.id)}` : `Wrote ${titleOf(at.id)}`;
-      writers.push({ id: `${B}:${lane}`, kind: 'writer', lane, on: at.on, page: at.on.startsWith('page:') ? at.id : null, name, doing, label: `${name} · ${doing}`, mood: 'working' });
+      writers.push({ id: `${B}:${lane}`, kind: 'writer', lane, on: at.on, page: at.on.startsWith('page:') ? at.id : null, name, doing, label: `${name} · ${doing}`, mood: 'working', how: at.how });
     } else if (tr.group === 'map' && tr.id.startsWith('map-')) {
       const at = mapperAt(tr, sitemap);
       if (!at) continue;
@@ -123,6 +125,9 @@ function writerAt(lane: string, tr: Track, pages: readonly BuildPage[], drafts: 
   };
   const writing = pick(mine.filter((p) => p.state === 'writing'));
   if (writing) return { on: `page:${writing.id}`, id: writing.id, how: 'writing' };
+  // (the page its lane says it is writing now, before the build has told it of the page)
+  const now = tr.page && /^Writing\s/.test(tr.task ?? '') ? pages.find((p) => p.id === tr.page && (!p.state || p.state === 'planned' || p.state === 'writing')) : undefined;
+  if (now) return { on: `page:${now.id}`, id: now.id, how: 'writing' };
   const put = pick(mine.filter((p) => p.state === 'checking'));
   if (put) return { on: `page:${put.id}`, id: put.id, how: 'put' };
   if (tr.pages?.length) {
@@ -153,24 +158,17 @@ function mapperAt(tr: Track, sitemap: CrewSiteMap): { id: string; more: number }
   return id ? { id, more: 0 } : { id: ids[ids.length - 1], more: plus ? Number(plus[1]) : 0 };
 }
 
-/** The person's character charges up this long (ms) at the burst before the crew flies out of it. */
-export const BURST_CHARGE = 450;
-
 /**
- * The crew of the theater at its clock: the Build at work then (the newest one started), the Spec's site map and what is mapped of it by then. On the
- * film's clock (the schedule's `intro`): nobody on the board until the burst (the board is revealed, then the person's character charges up), then every
- * agent at work flies out of it to its page, the mappers with the writers; or from the pages scene where there was no burst. Before the site map lands
- * (the planner's draft), as it is.
+ * The crew of the theater at the board's moment (the Pages Studio's presentation clock: use-theater.ts `studio`, schedule.ts `presentAt`): the Build at work
+ * then (the newest one started by then), the Spec's site map and what is mapped of it by then, and every agent at work then. While the board plays what the
+ * build did meanwhile in fast motion, the crew comes and goes with it as it really did: the mappers on the pages they map, the writers on the pages they write,
+ * the fixers on the pages they fix (2026-11-26 film plan §A.2). Before the site map lands (the planner's draft), as it is.
  */
 export function crewAt(th: Theater): CrewMember[] {
-  const cut = th.ev.t0 + th.t;
-  const build = th.ev.builds.filter((b) => b.events.length && atOf(b.events[0]) <= cut).at(-1)?.job.id ?? null;
-  const pages = th.spec.screens?.pages ?? th.ev.drafts.screens ?? [];
-  const all = crewOf(th.build, th.tracks, th.ev.drafts.pages, { pages, mapped: th.m.mapAt }, { build, spec: th.run.spec.id });
-  const x = th.schedule.intro;
-  if (x.boardAt === null) return all;
-  const from = x.burstAt !== null ? x.burstAt + BURST_CHARGE : x.pages ?? Number.POSITIVE_INFINITY;
-  return th.t >= from ? all : [];
+  const at = th.ev.t0 + th.studio.at;
+  const build = th.ev.builds.filter((b) => b.events.length && atOf(b.events[0]) <= at).at(-1)?.job.id ?? null;
+  const pages = th.studio.spec.screens?.pages ?? th.ev.drafts.screens ?? [];
+  return crewOf(th.build, th.studio.tracks, th.ev.drafts.pages, { pages, mapped: th.studio.mapped }, { build, spec: th.run.spec.id });
 }
 
 /**

@@ -22,6 +22,7 @@
  * 3 = a change this runner can't make (no screens plan, or the app already fails the checker): the Builder makes it.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
@@ -334,6 +335,20 @@ function assemble(pick?: Pick): Manifest {
   for (const c of [...pieces.values()].filter((p) => p.kind === 'chrome')) {
     const shown = show(c);
     if (shown) m.frontend.surfaces = { ...m.frontend.surfaces, [c.name]: { ...m.frontend.surfaces[c.name], chrome: shown.json } };
+  }
+  // the live app (pick): an area drawn as a "launcher" frame starts from its home page's launcher, and the generator refuses the whole app
+  // while that home is still a stub ("put a `launcher` on its home page"), which held the running app back until the home page was written
+  // (petalroute, 2026-11-26). Its stub carries a bare launcher meanwhile, beside its "being written" line (still a stub: STUB stays)
+  if (pick) {
+    const surfaces = (m.frontend.surfaces ?? {}) as Record<string, { home?: string; chrome?: { frame?: string } }>;
+    for (const s of Object.values(surfaces)) {
+      if (s?.chrome?.frame !== 'launcher' || !s.home) continue;
+      m.frontend.pages = (m.frontend.pages as { id: string; view?: unknown[] }[]).map((p) =>
+        p.id === s.home && JSON.stringify(p.view ?? []).includes(STUB) && !JSON.stringify(p.view ?? []).includes('"launcher"')
+          ? { ...p, view: [{ el: 'launcher' }, ...(p.view ?? [])] }
+          : p,
+      );
+    }
   }
   // a 404 page the ladder dropped gives way to the generator's own, not to an earlier build's
   const nfPiece = pieces.get(NF);
@@ -1085,6 +1100,8 @@ const appLive = {
   compilers: false,
   /** page id → pictures that still showed the placeholder for its version now (three, then it waits for a new one) */
   stale: new Map<string, { sig: string; n: number }>(),
+  /** page id → pictures of its version now that didn't come (failed or timed out): tried again until SHOT_TRIES */
+  failedShots: new Map<string, { sig: string; n: number }>(),
   /** `id|sig` of pages with a [param] whose address no picture has shown a link to yet (tried again after the next one) */
   waiting: new Set<string>(),
   /** the end: no new pictures (the rest are taken after the launch, OWED_FILE) */
@@ -1093,6 +1110,8 @@ const appLive = {
   allReady: false,
   /** page id → the version of it whose route was last warmed (a GET, so a first visit doesn't compile it) */
   warmed: new Map<string, string>(),
+  /** the app's areas were opened once as its first round wrote it (warmAreas) */
+  warmedAreas: false,
 };
 
 /** Each piece's last clean JSON: shown live while a newer version of it is fixed. */
@@ -1216,6 +1235,8 @@ function scheduleAppLive() {
   if (now && !appLive.allReady) {
     appLive.allReady = true;
     log(`live app: all ${plan.pages.length} pages ready — the last round goes at once`);
+    // (TYPEWATCH late: the web's compiler from now, once the app answers)
+    if (appLive.compilers && appLive.args) startTypeWatch(appLive.args);
     // the end's demo-data repair, done now while the last writer finishes its turn (the end skips it if nothing changed)
     setTimeout(() => {
       const a = appLive.args;
@@ -1237,6 +1258,15 @@ function scheduleAppLive() {
   if (!appLive.timer && !appLive.running) appLive.timer = setTimeout(pumpAppLive, now ? 0 : LIVE_BUILD_WAIT);
 }
 
+/** A round now, without the wait between rounds: the first one, before any page is ready (absorbSpec at the site map). */
+function goAppLive() {
+  if (!appLive.on || appLive.halted || appLive.failures >= 2 || abort.signal.aborted || changing) return;
+  if (appLive.timer) clearTimeout(appLive.timer);
+  appLive.timer = null;
+  appLive.wanted = true;
+  pumpAppLive();
+}
+
 function pumpAppLive() {
   appLive.timer = null;
   if (appLive.running || !appLive.wanted || appLive.halted) return;
@@ -1252,7 +1282,11 @@ function pumpAppLive() {
     });
 }
 
-async function waitUp(web: number, api: number, ms: number): Promise<boolean> {
+/**
+ * The app's API answers its health check and its website answers `route` (the home page by default: its first visit compiles it). The live app
+ * asks for a small file of the website (ANSWER_ROUTE): that the dev server answers at all, not a page compiled for it (a minute on a busy machine).
+ */
+async function waitUp(web: number, api: number, ms: number, route = '/'): Promise<boolean> {
   const answers = async (url: string) => {
     try {
       return (await fetch(url, { signal: AbortSignal.timeout(4_000) })).status < 500;
@@ -1260,11 +1294,15 @@ async function waitUp(web: number, api: number, ms: number): Promise<boolean> {
       return false;
     }
   };
-  for (const end = Date.now() + ms; Date.now() < end && !abort.signal.aborted; await new Promise((r) => setTimeout(r, 2_000))) {
-    if ((await Promise.all([answers(`http://localhost:${api}/apis/v1/health`), answers(`http://localhost:${web}/`)])).every(Boolean)) return true;
+  for (let end = Date.now() + ms, first = true; Date.now() < end && !abort.signal.aborted; first = false) {
+    if (!first) await new Promise((r) => setTimeout(r, route === '/' ? 2_000 : 500));
+    if ((await Promise.all([answers(`http://localhost:${api}/apis/v1/health`), answers(`http://localhost:${web}${route}`)])).every(Boolean)) return true;
   }
   return false;
 }
+
+/** What the live app is asked for to know its website answers: a small file the dev server serves without compiling a page (the worker asks the same). */
+const ANSWER_ROUTE = '/favicon.ico';
 
 /** The app's API answers its health check now. */
 async function apiAnswers(port: number): Promise<boolean> {
@@ -1282,7 +1320,10 @@ async function appLiveRound() {
   if (!spec) return;
   const r0 = Date.now();
   let now = appNow();
-  if (!now?.real.length) return;
+  // the first round may go before any page is ready, every page a stub (following a Spec, the moment its site map is known: absorbSpec): the
+  // app's API, kit and chrome go in, and its API starts again, while the writers start; the first ready pages then go into it in process
+  if (!now || (!now.real.length && appLive.generated)) return;
+  const stubs = !now.real.length;
   let fp = fingerprint(now.m);
   if (fp === appLive.lastFp && !appLive.dirty) {
     if (appLive.allReady) log(`live app: a round with nothing new (${now.real.length} of ${plan.pages.length} pages)`);
@@ -1299,6 +1340,11 @@ async function appLiveRound() {
     made = spec.plan(now.m);
   }
   if (!made.verdict.ran || made.verdict.errors.length || !made.files) {
+    if (stubs) {
+      // (with every page a stub: the first ready page's round generates it, and says what stops it, if anything still does)
+      log(`live app: not generated before the first page (${made.verdict.errors[0]?.message ?? 'the generator could not read it'})`);
+      return;
+    }
     if (appLive.refusedFp !== fp) {
       appLive.refusedFp = fp;
       log(`live app: not generated yet (${made.verdict.errors[0]?.message ?? 'the generator could not read it'})`);
@@ -1331,7 +1377,9 @@ async function appLiveRound() {
     if (written.some((f) => /\.(ts|tsx|mts)$/.test(f))) appLive.lastCode = Date.now();
     how = `${written.length} file${written.length === 1 ? '' : 's'} written in process (${written.slice(0, 3).map((f) => path.basename(f)).join(', ')}${written.length > 3 ? ', …' : ''})`;
   } else {
-    const gen = await cli(['app:gen', a.slug, `--spec=${spec.dir}`]);
+    // (the first round: the moment its files are written, the app's areas are opened once, while it prunes and pushes its schema: warmAreas)
+    const first = !appLive.generated && !appLive.warmedAreas;
+    const gen = await cli(['app:gen', a.slug, `--spec=${spec.dir}`], undefined, first ? (line) => { if (/^✓ \d+ file\(s\) written/.test(line.trim())) warmAreas(); } : undefined);
     if (gen.code !== 0) {
       appLive.failures++;
       appLive.dirty = true;
@@ -1341,7 +1389,10 @@ async function appLiveRound() {
     appLive.generated = true;
     appLive.dirty = false;
     appLive.lastCode = Date.now();
-    how = `app:gen (${diff.why})`;
+    // what took the time (the generator's own steps: its plan, the writes, the database), and what it did to the database
+    const steps = /^\s*time:\s*(.+)$/m.exec(gen.out)?.[1]?.trim();
+    const db = /^\s*db:\s*(schema unchanged|the client is up to date|prisma generate)/m.exec(gen.out)?.[1];
+    how = `app:gen (${diff.why}${stubs ? ', every page a stub' : ''})${steps ? ` [${steps}${db ? ` · db: ${db}` : ''}]` : ''}`;
     // (not before the app answers: appUp starts it then, on the code as it is by then)
     checkApi(a);
   }
@@ -1359,6 +1410,8 @@ async function appLiveRound() {
   }
   for (const id of [...appLive.generatedAt.keys()]) if (!now.real.includes(id)) appLive.generatedAt.delete(id);
   log(`live app: ${how} in ${((Date.now() - t0) / 1000).toFixed(1)} s (planned in ${((t0 - r0) / 1000).toFixed(1)} s) · ${now.real.length} of ${plan.pages.length} pages live`);
+  // (a round of stubs only: nothing to show yet, the app is shown with its first ready page)
+  if (stubs) return;
   // the pages the app has now: each ready one is shown live from here on (once the app answers), not only once it is pictured
   emit({ type: 'build.inapp', pages: now.real, fresh });
   if (!appLive.started) {
@@ -1379,7 +1432,7 @@ async function appLiveRound() {
  * up on: started with the app, they type-checked beside nest's own first compile and held its answer back a minute.
  */
 async function appUp(a: Args) {
-  const up = await waitUp(a.webPort, a.apiPort, 240_000);
+  const up = await waitUp(a.webPort, a.apiPort, 240_000, ANSWER_ROUTE);
   if (abort.signal.aborted) return;
   letCompilersRun(a);
   if (!up) {
@@ -1416,6 +1469,37 @@ async function preparePhotos(a: Args) {
   const m = appLive.shown ?? assemble();
   shooter(a).prepare(plan.pages.flatMap((p) => shotPageOf(m, p.id) ?? []));
   log('live app: the people the pages are photographed as are signed in ahead of the pictures');
+}
+
+/**
+ * The app's areas opened once as soon as its first round has written it (one page of each, the areas with the most pages first, three at most), while
+ * the generator still prunes and pushes the schema: an area's first visit compiles its layout, its chrome and the kit under them (20–45 s of the dev
+ * server on a busy machine, measured 2026-11-26), which every page of it then shares, so the first ready pages, their pictures and the live window's
+ * first page each compile only themselves. A page then is a stub: it is the area that is compiled, not the page.
+ */
+function warmAreas() {
+  if (appLive.warmedAreas || appLive.halted || abort.signal.aborted) return;
+  appLive.warmedAreas = true;
+  const by = new Map<string, string>();
+  const count = new Map<string, number>();
+  for (const p of plan.pages) {
+    count.set(p.surface, (count.get(p.surface) ?? 0) + 1);
+    if (!by.has(p.surface) && p.path.startsWith('/') && !p.path.includes('[')) by.set(p.surface, p.path);
+  }
+  const queue = [...by].sort((x, y) => (count.get(y[0]) ?? 0) - (count.get(x[0]) ?? 0)).slice(0, 3);
+  const port = appLive.args?.webPort;
+  if (!port || !queue.length) return;
+  log(`live app: its areas opened once while it is generated (${queue.map(([area, at]) => `${area} ${at}`).join(', ')})`);
+  const one = async () => {
+    for (let next = queue.shift(); next && !appLive.halted && !abort.signal.aborted; next = queue.shift()) {
+      const t0 = Date.now();
+      const status = await fetch(`http://localhost:${port}${next[1]}`, { signal: AbortSignal.timeout(120_000), redirect: 'manual' })
+        .then(async (r) => { await r.arrayBuffer(); return r.status; })
+        .catch((e: Error) => e.name);
+      log(`live app: area ${next[0]} opened (${next[1]}: ${status}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    }
+  };
+  void Promise.all([one(), one()]);
 }
 
 /** Routes being warmed now, and the addresses waiting for it. */
@@ -1457,12 +1541,17 @@ function pumpWarm() {
   }
 }
 
-/** Pages owed a picture: the running app shows a version of them no picture has (and none is waiting or out of tries). */
-function photosOwed(): [string, { sig: string; at: number }][] {
+/**
+ * Pages owed a picture: the running app shows a version of them no picture has (and none is waiting or out of tries). `handOff`: the ones whose
+ * pictures didn't come SHOT_TRIES times too (left to the pictures after the launch, which find the app compiled).
+ */
+function photosOwed(handOff = false): [string, { sig: string; at: number }][] {
   return [...appLive.generatedAt].filter(([id, g]) => {
     if (appLive.seen.get(id) === g.sig || appLive.waiting.has(`${id}|${g.sig}`)) return false;
     const st = appLive.stale.get(id);
-    return !(st && st.sig === g.sig && st.n >= 3);
+    if (st && st.sig === g.sig && st.n >= 3) return false;
+    const f = appLive.failedShots.get(id);
+    return handOff || !(f && f.sig === g.sig && f.n >= SHOT_TRIES);
   });
 }
 
@@ -1478,6 +1567,9 @@ function pumpPhotos() {
     if (appLive.shooting.size === before) break;
   }
 }
+
+/** How many times a page's version is photographed before its picture is left for after the launch (a picture that doesn't come). */
+const SHOT_TRIES = 3;
 
 /** The look again at the pictures owed when the next page is a second old (one at a time). */
 let ripeLook: ReturnType<typeof setTimeout> | null = null;
@@ -1531,7 +1623,14 @@ async function shootOne(): Promise<void> {
       const st = appLive.stale.get(id);
       appLive.stale.set(id, { sig: g.sig, n: st?.sig === g.sig ? st.n + 1 : 1 });
       await nap(1000);
-    } else appLive.seen.set(id, g.sig);
+    } else {
+      // a picture that didn't come (its page's first visit outlasted it: an area compiled for 65–113 s on a busy machine, measured 2026-11-26) is
+      // tried again, SHOT_TRIES times for a version (the dev server has compiled more of it by then); after that it is left to the launch's pictures
+      const f = appLive.failedShots.get(id);
+      const n = f?.sig === g.sig ? f.n + 1 : 1;
+      appLive.failedShots.set(id, { sig: g.sig, n });
+      if (n < SHOT_TRIES) await nap(2000);
+    }
   } finally {
     appLive.shooting.delete(id);
     if (!abort.signal.aborted) pumpPhotos();
@@ -1542,11 +1641,25 @@ async function shootOne(): Promise<void> {
 let typeWatch: TypeWatch | null = null;
 process.on('exit', () => typeWatch?.stop());
 
-/** The compilers start (once): the app answers now, or it was given up on (appUp). */
+/**
+ * When the web's compiler (TypeWatch) starts: `build`, from the app's first answer (each page's code compiled as it is written, a fixer sent to what
+ * doesn't compile); `late`, once the last page is ready: its ~1 GB and its first pass (45–105 s of a core) are left to the dev server and the
+ * pictures while the pages are written, and what it would have found is found by the compile after the launch (COMPILE_AFTER) when its pass
+ * doesn't come before it. `late` on a machine of 16 GB or less (measured 2026-11-26: such a Mac swapped ~15 GB through a build); STUDIO_TYPEWATCH
+ * (`build` | `late`) says which.
+ */
+const TYPEWATCH: 'build' | 'late' = (() => {
+  const v = (process.env.STUDIO_TYPEWATCH ?? '').trim().toLowerCase();
+  if (v === 'build' || v === 'late') return v;
+  return totalmem() <= 16 * 1024 ** 3 ? 'late' : 'build';
+})();
+
+/** The compilers start (once): the app answers now, or it was given up on (appUp). The web's waits for the last page when TYPEWATCH is `late`. */
 function letCompilersRun(a: Args) {
   if (appLive.compilers) return;
   appLive.compilers = true;
-  startTypeWatch(a);
+  if (TYPEWATCH === 'build' || appLive.allReady) startTypeWatch(a);
+  else log(`live app: its code is compiled once the last page is ready (STUDIO_TYPEWATCH=late, ${Math.round(totalmem() / 1024 ** 3)} GB of memory)`);
   checkApi(a);
 }
 
@@ -1683,7 +1796,7 @@ async function appLiveFinish() {
   await appLiveHalt();
   appLive.closing = true;
   for (const end = Date.now() + PHOTO_GRACE_MS; appLive.shooting.size && Date.now() < end; ) await nap(100);
-  const owed = photosOwed();
+  const owed = photosOwed(true);
   const links = appLive.photos?.linksSeen() ?? {};
   // closing a browser mid-navigation took 10 s on a busy machine (2026-11-26): not waited for past half a second (the process
   // ends soon after, and Playwright closes what it launched as it does). (The photographer, also when it only signed in.)
@@ -3391,6 +3504,15 @@ async function main() {
   for (const p of plan.pages) emit({ type: 'build.page', op: 'put', id: p.id, title: p.title, path: p.path, surface: p.surface, ...(p.roles ? { roles: p.roles } : {}), sketch: [], state: 'planned' });
   checkerLane();
   lane('fixer', { label: 'Fixer', model: modelLabel(modelFor('FIX')), state: 'waiting', text: 'Repairs what the checker finds' });
+  // following a Spec whose data is in already, the live app starts now, before any page is written: its first round makes the whole app with
+  // every page a stub (its API, kit and chrome; the API started again once, for the site map's lists and records), beside the writers' prompt
+  // and the routine pages, so the first ready pages go into it in process, in a second, and it answers with them
+  appLive.args = a;
+  appLive.photo = (process.env.STUDIO_LIVE ?? 'on').toLowerCase() !== 'off';
+  if (a.follow && dataReady(a)) {
+    followSpec(a);
+    goAppLive();
+  }
 
   // one prompt for every writer, and one for every fixer: each is cached once and read by the rest
   const context = appContext(spec, look);
@@ -3414,11 +3536,9 @@ async function main() {
   if (!a.follow) liveSpec = new Checker(ROOT, a.slug, path.join(a.dir, 'live'), { seed: true });
   // kept as it goes, so a stopped build can continue from here; a continued one starts from what it had
   progressAt = { dir: a.dir, job: a.job, slug: a.slug };
-  // following a Spec, the live app waits for its data (data.ready: the Spec loads the database from the app's folder)
-  // (STUDIO_LIVE=off only turns the photos off: the app is still generated page by page)
-  appLive.on = !a.follow;
-  appLive.photo = (process.env.STUDIO_LIVE ?? 'on').toLowerCase() !== 'off';
-  appLive.args = a;
+  // following a Spec, the live app waits for its data (data.ready: the Spec loads the database from the app's folder; taken in above, or by
+  // the follow timer when it comes later) (STUDIO_LIVE=off only turns the photos off: the app is still generated page by page)
+  if (!a.follow) appLive.on = true;
   const restored = a.resumeFrom ? restoreProgress(a) : 0;
   if (a.resumeFrom) {
     checkAll();
@@ -3645,7 +3765,8 @@ async function compileVerdict(a: Args): Promise<{ errors: string[]; timedOut: st
   }
   const watching = !!typeWatch?.running;
   const watched = watching ? await typeWatch!.after(appLive.lastCode, LAUNCH_WAITS_FOR_COMPILE ? 120_000 : VERDICT_WAIT_MS) : null;
-  const later = !watched && watching && !!typeWatch?.running && !LAUNCH_WAITS_FOR_COMPILE;
+  // (TYPEWATCH late and never started, the last page never ready: as for a pass that doesn't come in time, the web is compiled after the launch)
+  const later = !watched && !LAUNCH_WAITS_FOR_COMPILE && ((watching && !!typeWatch?.running) || (TYPEWATCH === 'late' && !typeWatch));
   if (later) {
     writeFileSync(path.join(a.dir, COMPILE_AFTER), JSON.stringify({ slug: a.slug, parts: ['web'] }));
     log(`type check: no pass on the last write within ${(VERDICT_WAIT_MS / 1000).toFixed(1)} s (the last finished ${typeWatch?.last ? `in ${((typeWatch.last.endedAt - typeWatch.last.startedAt) / 1000).toFixed(1)} s` : 'never'}): the launch doesn't wait, the web is compiled after it`);

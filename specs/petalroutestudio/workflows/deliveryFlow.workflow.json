@@ -1,0 +1,14 @@
+{"kind": "stateMachine", "name": "deliveryFlow", "label": "Delivery lifecycle", "subject": "Delivery", "initial": "SCHEDULED", "states": ["SCHEDULED", "ON_THE_WAY", "DELIVERED", "FAILED"], "final": ["DELIVERED", "FAILED"], "transitions": [
+  {"action": "start", "label": "Start delivery", "from": ["SCHEDULED"], "to": "ON_THE_WAY", "roles": "DRIVER|SHOP_STAFF", "effects": [
+    {"set": {"leftAt": "$now"}},
+    {"transition": {"workflow": "orderFlow", "action": "sendOut", "target": "$row.order", "when": ["READY"]}}
+  ]},
+  {"action": "complete", "label": "Mark delivered", "from": ["ON_THE_WAY"], "to": "DELIVERED", "roles": "DRIVER|SHOP_STAFF", "effects": [
+    {"set": {"deliveredAt": "$now"}},
+    {"transition": {"workflow": "orderFlow", "action": "deliver", "target": "$row.order", "when": ["OUT"]}}
+  ]},
+  {"action": "fail", "label": "Could not deliver", "from": ["ON_THE_WAY"], "to": "FAILED", "roles": "DRIVER|SHOP_STAFF", "pre": {"requireNote": true, "requireFields": ["failureNote"]}, "effects": [
+    {"set": {"failedAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["SHOP_STAFF"]}, "title": "A delivery failed", "kind": "deliveries"}}
+  ]}
+]}

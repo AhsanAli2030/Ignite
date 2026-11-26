@@ -1,0 +1,274 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order lifecycle",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": [
+    "PLACED",
+    "CONFIRMED",
+    "PREPARING",
+    "READY",
+    "OUT_FOR_DELIVERY",
+    "DELIVERED",
+    "MISSED",
+    "CANCELLED"
+  ],
+  "final": [
+    "DELIVERED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm",
+      "from": [
+        "PLACED"
+      ],
+      "to": "CONFIRMED",
+      "roles": "STAFF",
+      "effects": [
+        {
+          "set": {
+            "confirmedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your order is confirmed",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "startMaking",
+      "label": "Start making",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "PREPARING",
+      "roles": "STAFF",
+      "effects": [
+        {
+          "set": {
+            "preparingAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": [
+        "PREPARING"
+      ],
+      "to": "READY",
+      "roles": "STAFF",
+      "pre": {
+        "requireFields": [
+          "route"
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "readyAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "startDelivery",
+      "label": "Start delivery",
+      "from": [
+        "READY"
+      ],
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "DRIVER|STAFF",
+      "effects": [
+        {
+          "set": {
+            "outAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your flowers are on their way",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "complete",
+      "label": "Delivered",
+      "from": [
+        "OUT_FOR_DELIVERY"
+      ],
+      "to": "DELIVERED",
+      "roles": "DRIVER",
+      "pre": {
+        "requireFields": [
+          "proofPhoto"
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "deliveredAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your flowers were delivered",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "miss",
+      "label": "Nobody home",
+      "from": [
+        "OUT_FOR_DELIVERY"
+      ],
+      "to": "MISSED",
+      "roles": "DRIVER",
+      "pre": {
+        "requireNote": true,
+        "requireFields": [
+          "driverNote"
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "missedAt": "$now",
+            "stateNote": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "STAFF",
+                "CUSTOMER"
+              ]
+            },
+            "title": "Delivery missed: nobody was home",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "reschedule",
+      "label": "Reschedule",
+      "from": [
+        "MISSED"
+      ],
+      "to": "READY",
+      "roles": "STAFF",
+      "input": {
+        "newDate": {
+          "type": "date",
+          "required": true,
+          "label": "New delivery date"
+        }
+      },
+      "effects": [
+        {
+          "set": {
+            "readyAt": "$now"
+          }
+        },
+        {
+          "set": {
+            "route": null,
+            "deliveryDate": "$input.newDate"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your delivery is rescheduled to {deliveryDate}",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "PLACED",
+        "CONFIRMED"
+      ],
+      "to": "CANCELLED",
+      "roles": "STAFF|CUSTOMER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.customer.user": "$actor.id"
+                },
+                {
+                  "$actor.role": {
+                    "in": [
+                      "STAFF"
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Only the customer on this order can do this."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "STAFF"
+              ]
+            },
+            "title": "An order was cancelled",
+            "kind": "orders"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this order?",
+        "danger": true
+      }
+    }
+  ]
+}

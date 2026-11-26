@@ -104,7 +104,18 @@
 /* the summary: a ring of the pages ready, how many of how many, a bar of where every page is, and the crew at work */
 .s-ps-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-width: 0; padding: 12px 14px 12px 14px; border-radius: 18px; }
 .s-ps-summary__words { display: grid; min-width: 0; }
-.s-ps-summary__title { font: 600 15px/20px var(--font-sans); letter-spacing: -.012em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: s-ps-word 440ms var(--ease-out) both; }
+.s-ps-summary__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.s-ps-summary__title { min-width: 0; font: 600 15px/20px var(--font-sans); letter-spacing: -.012em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: s-ps-word 440ms var(--ease-out) both; }
+/* the board playing what the build did meanwhile, faster: a quiet pill beside the count, its chevrons running, gone once the board has met the build */
+.s-ps-catch {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px 0 7px; border-radius: var(--radius-pill); white-space: nowrap;
+  font: 500 11.5px/14px var(--font-sans); color: var(--ember-text); background: color-mix(in oklab, var(--ember) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ember) 26%, transparent); animation: s-ps-catch-in 360ms var(--ease-out) both;
+}
+.s-ps-catch[data-out] { animation: s-ps-catch-out 500ms var(--ease-out) both; }
+.s-ps-catch__i { width: 12px; height: 9px; flex: none; fill: currentColor; }
+.s-ps-catch__i > path { animation: s-ps-catch-run 900ms var(--ease-in-out) infinite; }
+.s-ps-catch__i > path + path { animation-delay: 150ms; }
 .s-ps-summary__line { font: 400 12.5px/17px var(--font-sans); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .s-ps-bar { display: flex; gap: 2px; height: 5px; margin-top: 8px; border-radius: 3px; overflow: hidden; background: var(--ps-track); }
 .s-ps-bar__seg { flex: 0 0 0; min-width: 0; border-radius: 3px; transition: flex-grow 900ms var(--ease-out); }
@@ -125,7 +136,8 @@
 .s-ps-summary__heads { display: inline-flex; padding-left: 3px; }
 .s-ps-summary__heads > i { width: 10px; height: 10px; margin-left: -3px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 0 2px var(--surface-raised); animation: s-ps-pop-dot 360ms var(--ease-out) both; }
 .s-ps-summary__heads > i[data-kind="fixer"] { background: var(--warning); }
-.s-ps-summary__heads > i[data-kind="mapper"] { background: var(--surface-raised); box-shadow: 0 0 0 2px var(--surface-raised), inset 0 0 0 1.5px var(--text-muted); }
+/* (a mapper's head is filled too, in a quiet tint: hollow rings side by side read as letters, "CCCCO") */
+.s-ps-summary__heads > i[data-kind="mapper"] { background: color-mix(in oklab, var(--text-muted) 62%, var(--surface-raised)); }
 
 /* a ring of how much is done, its arc drawn round as it fills */
 .s-ps-ring { flex: none; overflow: visible; }
@@ -168,7 +180,9 @@
 }
 .s-ps-cell { min-width: 0; padding-top: 0; transition: padding-top 700ms var(--ease-out) 900ms; }
 .s-ps-cell[data-room] { padding-top: calc(var(--ps-room) - 14px); transition-delay: 0ms; }
-.s-ps-cell__card { position: relative; border-radius: 14px; }
+.s-ps-cell__card { position: relative; border-radius: 14px; transform-origin: 50% 100%; }
+/* one of the crew landing on it: the card gives under it, a squash then a small spring back (the crew's landing, crew-layer.tsx `onLand`) */
+.s-ps-cell__card[data-landed] { animation: s-ps-landed 520ms cubic-bezier(.3, 1.35, .45, 1) both; }
 /* just ready: its glass lit green for a moment, a small lift, a ring of the success colour that opens out round it (on its frame: the card's arrival is never
    played again) */
 .s-ps-cell__card[data-just] { animation: s-ps-done 700ms cubic-bezier(.2, 1.4, .4, 1) both; }
@@ -191,12 +205,21 @@
 .s-ps__live-dot[data-s="starting"] { background: var(--ember); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ember) 18%, transparent); }
 .s-ps__fold { margin-left: auto; }
 /* the window: as tall as the app at its width (its 1280 × 800 and its bar), less where the column is short */
-.s-ps__window { position: relative; display: grid; flex: 0 1 calc(62.5cqw + 92px); min-height: 220px; min-width: 0; }
+/* (it gives way first where the column is short, down to its least: what is under it keeps its whole height) */
+.s-ps__window { position: relative; display: grid; flex: 0 1000 calc(62.5cqw + 92px); min-height: 240px; min-width: 0; }
 .s-ps__window[hidden] { display: none; }
 .s-ps__app { min-height: 0; min-width: 0; height: 100%; }
+/* under the window: who to sign in as, then what is happening now, each shown whole. It scrolls only once the window is at its least and there is still
+   not room (a short screen); while more is below, its foot fades, so it is seen to go on */
+.s-ps__below {
+  display: flex; flex-direction: column; gap: 12px; flex: 0 1 auto; min-height: 0; min-width: 0; overflow: hidden auto; overscroll-behavior: contain;
+  border-radius: 16px; scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ink) 18%, transparent) transparent;
+}
+.s-ps__below > * { flex: none; }
+.s-ps__below[data-more] { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 36px), transparent); }
 
 /* what is happening now: who is at work, then the newest changes, the newest first and the older fading */
-.s-ps-now { flex: 0 1 auto; min-height: 0; overflow: hidden; padding: 11px 14px 12px; border-radius: 16px; }
+.s-ps-now { padding: 11px 14px 12px; border-radius: 16px; }
 .s-ps-now__head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 /* (what is happening is a sentence: it takes a second line rather than being cut, "Every page written, checked and running with its demo data") */
 .s-ps-now__label { flex: none; font: 600 10.5px/14px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ember-text); }
@@ -237,7 +260,7 @@
 @container ps (max-width: 1000px) {
   .s-ps { gap: 0 18px; padding: 14px 16px 12px; }
   .s-ps-summary { gap: 12px; }
-  .s-ps-summary__crew > span:last-child { display: none; }
+  .s-ps-summary__crew-words { display: none; }
   .s-ps-grid, .s-ps-waiting__grid { grid-template-columns: repeat(auto-fill, minmax(min(216px, 100%), 1fr)); }
 }
 /* a phone (or a pane as narrow): the window on top, foldable, then the board; the summary under the window */
@@ -246,6 +269,7 @@
   .s-ps__live-col { order: -1; gap: 8px; }
   .s-ps__live-head { min-height: 34px; padding: 0 2px; }
   .s-ps__window { flex: none; height: min(calc(62.5cqw + 92px), 30vh); min-height: 0; }
+  .s-ps__below { flex: none; overflow: visible; }
   .s-ps-now { display: none; }
   .s-ps-foot { padding: 5px 6px 5px 10px; }
   .s-ps-summary { grid-template-columns: auto minmax(0, 1fr); padding: 10px 12px; }
@@ -265,6 +289,10 @@
 @keyframes s-ps-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 @keyframes s-ps-map { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @keyframes s-ps-pop-dot { from { transform: scale(0); } }
+@keyframes s-ps-landed { 0% { scale: 1; } 22% { scale: 1.018 .962; } 55% { scale: .995 1.012; } 100% { scale: 1; } }
+@keyframes s-ps-catch-in { from { opacity: 0; transform: translateX(-4px); } }
+@keyframes s-ps-catch-out { to { opacity: 0; transform: translateX(4px); } }
+@keyframes s-ps-catch-run { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 @keyframes s-ps-beacon { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--success) 0%, transparent); } }
 @keyframes s-ps-fade { from { opacity: 0; } }
 /* still: what changes is simply there (a fade at most), nothing runs or breathes */
@@ -272,11 +300,11 @@
 .s-ps[data-motion="reduce"] .s-ps-cell__card[data-just] { animation: none; }
 .s-ps[data-motion="reduce"] .s-ps-cell__card[data-just]::after { animation: s-ps-fade 1300ms ease reverse both; }
 .s-ps[data-motion="reduce"] :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
-.s-ps[data-motion="reduce"] :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i) { animation: none !important; }
+.s-ps[data-motion="reduce"] :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i, .s-ps-catch__i > path, .s-ps-cell__card[data-landed]) { animation: none !important; }
 .s-ps[data-motion="reduce"] .s-ps-cell { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .s-ps :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
-  .s-ps :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i) { animation: none !important; }
+  .s-ps :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i, .s-ps-catch__i > path, .s-ps-cell__card[data-landed]) { animation: none !important; }
   .s-ps .s-ps-cell__card[data-just] { animation: none; }
   .s-ps-cell { transition: none; }
 }

@@ -1,0 +1,9 @@
+{"kind": "stateMachine", "name": "pieceFlow", "label": "Piece lifecycle", "subject": "Piece", "initial": "DRYING", "states": ["DRYING", "BISQUE", "GLAZED", "GLAZE_FIRED", "READY"], "final": ["READY"], "transitions": [
+  {"action": "toBisque", "label": "Bisque fired", "from": ["DRYING"], "to": "BISQUE", "roles": "FRONT_DESK"},
+  {"action": "toGlazed", "label": "Glazed", "from": ["BISQUE"], "to": "GLAZED", "roles": "FRONT_DESK|MEMBER", "effects": [{"set": {"glazedAt": "$now"}}]},
+  {"action": "toGlazeFired", "label": "Glaze fired", "from": ["GLAZED"], "to": "GLAZE_FIRED", "roles": "FRONT_DESK", "effects": [{"set": {"glazeFiredAt": "$now"}}]},
+  {"action": "markReady", "label": "Ready to collect", "from": ["GLAZE_FIRED"], "to": "READY", "roles": "FRONT_DESK", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your piece {title} is ready to collect", "kind": "pieces"}}
+  ]}
+]}

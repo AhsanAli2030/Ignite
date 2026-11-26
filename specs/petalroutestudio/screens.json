@@ -1,0 +1,1685 @@
+{
+  "pages": [
+    {
+      "id": "our-flowers",
+      "surface": "entry",
+      "path": "/",
+      "title": "Our flowers",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Public gallery of bouquets that are available: photo, name, category, price and care guide, filter by category, search by name; a call to sign in or join to order",
+      "lead": "Fresh bouquets, plants and wreaths from our shop, delivered on the day you choose",
+      "empty": "No bouquets are on offer right now. Please check back soon.",
+      "map": {
+        "sections": [
+          {
+            "id": "join-call",
+            "title": "Order flowers for any date",
+            "intent": "A visitor is invited to sign in or join to order bouquets.",
+            "links": [
+              "sign-in",
+              "join"
+            ]
+          },
+          {
+            "id": "find-flowers",
+            "title": "Find a bouquet",
+            "intent": "The visitor narrows the gallery by category or searches by name.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "category",
+                "name"
+              ],
+              "filter": "available bouquets, filtered by category and searched by name"
+            }
+          },
+          {
+            "id": "flower-gallery",
+            "title": "Our flowers",
+            "intent": "The visitor browses available bouquets with photo, price and care guide; when none match, a message suggests clearing the filters.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "category",
+                "price",
+                "careGuide"
+              ],
+              "filter": "only available products, by name"
+            },
+            "links": [
+              "join",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; customers can go to Join; one-click demo role cards",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Enter email and password to sign in and land on the home for your role.",
+            "links": [
+              "join"
+            ]
+          },
+          {
+            "id": "demo-roles",
+            "title": "Try a demo role",
+            "intent": "Sign in with one click as shop staff, a driver or a customer to look around.",
+            "links": [
+              "shop-home",
+              "route-home",
+              "customer-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join",
+      "kind": "auth",
+      "about": "Customers create their own account with name, email, phone and usual delivery address",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join Petal Route",
+            "intent": "A new customer creates an account with name, email, phone, usual delivery address and a password, then starts ordering.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "name",
+                "email",
+                "phone",
+                "defaultAddress"
+              ]
+            },
+            "links": [
+              "customer-home",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-home",
+      "surface": "customer",
+      "path": "/my",
+      "title": "My flowers",
+      "roles": "CUSTOMER",
+      "kind": "home",
+      "entity": "Order",
+      "about": "The customer's own orders as a feed: the next delivery with its live progress step, recent orders with state and delivery date, and a button to order new flowers",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "next-delivery",
+            "title": "Your next delivery",
+            "intent": "Shows the customer's nearest upcoming delivery with its live progress step, and leads to tracking.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "reference",
+                "order.reference",
+                "order.recipientName",
+                "routeDate",
+                "order.deliveryAddress",
+                "stateNote"
+              ],
+              "filter": "the signed-in customer's own upcoming delivery that is not yet delivered or failed, soonest route date first, one row"
+            },
+            "links": [
+              "my-delivery",
+              "my-order"
+            ]
+          },
+          {
+            "id": "recent-orders",
+            "title": "Recent orders",
+            "intent": "A feed of the customer's latest orders with state and delivery date so they can check on each and open one.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "recipientName",
+                "deliveryDate",
+                "total",
+                "preparingAt",
+                "readyAt",
+                "outAt",
+                "deliveredAt",
+                "cancelledAt"
+              ],
+              "filter": "the signed-in customer's own orders, newest first, latest five"
+            },
+            "links": [
+              "my-order",
+              "my-orders"
+            ]
+          },
+          {
+            "id": "order-flowers",
+            "title": "Order new flowers",
+            "intent": "Invites the customer to send flowers; shown prominently, and as the empty-state call when they have no orders yet.",
+            "links": [
+              "order-new",
+              "my-bouquets"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "customer",
+      "path": "/my/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders, newest first: reference, recipient, delivery date, state and total; filter by state, open one",
+      "lead": "Every bouquet you have ordered, with its delivery date and progress",
+      "empty": "You have not ordered any flowers yet. Choose a bouquet to send your first.",
+      "map": {
+        "sections": [
+          {
+            "id": "order-filters",
+            "title": "Find an order",
+            "intent": "Narrow the list to orders in one state.",
+            "links": []
+          },
+          {
+            "id": "your-orders",
+            "title": "Your orders",
+            "intent": "See your orders, newest first, and open one.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "recipientName",
+                "deliveryDate",
+                "total"
+              ],
+              "filter": "only the signed-in customer's own orders, newest first, optionally narrowed by state (placed, preparing, ready, out for delivery, delivered, cancelled)"
+            },
+            "links": [
+              "my-order",
+              "order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order",
+      "surface": "customer",
+      "path": "/my/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders: lines, recipient, address, card message, totals, delivery progress link and the cancel action while the order is placed or being prepared",
+      "lead": "What is in this order, where it is going and how far along it is",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the order's reference, state, delivery date and total, and cancel it while it is placed or being prepared.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "deliveryDate",
+                "source",
+                "paidAt",
+                "preparingAt",
+                "readyAt",
+                "outAt",
+                "deliveredAt",
+                "cancelledAt",
+                "stateNote",
+                "subtotal",
+                "deliveryFee",
+                "total"
+              ],
+              "filter": "this order, only if it belongs to the signed-in customer"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-orders"
+            ]
+          },
+          {
+            "id": "order-lines",
+            "title": "Bouquets in this order",
+            "intent": "Check which bouquets and quantities were ordered and at what price.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "quantity",
+                "unitPrice",
+                "amount"
+              ],
+              "filter": "lines of this order"
+            }
+          },
+          {
+            "id": "delivery-details",
+            "title": "Delivery and card",
+            "intent": "Check who the flowers are for, where they go and the card message.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "recipientName",
+                "deliveryAddress",
+                "deliveryDate",
+                "cardMessage"
+              ],
+              "filter": "this order"
+            }
+          },
+          {
+            "id": "delivery-progress",
+            "title": "Delivery progress",
+            "intent": "Follow the delivery and open its tracking page.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "reference",
+                "routeDate",
+                "leftAt",
+                "deliveredAt",
+                "failedAt"
+              ],
+              "filter": "deliveries of this order"
+            },
+            "links": [
+              "my-delivery"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-new",
+      "surface": "customer",
+      "path": "/my/orders/new",
+      "title": "Send flowers",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step order: pick bouquets and quantities, delivery date (not in the past), recipient, delivery address and card message, then a demo payment with the total shown",
+      "lead": "Choose bouquets, a delivery date and who they are for",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pick-bouquets",
+            "title": "Choose your bouquets",
+            "intent": "Step 1: pick available bouquets and a quantity for each.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "product.photo",
+                "product.category",
+                "unitPrice",
+                "quantity"
+              ],
+              "filter": "available bouquets to choose from, with a quantity for each chosen one"
+            },
+            "links": [
+              "my-bouquets"
+            ]
+          },
+          {
+            "id": "delivery-details",
+            "title": "Delivery date and recipient",
+            "intent": "Step 2: set the delivery date (today or later), who receives the flowers, where, and an optional card message.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "deliveryDate",
+                "recipientName",
+                "deliveryAddress",
+                "cardMessage"
+              ]
+            }
+          },
+          {
+            "id": "pay",
+            "title": "Review and pay",
+            "intent": "Step 3: review lines, delivery fee and total, then pay with the demo payment to place the order.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "subtotal",
+                "deliveryFee",
+                "total"
+              ]
+            },
+            "links": [
+              "my-order",
+              "customer-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-bouquets",
+      "surface": "customer",
+      "path": "/my/bouquets",
+      "title": "Bouquets",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Browse available bouquets with photo, price and care guide, filter by category, with an order button",
+      "lead": "The shop's bouquets with prices and care guides",
+      "empty": "No bouquets are available just now.",
+      "map": {
+        "sections": [
+          {
+            "id": "bouquet-filters",
+            "title": "Find a bouquet",
+            "intent": "Narrow the bouquets by category so the customer finds the right kind of flowers.",
+            "links": []
+          },
+          {
+            "id": "available-bouquets",
+            "title": "Bouquets you can order",
+            "intent": "Browse available bouquets with photo, price and care guide, and start an order for one.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "category",
+                "price",
+                "careGuide"
+              ],
+              "filter": "only available bouquets, narrowed by the chosen category, by name"
+            },
+            "links": [
+              "order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-delivery",
+      "surface": "customer",
+      "path": "/my/deliveries/[id]",
+      "title": "Track delivery",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Delivery",
+      "about": "Tracking for one delivery with the timeline component: scheduled, on the way, delivered or not delivered, with times, and the proof photo and who received it once delivered",
+      "lead": "Follow your flowers from the shop to the door",
+      "custom": true,
+      "components": [
+        "timeline"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "delivery-progress",
+            "title": "Where your flowers are",
+            "intent": "The customer follows the delivery through scheduled, on the way, delivered or not delivered, with the time of each step.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "reference",
+                "routeDate",
+                "leftAt",
+                "deliveredAt",
+                "failedAt",
+                "failureNote"
+              ],
+              "filter": "this delivery, only if it belongs to the customer's own order"
+            },
+            "links": [
+              "my-order"
+            ]
+          },
+          {
+            "id": "delivery-proof",
+            "title": "Proof of delivery",
+            "intent": "Once delivered, the customer sees the proof photo and who received the flowers.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "proof",
+                "signedBy",
+                "deliveredAt"
+              ],
+              "filter": "this delivery, only once it is delivered"
+            }
+          },
+          {
+            "id": "delivery-order",
+            "title": "Your order",
+            "intent": "A short reminder of which order this delivery is for, with a way back to it.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "recipientName",
+                "deliveryAddress",
+                "deliveryDate"
+              ],
+              "filter": "the order of this delivery"
+            },
+            "links": [
+              "my-order",
+              "my-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-messages",
+      "surface": "customer",
+      "path": "/my/messages",
+      "title": "Messages",
+      "roles": "CUSTOMER",
+      "kind": "messages",
+      "about": "Conversations with the shop about each order"
+    },
+    {
+      "id": "my-notifications",
+      "surface": "customer",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Updates when an order is being prepared, goes out for delivery or is delivered"
+    },
+    {
+      "id": "my-profile",
+      "surface": "customer",
+      "path": "/my/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit name, phone and usual address; accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your contact details and usual delivery address"
+    },
+    {
+      "id": "shop-home",
+      "surface": "shop",
+      "path": "/shop",
+      "title": "Today's orders",
+      "roles": "SHOP_STAFF",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Board of orders by step (placed, preparing, ready, out for delivery) using the kanban component; move cards with the order's actions; panels for today's deliveries and orders that are late; link to the picking list",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "order-board",
+            "title": "Orders by step",
+            "intent": "Staff see orders as cards in placed, preparing, ready and out for delivery columns and move them along with the order's actions.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.name",
+                "recipientName",
+                "deliveryDate",
+                "source",
+                "total"
+              ],
+              "filter": "open orders (placed, preparing, ready, out), grouped by state, earliest delivery date first"
+            },
+            "actions": [
+              "orderFlow.prepare",
+              "orderFlow.markReady",
+              "orderFlow.cancel"
+            ],
+            "links": [
+              "shop-order",
+              "shop-order-new"
+            ]
+          },
+          {
+            "id": "todays-deliveries",
+            "title": "Today's deliveries",
+            "intent": "Staff check what goes out today and who is driving it.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "stopNumber",
+                "order.reference",
+                "order.recipientName",
+                "driver.name",
+                "routeDate"
+              ],
+              "filter": "deliveries with today's route date, by stop number"
+            },
+            "links": [
+              "shop-delivery",
+              "shop-deliveries"
+            ]
+          },
+          {
+            "id": "late-orders",
+            "title": "Late orders",
+            "intent": "Staff spot orders whose delivery date is today or earlier and are not yet out or delivered, and act on them.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.name",
+                "recipientName",
+                "deliveryDate",
+                "total"
+              ],
+              "filter": "orders not yet out, delivered or cancelled whose delivery date has passed, oldest first"
+            },
+            "links": [
+              "shop-order"
+            ]
+          },
+          {
+            "id": "picking-link",
+            "title": "Picking list",
+            "intent": "Staff go to the order lines to pick stems for what is to be prepared.",
+            "links": [
+              "shop-order-lines"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-orders",
+      "surface": "shop",
+      "path": "/shop/orders",
+      "title": "Orders",
+      "roles": "SHOP_STAFF",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with reference, customer, recipient, delivery date, source, state and total; filter by state, source and date, search by reference or recipient",
+      "lead": "Every order, taken online, by phone or in shop",
+      "empty": "No orders yet. Take the first one with New order."
+    },
+    {
+      "id": "shop-order",
+      "surface": "shop",
+      "path": "/shop/orders/[id]",
+      "title": "Order",
+      "roles": "SHOP_STAFF",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: lines, totals, address, card message, deliveries and their progress, history, and the actions prepare, mark ready and cancel",
+      "lead": "Lines, delivery details and the next step for this order"
+    },
+    {
+      "id": "shop-order-new",
+      "surface": "shop",
+      "path": "/shop/orders/new",
+      "title": "New order",
+      "roles": "SHOP_STAFF",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Pick the customer, bouquets and quantities, delivery date, recipient, address, card message and how it was taken",
+      "lead": "Take an order for a customer by phone or in shop",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "customer-and-source",
+            "title": "Who is it for",
+            "intent": "Pick the customer the order is for and note how the order was taken (in shop or phone).",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "customer.name",
+                "source"
+              ]
+            },
+            "links": [
+              "shop-customers"
+            ]
+          },
+          {
+            "id": "bouquets",
+            "title": "Bouquets and quantities",
+            "intent": "Choose available bouquets and set a quantity for each line; the unit price comes from the bouquet.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "product.category",
+                "quantity",
+                "unitPrice"
+              ],
+              "filter": "available bouquets only"
+            }
+          },
+          {
+            "id": "delivery",
+            "title": "Delivery details",
+            "intent": "Set the delivery date (not in the past), the recipient, the delivery address and an optional card message.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "deliveryDate",
+                "recipientName",
+                "deliveryAddress",
+                "cardMessage",
+                "deliveryFee"
+              ]
+            }
+          },
+          {
+            "id": "review",
+            "title": "Review and place order",
+            "intent": "Check bouquet lines plus delivery fee as the total, then place the order.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "subtotal",
+                "deliveryFee",
+                "total"
+              ]
+            },
+            "links": [
+              "shop-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-order-lines",
+      "surface": "shop",
+      "path": "/shop/picking",
+      "title": "Picking list",
+      "roles": "SHOP_STAFF",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Order lines with order, bouquet and quantity, filter by bouquet and order date, so stems can be picked",
+      "lead": "What to pick for each order",
+      "empty": "Nothing to pick: no order lines yet."
+    },
+    {
+      "id": "shop-order-line",
+      "surface": "shop",
+      "path": "/shop/picking/[id]",
+      "title": "Order line",
+      "roles": "SHOP_STAFF",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "A single line: bouquet, quantity, unit price, amount and the order it belongs to, with edit",
+      "lead": "One bouquet on an order"
+    },
+    {
+      "id": "shop-products",
+      "surface": "shop",
+      "path": "/shop/bouquets",
+      "title": "Bouquets",
+      "roles": "SHOP_STAFF",
+      "kind": "list",
+      "entity": "Product",
+      "about": "All bouquets with photo, category, price and availability; filter by category, search by name",
+      "lead": "The bouquets and plants the shop sells",
+      "empty": "No bouquets yet. Add the first one."
+    },
+    {
+      "id": "shop-product",
+      "surface": "shop",
+      "path": "/shop/bouquets/[id]",
+      "title": "Bouquet",
+      "roles": "SHOP_STAFF",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One bouquet with photo, price, availability, care guide, edit and delete",
+      "lead": "Photo, price and care guide"
+    },
+    {
+      "id": "shop-product-new",
+      "surface": "shop",
+      "path": "/shop/bouquets/new",
+      "title": "New bouquet",
+      "roles": "SHOP_STAFF",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create or edit a bouquet: name, category, price, photo, care guide, availability",
+      "lead": "Add a bouquet or plant to the shop"
+    },
+    {
+      "id": "shop-customers",
+      "surface": "shop",
+      "path": "/shop/customers",
+      "title": "Customers",
+      "roles": "SHOP_STAFF",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with name, email, phone and usual address; search by name or email",
+      "lead": "People who order flowers from the shop",
+      "empty": "No customers yet. They appear when they join or you take an order."
+    },
+    {
+      "id": "shop-customer",
+      "surface": "shop",
+      "path": "/shop/customers/[id]",
+      "title": "Customer",
+      "roles": "SHOP_STAFF",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with contact details, usual address and the list of their orders",
+      "lead": "Contact details and past orders"
+    },
+    {
+      "id": "shop-deliveries",
+      "surface": "shop",
+      "path": "/shop/deliveries",
+      "title": "Deliveries",
+      "roles": "SHOP_STAFF",
+      "kind": "list",
+      "entity": "Delivery",
+      "about": "Deliveries with reference, order, driver, route date, stop number and state; filter by state, driver and date; assign drivers and stop order",
+      "lead": "Every stop on every route, by day and driver",
+      "empty": "No deliveries yet. They appear when an order is marked ready."
+    },
+    {
+      "id": "shop-delivery",
+      "surface": "shop",
+      "path": "/shop/deliveries/[id]",
+      "title": "Delivery",
+      "roles": "SHOP_STAFF",
+      "kind": "record",
+      "entity": "Delivery",
+      "about": "One delivery: order, driver, route date, stop, left and delivered times, proof photo, received by, problem note, and the start, complete and could-not-deliver actions",
+      "lead": "One stop with driver, times and proof"
+    },
+    {
+      "id": "shop-drivers",
+      "surface": "shop",
+      "path": "/shop/drivers",
+      "title": "Drivers",
+      "roles": "SHOP_STAFF",
+      "kind": "list",
+      "entity": "DriverProfile",
+      "about": "Drivers with name, email, phone and vehicle",
+      "lead": "The drivers and their vehicles",
+      "empty": "No drivers yet. Add one, then invite them from Team."
+    },
+    {
+      "id": "shop-driver",
+      "surface": "shop",
+      "path": "/shop/drivers/[id]",
+      "title": "Driver",
+      "roles": "SHOP_STAFF",
+      "kind": "record",
+      "entity": "DriverProfile",
+      "about": "One driver with contact details, vehicle and a list of their deliveries",
+      "lead": "Contact, vehicle and their deliveries"
+    },
+    {
+      "id": "shop-driver-new",
+      "surface": "shop",
+      "path": "/shop/drivers/new",
+      "title": "New driver",
+      "roles": "SHOP_STAFF",
+      "kind": "form",
+      "entity": "DriverProfile",
+      "about": "Create or edit a driver: name, email, phone, vehicle",
+      "lead": "Add a driver and their vehicle"
+    },
+    {
+      "id": "shop-reports",
+      "surface": "shop",
+      "path": "/shop/reports",
+      "title": "Reports",
+      "roles": "SHOP_STAFF",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Orders per week by state and source, and deliveries per driver by outcome (delivered, not delivered), counted from the orders and deliveries",
+      "map": {
+        "sections": [
+          {
+            "id": "orders-per-week",
+            "title": "Orders per week",
+            "intent": "See how many orders came in each week, split by state and by how they were taken.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "deliveryDate",
+                "source",
+                "total"
+              ],
+              "filter": "all orders, counted per week and grouped by state and source"
+            },
+            "links": [
+              "shop-orders"
+            ]
+          },
+          {
+            "id": "deliveries-per-driver",
+            "title": "Deliveries per driver",
+            "intent": "Compare each driver's delivered and not delivered outcomes.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "driver.name",
+                "routeDate",
+                "deliveredAt",
+                "failedAt"
+              ],
+              "filter": "deliveries that ended delivered or failed, counted per driver by outcome"
+            },
+            "links": [
+              "shop-deliveries",
+              "shop-drivers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-messages",
+      "surface": "shop",
+      "path": "/shop/messages",
+      "title": "Messages",
+      "roles": "SHOP_STAFF",
+      "kind": "messages",
+      "about": "Conversations with customers about their orders"
+    },
+    {
+      "id": "shop-notifications",
+      "surface": "shop",
+      "path": "/shop/notifications",
+      "title": "Notifications",
+      "roles": "SHOP_STAFF",
+      "kind": "inbox",
+      "about": "Alerts such as a delivery that failed"
+    },
+    {
+      "id": "shop-people",
+      "surface": "shop",
+      "path": "/shop/people",
+      "title": "Team",
+      "roles": "SHOP_STAFF",
+      "kind": "settings",
+      "about": "People page with userAdmin: accounts, and invitations for drivers",
+      "lead": "Staff and driver accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "See everyone who has an account in the shop and manage their access.",
+            "links": []
+          },
+          {
+            "id": "driver-invitations",
+            "title": "Invite a driver",
+            "intent": "Invite new drivers by email and follow the invitations still waiting to be accepted.",
+            "links": [
+              "shop-drivers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shop-profile",
+      "surface": "shop",
+      "path": "/shop/profile",
+      "title": "Your profile",
+      "roles": "SHOP_STAFF",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, email and two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of the ones you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "route-home",
+      "surface": "driver",
+      "path": "/route",
+      "title": "My route",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Delivery",
+      "about": "The driver's day: stops in order on a map using the mapRoute component, with address, recipient and state, and start and mark delivered buttons on each stop",
+      "lead": "Today's stops in order",
+      "empty": "No stops on your route today.",
+      "custom": true,
+      "components": [
+        "mapRoute"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "route-map",
+            "title": "Today's route",
+            "intent": "The driver sees today's stops in order on the map and picks the next stop to head to.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "stopNumber",
+                "order.deliveryAddress",
+                "order.recipientName",
+                "order.deliveryDate"
+              ],
+              "filter": "this driver's deliveries for today's route date, by stop number"
+            }
+          },
+          {
+            "id": "route-stops",
+            "title": "Stops",
+            "intent": "The driver works down the stops in order, starting each one and marking it delivered when done.",
+            "shows": {
+              "entity": "Delivery",
+              "fields": [
+                "stopNumber",
+                "order.recipientName",
+                "order.deliveryAddress",
+                "order.cardMessage",
+                "reference",
+                "leftAt",
+                "deliveredAt"
+              ],
+              "filter": "this driver's deliveries for today's route date, by stop number"
+            },
+            "actions": [
+              "deliveryFlow.start",
+              "deliveryFlow.complete"
+            ],
+            "links": [
+              "route-delivery",
+              "route-order"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "route-delivery",
+      "surface": "driver",
+      "path": "/route/deliveries/[id]",
+      "title": "Stop",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Delivery",
+      "about": "One stop with address, recipient, card details, proof photo upload, received by, and the start, delivered and could-not-deliver actions with a problem note",
+      "lead": "Address, recipient and proof for this stop"
+    },
+    {
+      "id": "route-order",
+      "surface": "driver",
+      "path": "/route/orders/[id]",
+      "title": "Order",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "The order for a stop: lines, recipient, address and card message, read only",
+      "lead": "What is in the order being delivered"
+    },
+    {
+      "id": "route-messages",
+      "surface": "driver",
+      "path": "/route/messages",
+      "title": "Messages",
+      "roles": "DRIVER",
+      "kind": "messages",
+      "about": "Conversations about the orders on the driver's route"
+    },
+    {
+      "id": "route-profile",
+      "surface": "driver",
+      "path": "/route/profile",
+      "title": "Your profile",
+      "roles": "DRIVER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change your password, email and two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review active sessions and sign out of the ones you don't recognise."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "our-flowers"
+    },
+    "customer": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/my",
+      "home": "customer-home",
+      "menu": "customer"
+    },
+    "shop": {
+      "layout": "console",
+      "access": "SHOP_STAFF",
+      "basePath": "/shop",
+      "home": "shop-home",
+      "menu": "shop"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/route",
+      "home": "route-home",
+      "menu": "driver"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "CUSTOMER|SHOP_STAFF",
+      "page": "my-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join to order",
+          "page": "join",
+          "icon": "Flower2"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "MapPinHouse"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "SHOP_STAFF": [
+          {
+            "label": "Your profile",
+            "page": "shop-profile",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Team and invitations",
+            "page": "shop-people",
+            "icon": "UsersRound"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "Your profile",
+            "page": "route-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Petal Route",
+    "about": "Fresh flowers from our shop, delivered locally."
+  },
+  "menus": {
+    "customer": [
+      {
+        "label": "Flowers",
+        "items": [
+          {
+            "label": "My flowers",
+            "page": "customer-home",
+            "icon": "Flower2"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Bouquets",
+            "page": "my-bouquets",
+            "icon": "Flower"
+          },
+          {
+            "label": "Messages",
+            "page": "my-messages",
+            "icon": "MessageCircle"
+          }
+        ]
+      }
+    ],
+    "shop": [
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Today's orders",
+            "page": "shop-home",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Orders",
+            "page": "shop-orders",
+            "icon": "ShoppingBasket",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Picking list",
+            "page": "shop-order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Bouquets",
+            "page": "shop-products",
+            "icon": "Flower"
+          },
+          {
+            "label": "Customers",
+            "page": "shop-customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Deliveries",
+            "page": "shop-deliveries",
+            "icon": "Truck",
+            "badge": {
+              "entity": "Delivery",
+              "states": [
+                "SCHEDULED"
+              ]
+            }
+          },
+          {
+            "label": "Drivers",
+            "page": "shop-drivers",
+            "icon": "Car"
+          },
+          {
+            "label": "Messages",
+            "page": "shop-messages",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "Reports",
+            "page": "shop-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "Route",
+        "items": [
+          {
+            "label": "My route",
+            "page": "route-home",
+            "icon": "Route"
+          },
+          {
+            "label": "Messages",
+            "page": "route-messages",
+            "icon": "MessageCircle"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Product": {
+        "name": "Bouquet",
+        "plural": "Bouquets",
+        "icon": "Flower"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "ShoppingBasket"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      },
+      "DriverProfile": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "Car"
+      },
+      "Delivery": {
+        "name": "Delivery",
+        "plural": "Deliveries",
+        "icon": "Truck"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ReceiptText"
+        },
+        "PREPARING": {
+          "text": "Preparing",
+          "tone": "warning",
+          "customerText": "Being prepared",
+          "icon": "Scissors"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "primary",
+          "customerText": "Ready to go",
+          "icon": "PackageCheck"
+        },
+        "OUT": {
+          "text": "Out for delivery",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }
+      },
+      "deliveryFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "ON_THE_WAY": {
+          "text": "On the way",
+          "tone": "primary",
+          "icon": "Navigation"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "FAILED": {
+          "text": "Not delivered",
+          "tone": "danger",
+          "icon": "TriangleAlert"
+        }
+      }
+    },
+    "enums": {
+      "Order.source": {
+        "ONLINE": {
+          "text": "Online",
+          "icon": "Globe"
+        },
+        "IN_SHOP": {
+          "text": "In shop",
+          "icon": "Store"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        }
+      },
+      "Product.category": {
+        "BOUQUET": {
+          "text": "Bouquet"
+        },
+        "PLANT": {
+          "text": "Plant"
+        },
+        "WEDDING": {
+          "text": "Wedding"
+        },
+        "SYMPATHY": {
+          "text": "Sympathy"
+        },
+        "SEASONAL": {
+          "text": "Seasonal"
+        }
+      }
+    },
+    "fields": {
+      "Order.deliveryDate": "Delivery date",
+      "Order.cardMessage": "Card message",
+      "Delivery.signedBy": "Received by",
+      "Delivery.failureNote": "Problem",
+      "Product.careGuide": "Care guide"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Delivery.proof": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "SHOP_STAFF": "shop-home",
+      "DRIVER": "route-home",
+      "CUSTOMER": "customer-home"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "detail": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "create": "SHOP_STAFF|DRIVER",
+        "update": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "delete": "SHOP_STAFF|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone",
+          "defaultAddress"
+        ],
+        "form": [
+          "user",
+          "name",
+          "email",
+          "phone",
+          "defaultAddress"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "deliveryDate",
+            "recipientName"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "SHOP_STAFF|CUSTOMER|DRIVER",
+        "detail": "SHOP_STAFF|CUSTOMER|DRIVER",
+        "create": "SHOP_STAFF",
+        "update": "SHOP_STAFF",
+        "delete": "SHOP_STAFF"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "category",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "category",
+          "price",
+          "photo",
+          "careGuide",
+          "available"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "category",
+          "price",
+          "photo",
+          "careGuide",
+          "available"
+        ],
+        "filters": {
+          "categoryFilter": {
+            "field": "category",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "detail": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "create": "SHOP_STAFF|CUSTOMER",
+        "update": "SHOP_STAFF|CUSTOMER",
+        "delete": "SHOP_STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "recipientName",
+          "deliveryDate",
+          "source",
+          "total"
+        ],
+        "form": [
+          "customer",
+          "deliveryDate",
+          "deliveryAddress",
+          "recipientName",
+          "cardMessage",
+          "source",
+          "deliveryFee"
+        ],
+        "search": [
+          "reference",
+          "recipientName"
+        ],
+        "dateField": "deliveryDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ],
+          "deliveries": [
+            "reference",
+            "driver",
+            "routeDate",
+            "stopNumber"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "detail": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "create": "SHOP_STAFF|CUSTOMER",
+        "update": "SHOP_STAFF|CUSTOMER",
+        "delete": "SHOP_STAFF|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "form": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": []
+      }
+    },
+    "DriverProfile": {
+      "api": {
+        "list": "SHOP_STAFF|DRIVER",
+        "detail": "SHOP_STAFF|DRIVER",
+        "create": "SHOP_STAFF",
+        "update": "SHOP_STAFF|DRIVER",
+        "delete": "SHOP_STAFF"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone",
+          "vehicle"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "vehicle"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "deliveries": [
+            "reference",
+            "order",
+            "routeDate",
+            "stopNumber"
+          ]
+        }
+      }
+    },
+    "Delivery": {
+      "api": {
+        "list": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "detail": "SHOP_STAFF|DRIVER|CUSTOMER",
+        "create": "SHOP_STAFF",
+        "update": "SHOP_STAFF|DRIVER",
+        "delete": "SHOP_STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "order",
+          "driver",
+          "routeDate",
+          "stopNumber"
+        ],
+        "form": [
+          "order",
+          "driver",
+          "routeDate",
+          "stopNumber",
+          "proof",
+          "signedBy",
+          "failureNote"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "routeDate"
+      }
+    }
+  },
+  "lead": {
+    "page": "shop-home",
+    "because": "because the shop starts every morning with the day's orders"
+  }
+}

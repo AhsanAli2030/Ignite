@@ -1,0 +1,2137 @@
+{
+  "pages": [
+    {
+      "id": "our-books",
+      "surface": "entry",
+      "path": "/",
+      "title": "Our books",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Public shelf of books as cards with cover, title, author and price; search by title or author, filter by category, open one. Sign in to reserve.",
+      "lead": "The shelves of our shop, open to browse before you sign up",
+      "empty": "No books are on the shelves yet. Check back soon.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-book",
+            "title": "Find a book",
+            "intent": "Search by title or author and filter by category to narrow the shelf.",
+            "links": []
+          },
+          {
+            "id": "the-shelf",
+            "title": "Our books",
+            "intent": "Browse books as cards and open one to read more.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "cover",
+                "title",
+                "author",
+                "price",
+                "category.name"
+              ],
+              "filter": "all books, matching the search and chosen category, by title"
+            },
+            "links": [
+              "our-book"
+            ]
+          },
+          {
+            "id": "sign-in-to-reserve",
+            "title": "Sign in to reserve",
+            "intent": "Invite visitors to sign in or create an account to reserve a copy.",
+            "links": [
+              "sign-in",
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "our-book",
+      "surface": "entry",
+      "path": "/books/[id]",
+      "title": "Book",
+      "kind": "record",
+      "entity": "Book",
+      "about": "Public book page: cover, blurb, author, price, category and whether copies are in stock, with a Sign in to reserve link.",
+      "lead": "Everything we know about this title",
+      "map": {
+        "sections": [
+          {
+            "id": "book-details",
+            "title": "About this book",
+            "intent": "Visitor reads the cover, blurb, author, price and category of one book.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "cover",
+                "title",
+                "author",
+                "category.name",
+                "price",
+                "blurb"
+              ],
+              "filter": "the one book being opened"
+            },
+            "links": [
+              "our-books"
+            ]
+          },
+          {
+            "id": "availability",
+            "title": "Availability",
+            "intent": "Visitor sees whether copies are in stock and signs in to reserve one.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "copiesInStock",
+                "price"
+              ],
+              "filter": "the one book being opened"
+            },
+            "links": [
+              "sign-in",
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for customers, staff and the manager, with demo account cards and a link to create a customer account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Customers, staff and the manager enter their email and password to sign in.",
+            "links": [
+              "browse-books",
+              "shop-desk",
+              "manager-overview"
+            ]
+          },
+          {
+            "id": "demo-accounts",
+            "title": "Try a demo account",
+            "intent": "Cards for the customer, staff and manager demo accounts; pick one to sign in as that role and look around."
+          },
+          {
+            "id": "new-customer",
+            "title": "New here?",
+            "intent": "A customer without an account follows the link to create one.",
+            "links": [
+              "join",
+              "our-books"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customer sign-up: full name, email, phone and password.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your customer account",
+            "intent": "A new customer fills in their name, email, phone and password to sign up, so they can reserve copies and track orders.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "already-have-account",
+            "title": "Already have an account?",
+            "intent": "Existing customers go to sign in instead of registering again.",
+            "links": [
+              "sign-in",
+              "our-books"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "browse-books",
+      "surface": "shelf",
+      "path": "/shelf",
+      "title": "Browse books",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Catalogue of books with cover, author, price and stock; search by title, author or ISBN, filter by category; open one to reserve.",
+      "lead": "Search the shop's catalogue and reserve a copy to collect",
+      "empty": "No books match your search. Try another title or author.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-book",
+            "title": "Find a book",
+            "intent": "Search by title, author or ISBN and narrow the shelf by category.",
+            "shows": {
+              "entity": "Category",
+              "fields": [
+                "name"
+              ],
+              "filter": "all categories, as filter choices"
+            }
+          },
+          {
+            "id": "books",
+            "title": "Books in the shop",
+            "intent": "Browse the catalogue as cards and open a book to read more and reserve it.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "cover",
+                "title",
+                "author",
+                "price",
+                "copiesInStock",
+                "category.name"
+              ],
+              "filter": "all books matching the search and category, by title"
+            },
+            "links": [
+              "shelf-book"
+            ]
+          },
+          {
+            "id": "no-books",
+            "title": "Nothing found",
+            "intent": "When no book matches, say so and invite the person to clear the search or category, or request a special order.",
+            "links": [
+              "special-order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shelf-book",
+      "surface": "shelf",
+      "path": "/shelf/books/[id]",
+      "title": "Book",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Book",
+      "about": "Book cover, blurb and details wide; narrow column with price, copies in stock, shelf and a Reserve a copy action (copies count, held 5 days).",
+      "lead": "Details, stock and a button to hold a copy for you",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "about-this-book",
+            "title": "About this book",
+            "intent": "Read the cover, blurb and details of the book.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "cover",
+                "title",
+                "author",
+                "blurb",
+                "isbn",
+                "category.name"
+              ],
+              "filter": "this book"
+            }
+          },
+          {
+            "id": "reserve-a-copy",
+            "title": "Reserve a copy",
+            "intent": "See price, copies in stock and shelf, then reserve copies to be held for 5 days.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "price",
+                "copiesInStock",
+                "shelfLocation"
+              ],
+              "filter": "this book"
+            },
+            "actions": [
+              "reserveCopy"
+            ],
+            "links": [
+              "my-reservations"
+            ]
+          },
+          {
+            "id": "out-of-stock",
+            "title": "Out of stock",
+            "intent": "When no copies are in stock, offer a special order instead of a reservation.",
+            "links": [
+              "special-order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "shelf",
+      "path": "/shelf/my-orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "The customer's own reservations (with held-until dates) and special orders with their state in one place, with links to open each and to request a special order.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-reservations",
+            "title": "My reservations",
+            "intent": "See the copies held for you and until when, open one, or cancel it while still reserved.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "book.title",
+                "quantity",
+                "reservedAt",
+                "holdUntil",
+                "collectedAt",
+                "cancelledAt",
+                "expiredAt"
+              ],
+              "filter": "this customer's own reservations, still-reserved ones first, then newest"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-reservation",
+              "my-reservations",
+              "browse-books"
+            ]
+          },
+          {
+            "id": "my-special-orders",
+            "title": "My special orders",
+            "intent": "Follow each special order from requested to collected, open one, or ask for a new one.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "title",
+                "author",
+                "quantity",
+                "expectedOn",
+                "orderedAt",
+                "arrivedAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "this customer's own special orders, active ones first, then newest"
+            },
+            "actions": [
+              "requestSpecialOrder"
+            ],
+            "links": [
+              "my-special-order",
+              "my-special-orders",
+              "special-order-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-reservations",
+      "surface": "shelf",
+      "path": "/shelf/reservations",
+      "title": "My reservations",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "Own reservations with book, copies, state and held-until date; filter by state.",
+      "lead": "Copies we are holding for you",
+      "empty": "You have no reservations. Browse books and reserve a copy to collect.",
+      "map": {
+        "sections": [
+          {
+            "id": "filter-by-state",
+            "title": "Show reservations",
+            "intent": "Choose a state (Reserved, Collected, Cancelled, Expired) to narrow the list of own reservations."
+          },
+          {
+            "id": "reservation-list",
+            "title": "My reservations",
+            "intent": "See each of my reservations with the book, copies, state and held-until date, and open one.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "book.title",
+                "quantity",
+                "holdUntil",
+                "reservedAt"
+              ],
+              "filter": "only the signed-in customer's own reservations, newest first, narrowed by the chosen state"
+            },
+            "actions": [
+              "reservationFlow.cancel"
+            ],
+            "links": [
+              "my-reservation"
+            ]
+          },
+          {
+            "id": "nothing-reserved",
+            "title": "Nothing reserved yet",
+            "intent": "When the list is empty, invite the customer to browse the catalogue and reserve a copy.",
+            "links": [
+              "browse-books",
+              "my-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-reservation",
+      "surface": "shelf",
+      "path": "/shelf/reservations/[id]",
+      "title": "Reservation",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One reservation: book, copies, reserved and held-until dates, status and a Cancel move while still reserved.",
+      "lead": "A copy held for you at the shop",
+      "map": {
+        "sections": [
+          {
+            "id": "reservation-summary",
+            "title": "Your reservation",
+            "intent": "See which book is held for you, how many copies, when it was reserved, until when it is held and its current status; cancel it while still reserved.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "book.title",
+                "book.author",
+                "quantity",
+                "reservedAt",
+                "holdUntil"
+              ],
+              "filter": "this reservation only, and only if it belongs to the signed-in customer"
+            },
+            "actions": [
+              "reservationFlow.cancel"
+            ],
+            "links": [
+              "shelf-book",
+              "my-reservations"
+            ]
+          },
+          {
+            "id": "reservation-timeline",
+            "title": "What has happened",
+            "intent": "Follow the reservation through reserved, collected, cancelled or released, with the dates each happened.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reservedAt",
+                "collectedAt",
+                "cancelledAt",
+                "expiredAt"
+              ],
+              "filter": "this reservation only"
+            },
+            "links": [
+              "my-reservations"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-special-orders",
+      "surface": "shelf",
+      "path": "/shelf/special-orders",
+      "title": "My special orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "SpecialOrder",
+      "about": "Own special orders with title, author, copies, expected date and state; button to request a new one.",
+      "lead": "Books we are ordering in for you",
+      "empty": "You have no special orders. Ask us to order in a title we don't stock.",
+      "map": {
+        "sections": [
+          {
+            "id": "special-orders-list",
+            "title": "Your special orders",
+            "intent": "See your special orders with their state (requested, ordered, arrived, collected, cancelled) and expected date, open one, and start a new request.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "title",
+                "author",
+                "quantity",
+                "expectedOn",
+                "arrivedAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "the signed-in customer's own special orders, newest first"
+            },
+            "actions": [
+              "requestSpecialOrder"
+            ],
+            "links": [
+              "my-special-order",
+              "special-order-new"
+            ]
+          },
+          {
+            "id": "special-orders-empty",
+            "title": "No special orders yet",
+            "intent": "When the customer has none, explain that staff can order a book from a supplier and offer to request one.",
+            "links": [
+              "special-order-new",
+              "browse-books"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "special-order-new",
+      "surface": "shelf",
+      "path": "/shelf/special-orders/new",
+      "title": "Request a special order",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "SpecialOrder",
+      "about": "Form with title, author, copies; a side note says staff order it from a supplier and you are told when it arrives.",
+      "lead": "Tell us the book you want and we will order it in",
+      "map": {
+        "sections": [
+          {
+            "id": "request-details",
+            "title": "What would you like us to order?",
+            "intent": "Customer fills in the book they want ordered and how many copies, then submits the request.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "title",
+                "author",
+                "quantity"
+              ]
+            },
+            "actions": [
+              "requestSpecialOrder"
+            ],
+            "links": [
+              "my-special-orders"
+            ]
+          },
+          {
+            "id": "what-happens-next",
+            "title": "What happens next",
+            "intent": "Side note explaining that staff order the book from a supplier and the customer is told when it arrives.",
+            "links": [
+              "shelf-inbox",
+              "my-special-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-special-order",
+      "surface": "shelf",
+      "path": "/shelf/special-orders/[id]",
+      "title": "Special order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "SpecialOrder",
+      "about": "One special order: title, author, copies, note, expected date, state timeline and a Cancel move (needs a note) while requested or ordered.",
+      "lead": "Where your special order has got to",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your special order",
+            "intent": "Customer reads the order's reference, book, copies, note, expected date and current state.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "title",
+                "author",
+                "quantity",
+                "note",
+                "expectedOn",
+                "stateNote"
+              ],
+              "filter": "this one special order, only if it belongs to the signed-in customer"
+            },
+            "links": [
+              "my-special-orders"
+            ]
+          },
+          {
+            "id": "order-timeline",
+            "title": "Progress",
+            "intent": "Customer follows the order through requested, ordered, arrived and collected, or cancelled.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "orderedAt",
+                "arrivedAt",
+                "collectedAt",
+                "cancelledAt",
+                "expectedOn"
+              ],
+              "filter": "this one special order"
+            }
+          },
+          {
+            "id": "cancel-order",
+            "title": "Cancel this order",
+            "intent": "While the order is requested or ordered, the customer can cancel it by giving a note.",
+            "actions": [
+              "specialOrderFlow.cancel"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "shelf",
+      "path": "/shelf/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit full name, email and phone; holds accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your contact details and sign-in settings",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "My details",
+            "intent": "Edit your full name, email and phone, then save.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in customer's own profile"
+            }
+          },
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change your password and email, set up two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sign-ins and sign out of any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "shelf-inbox",
+      "surface": "shelf",
+      "path": "/shelf/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Notifications such as a special order arriving, as tiles by category."
+    },
+    {
+      "id": "shop-desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Shop desk",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "about": "Staff queue: reservations still held to collect or release, and special orders by state waiting to be ordered, marked arrived or collected, each with its move button.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "reservations-to-collect",
+            "title": "Reservations held for collection",
+            "intent": "Staff see copies still held, collect them when the customer comes in, or cancel to release them.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "book.title",
+                "quantity",
+                "holdUntil",
+                "reservedAt"
+              ],
+              "filter": "reservations still in RESERVED state, soonest held-until first"
+            },
+            "actions": [
+              "reservationFlow.collect",
+              "reservationFlow.cancel"
+            ],
+            "links": [
+              "desk-reservation",
+              "desk-reservations"
+            ]
+          },
+          {
+            "id": "special-orders-to-order",
+            "title": "Special orders to place with a supplier",
+            "intent": "Staff place requested special orders with a supplier, or cancel with a note.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "title",
+                "author",
+                "quantity",
+                "note"
+              ],
+              "filter": "special orders in REQUESTED state, oldest first"
+            },
+            "actions": [
+              "specialOrderFlow.placeOrder",
+              "specialOrderFlow.cancel"
+            ],
+            "links": [
+              "desk-special-order",
+              "desk-special-orders"
+            ]
+          },
+          {
+            "id": "special-orders-on-order",
+            "title": "Special orders on order",
+            "intent": "Staff mark ordered special orders as arrived when the books come in, which notifies the customer.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "title",
+                "quantity",
+                "expectedOn",
+                "orderedAt"
+              ],
+              "filter": "special orders in ORDERED state, by expected date"
+            },
+            "actions": [
+              "specialOrderFlow.markArrived",
+              "specialOrderFlow.cancel"
+            ],
+            "links": [
+              "desk-special-order"
+            ]
+          },
+          {
+            "id": "special-orders-arrived",
+            "title": "Arrived, waiting for collection",
+            "intent": "Staff hand over arrived special orders and mark them collected.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "title",
+                "quantity",
+                "arrivedAt"
+              ],
+              "filter": "special orders in ARRIVED state, longest waiting first"
+            },
+            "actions": [
+              "specialOrderFlow.collect"
+            ],
+            "links": [
+              "desk-special-order",
+              "desk-special-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-overview",
+      "surface": "desk",
+      "path": "/desk/overview",
+      "title": "Shop overview",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Weekly takings set large, copies sold, low-stock titles (at or under reorder level) and supplier spend small beside it, one sales chart, then reservations to collect and special orders waiting.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "weekly-takings",
+            "title": "This week's takings",
+            "intent": "Manager reads the week's takings and copies sold at a glance, with supplier spend small beside them.",
+            "shows": {
+              "entity": "Sale",
+              "fields": [
+                "reference",
+                "soldAt",
+                "paymentMethod",
+                "total"
+              ],
+              "filter": "sales from the current week, newest first"
+            },
+            "links": [
+              "desk-sales",
+              "desk-reports"
+            ]
+          },
+          {
+            "id": "sales-chart",
+            "title": "Sales through the week",
+            "intent": "One chart of sales by day this week so the manager sees the shape of trade.",
+            "shows": {
+              "entity": "SaleLine",
+              "fields": [
+                "sale.soldAt",
+                "quantity",
+                "amount"
+              ],
+              "filter": "sale lines from the current week, grouped by day"
+            },
+            "links": [
+              "desk-reports"
+            ]
+          },
+          {
+            "id": "low-stock",
+            "title": "Low-stock titles",
+            "intent": "Manager sees books at or under their reorder level and heads to buy more.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "title",
+                "author",
+                "copiesInStock",
+                "reorderLevel",
+                "shelfLocation"
+              ],
+              "filter": "books where copies in stock are at or under reorder level, fewest copies first"
+            },
+            "links": [
+              "desk-book",
+              "desk-books",
+              "desk-purchase-new"
+            ]
+          },
+          {
+            "id": "supplier-spend",
+            "title": "Supplier spend",
+            "intent": "Manager keeps an eye on what has been spent with suppliers recently.",
+            "shows": {
+              "entity": "Purchase",
+              "fields": [
+                "reference",
+                "supplier.name",
+                "book.title",
+                "quantity",
+                "totalCost",
+                "orderedOn"
+              ],
+              "filter": "purchases from the current month, newest first"
+            },
+            "links": [
+              "desk-purchases",
+              "desk-suppliers"
+            ]
+          },
+          {
+            "id": "reservations-waiting",
+            "title": "Reservations to collect",
+            "intent": "Manager sees reservations still held and can open them.",
+            "shows": {
+              "entity": "Reservation",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "book.title",
+                "quantity",
+                "holdUntil"
+              ],
+              "filter": "reservations in RESERVED state, soonest held-until first"
+            },
+            "links": [
+              "desk-reservation",
+              "desk-reservations"
+            ]
+          },
+          {
+            "id": "special-orders-waiting",
+            "title": "Special orders waiting",
+            "intent": "Manager sees special orders still requested, ordered or arrived and not yet collected.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "title",
+                "quantity",
+                "expectedOn"
+              ],
+              "filter": "special orders in REQUESTED, ORDERED or ARRIVED state, oldest first"
+            },
+            "links": [
+              "desk-special-order",
+              "desk-special-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-books",
+      "surface": "desk",
+      "path": "/desk/books",
+      "title": "Books",
+      "roles": "STAFF|MANAGER",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Ruled grid of books: title, author, ISBN, category, price, copies in stock and shelf location; search, filter by category, low stock flagged.",
+      "lead": "Every title in the catalogue with copies on the shelf",
+      "empty": "No books yet. Add the first title to start the catalogue."
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/books/[id]",
+      "title": "Book",
+      "roles": "STAFF|MANAGER",
+      "kind": "record",
+      "entity": "Book",
+      "about": "Cover, blurb and details wide; narrow column with price, copies, reorder level, shelf; related reservations, purchases and sale lines.",
+      "lead": "A title, its stock and who has reserved it"
+    },
+    {
+      "id": "desk-book-new",
+      "surface": "desk",
+      "path": "/desk/books/new",
+      "title": "Add a book",
+      "roles": "STAFF|MANAGER",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Form for title, author, ISBN, category, price, copies, reorder level, shelf, cover and blurb; side note on what is needed.",
+      "lead": "Add a new title to the catalogue"
+    },
+    {
+      "id": "desk-book-edit",
+      "surface": "desk",
+      "path": "/desk/books/[id]/edit",
+      "title": "Edit book",
+      "roles": "STAFF|MANAGER",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Edit form for a book; stock cannot go below zero.",
+      "lead": "Correct a title's details or stock count"
+    },
+    {
+      "id": "desk-categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "STAFF|MANAGER",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Shelf categories in a sortable list; drag to order them (dragSort), with shelf area, description and book count, and edit or add.",
+      "lead": "Shelf sections, in the order they sit in the shop",
+      "empty": "No shelf sections yet. Add one such as Fiction.",
+      "custom": true,
+      "components": [
+        "dragSort"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "shelf-categories",
+            "title": "Shelf categories",
+            "intent": "Staff see the shop's categories in shelf order and drag them to reorder.",
+            "shows": {
+              "entity": "Category",
+              "fields": [
+                "name",
+                "shelfArea",
+                "description"
+              ],
+              "filter": "all categories, in their dragged shelf order"
+            },
+            "actions": [],
+            "links": [
+              "desk-category-new"
+            ]
+          },
+          {
+            "id": "empty-categories",
+            "title": "No categories yet",
+            "intent": "When there are no categories, prompt staff to add the first one.",
+            "links": [
+              "desk-category-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "Add a category",
+      "roles": "STAFF|MANAGER",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Form with name, shelf area and description.",
+      "lead": "Add a shelf section"
+    },
+    {
+      "id": "desk-reservations",
+      "surface": "desk",
+      "path": "/desk/reservations",
+      "title": "Reservations",
+      "roles": "STAFF|MANAGER",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "All reservations: reference, customer, book, copies, state, held-until; filter by state, search by reference or customer.",
+      "lead": "Copies held for customers to collect",
+      "empty": "Nothing is reserved right now."
+    },
+    {
+      "id": "desk-reservation",
+      "surface": "desk",
+      "path": "/desk/reservations/[id]",
+      "title": "Reservation",
+      "roles": "STAFF|MANAGER",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "Reservation details, customer and book, state timeline, with Mark collected and Cancel moves.",
+      "lead": "One held copy and what to do with it"
+    },
+    {
+      "id": "desk-special-orders",
+      "surface": "desk",
+      "path": "/desk/special-orders",
+      "title": "Special orders",
+      "roles": "STAFF|MANAGER",
+      "kind": "list",
+      "entity": "SpecialOrder",
+      "about": "Board with columns Requested, Ordered, Arrived, Collected; cards show customer, title and copies, with the move buttons (Order from supplier, Mark arrived, Mark collected, Cancel with note); arrival notifies the customer.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "special-orders-board",
+            "title": "Special orders board",
+            "intent": "Staff move customers' special orders across Requested, Ordered, Arrived and Collected columns using each card's buttons; marking arrived notifies the customer.",
+            "shows": {
+              "entity": "SpecialOrder",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "title",
+                "author",
+                "quantity",
+                "expectedOn"
+              ],
+              "filter": "all special orders grouped by state into Requested, Ordered, Arrived and Collected columns, oldest first; cancelled ones are left off the board"
+            },
+            "actions": [
+              "specialOrderFlow.placeOrder",
+              "specialOrderFlow.markArrived",
+              "specialOrderFlow.collect",
+              "specialOrderFlow.cancel"
+            ],
+            "links": [
+              "desk-special-order"
+            ]
+          },
+          {
+            "id": "empty-board",
+            "title": "Nothing on order",
+            "intent": "When there are no special orders, explain that customers request them and they will appear here.",
+            "links": [
+              "desk-customers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-special-order",
+      "surface": "desk",
+      "path": "/desk/special-orders/[id]",
+      "title": "Special order",
+      "roles": "STAFF|MANAGER",
+      "kind": "record",
+      "entity": "SpecialOrder",
+      "about": "Special order details, customer, note, expected date, state timeline and moves.",
+      "lead": "One special order and its next step"
+    },
+    {
+      "id": "desk-customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "STAFF|MANAGER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with name, email and phone; search by name or email.",
+      "lead": "Customer contact details",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "desk-customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "STAFF|MANAGER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "Contact details with their reservations, special orders and purchases.",
+      "lead": "A customer and everything they have held or ordered"
+    },
+    {
+      "id": "desk-sales",
+      "surface": "desk",
+      "path": "/desk/sales",
+      "title": "Sales",
+      "roles": "STAFF|MANAGER",
+      "kind": "list",
+      "entity": "Sale",
+      "about": "Sales with reference, date, customer, payment method and total; filter by payment, search by reference.",
+      "lead": "Till sales, newest first",
+      "empty": "No sales recorded yet. Ring up the first sale."
+    },
+    {
+      "id": "desk-sale",
+      "surface": "desk",
+      "path": "/desk/sales/[id]",
+      "title": "Sale",
+      "roles": "STAFF|MANAGER",
+      "kind": "record",
+      "entity": "Sale",
+      "about": "Sale details and total with its lines (book, copies, unit price, amount).",
+      "lead": "One till sale with its lines"
+    },
+    {
+      "id": "desk-sale-new",
+      "surface": "desk",
+      "path": "/desk/sales/new",
+      "title": "Record a sale",
+      "roles": "STAFF|MANAGER",
+      "kind": "form",
+      "entity": "Sale",
+      "about": "Form for date, optional customer and payment method; lines are added after.",
+      "lead": "Record a till sale, then add its lines"
+    },
+    {
+      "id": "desk-sale-lines",
+      "surface": "desk",
+      "path": "/desk/sale-lines",
+      "title": "Sale lines",
+      "roles": "STAFF|MANAGER",
+      "kind": "list",
+      "entity": "SaleLine",
+      "about": "Lines with sale, book, copies, unit price and amount; search by book.",
+      "lead": "Every title sold, line by line",
+      "empty": "No sale lines yet."
+    },
+    {
+      "id": "desk-sale-line-new",
+      "surface": "desk",
+      "path": "/desk/sale-lines/new",
+      "title": "Add a sale line",
+      "roles": "STAFF|MANAGER",
+      "kind": "form",
+      "entity": "SaleLine",
+      "about": "Form choosing sale, book, copies and unit price; the amount is worked out.",
+      "lead": "Add a title to a sale"
+    },
+    {
+      "id": "desk-suppliers",
+      "surface": "desk",
+      "path": "/desk/suppliers",
+      "title": "Suppliers",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Supplier",
+      "about": "Suppliers with contact, email, phone, payment terms and lead time; search by name.",
+      "lead": "Wholesalers and publishers we buy from",
+      "empty": "No suppliers yet. Add the first one."
+    },
+    {
+      "id": "desk-supplier",
+      "surface": "desk",
+      "path": "/desk/suppliers/[id]",
+      "title": "Supplier",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Supplier",
+      "about": "Contact and terms with the list of purchases from this supplier.",
+      "lead": "A supplier, its terms and what we bought"
+    },
+    {
+      "id": "desk-supplier-new",
+      "surface": "desk",
+      "path": "/desk/suppliers/new",
+      "title": "Add a supplier",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Supplier",
+      "about": "Form with name, contact, email, phone, terms and lead time.",
+      "lead": "Add a supplier"
+    },
+    {
+      "id": "desk-purchases",
+      "surface": "desk",
+      "path": "/desk/purchases",
+      "title": "Purchases",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "Purchase",
+      "about": "Purchases with reference, supplier, book, copies, unit cost, total and date; filter by supplier.",
+      "lead": "Copies bought from suppliers",
+      "empty": "No purchases yet. Record the first buy."
+    },
+    {
+      "id": "desk-purchase",
+      "surface": "desk",
+      "path": "/desk/purchases/[id]",
+      "title": "Purchase",
+      "roles": "MANAGER",
+      "kind": "record",
+      "entity": "Purchase",
+      "about": "Purchase details with supplier, book, copies, cost and total.",
+      "lead": "One purchase from a supplier"
+    },
+    {
+      "id": "desk-purchase-new",
+      "surface": "desk",
+      "path": "/desk/purchases/new",
+      "title": "Record a purchase",
+      "roles": "MANAGER",
+      "kind": "form",
+      "entity": "Purchase",
+      "about": "Form with supplier, book, copies, unit cost and date.",
+      "lead": "Record copies bought from a supplier"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "roles": "MANAGER",
+      "kind": "dashboard",
+      "about": "Sales by week (total sales and copies sold, best-selling titles) and supplier spend per supplier with low-stock titles to reorder.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "sales-by-week",
+            "title": "Sales by week",
+            "intent": "The manager reads total sales per week to see how the shop is trading.",
+            "shows": {
+              "entity": "Sale",
+              "fields": [
+                "reference",
+                "soldAt",
+                "paymentMethod",
+                "total"
+              ],
+              "filter": "sales grouped by week, most recent weeks first"
+            },
+            "links": [
+              "desk-sales",
+              "desk-sale"
+            ]
+          },
+          {
+            "id": "best-sellers",
+            "title": "Best-selling titles",
+            "intent": "The manager sees which titles sold the most copies and how many.",
+            "shows": {
+              "entity": "SaleLine",
+              "fields": [
+                "book.title",
+                "book.author",
+                "quantity",
+                "amount"
+              ],
+              "filter": "lines summed per book, most copies sold first, top 10"
+            },
+            "links": [
+              "desk-book",
+              "desk-sale-lines"
+            ]
+          },
+          {
+            "id": "supplier-spend",
+            "title": "Supplier spend",
+            "intent": "The manager compares what has been spent with each supplier.",
+            "shows": {
+              "entity": "Purchase",
+              "fields": [
+                "supplier.name",
+                "reference",
+                "book.title",
+                "quantity",
+                "totalCost",
+                "orderedOn"
+              ],
+              "filter": "purchases totalled per supplier, highest spend first"
+            },
+            "links": [
+              "desk-purchases",
+              "desk-supplier"
+            ]
+          },
+          {
+            "id": "low-stock-reorder",
+            "title": "Low-stock titles to reorder",
+            "intent": "The manager spots titles at or under reorder level and starts a purchase for them.",
+            "shows": {
+              "entity": "Book",
+              "fields": [
+                "title",
+                "author",
+                "copiesInStock",
+                "reorderLevel",
+                "shelfLocation"
+              ],
+              "filter": "books with copies in stock at or under reorder level, fewest copies first"
+            },
+            "links": [
+              "desk-purchase-new",
+              "desk-book"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "People page holding userAdmin: accounts, invite staff, and manage sign-ins.",
+      "lead": "Accounts and invitations for staff and the shop",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The manager reviews everyone with an account and manages their access and sign-ins."
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite staff",
+            "intent": "The manager invites a new staff member by email so they can sign in."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your details",
+      "roles": "STAFF|MANAGER",
+      "kind": "settings",
+      "about": "Holds accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your sign-in and security settings",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change your password, email and two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sign-ins and sign out of any you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "STAFF|MANAGER",
+      "kind": "inbox",
+      "about": "Notifications such as a customer reserving a copy."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "our-books"
+    },
+    "shelf": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/shelf",
+      "home": "browse-books",
+      "menu": "shelf"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "STAFF|MANAGER",
+      "basePath": "/desk",
+      "home": "shop-desk",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "CUSTOMER",
+      "page": "shelf-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join the shop",
+          "page": "join",
+          "icon": "BookPlus"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Notifications",
+            "page": "shelf-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "STAFF": [
+          {
+            "label": "Your desk settings",
+            "page": "desk-profile",
+            "icon": "Settings2"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Bookshelf Keeper",
+    "about": "Every copy kept, held and found. — the team at the shop",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "Our books",
+            "page": "our-books"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "shelf": [
+      {
+        "label": "Your shelf",
+        "items": [
+          {
+            "label": "Browse books",
+            "page": "browse-books",
+            "icon": "Library"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Reservations",
+            "page": "my-reservations",
+            "icon": "BookMarked",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "RESERVED"
+              ]
+            }
+          },
+          {
+            "label": "Special orders",
+            "page": "my-special-orders",
+            "icon": "BookPlus",
+            "badge": {
+              "entity": "SpecialOrder",
+              "states": [
+                "ARRIVED"
+              ]
+            }
+          },
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Shop desk",
+            "page": "shop-desk",
+            "icon": "Store",
+            "roles": "STAFF"
+          },
+          {
+            "label": "Shop overview",
+            "page": "manager-overview",
+            "icon": "ChartLine",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Books",
+            "page": "desk-books",
+            "icon": "Book"
+          },
+          {
+            "label": "Categories",
+            "page": "desk-categories",
+            "icon": "LibraryBig"
+          }
+        ]
+      },
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Reservations",
+            "page": "desk-reservations",
+            "icon": "BookMarked",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "RESERVED"
+              ]
+            }
+          },
+          {
+            "label": "Special orders",
+            "page": "desk-special-orders",
+            "icon": "Truck",
+            "badge": {
+              "entity": "SpecialOrder",
+              "states": [
+                "REQUESTED",
+                "ARRIVED"
+              ]
+            }
+          },
+          {
+            "label": "Customers",
+            "page": "desk-customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Sales",
+            "page": "desk-sales",
+            "icon": "Receipt"
+          }
+        ]
+      },
+      {
+        "label": "Suppliers",
+        "items": [
+          {
+            "label": "Suppliers",
+            "page": "desk-suppliers",
+            "icon": "Warehouse",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "Purchases",
+            "page": "desk-purchases",
+            "icon": "ShoppingBasket",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "Reports",
+            "page": "desk-reports",
+            "icon": "ChartColumn",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "Users",
+            "roles": "MANAGER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "LibraryBig"
+      },
+      "Book": {
+        "name": "Book",
+        "plural": "Books",
+        "icon": "Book"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Reservation": {
+        "name": "Reservation",
+        "plural": "Reservations",
+        "icon": "BookMarked"
+      },
+      "SpecialOrder": {
+        "name": "Special order",
+        "plural": "Special orders",
+        "icon": "Truck"
+      },
+      "Sale": {
+        "name": "Sale",
+        "plural": "Sales",
+        "icon": "Receipt"
+      },
+      "SaleLine": {
+        "name": "Sale line",
+        "plural": "Sale lines",
+        "icon": "ListOrdered"
+      },
+      "Supplier": {
+        "name": "Supplier",
+        "plural": "Suppliers",
+        "icon": "Warehouse"
+      },
+      "Purchase": {
+        "name": "Purchase",
+        "plural": "Purchases",
+        "icon": "ShoppingBasket"
+      }
+    },
+    "states": {
+      "reservationFlow": {
+        "RESERVED": {
+          "text": "Held",
+          "tone": "info",
+          "customerText": "Held for you",
+          "icon": "BookMarked"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        },
+        "EXPIRED": {
+          "text": "Released",
+          "tone": "warning",
+          "icon": "Hourglass"
+        }
+      },
+      "specialOrderFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "icon": "Inbox"
+        },
+        "ORDERED": {
+          "text": "Ordered",
+          "tone": "primary",
+          "icon": "Truck"
+        },
+        "ARRIVED": {
+          "text": "Arrived",
+          "tone": "success",
+          "customerText": "Ready to collect",
+          "icon": "PackageOpen"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Sale.paymentMethod": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        }
+      }
+    },
+    "fields": {
+      "Book.copiesInStock": "Copies in stock",
+      "Book.isbn": "ISBN",
+      "Reservation.holdUntil": "Held until",
+      "Reservation.holdDays": "Days held"
+    },
+    "formats": {
+      "Book.cover": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Book.price": {}
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "STAFF": "shop-desk",
+      "MANAGER": "manager-overview",
+      "CUSTOMER": "browse-books"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "Category": {
+      "api": {
+        "list": "STAFF|MANAGER",
+        "detail": "STAFF|MANAGER",
+        "create": "STAFF|MANAGER",
+        "update": "STAFF|MANAGER",
+        "delete": "STAFF|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "shelfArea",
+          "description"
+        ],
+        "form": [
+          "name",
+          "shelfArea",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "books": [
+            "title",
+            "author",
+            "copiesInStock"
+          ]
+        }
+      }
+    },
+    "Book": {
+      "api": {
+        "list": "STAFF|MANAGER|CUSTOMER",
+        "detail": "STAFF|MANAGER|CUSTOMER",
+        "create": "STAFF|MANAGER",
+        "update": "STAFF|MANAGER",
+        "delete": "STAFF|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "cover",
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "price",
+          "copiesInStock",
+          "shelfLocation"
+        ],
+        "form": [
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "price",
+          "copiesInStock",
+          "reorderLevel",
+          "shelfLocation",
+          "cover",
+          "blurb"
+        ],
+        "search": [
+          "title",
+          "author",
+          "isbn"
+        ],
+        "public": [
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "price",
+          "copiesInStock",
+          "cover",
+          "blurb"
+        ],
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "reservations": [
+            "reference",
+            "customer",
+            "quantity",
+            "state"
+          ],
+          "purchases": [
+            "reference",
+            "supplier",
+            "quantity",
+            "orderedOn"
+          ],
+          "saleLines": [
+            "sale",
+            "quantity",
+            "amount"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "STAFF|MANAGER|CUSTOMER",
+        "detail": "STAFF|MANAGER|CUSTOMER",
+        "create": "STAFF|MANAGER",
+        "update": "STAFF|MANAGER|CUSTOMER",
+        "delete": "STAFF|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "reservations": [
+            "reference",
+            "book",
+            "quantity",
+            "state"
+          ],
+          "specialOrders": [
+            "reference",
+            "title",
+            "quantity",
+            "state"
+          ],
+          "purchases": [
+            "reference",
+            "soldAt",
+            "total"
+          ]
+        }
+      }
+    },
+    "Reservation": {
+      "api": {
+        "list": "STAFF|MANAGER|CUSTOMER",
+        "detail": "STAFF|MANAGER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "book",
+          "quantity",
+          "state",
+          "holdUntil"
+        ],
+        "form": [
+          "book",
+          "quantity"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "reservedAt"
+      }
+    },
+    "SpecialOrder": {
+      "api": {
+        "list": "STAFF|MANAGER|CUSTOMER",
+        "detail": "STAFF|MANAGER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "title",
+          "author",
+          "quantity",
+          "expectedOn",
+          "state"
+        ],
+        "form": [
+          "title",
+          "author",
+          "quantity",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "title",
+          "author"
+        ]
+      }
+    },
+    "Sale": {
+      "api": {
+        "list": "STAFF|MANAGER|CUSTOMER",
+        "detail": "STAFF|MANAGER|CUSTOMER",
+        "create": "STAFF|MANAGER",
+        "update": "STAFF|MANAGER",
+        "delete": "STAFF|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "soldAt",
+          "customer",
+          "paymentMethod",
+          "total"
+        ],
+        "form": [
+          "soldAt",
+          "customer",
+          "paymentMethod"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "soldAt",
+        "filters": {
+          "paymentMethodFilter": {
+            "field": "paymentMethod",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "book",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ]
+        }
+      }
+    },
+    "SaleLine": {
+      "api": {
+        "list": "STAFF|MANAGER",
+        "detail": "STAFF|MANAGER",
+        "create": "STAFF|MANAGER",
+        "update": "STAFF|MANAGER",
+        "delete": "STAFF|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "sale",
+          "book",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "form": [
+          "sale",
+          "book",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": []
+      }
+    },
+    "Supplier": {
+      "api": {
+        "list": "STAFF|MANAGER",
+        "detail": "STAFF|MANAGER",
+        "create": "STAFF|MANAGER",
+        "update": "STAFF|MANAGER",
+        "delete": "STAFF|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "contactName",
+          "email",
+          "phone",
+          "paymentTerms",
+          "leadTimeDays"
+        ],
+        "form": [
+          "name",
+          "contactName",
+          "email",
+          "phone",
+          "paymentTerms",
+          "leadTimeDays"
+        ],
+        "search": [
+          "name",
+          "contactName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "purchases": [
+            "reference",
+            "book",
+            "quantity",
+            "totalCost",
+            "orderedOn"
+          ]
+        }
+      }
+    },
+    "Purchase": {
+      "api": {
+        "list": "STAFF|MANAGER",
+        "detail": "STAFF|MANAGER",
+        "create": "STAFF|MANAGER",
+        "update": "STAFF|MANAGER",
+        "delete": "STAFF|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "supplier",
+          "book",
+          "quantity",
+          "unitCost",
+          "totalCost",
+          "orderedOn"
+        ],
+        "form": [
+          "supplier",
+          "book",
+          "quantity",
+          "unitCost",
+          "orderedOn"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "orderedOn",
+        "filters": {}
+      }
+    }
+  },
+  "lead": {
+    "page": "browse-books",
+    "because": "because customers start by finding a book to reserve"
+  }
+}

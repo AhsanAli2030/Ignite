@@ -21,6 +21,11 @@ import path from 'node:path';
 export const FAILED = 3;
 /** The writing has stopped this long: the API is started again (ms). */
 const SETTLE_MS = 700;
+/**
+ * After its Prisma client changed, this long (ms): the generator makes the client first and writes the API's sources after it (app:gen's
+ * clientFirst), so the two are one start, not a start on the old sources and another as they land.
+ */
+const SETTLE_CLIENT_MS = 2500;
 
 /** The API's own source files and a fingerprint of each (what a change is measured against). */
 function sources(dir: string, into = new Map<string, string>()): Map<string, string> {
@@ -88,9 +93,12 @@ function main() {
   });
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** When the writing will have stopped long enough (ms): SETTLE_MS after the last change, SETTLE_CLIENT_MS after the client's last. */
+  let due = 0;
   let restarting = false;
   const restart = async () => {
     timer = null;
+    due = 0;
     if (restarting) { timer = setTimeout(() => void restart(), SETTLE_MS); return; }
     const now = sources(src);
     const changed = [...now].filter(([f, h]) => seen.get(f) !== h).length + [...seen.keys()].filter((f) => !now.has(f)).length;
@@ -104,8 +112,10 @@ function main() {
   };
   watch(src, { recursive: true }, (_e, name) => {
     if (!name || !String(name).endsWith('.ts')) return;
+    const now = Date.now();
+    due = Math.max(due, now + (/(^|[\\/])generated[\\/]/.test(String(name)) ? SETTLE_CLIENT_MS : SETTLE_MS));
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => void restart(), SETTLE_MS);
+    timer = setTimeout(() => void restart(), due - now);
   });
 
   const quit = () => {

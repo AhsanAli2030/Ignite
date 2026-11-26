@@ -8,6 +8,11 @@
  * `max` are drawn (the ones shown first keep their place), the rest counted in a "+N" chip. A member that leaves the crew goes as `exitOf` says
  * (lib/studio/theater/crew.ts `crewExit`): it cheers and shrinks away, looks concerned and fades, or just fades. Nothing here takes the pointer or is
  * read out: the list of who is at work, for a reader, is the page's own.
+ * The burst (2026-11-26 film plan §A.3): the ones that come in while `from` is given fly out of it as a wave, after a wind-up (the first wave's longer),
+ * the nearest first, 110 ms apart and a little sooner each (flight.ts `launches`), one stagger for the drawing and the page (`onFly`, so the person's
+ * character winds up, throws each one and is delighted after the last); each one's words come in as it lands (60 ms apart at least, rising 4 px), and
+ * the page is told (`onLand`: the page it stands on gives under it, and says what it is now). Where 3D can't be drawn, Kiln's Cinder flies the same
+ * curve (flight.ts), a soft trail behind it, a ring at its feet as it lands.
  *
  * Its box is what is seen, not what scrolls: put it in a positioned box that holds the board's scroller (it covers that box), so the canvas is as large
  * as what is seen and never as long as the board. It may cover more than the board (the whole Pages Studio, so the crew can fly out of the person's
@@ -21,6 +26,7 @@ import { useCharacter } from '@/lib/studio/character';
 import type { CrewMember, CrewMood } from '@/lib/studio/theater/crew';
 import { cn } from '@/lib/utils';
 import type { Crew, CrewExit, CrewPlace, CrewTarget } from './crew';
+import { LAST_GAP, flightAt, flightPeak, flightTime, landingSpeed, launches } from './flight';
 import './crew.css';
 
 export type CrewLayerProps = {
@@ -43,6 +49,13 @@ export type CrewLayerProps = {
   from?: (() => { x: number; y: number } | null) | null;
   /** Which of the ones coming in fly out of `from` (all of them when not given). */
   flies?: (member: CrewMember) => boolean;
+  /**
+   * A wave sets off from `from`: when its wind-up began (`performance.now()` ms; null for ones that join a wave already setting off), when each one sets off,
+   * in order, and whether it is the first wave this layer has seen (the burst). The page's own character winds up, throws each one, and is delighted after.
+   */
+  onFly?: (wave: { wind: number | null; offs: number[]; first: boolean }) => void;
+  /** A member is in its place: landed from its flight or its hop, or come in where it is not seen fly. */
+  onLand?: (member: CrewMember) => void;
   /** The board's box (viewport px) where the layer covers more than the board: the crew is drawn only inside it (but while one flies in). */
   clip?: () => DOMRect | null;
   className?: string;
@@ -55,19 +68,33 @@ type Drawn = 'loading' | '3d' | 'flat';
  */
 type Shown = {
   m: CrewMember; since: number; mood: CrewMood; leaving: CrewExit | null; at: { x: number; y: number } | null; lift: number; timer?: ReturnType<typeof setTimeout>;
-  /** Where it flies in from (layer px), when it came in with the burst; when it sets off (performance ms: one after another). */
+  /** Where it flies in from (layer px), when it came in with a wave; when it sets off (performance ms: one after another). */
   from?: { x: number; y: number }; off?: number;
+  /** The place it is in (null: on its way to its first), and from when its words may come in (performance ms). */
+  landedOn: string | null; tagAt: number;
 };
 type Tag = { id: string; kind: CrewMember['kind']; label: string; leaving: CrewExit | null };
-/** A Cinder where 3D can't be drawn: where it is, the place it stands on, its hop to another place, the mood it shows. */
-type Flat = { x: number; y: number; place: string; hop: { fx: number; fy: number; t0: number; dur: number; peak: number } | null; mood: string };
+/**
+ * A Cinder where 3D can't be drawn: where it is, the place it stands on, its flight or hop (flight.ts's curve: from where, when it sets off, how long, how high,
+ * whether it grows from a spark), the mood it shows, and where it was while it flew (its trail).
+ */
+type Flat = {
+  x: number; y: number; place: string; mood: string;
+  hop: { fx: number; fy: number; t0: number; dur: number; peak: number; grow: boolean } | null;
+  trail: { x: number; y: number; t: number }[];
+};
 
 /** How long a member shows the mood it arrives in (a fixer's concern) before its own. */
 const ARRIVING_MS = 1600;
 /** The words' height and the gap under them, px; a Cinder's size where 3D can't be drawn (Kiln's portrait at scale 2). */
 const TAG_H = 22, TAG_GAP = 6, FLAT_W = 48, FLAT_H = 38;
-/** Where 3D can't be drawn: a Cinder's hop to another place (ms), how long it shows its going before it fades (ms), and the fade. */
-const FLAT_HOP = 360, FLAT_FLY = 820, FLY_STAGGER = 60, FLY_MS = 1500, FLY_TAG_MS = 1050, FLAT_WAIT: Record<CrewExit, number> = { done: 700, failed: 1100, gone: 0 }, FLAT_FADE = 420;
+/**
+ * A wave: the wind-up before its first sets off (ms: the first wave's, the burst, and a later one's), a newcomer this soon after a launch joins that wave,
+ * the longest flight (ms: the layer is not clipped to the board while one is in the air), and the words of members that land together, this far apart.
+ */
+const WIND_FIRST = 460, WIND_NEXT = 260, WAVE_GAP = 700, FLY_MS = 1300, TAG_STEP = 60;
+/** Where 3D can't be drawn: how long a Cinder shows its going before it fades (ms), and the fade; its trail's lights and how long each lasts (ms). */
+const FLAT_WAIT: Record<CrewExit, number> = { done: 700, failed: 1100, gone: 0 }, FLAT_FADE = 420, FLAT_TRAIL = 3, FLAT_TRAIL_MS = 240;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const hashOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -82,7 +109,7 @@ const sigOf = (crew: readonly CrewMember[]) => crew.map((m) => `${m.id}|${m.on}|
 export const crewAnchor = (root: () => ParentNode | null, attr = 'data-crew-anchor') => (m: CrewMember): DOMRect | null =>
   root()?.querySelector(`[${attr}="${CSS.escape(m.on)}"]`)?.getBoundingClientRect() ?? null;
 
-export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = false, from = null, flies, clip, className }: CrewLayerProps) {
+export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = false, from = null, flies, onFly, onLand, clip, className }: CrewLayerProps) {
   const character = useCharacter();
   const { resolvedTheme } = useTheme();
   const want3d = !flat && character !== 'cinder';
@@ -94,13 +121,24 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
   const renderer = useRef<Crew | null>(null);
   const shown = useRef(new Map<string, Shown>());
   const tagEls = useRef(new Map<string, HTMLElement>()), flatEls = useRef(new Map<string, HTMLElement>()), flatAt = useRef(new Map<string, Flat>());
+  const trailEls = useRef(new Map<string, HTMLElement>());
   // what a frame reads: the props as they are now, and how the crew is drawn
-  const props = useRef({ crew, anchorOf, max, size, exitOf, from, flies, clip });
+  const props = useRef({ crew, anchorOf, max, size, exitOf, from, flies, clip, onFly, onLand });
   const mode = useRef<Drawn>(drawn);
-  useLayoutEffect(() => { props.current = { crew, anchorOf, max, size, exitOf, from, flies, clip }; mode.current = drawn; });
+  useLayoutEffect(() => { props.current = { crew, anchorOf, max, size, exitOf, from, flies, clip, onFly, onLand }; mode.current = drawn; });
   /** Until when one flies in (performance ms): the layer is not clipped to the board until then. */
   const flying = useRef(0);
+  /** A wave: whether one has set off yet (the first is the burst), and when its last one sets off (performance ms); when the last words came in. */
+  const waved = useRef(false), lastOff = useRef(Number.NEGATIVE_INFINITY), lastTag = useRef(0);
   const sync = useRef<() => void>(() => {});
+
+  /** A member is in its place (its first: its words may come in, a moment after the one before; another: it hopped there), and the page is told. */
+  const land = useCallback((s: Shown) => {
+    if (s.landedOn === s.m.on) return;
+    if (s.landedOn === null) s.tagAt = lastTag.current = Math.max(performance.now(), lastTag.current + TAG_STEP);
+    s.landedOn = s.m.on;
+    props.current.onLand?.(s.m);
+  }, []);
 
   /** The words drawn (React's): only when who is on the board, or what one says, changed. */
   const publish = useCallback(() => {
@@ -145,7 +183,7 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
         const x = clamp(left + r.width * f, left + px * .45, left + Math.max(px * .45, r.width - px * .45));
         s.at = { x, y: top };
         s.lift = n > 1 && i % 2 === 1 ? TAG_H + 4 : 0;   // two on one tile: the second's words a line higher, so they never cover each other
-        out.push({ id: s.m.id, x, y: top, size: px, mood: s.mood, place: on, dir: n === 1 ? (hashOf(s.m.id) & 1 ? 1 : -1) : f < .5 ? 1 : -1, ...(s.from ? { from: s.from } : {}) });
+        out.push({ id: s.m.id, x, y: top, size: px, mood: s.mood, place: on, dir: n === 1 ? (hashOf(s.m.id) & 1 ? 1 : -1) : f < .5 ? 1 : -1, ...(s.from ? { from: s.from, off: s.off } : {}) });
       });
     }
     const left = all.length - onBoard, c = chip.current;
@@ -176,6 +214,7 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
       const s = shown.current.get(m.id);
       if (!s) continue;
       s.m = m;
+      if (mode.current === 'loading') land(s);   // (to another place where nothing is drawn moving yet: it is there at once)
       if (s.leaving) {   // back before it was gone: it stays
         s.leaving = null;
         if (s.timer) clearTimeout(s.timer);
@@ -185,24 +224,38 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
       }
     }
     let room = cap - [...shown.current.values()].filter((s) => !s.leaving).length;
-    if (room > 0) {
+    const fresh = all.filter((m) => !shown.current.has(m.id));
+    if (fresh.length) {
       const L = layer.current?.getBoundingClientRect();
       const C = props.current.clip?.() ?? L;
       const seen = (m: CrewMember) => { const r = C ? at(m) : null; return !!r && !!C && r.right > C.left && r.left < C.right && r.bottom > C.top && r.top < C.bottom; };
-      const fresh = all.filter((m) => !shown.current.has(m.id));
-      // the burst: the ones coming in now fly out of the person's character, one after another
+      // the ones coming in now fly out of the person's character (`from`), as a wave; where nothing can be drawn moving yet, they are simply there
       const p = props.current.from?.() ?? null;
-      let k = 0;
+      const moving = !reduced() && mode.current !== 'loading';
+      const flyers: Shown[] = [];
       for (const m of [...fresh.filter(seen), ...fresh.filter((m) => !seen(m))]) {
-        if (room-- <= 0) break;
-        const fly = p && L && !reduced() && (props.current.flies?.(m) ?? true) ? { from: { x: p.x - L.left, y: p.y - L.top }, off: t + k++ * FLY_STAGGER } : {};
-        shown.current.set(m.id, { m, since: t, mood: m.arriving ?? m.mood, leaving: null, at: null, lift: 0, ...fly });
+        if (room-- <= 0) { props.current.onLand?.(m); continue; }   // (not drawn: in at once)
+        const s: Shown = { m, since: t, mood: m.arriving ?? m.mood, leaving: null, at: null, lift: 0, landedOn: null, tagAt: Number.POSITIVE_INFINITY };
+        shown.current.set(m.id, s);
+        if (p && L && moving && (props.current.flies?.(m) ?? true)) { s.from = { x: p.x - L.left, y: p.y - L.top }; flyers.push(s); }
+        else if (!moving) land(s);
       }
-      if (k) flying.current = Math.max(flying.current, t + k * FLY_STAGGER + FLY_MS);
+      // the wave: the nearest first, one after another after its wind-up (the burst's the longer); one coming in as a wave sets off joins it, after its last
+      if (flyers.length && p) {
+        const d = (s: Shown) => { const r = at(s.m); return r ? Math.hypot(r.left + r.width / 2 - p.x, r.top - p.y) : Number.POSITIVE_INFINITY; };
+        flyers.sort((a, b) => d(a) - d(b));
+        const joining = t < lastOff.current + WAVE_GAP, first = !waved.current;
+        waved.current = true;
+        const offs = launches(joining ? Math.max(t, lastOff.current + LAST_GAP) : t + (first ? WIND_FIRST : WIND_NEXT), flyers.length);
+        flyers.forEach((s, i) => { s.off = offs[i]; });
+        lastOff.current = offs[offs.length - 1];
+        flying.current = Math.max(flying.current, lastOff.current + FLY_MS);
+        props.current.onFly?.({ wind: joining ? null : t, offs, first });
+      }
     }
     if (mode.current === '3d') renderer.current?.setTargets(targets());
     publish();
-  }, [publish, goFlat, targets]);
+  }, [publish, goFlat, targets, land]);
   const sig = sigOf(crew);
   useLayoutEffect(() => { sync.current = resync; resync(); }, [sig, max, resync]);
 
@@ -215,10 +268,11 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
       if (s.leaving && !p) { shown.current.delete(id); over = true; continue; }
       if (!el) continue;
       if (!s.leaving && el.dataset.mood !== s.mood) el.dataset.mood = s.mood;
-      // (not drawn, or still flying in: its words come once it has landed)
-      if (!p || !p.drawn || (s.off !== undefined && now < s.off + FLY_TAG_MS)) { if (el.style.opacity !== '0') el.style.opacity = '0'; continue; }
+      // (not drawn, or not landed yet: its words come once it has, rising a little as they fade in)
+      if (!p || !p.drawn || s.landedOn === null || now < s.tagAt) { if (el.style.opacity !== '0') el.style.opacity = '0'; if (s.landedOn === null) delete el.dataset.in; continue; }
       el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${(p.top - TAG_GAP - s.lift).toFixed(1)}px, 0) translate(-50%, -100%)`;
       el.style.opacity = p.alpha.toFixed(3);
+      if (el.dataset.in === undefined) el.dataset.in = '';
     }
     if (over) sync.current();
   }, []);
@@ -236,6 +290,8 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
           lost: () => { made?.dispose(); made = null; renderer.current = null; setGl('lost'); },
           frame: () => made?.setTargets(targets()),
           drawn: place,
+          // (landed where it stands now: one that moved on since lands again there)
+          landed: (id, at) => { const s = shown.current.get(id); if (s && !s.leaving && (at ?? '') === s.m.on) land(s); },
         });
       } catch { setGl('lost'); return; }
       (host as HTMLElement & { crew?: Crew }).crew = made;   // what each one is doing, for a test to ask (the layer says nothing else of it)
@@ -245,7 +301,7 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
     }, () => { if (!off) setGl('lost'); });
     const host = layer.current;
     return () => { off = true; made?.dispose(); made = null; renderer.current = null; if (host) delete (host as HTMLElement & { crew?: Crew }).crew; };
-  }, [want3d, character, targets, place]);
+  }, [want3d, character, targets, place, land]);
   useEffect(() => { renderer.current?.setLight(resolvedTheme === 'light'); }, [resolvedTheme, drawn]);
   // drawn as Cinder from now on (3D lost): the ones that were going go as Cinder
   useEffect(() => { if (drawn === 'flat') for (const s of shown.current.values()) if (s.leaving) goFlat(s); }, [drawn, goFlat]);
@@ -261,26 +317,54 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
       for (const g of list) {
         let f = flatAt.current.get(g.id);
         const s = shown.current.get(g.id);
+        const el = flatEls.current.get(g.id);
         if (!f) {
-          // the burst: out of the person's character along a high arc (when its turn to set off comes), else it drops onto its place
-          const fly = g.from && !rm && s?.off !== undefined;
-          flatAt.current.set(g.id, f = { x: fly ? g.from!.x : g.x, y: fly ? g.from!.y : g.y, place: g.place ?? '', mood: '',
-            hop: fly ? { fx: g.from!.x, fy: g.from!.y, t0: s!.off!, dur: FLAT_FLY, peak: clamp(Math.min(70 + Math.hypot(g.x - g.from!.x, g.y - g.from!.y) * .24, Math.min(g.from!.y, g.y) - FLAT_H - 6), 14, 240) } : null });
-          if (fly) { const el = flatEls.current.get(g.id); el?.setAttribute('data-fly', ''); }
+          // a wave: out of the person's character along the crew's curve when its turn to set off comes (flight.ts), else it drops onto its place
+          const fly = !!g.from && !rm && s?.off !== undefined && !g.hidden;
+          const d = fly ? Math.hypot(g.x - g.from!.x, g.y - g.from!.y) : 0;
+          flatAt.current.set(g.id, f = { x: fly ? g.from!.x : g.x, y: fly ? g.from!.y : g.y, place: g.place ?? '', mood: '', trail: [],
+            hop: fly ? { fx: g.from!.x, fy: g.from!.y, t0: s!.off!, dur: flightTime(d) * 1000, peak: flightPeak(d, Math.min(g.from!.y, g.y) - FLAT_H - 6), grow: true } : null });
+          if (fly) el?.setAttribute('data-fly', '');
+          else if (s) land(s);
         }
-        if ((g.place ?? '') !== f.place && !g.hidden && !rm) { const d = Math.hypot(g.x - f.x, g.y - f.y); f.hop = { fx: f.x, fy: f.y, t0: t, dur: FLAT_HOP, peak: Math.min(70, 22 + d * .14) }; }
-        f.place = g.place ?? '';
-        let x = g.x, y = g.y;
-        if (f.hop) {   // a hop to another place, from where it was (the place itself followed as it moves)
-          const u = clamp((t - f.hop.t0) / f.hop.dur, 0, 1), e = u * u * (3 - 2 * u);
-          x = f.hop.fx + (g.x - f.hop.fx) * e; y = f.hop.fy + (g.y - f.hop.fy) * e - Math.sin(Math.PI * u) * f.hop.peak;
-          if (u >= 1) f.hop = null;
+        if ((g.place ?? '') !== f.place) {
+          // another place: it hops there on the same curve (reduced motion, or out of sight: it is simply there)
+          if (!g.hidden && !rm && !f.hop) { const d = Math.hypot(g.x - f.x, g.y - f.y); f.hop = { fx: f.x, fy: f.y, t0: t, dur: flightTime(d, true) * 1000, peak: flightPeak(d, Math.min(f.y, g.y) - FLAT_H - 6, true), grow: false }; }
+          else if (!f.hop && s) { f.place = g.place ?? ''; land(s); }
         }
+        if (!f.hop) f.place = g.place ?? '';
+        let x = g.x, y = g.y, grow = 1, lean = 0, waiting = false;
+        if (f.hop) {   // its flight, or a hop to another place, from where it was (the place itself followed as it moves)
+          const h = f.hop, u = clamp((t - h.t0) / h.dur, 0, 1), F = flightAt(u, h.peak, h.grow);
+          waiting = t < h.t0;
+          x = h.fx + (g.x - h.fx) * F.k; y = h.fy + (g.y - h.fy) * F.k - F.air; grow = F.grow;
+          lean = clamp(((g.x - h.fx) * F.dk) / (h.dur / 1000) / 70, -14, 14);
+          if (!waiting && (!f.trail.length || t - f.trail[f.trail.length - 1].t >= 24)) f.trail.push({ x, y: y - FLAT_H * .5 * grow, t });
+          if (u >= 1) {
+            f.hop = null; f.place = g.place ?? '';
+            // it lands: its mark squashes as hard as it came down, a ring opens at its feet
+            if (el) { el.style.setProperty('--land', clamp(landingSpeed(h.peak, h.dur / 1000) / 900, .25, 1).toFixed(2)); el.removeAttribute('data-land'); void el.offsetWidth; el.setAttribute('data-land', ''); }
+            if (s) land(s);
+          }
+        }
+        while (f.trail.length && t - f.trail[0].t > FLAT_TRAIL_MS) f.trail.shift();
         f.x = x; f.y = y;
-        const el = flatEls.current.get(g.id), mark = el?.firstElementChild?.firstElementChild as HTMLElement | undefined;
-        if (el) { el.style.transform = `translate3d(${(x - FLAT_W / 2).toFixed(1)}px, ${(y - FLAT_H + 2).toFixed(1)}px, 0)`; el.style.visibility = g.hidden ? 'hidden' : ''; }
+        const mark = el?.firstElementChild?.firstElementChild as HTMLElement | undefined;
+        if (el) {
+          el.style.transform = `translate3d(${(x - FLAT_W / 2).toFixed(1)}px, ${(y - FLAT_H + 2).toFixed(1)}px, 0) rotate(${lean.toFixed(1)}deg) scale(${grow.toFixed(3)})`;
+          el.style.visibility = g.hidden || waiting ? 'hidden' : '';
+        }
+        // its trail: a few soft lights where it was, fading as they age
+        const tr = trailEls.current.get(g.id);
+        if (tr) for (let i = 0; i < FLAT_TRAIL; i++) {
+          const dot = tr.children[i] as HTMLElement | undefined, q = f.trail[f.trail.length - 2 - i * 2];
+          if (!dot) continue;
+          if (!q || g.hidden) { if (dot.style.opacity !== '0') dot.style.opacity = '0'; continue; }
+          dot.style.transform = `translate3d(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          dot.style.opacity = ((1 - (t - q.t) / FLAT_TRAIL_MS) * (.55 - i * .12)).toFixed(3);
+        }
         if (mark && f.mood !== g.mood) { f.mood = g.mood; mark.dataset.mood = g.mood; }   // (Kiln's moods are the crew's)
-        at.set(g.id, { x, y, top: y - FLAT_H, alpha: 1, leaving: null, drawn: !g.hidden });
+        at.set(g.id, { x, y, top: y - FLAT_H * grow, alpha: 1, leaving: null, drawn: !g.hidden && !waiting });
       }
       // the ones going stay where they were until they are taken off
       for (const [id, s] of shown.current) { const f = flatAt.current.get(id); if (s.leaving && f) at.set(id, { x: f.x, y: f.y, top: f.y - FLAT_H, alpha: 1, leaving: s.leaving, drawn: true }); }
@@ -288,23 +372,31 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [drawn, targets, place]);
+  }, [drawn, targets, place, land]);
 
   return (
     <div ref={layer} className={cn('s-crew', className)} data-crew={drawn} aria-hidden="true">
+      {drawn === 'flat' && tags.map((x) => (
+        <span key={`${x.id}:trail`} ref={(el) => { if (el) trailEls.current.set(x.id, el); else trailEls.current.delete(x.id); }} className="s-crew__trail">
+          {Array.from({ length: FLAT_TRAIL }, (_, i) => <i key={i} />)}
+        </span>
+      ))}
       {drawn === 'flat' && tags.map((x) => (
         <span key={x.id} ref={(el) => { if (el) flatEls.current.set(x.id, el); else flatEls.current.delete(x.id); }} className="s-crew__flat" data-crew-id={x.id}>
           <span className="s-crew__mark">
             <span ref={(el) => { if (el && !el.dataset.mood) { el.dataset.mood = 'working'; window.Kiln?.cinder.mount(el); } }} className="k-cinder" data-cinder="portrait" data-scale="2" />
           </span>
+          <span className="s-crew__dust" />
         </span>
       ))}
       {drawn !== 'loading' && tags.map((x) => {
         const [name, ...rest] = x.label.split(' · ');
         return (
           <span key={x.id} ref={(el) => { if (el) tagEls.current.set(x.id, el); else tagEls.current.delete(x.id); }} className="s-crew__tag" data-crew-id={x.id} data-kind={x.kind} data-leaving={x.leaving ?? undefined}>
-            <span className="s-crew__dot" />
-            <span className="s-crew__tag-text">{rest.length ? <><span className="s-crew__tag-name">{name}</span> · {rest.join(' · ')}</> : x.label}</span>
+            <span className="s-crew__pill">
+              <span className="s-crew__dot" />
+              <span className="s-crew__tag-text">{rest.length ? <><span className="s-crew__tag-name">{name}</span> · {rest.join(' · ')}</> : x.label}</span>
+            </span>
           </span>
         );
       })}

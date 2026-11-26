@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { copyFileSync, createWriteStream, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { totalmem } from 'node:os';
 import path from 'node:path';
 import type { Prisma } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -64,6 +65,10 @@ class Run {
   liveAsked = false;
   /** build.app was told. */
   appTold = false;
+  /** The address of each page of the build (its `build.page` events, in the plan's order): a page with a [param] has none of its own. */
+  pagePaths = new Map<string, string>();
+  /** The pages the running app has (its last `build.inapp`), each with when its version there came in (ms): the newest is shown first. */
+  inApp = new Map<string, number>();
   reason = '';
   /** Why it was stopped from outside: the person, a limit, a stall. */
   stopKind: StopKind | null = null;
@@ -115,6 +120,14 @@ class BuildStop extends Error {
 }
 
 const ANSI = /\u001b\[[0-9;]*m/g;
+/** A machine with this much memory or less makes room before a build (makeRoom): other apps' idle previews are stopped. */
+const LOW_MEMORY = 16 * 1024 ** 3;
+/** How long since someone last read a project before its preview counts as idle for that. */
+const ROOM_IDLE_MS = 2 * 60_000;
+/** What of a live app's website is asked for to know it answers: a small file its dev server serves at once (the live window asks the same). */
+const ANSWER_ROUTE = '/favicon.ico';
+/** How many of the pages the live window shows first are opened once as it is told where the app is (warmLive). */
+const LIVE_WARM = 6;
 /** A complex app's main journeys played through its screens after Ready (qa.json's `journeys`). */
 type JourneyResult = { passed?: number; failed?: number; failing?: string[]; error?: string; seconds?: number };
 /** Builder and spec-runner events stored and relayed as they are (`usage`, `session`, `done` are handled apart). */
@@ -258,7 +271,29 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
     const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind as Exclude<typeof next.kind, 'EXPLORE'>, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets), next.target as Target | null, storedNotes(next.notes));
     this.runs.set(next.id, run);
+    if (next.kind === 'SPEC' || next.kind === 'BUILD') await this.makeRoom(run);
     void this.execute(run).finally(() => this.runs.delete(next.id));
+  }
+
+  /** Apps whose build is over but still worked on behind it (its last pictures and compile check, then every page opened as every role): their previews are in use. */
+  private readonly finishing = new Set<string>();
+
+  /**
+   * A build starts on a machine with little memory (16 GB or less): the previews of other apps that nobody has looked at for a couple of minutes
+   * are stopped first. Each is a dev server and an API (1–1.5 GB), and a build needs that room: with two left running and the machine swapping,
+   * a build's data took 2.5 minutes to load instead of 20 s and its pages compiled ten times slower (measured 2026-11-26). They start again when
+   * someone opens them (Wake). Left alone: this build's own app, an app another job is working on, one still being checked after its build, and
+   * one a person has open (reading a project keeps its preview seen).
+   */
+  private async makeRoom(run: Run) {
+    if (totalmem() > LOW_MEMORY) return;
+    const working = new Set([...this.runs.values()].map((r) => r.slug));
+    for (const p of this.preview.list()) {
+      if (p.slug === run.slug || working.has(p.slug) || this.finishing.has(p.slug) || Date.now() - p.lastSeen < ROOM_IDLE_MS) continue;
+      this.log.log(`${run.slug}: its build starts, so ${p.slug}'s idle preview is stopped to make room`);
+      await this.preview.stop(p.slug).catch(() => undefined);
+      this.preview.dropCache(p.slug);
+    }
   }
 
   /**
@@ -350,12 +385,14 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // ready now; the app's first answer, the pages the launch didn't wait to photograph and the compile check, then the main
       // journeys played and every page opened as every role, in the background, for the Build page to show
       if (pages) {
+        this.finishing.add(run.slug);
         void Promise.all([(later ? this.afterStart(run) : Promise.resolve(true)).then((up) => (up ? this.lateShots(run) : undefined)), this.lateCompile(run)])
           .catch((e: Error) => this.log.warn(`after done ${run.id}: ${e.message}`))
           .then(() => this.jobs.emit(run.id, { type: 'late.done' }))
           .catch(() => undefined)
           .finally(() => this.late.delete(run.id))
-          .then(() => this.qa(run));
+          .then(() => this.qa(run))
+          .finally(() => this.finishing.delete(run.slug));
       }
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
@@ -530,7 +567,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   private startLive(run: Run, how: 'early' | 'asked' | 'reuse') {
     run.live = true;
     if (how === 'early') run.early = true;
-    const opts = how === 'early' ? { welcome: false } : how === 'reuse' ? { reuse: 4 * 60_000 } : {};
+    // (shown while its pages are written: it answers once its API does and its website serves a small file, ANSWER_ROUTE, not once its
+    // home page is compiled, a minute on a busy machine (the early start too: the pages' build.live waits for it, and its home page is
+    // written again by the build's first round anyway); its picture and the warm-up of every page wait for the build's end: welcome)
+    const live = { welcome: false, answer: ANSWER_ROUTE };
+    const opts = how === 'reuse' ? { reuse: 4 * 60_000, ...live } : live;
     const starting: Promise<{ ok: boolean; logTail: string }> = this.preview
       .start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled, ...opts })
       .then(async (r) => {
@@ -546,16 +587,35 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * The app answers with the pages in it: it is welcomed (its picture for the project list, its pages warmed), and the Build page is
-   * told where it is (build.app, once), to show each ready page in the running app, by the name Studio is opened by (a frame of another
-   * name keeps no session cookie), signed in as one of its demo people.
+   * The app answers with the pages in it: the Build page is told where it is (build.app, once), to show each ready page in the running app,
+   * by the name Studio is opened by (a frame of another name keeps no session cookie), signed in as one of its demo people; then the first
+   * pages it will show are opened once (warmLive). Its picture for the project list and every page's warm-up come after the build (welcome).
    */
   private async tellApp(run: Run) {
     if (run.appTold || run.cancelled) return;
     run.appTold = true;
-    this.preview.welcome(run.slug);
     await this.emit(run, { type: 'build.app', webUrl: `http://${previewHost()}:${run.webPort}`, logins: seededLogins(run.slug) })
       .catch((e: Error) => this.log.warn(`build.app for ${run.id}: ${e.message}`));
+    this.warmLive(run);
+  }
+
+  /**
+   * The pages the live window shows first, opened once the moment it is told where the app is: the newest the app has first (the window follows
+   * the newest; pages that came in together, the plan's last first, as it picks them), LIVE_WARM of them, two at a time, so a page's first compile
+   * is under way before the window asks for it and its "Opening …" cover is short. The photographer starts on the newest at the same time (the
+   * dev server compiles a page once for both). A page with a [param] has no one address: left to the pictures, as the rest are.
+   */
+  private warmLive(run: Run) {
+    const order = [...run.pagePaths.keys()];
+    const paths = [...run.inApp]
+      .map(([id, at]) => ({ at, i: order.indexOf(id), path: run.pagePaths.get(id) }))
+      .filter((x): x is { at: number; i: number; path: string } => !!x.path && x.path.startsWith('/') && !x.path.includes('['))
+      .sort((a, b) => b.at - a.at || b.i - a.i)
+      .slice(0, LIVE_WARM)
+      .map((x) => x.path);
+    if (!paths.length) return;
+    const t0 = Date.now();
+    void this.preview.warmPaths(run.slug, paths, 2).then(() => this.log.log(`${run.slug}: the live window's first ${paths.length} page${paths.length === 1 ? '' : 's'} opened once in ${((Date.now() - t0) / 1000).toFixed(1)} s`));
   }
 
   /**
@@ -1016,7 +1076,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const log = stampedLog(path.join(dir, 'builder.log'));
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
-      env: { ...claudeChildEnv(), ...buildSkipEnv() }, // the subscription by default: no API key reaches the Builder; STUDIO_LIVE / STUDIO_QUALITY pass on
+      env: { ...claudeChildEnv(), ...buildSkipEnv() }, // the subscription by default: no API key reaches the Builder; STUDIO_LIVE / STUDIO_QUALITY / STUDIO_TYPEWATCH pass on
       onLine: (line) => { lastOutput = Date.now(); log.line(line); void this.builderLine(run, line); },
       onErrLine: (line) => { lastOutput = Date.now(); log.line(line); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
     });
@@ -1063,6 +1123,18 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     if (e.type === 'done') return; // the worker decides when a build is done
+    // what the live window shows first (warmLive): each page's address, and the pages the running app has, newest first
+    if (e.type === 'build.page') {
+      const p = e as { op?: string; id?: string; path?: unknown };
+      if (p.op === 'remove' && p.id) run.pagePaths.delete(p.id);
+      else if (p.id && typeof p.path === 'string') run.pagePaths.set(p.id, p.path);
+    }
+    if (e.type === 'build.inapp') {
+      const { pages = [], fresh = [] } = e as { pages?: string[]; fresh?: string[] };
+      const now = Date.now(), renewed = new Set(fresh), next = new Map<string, number>();
+      for (const id of pages) next.set(id, !renewed.has(id) && run.inApp.has(id) ? run.inApp.get(id)! : now);
+      run.inApp = next;
+    }
     // a one-run Spec has loaded the app's data: its Build's app starts now, while the look and the site map are still made
     if (e.type === 'spec.db' && run.kind === 'SPEC' && (e as { step?: string }).step === 'ready') this.startEarly(run);
     if (e.type === 'build.live') {

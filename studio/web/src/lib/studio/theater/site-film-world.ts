@@ -14,7 +14,7 @@
  */
 import type { SiteFilm, SiteFilmFeel, SiteFilmForm, SiteFilmIntro, SiteFilmPage, SiteFilmVisitors } from '@/lib/studio/brief/site-film';
 import { contactRows, feelShown, hasVisitorsCard, siteChips, siteIntroSig, sitePageSig, siteFormSig, visitorsSig, feelSig } from '@/lib/studio/brief/site-film';
-import { CARD_GAP, HERO, NARROW_GAP, NARROW_PAD, NARROW_SLOT, NARROW_W, ROW_GAP, SCENE_H, SCENE_PAD, SCENE_W, bandOf, linesOf, nameSize } from './film-world';
+import { CARD_GAP, HERO, NARROW_GAP, NARROW_PAD, NARROW_SLOT, NARROW_W, ROW_GAP, SCENE_H, SCENE_PAD, SCENE_W, bandOf, linesOf } from './film-world';
 import type { RegionKey } from './types';
 import type { Rect, Reserve, World, WorldInput, WorldNode } from './world';
 
@@ -48,10 +48,17 @@ export type SiteFeelData = { key: 'feel'; feel: SiteFilmFeel; narrow: boolean };
 
 /* ---------- how tall the words are (theater/site-film-nodes.tsx draws them at these sizes) ---------- */
 
+/**
+ * The site's name on its poster, at display size by its length, and the poster's initial tile (its step row's badge): the poster's own, apart from the app's
+ * card (film-world.ts `nameSize`, which fits a name beside a brand band), so the app's card can change without moving the site's.
+ */
+export const siteNameSize = (name: string, narrow: boolean) => (narrow ? 52 : name.length <= 16 ? 76 : name.length <= 24 ? 60 : 48);
+export const SITE_BADGE = 64;
+
 /** The poster: its step row, its name at display size, Studio's line (or the person's idea), the chips, the main button. */
 function introH(i: SiteFilmIntro, w: number, narrow: boolean): number {
-  const pad = narrow ? HERO.narrowPad : HERO.pad, inner = w - 2 * pad, size = nameSize(i.name, narrow);
-  let h = pad + HERO.badge + 24 + Math.max(1, linesOf(i.name, inner, size, 0.62)) * (size + 8);
+  const pad = narrow ? HERO.narrowPad : HERO.pad, inner = w - 2 * pad, size = siteNameSize(i.name, narrow);
+  let h = pad + SITE_BADGE + 24 + Math.max(1, linesOf(i.name, inner, size, 0.62)) * (size + 8);
   const line = i.line || i.idea;
   if (line) h += 28 + 30 + 8 + Math.max(1, linesOf(line, inner - 40, 28)) * 40 + 40;
   if (i.idea && i.line) h += 20 + Math.min(3, linesOf(i.idea, inner - 30, 20)) * 28;

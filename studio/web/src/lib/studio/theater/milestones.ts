@@ -17,7 +17,7 @@ import { atOf } from './timeline';
 import type { DbEntry, Milestones, RunEnd, RunEvents } from './types';
 
 const EMPTY: Milestones = {
-  plan: null, schemaDone: null, workflowsDone: null, look: null, seedMade: null, seedLoaded: null, frame: null, mapsDone: null,
+  plan: null, schemaDone: null, workflowsDone: null, look: null, seedMade: null, seedLoaded: null, frame: null, mapsDone: null, firstMapper: null,
   firstWriter: null, firstShot: null, allPagesReady: null, app: null, done: null, stopped: null, mapAt: {}, shotAt: {}, readyAt: {}, lookMode: null,
   builds: [], specEnd: null, dbStart: null, dbPushed: null, db: [], dbTold: false, compiled: false,
 };
@@ -95,15 +95,18 @@ export function milestonesOf(run: RunEvents): Milestones {
         }
         break;
       }
+      // the site map's mappers (the Spec's `build.agent` lanes, `map-1` …): the first set to work is the crew's first arrival on the board
+      case 'build.agent': if (/^map-/.test((e as Ev<'build.agent'>).id) && (e as Ev<'build.agent'>).state === 'working') first('firstMapper', e); break;
       case 'done': m.specEnd = { at: rel(e), ok: (e as Ev<'done'>).ok }; break;
     }
   }
   // a change's database is there from its start; any other run tells it, or never does (`dbTimes` plays that one from its end)
   m.dbTold = edit || m.db.length > 0;
-  // the look may also have arrived only on the job that prepares it, while the Spec waited for it
-  if (m.look === null && run.look) {
+  // the look may also have arrived first on the job that prepares it, while the Spec waited for it (the Spec tells it as its own once that job has ended): the
+  // first of them, so the look is ready from one moment however the run is read (live, then again with the Spec's own; a replay)
+  if (run.look) {
     const l = run.look.events.find((e) => e.type === 'spec.look' && atOf(e) >= run.t0);
-    if (l) m.look = rel(l);
+    if (l && (m.look === null || rel(l) < m.look)) m.look = rel(l);
   }
 
   for (const b of run.builds) {
@@ -170,7 +173,7 @@ export function asOf(m: Milestones, t: number): Milestones {
   const pick = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).filter(([, v]) => v <= t));
   return {
     plan: by(m.plan), schemaDone: by(m.schemaDone), workflowsDone: by(m.workflowsDone), look: by(m.look), seedMade: by(m.seedMade),
-    seedLoaded: by(m.seedLoaded), frame: by(m.frame), mapsDone: by(m.mapsDone), firstWriter: by(m.firstWriter), firstShot: by(m.firstShot),
+    seedLoaded: by(m.seedLoaded), frame: by(m.frame), mapsDone: by(m.mapsDone), firstMapper: by(m.firstMapper), firstWriter: by(m.firstWriter), firstShot: by(m.firstShot),
     app: by(m.app), mapAt: pick(m.mapAt), shotAt: pick(m.shotAt), readyAt: pick(m.readyAt), lookMode: m.lookMode, builds: m.builds, specEnd: m.specEnd,
     // the database's steps told by then; whether the run tells its database at all, and was compiled, are known from the start
     dbStart: by(m.dbStart), dbPushed: by(m.dbPushed), db: m.db.filter((x) => x.at <= t), dbTold: m.dbTold, compiled: m.compiled,

@@ -5,7 +5,8 @@
  * - `stageOf`: what the canvas draws of a Brief as it is: the film (`FILM`, ./film.ts): the app, its people, then the modules for the app (a card each, its
  *   workflows and its one-step actions inside), each workflow drawn from what the skeleton compiles to (the Brief's own records and lifecycles while it
  *   has no skeleton, or one that does not compile). The data model, the look, the demo rows and the site map are still compiled and made in the
- *   background (the skeleton, the LOOK job), never drawn here: Approve performs them (the Build view).
+ *   background (the skeleton, the LOOK job), never drawn here: Approve performs them (the Build view). Only the look's brand is worn, by the app's scene,
+ *   once it is made (its band washing into the app's colours in place: the look is not in `introSig`, so its landing plays nothing).
  * - `actsOf`: a change from what was played to what is now, as a performance in the film's order. The first write (nothing of the modules, the people, the
  *   workflows or the tables drawn before, or the app's scene gaining words) is one act: the app (its name, then the person's idea, then Studio's line streaming in under it, its chips, its
  *   story), the people's cards one after another, then module by module its card coming in folded (its head), held a moment, then opening, its workflows
@@ -25,12 +26,13 @@ import { erdDoc } from '@/components/studio/spec/erd-model';
 import { happyPath, machineMoves } from '@/components/studio/spec/workflow-model';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { emptySpec, type SpecState } from '../spec-state';
-import { SCENES, laneItems } from '../theater/film-world';
+import { DESIGN_SAID, SCENES, laneItems } from '../theater/film-world';
+import { lookStateOf } from '../brief-prep';
 import { briefShown, briefSpec } from '../theater/from-brief';
 import type { SiteScene } from '../theater/site-film-world';
 import type { RegionKey } from '../theater/types';
 import { moveKey, worldShape, type WorldInput } from '../theater/world';
-import { EMPTY_FILM, FILM_SCENES, STORY, filmOf, introChips, introParts, introSig, moduleSig, recordKeyOf, roleFacts, roleSig, says, withIdea, type Film, type FilmIntro, type FilmModule, type FilmRole, type FilmScene } from './film';
+import { EMPTY_FILM, FILM_SCENES, STORY, filmOf, glanceOf, introChips, introParts, introSig, moduleSig, morePages, recordKeyOf, roleFacts, roleKind, roleSig, says, withDesigning, withIdea, type Film, type FilmIntro, type FilmModule, type FilmRole, type FilmScene } from './film';
 import { briefThings, linker, refsOf } from './sentences';
 
 /** What the canvas is given (its input, less the detail). */
@@ -60,12 +62,15 @@ export const FILM: RegionKey[] = [...FILM_SCENES];
 /**
  * What the canvas draws of `b` (`jobs`: the project's): the film, before Approve and after it. Its workflows are the world the Build view starts from at Approve
  * (lib/studio/theater/from-brief.ts, so both views lay out the same world), the Brief's own records and lifecycles without a skeleton that compiles. Nothing
- * wears a look, or shows demo rows, made for another version of the Brief (`briefShown`); the film shows neither anyway (it stays in Studio's colours).
+ * wears a look, or shows demo rows, made for another version of the Brief (`briefShown`); the film shows no demo rows, and the look only as the app's brand
+ * on its first scene (its band in the app's colours and faces, theater/film-nodes.tsx: 2026-11-26, each app's film looks like the app).
  * `idea`: the person's own words for the app (the conversation's first), quoted on the app's card until Studio's line is its own, then small over it.
  */
 export function stageOf(b: Brief, jobs: Job[] | undefined, idea?: string | null): Stage {
   const spec = briefSpec(b, jobs) ?? ownSpec(b), brief = briefShown(b, jobs), name = b.app.name || 'Your app';
-  return { spec, brief, drafted: null, built: [], name, sample: null, regions: FILM, film: withIdea(filmOf(brief, spec, name), idea) };
+  // (Studio making the look now: the app's band says so until it lands)
+  const designing = !brief.look && lookStateOf(b, jobs).kind === 'preparing';
+  return { spec, brief, drafted: null, built: [], name, sample: null, regions: FILM, film: withDesigning(withIdea(filmOf(brief, spec, name), idea), designing) };
 }
 
 /* ---------- the film's pace ---------- */
@@ -238,10 +243,13 @@ const wordsIn = (xs: string[]) => xs.reduce((n, x) => n + x.split(/\s+/).filter(
 export const holdFor = (texts: string[]) => Math.min(PACE.holdMax, Math.max(PACE.holdMin, wordsIn(texts) * PACE.perWord));
 /** The words each scene shows: the app's (of the parts it gained), a part's card, a person's. */
 const introWords = (i: FilmIntro, parts: string[]) => parts.flatMap((k) =>
-  k === 'intro:name' ? [i.name] : k === 'intro:idea' ? [i.idea] : k === 'intro:line' ? [i.line] : k === 'intro:story' ? [STORY.today, i.today, STORY.goals(i.name), i.goals]
+  k === 'intro:name' ? [i.name] : k === 'intro:brand' ? [i.brand?.tagline ?? ''] : k === 'intro:idea' ? [i.idea] : k === 'intro:line' ? [i.line]
+  : k === 'intro:stats' ? glanceOf(i).map((g) => `${g.n} ${g.label}`) : k === 'intro:design' ? [DESIGN_SAID, i.brand?.concept ?? '']
+  : k === 'intro:story' ? [STORY.today, i.today, STORY.goals(i.name), i.goals]
   : k.startsWith('intro:chip:') ? introChips(i).filter((c) => `intro:chip:${c.i}` === k).map((c) => c.text) : []);
 const moduleWords = (m: FilmModule) => [m.label, m.summary, ...m.roles];
-const roleWords = (r: FilmRole) => [r.label, r.description, ...roleFacts(r).flatMap((f) => [f.label, f.text])];
+/** A person's card's words: its name, its kind, its demo person, its line, and each fact (what their sign-in asks besides, how many more pages they use). */
+const roleWords = (r: FilmRole) => [r.label, roleKind(r), r.persona?.name ?? '', r.description, ...roleFacts(r).flatMap((f) => [f.label, f.text, ...(f.kind === 'gets' ? f.items : f.more ? [morePages(f.more)] : [])])];
 /** What the character says, when it is short enough to be said beside it (40 characters). */
 const said = (s: string | undefined) => (s && s.length <= 40 ? s : undefined);
 /** Each cue says only what it has to say. */
@@ -261,16 +269,21 @@ function drawMachine(w: RawWorkflow, at: number, r: Record<string, number>): num
 }
 
 /**
- * How long each part of the app's scene takes to come in (theater/film-nodes.tsx `IntroNode` plays them so): its name types in; the person's idea, its label
- * then its words streaming (`PACE.word` a word, from 300 ms); Studio's line, the idea shrinking to a small quote over it, its label, then its words (from
- * 800 ms); a chip pops; the story rises, today then with the app.
+ * How long each part of the app's scene takes to come in (theater/film-nodes.tsx `IntroNode` plays them so): its name types in; its brand (the mark pops on
+ * its tile, the tagline rises, the swatches wipe in one after another); the person's idea, its label then its words streaming (`PACE.word` a word, from
+ * 300 ms); Studio's line, the idea shrinking to a small quote over it, its label, then its words (from 800 ms); a chip pops; the app at a glance (its counts
+ * pop in `PACE.chip` apart and count up); its design idea rises; the story rises, today then with the app.
  */
 const introTakes = (i: FilmIntro, k: string) =>
-  k === 'intro:name' ? 900 : k === 'intro:idea' ? 300 + wordsIn([i.idea]) * PACE.word : k === 'intro:line' ? 800 + wordsIn([i.line]) * PACE.word : k === 'intro:story' ? 1200 : 450;
-/** Before the next part comes: a moment to read the idea and the line (half their reading time, 0.6 to 2.5 s), the next chip `PACE.chip` after the last. */
+  k === 'intro:name' ? 900 : k === 'intro:brand' ? 900 : k === 'intro:idea' ? 300 + wordsIn([i.idea]) * PACE.word : k === 'intro:line' ? 800 + wordsIn([i.line]) * PACE.word
+  : k === 'intro:stats' ? 900 + Math.max(0, glanceOf(i).length - 1) * PACE.chip : k === 'intro:design' ? 700 : k === 'intro:story' ? 1200 : 450;
+/**
+ * Before the next part comes: a moment to read the idea and the line (half their reading time, 0.6 to 2.5 s), the next chip `PACE.chip` after the last, the
+ * brand straight after the name has typed in.
+ */
 const introGap = (i: FilmIntro, k: string, next: string | undefined) =>
   k === 'intro:idea' || k === 'intro:line' ? Math.min(2500, Math.max(600, (wordsIn([k === 'intro:idea' ? i.idea : i.line]) * PACE.perWord) / 2))
-  : k.startsWith('intro:chip:') && next?.startsWith('intro:chip:') ? PACE.chip - introTakes(i, k) : k === 'intro:name' ? 300 : 700;
+  : k.startsWith('intro:chip:') && next?.startsWith('intro:chip:') ? PACE.chip - introTakes(i, k) : k === 'intro:name' ? 300 : k === 'intro:brand' ? 400 : 700;
 /**
  * The app's scene from `s`: its box and the app itself when they are new (`whole`), then the parts given one after another, each once the last is in and
  * read (`introTakes`, `introGap`): its name, the person's idea, Studio's line, its chips, its story. Parts added to an app already drawn come in from `s` on,
@@ -290,10 +303,18 @@ function introBeat(i: FilmIntro, parts: string[], whole: boolean, s: number, r: 
   return { end, hold: Math.max(PACE.holdMin, holdFor(introWords(i, parts)) - read) };
 }
 
-/** The parts the app's scene of `B` has that `A`'s did not (all of them where `A` drew no app). */
+/**
+ * The parts of the app's scene drawn in place once the app is drawn: what grows with the Brief (the app at a glance) or comes with its look (its brand, its
+ * design idea). Gained alone, they play nothing (the camera stays where the film is: the people come first once the app is drawn, a look that lands washes
+ * the band in place, theater/film-nodes.tsx); gained with words the app's scene plays anyway (its line, a chip: a new project's first write), they come in
+ * with them in their order, as they do when the scene is played whole (a replay).
+ */
+const IN_PLACE = new Set(['intro:brand', 'intro:stats', 'intro:design']);
+/** The parts the app's scene of `B` has that `A`'s did not (all of them where `A` drew no app); none when all it gained is drawn in place (`IN_PLACE`). */
 const gainedParts = (A: Film | null, a: Sections, B: Film) => {
   const had = a.intro && A ? new Set(introParts(A.intro)) : null;
-  return { parts: introParts(B.intro).filter((k) => !had?.has(k)), whole: !had };
+  const fresh = introParts(B.intro).filter((k) => !had?.has(k));
+  return { parts: !had || fresh.some((k) => !IN_PLACE.has(k)) ? fresh : [], whole: !had };
 };
 
 /**

@@ -1,0 +1,33 @@
+{"kind": "stateMachine", "name": "orderFlow", "label": "Order lifecycle", "subject": "Order", "initial": "PLACED", "states": ["PLACED", "PREPARING", "READY", "OUT", "DELIVERED", "CANCELLED"], "final": ["DELIVERED", "CANCELLED"], "transitions": [
+  {"action": "prepare", "label": "Start preparing", "from": ["PLACED"], "to": "PREPARING", "roles": "SHOP_STAFF", "pre": {"exists": [{"entity": "OrderLine", "where": {"order": "$row.id"}, "message": "Add order lines first."}]}, "effects": [
+    {"set": {"preparingAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your flowers are being prepared", "kind": "orders"}}
+  ]},
+  {"action": "markReady", "label": "Mark ready", "from": ["PREPARING"], "to": "READY", "roles": "SHOP_STAFF", "effects": [
+    {"set": {"readyAt": "$now"}},
+    {"create": "Delivery", "data": {"order": "$row.id", "routeDate": "$row.deliveryDate"}, "as": "made"}
+  ]},
+  {"action": "sendOut", "label": "Send out", "from": ["READY"], "to": "OUT", "roles": "SHOP_STAFF|DRIVER|system", "effects": [
+    {"set": {"outAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your flowers are on their way", "kind": "orders"}}
+  ]},
+  {"action": "deliver", "label": "Delivered", "from": ["OUT"], "to": "DELIVERED", "roles": "SHOP_STAFF|DRIVER|system", "effects": [
+    {"set": {"deliveredAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your flowers have been delivered", "kind": "orders"}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["PLACED", "PREPARING"],
+    "to": "CANCELLED",
+    "roles": "SHOP_STAFF|CUSTOMER",
+    "pre": {"requireNote": true, "where": [
+      {
+        "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["SHOP_STAFF"]}}]},
+        "message": "Only the customer on this order can do this."
+      }
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}],
+    "ui": {"confirm": "Cancel this order?", "danger": true}
+  }
+]}

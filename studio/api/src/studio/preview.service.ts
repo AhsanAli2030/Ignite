@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, PREVIEW_API_ENTRY, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
@@ -16,8 +17,13 @@ const IDLE_MS = 30 * 60_000;
 const PROBE_MS = 3_000;
 /** After a failed screenshot, don't try that app again for a while. */
 const SNAP_RETRY_MS = 10 * 60_000;
-/** How long the fast API (preview-api.ts) has to answer before it is started the old way (it boots in 1–7 s; nest type-checks for 20–89 s first). */
-const FAST_API_MS = 25_000;
+/**
+ * How long the fast API (preview-api.ts) has to answer before it is started the old way (it boots in 1–7 s, 10–20 s on a busy machine; nest type-checks
+ * for 20–101 s first). One that stops before it ever answered says so at once (it exits), so this is only for one that hangs: a build's first live round
+ * rewrites the API while the one started at data.ready still boots, and that start again took it past 25 s (measured 2026-11-26: the build then ran on
+ * nest, its app silent until the end).
+ */
+const FAST_API_MS = 90_000;
 
 /**
  * The name people open Studio by: the host of STUDIO_WEB_URL (where Studio's web app runs), and this machine's own "localhost" when that is not set.
@@ -135,23 +141,50 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
       else if (Date.now() - p.lastSeen > IDLE_MS) {
         this.log.log(`stopping idle preview ${p.slug}`);
         await this.stop(p.slug);
+        this.dropCache(p.slug);
       }
     }
   }
 
   /**
+   * An app's Next.js build cache (`gen-projects/<slug>/web/.next`), removed once its preview has stopped for good (idle, or Stop on the admin page): the
+   * next start compiles again, a few seconds slower. Kept, it grows to ~0.5–2 GB per app, and 140 GB of them across 326 apps filled the disk on
+   * 2026-11-26 (a build then died of ENOSPC). A build's own stops and restarts keep it (they start again at once). Websites (gen-sites) keep theirs.
+   */
+  dropCache(slug: string) {
+    if (this.running.has(slug)) return;
+    const web = path.join(GEN, slug, 'web');
+    const dir = path.join(web, '.next');
+    if (!existsSync(dir)) return;
+    try {
+      // moved aside at once (a start right after finds no half-removed cache), then removed by a process of its own: a cache is thousands of
+      // files (up to 2 GB), and removing them here would hold up every request this API is answering meanwhile. One an earlier removal
+      // left behind (the machine was shut down under it) goes with it.
+      const gone = `.next.gone-${Date.now()}`;
+      renameSync(dir, path.join(web, gone));
+      const left = readdirSync(web).filter((n) => n.startsWith('.next.gone-')).map((n) => path.join(web, n));
+      spawn('rm', ['-rf', ...left], { detached: true, stdio: 'ignore' }).unref();
+      this.log.log(`${slug}: its build cache removed (it stopped)`);
+    } catch (e) {
+      this.log.warn(`${slug}: its build cache could not be removed: ${(e as Error).message}`);
+    }
+  }
+
+  /**
    * Starts (or restarts) the app and waits until its web and API answer. `welcome: false`: an app started before its pages are in
-   * it (a build starts it once its Spec has loaded the data): its picture and warm-up wait for `welcome`, when they are. `reuse`
-   * (ms): an app this service already runs on these ports (the build's own, started early) is kept as it is when it answers within
-   * that time, and started again only when it doesn't.
+   * it (a build starts it once its Spec has loaded the data), or shown while they are written: its picture and warm-up wait for
+   * `welcome`, after the build. `reuse` (ms): an app this service already runs on these ports (the build's own, started early) is kept
+   * as it is when it answers within that time, and started again only when it doesn't. `answer`: what of its website is asked for to know
+   * it answers (its home page by default: compiled by that first visit; the build's live window asks for ANSWER_ROUTE, a small file the
+   * dev server serves at once, and opens its pages under its own cover).
    */
   async start(
     slug: string, webPort: number, apiPort: number,
-    opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean; welcome?: boolean; reuse?: number } = {},
+    opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean; welcome?: boolean; reuse?: number; answer?: string } = {},
   ): Promise<{ ok: boolean; logTail: string }> {
     const was = opts.reuse ? this.running.get(slug) : undefined;
     if (was && alive(was.pid) && was.webPort === webPort && was.apiPort === apiPort) {
-      if (await this.answers(webPort, apiPort, opts.reuse!, () => !!opts.stop?.() || !alive(was.pid))) {
+      if (await this.answers(webPort, apiPort, opts.reuse!, () => !!opts.stop?.() || !alive(was.pid), opts.answer)) {
         was.lastSeen = Date.now();
         this.probes.delete(webPort);
         if (opts.welcome !== false) this.welcome(slug);
@@ -173,7 +206,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     this.save(p);
     const ms = opts.timeoutMs ?? 4 * 60_000;
     const stopped = () => !!opts.stop?.() || !alive(p.pid) || this.running.get(slug) !== p;
-    const webUp = waitHttp(`http://localhost:${webPort}/`, ms, stopped);
+    const webUp = waitHttp(`http://localhost:${webPort}${opts.answer ?? '/'}`, ms, stopped);
     const ok = (await this.apiUp(p, logFile, ms, stopped)) && (await webUp);
     if (!ok) {
       const tail = this.logTail(slug);
@@ -211,9 +244,9 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     return waitHttp(health, Math.max(0, until - Date.now()), () => stopped() || !alive(p.apiPid));
   }
 
-  /** The app's API and website both answer within `ms`, waited for side by side (the home page compiles while the API compiles). */
-  private async answers(webPort: number, apiPort: number, ms: number, stop: () => boolean): Promise<boolean> {
-    const [apiUp, webUp] = await Promise.all([waitHttp(`http://localhost:${apiPort}/apis/v1/health`, ms, stop), waitHttp(`http://localhost:${webPort}/`, ms, stop)]);
+  /** The app's API and website both answer within `ms`, waited for side by side (the home page, or `route`, compiles while the API starts). */
+  private async answers(webPort: number, apiPort: number, ms: number, stop: () => boolean, route = '/'): Promise<boolean> {
+    const [apiUp, webUp] = await Promise.all([waitHttp(`http://localhost:${apiPort}/apis/v1/health`, ms, stop), waitHttp(`http://localhost:${webPort}${route}`, ms, stop)]);
     return apiUp && webUp;
   }
 
@@ -242,14 +275,24 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     } catch {
       return;
     }
+    await this.warmPaths(slug, paths, 3);
+  }
+
+  /**
+   * These addresses of a running app opened once in the background, in the order given, `at` a time (each a plain GET, its body read and
+   * dropped): the dev server compiles a page on its first visit, so whoever opens it next finds it compiled. Over when the app stops.
+   */
+  async warmPaths(slug: string, paths: readonly string[], at = 2): Promise<void> {
+    const p = this.running.get(slug);
+    if (!p) return;
     const queue = [...paths];
     const one = async () => {
-      for (let p = queue.shift(); p !== undefined; p = queue.shift()) {
-        if (!this.running.has(slug)) return;
-        await fetch(`http://localhost:${webPort}${p}`, { signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
+      for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+        if (this.running.get(slug) !== p) return;
+        await fetch(`http://localhost:${p.webPort}${next}`, { signal: AbortSignal.timeout(60_000) }).then((r) => r.arrayBuffer()).catch(() => undefined);
       }
     };
-    await Promise.all([one(), one(), one()]);
+    await Promise.all(Array.from({ length: Math.max(1, at) }, one));
   }
 
   /**

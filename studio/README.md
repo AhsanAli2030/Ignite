@@ -141,6 +141,7 @@ The Preview shows the live site, a chat (with image attachments) and the Inbox. 
 | `STUDIO_RECIPES` | on | `off` has writers write routine pages |
 | `STUDIO_FIX_SMALL` | on | Smaller fixer prompt |
 | `STUDIO_LIVE` | on | Page screenshots while building; `off` only stops the photos (the app is still generated page by page and running at Check & launch) |
+| `STUDIO_TYPEWATCH` | `late` on 16 GB or less, else `build` | When the generated web app's compiler (`tsc --watch`) starts in a build: `build` from the app's first answer, `late` once the last page is ready (its memory goes to the dev server and the pictures while pages are written; what it would find is compiled after the launch) |
 | `STUDIO_PROVE` | off | `on` (also add it to `INHERIT` in `studio/api/src/studio/proc.ts`) writes the rules down and proves them against the API |
 | `STUDIO_QUALITY` | on | Rendered quality checks and polish |
 | `STUDIO_KIT_BLOCKS` | off (exactly `on` enables) | Ready-made website sections |
@@ -153,7 +154,7 @@ The Preview shows the live site, a chat (with image attachments) and the Inbox. 
 | `STUDIO_CHROME` | macOS Chrome | Browser for screenshots |
 | `STUDIO_EXPLORE_ALLOW` | empty | Test-only allowlist for the explore fixture; never set in a deployed environment |
 
-**Not every flag in `.env` reaches the builder.** The API starts builder processes with a small environment (`childEnv` in `studio/api/src/studio/proc.ts`). A Spec run gets only the Claude auth settings, so `STUDIO_MAPPERS` is ignored there; an app's pages run also gets `STUDIO_LIVE` and `STUDIO_QUALITY`, but not `STUDIO_WRITERS`, `STUDIO_RECIPES` or `STUDIO_FIX_SMALL` (those work when you run a builder script by hand). Site runs get the design-library, kit-blocks and quality flags. Check `proc.ts` and `paths.ts` before relying on one.
+**Not every flag in `.env` reaches the builder.** The API starts builder processes with a small environment (`childEnv` in `studio/api/src/studio/proc.ts`). A Spec run gets only the Claude auth settings, so `STUDIO_MAPPERS` is ignored there; an app's pages run also gets `STUDIO_LIVE`, `STUDIO_QUALITY` and `STUDIO_TYPEWATCH`, but not `STUDIO_WRITERS`, `STUDIO_RECIPES` or `STUDIO_FIX_SMALL` (those work when you run a builder script by hand). Site runs get the design-library, kit-blocks and quality flags. Check `proc.ts` and `paths.ts` before relying on one.
 
 Admin settings (`studio/api/src/studio/settings.service.ts`, ADMIN only): concurrency **1** (1–4 jobs at once), **$12** and **45 minutes** per job, 120 turns (single-session builder only), 3 gate rounds. Models are fixed in the runners: Opus 5.5 for page writers, Sonnet 5.5 for the interviewer, spec, mappers and changes.
 

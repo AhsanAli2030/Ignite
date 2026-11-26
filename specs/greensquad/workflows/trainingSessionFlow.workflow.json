@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "trainingSessionFlow", "label": "Training session lifecycle", "subject": "TrainingSession", "initial": "PLANNED", "states": ["PLANNED", "DONE", "CALLED_OFF"], "final": ["DONE", "CALLED_OFF"], "transitions": [
+  {"action": "finish", "label": "Mark done", "from": ["PLANNED"], "to": "DONE", "roles": "COACH|MANAGER", "effects": [{"set": {"doneAt": "$now"}}]},
+  {"action": "callOff", "label": "Call off", "from": ["PLANNED"], "to": "CALLED_OFF", "roles": "COACH|MANAGER", "pre": {"requireNote": true}, "effects": [
+    {"set": {"calledOffAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["PLAYER"]}, "title": "Training called off: {title}", "kind": "trainingSessions"}}
+  ]}
+]}

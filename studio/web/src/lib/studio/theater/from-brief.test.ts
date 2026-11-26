@@ -4,10 +4,11 @@ import { BRIEFS } from '@/lib/mock/studio/fixtures';
 import { PAWTRIM_RUN } from '@/lib/mock/studio/pawtrim-run';
 import { briefPages } from '@/components/studio/theater/pages';
 import { emptySpec, foldSpec } from '@/lib/studio/spec-state';
-import { direct, sizesOf } from './director';
+import { direct, hzAt, sizesOf } from './director';
+import { withLook } from './fold';
 import { briefShown, briefSpec, newOnly, overBrief, unfilmed } from './from-brief';
 import { asOf, milestonesOf, runEnd } from './milestones';
-import { schedule } from './schedule';
+import { RELEASE, presentAt, schedule, shownAt } from './schedule';
 import { NO_DRAFTS, type Milestones, type RunEvents, type Schedule } from './types';
 
 const H = BRIEFS.harbour as Brief;
@@ -276,5 +277,81 @@ describe('the Build film after Approve (2026-11-24 plan-mode design §6, its own
     expect(f.rail[0]).toMatchObject({ status: 'playing', text: 'Being created' });
     ({ f } = at(mm, 22_500));
     expect(f.rail[0].status).toBe('done');
+  });
+
+  test('a look still being made at Approve: the look job’s own colours are drawn from their moment, the look is ready then (not later, when the Spec tells it), and plays whole', () => {
+    const own = run.spec.events.find((e) => e.type === 'spec.look') as Extract<StoredJobEvent, { type: 'spec.look' }>;
+    const dir = run.spec.events.find((e) => e.type === 'spec.direction') as Extract<StoredJobEvent, { type: 'spec.direction' }>;
+    const at = (ms: number) => new Date(t0 + ms).toISOString();
+    // the Spec tells its look only at 60 s, once the look job has ended; that job made its direction at 12 s and its colours at 52 s
+    const specEvents = [...run.spec.events.filter((e) => e.type !== 'spec.look' && e.type !== 'spec.direction'), { ...own, at: at(60_000) }].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const lookJob = { job: { ...run.spec.job, id: 'look-job', kind: 'LOOK' } as typeof run.spec.job, ended: true, events: [
+      { ...dir, seq: 1, at: at(12_000) }, { type: 'spec.look', design: own.design, direction: own.direction, seq: 2, at: at(52_000) },
+    ] as StoredJobEvent[] };
+    const mm = milestonesOf({ ...evOf(specEvents), look: lookJob });
+    expect(mm.look).toBe(52_000);
+    const by = (ms: number) => withLook(foldSpec(specEvents.filter((e) => Date.parse(e.at) <= t0 + ms)), lookJob, t0, t0 + ms);
+    expect(by(30_000).look).toBeNull();
+    expect(by(30_000).direction?.summary).toBe(dir.summary);
+    expect(by(53_000).look?.design).toEqual(own.design);
+    // the Look plays from its colours' moment, whole: every entrance in its scene, the accent before its end, held a moment after it
+    const s = schedule(sizes, asOf(mm, 70_000), { skipAt: null, reduced: false });
+    const look = performed(s, 'look'), L = s.reveal.look;
+    expect(look.start).toBeGreaterThanOrEqual(52_000);
+    expect(look.end - look.start).toBeGreaterThanOrEqual(7000);
+    expect(L.directionAt).toBe(look.start);
+    expect(L.swatches.every((x) => x.at > look.start && x.at < L.typeAt)).toBe(true);
+    expect(L.washAt).toBeLessThan(L.accentAt);
+    expect(look.end - L.accentAt).toBeGreaterThanOrEqual(900);
+    // colours that could be drawn only after the scene began (the wait for them ran out): the look plays whole from then, its scene as long as that takes
+    const late = schedule(sizes, asOf(mm, 90_000), { skipAt: null, reduced: false, lookAt: look.start + 5000 });
+    const lb = performed(late, 'look');
+    expect(late.reveal.look.directionAt).toBe(look.start + 5000);
+    expect(lb.end).toBeGreaterThanOrEqual(look.start + 5000 + 7000);
+    expect(late.reveal.look.accentAt).toBeLessThan(lb.end - 900);
+  });
+
+  test('the canvas’s film over and the site map not landed yet: the stage holds the look (never an empty board), saying the site map is being planned; the board once it has landed', () => {
+    const before = asOf(m, m.frame! - 200), s = schedule(sizes, before, { skipAt: null, reduced: false });
+    expect(s.performedEnd).toBeLessThan(m.frame! - 200);
+    const f = direct({ t: m.frame! - 200, spec, build: null, drafts: NO_DRAFTS, m: before, name: 'Pawtrim', end: { kind: 'running', at: null } }, s);
+    expect(f).toMatchObject({ scene: 'sitemap', hold: 'look', camera: { region: 'look', zoom: 'whole' }, caption: { title: 'The site map', line: 'Planning every page, the areas and the way around them' } });
+    expect(f.rail.find((r) => r.scene === 'sitemap')?.status).toBe('live');
+    const after = asOf(m, m.frame! + 200);
+    const g = direct({ t: m.frame! + 200, spec, build: null, drafts: NO_DRAFTS, m: after, name: 'Pawtrim', end: { kind: 'running', at: null } }, schedule(sizes, after, { skipAt: null, reduced: false }));
+    expect(g.hold).toBeNull();
+    expect(g.camera.region).toBe('pages');
+  });
+
+  test('the board plays what the build did meanwhile in fast motion: the site map as it landed until the board is whole, then k× as fast in the real order until it meets the build, never ahead of it', () => {
+    const s = schedule(sizes, m, { skipAt: null, reduced: false }), x = s.intro;
+    expect(x.landed).toBe(m.frame);
+    expect(x.boardAt!).toBeGreaterThanOrEqual(Math.max(s.performedEnd, m.frame!));
+    expect(presentAt(x, x.boardAt!)).toBe(m.frame!);
+    expect(presentAt(x, x.revealEnd!)).toBe(m.frame!);   // the site map as it landed, while the board is revealed
+    expect(x.k).toBeGreaterThanOrEqual(2);
+    expect(x.k).toBeLessThanOrEqual(8);
+    let was = Number.NEGATIVE_INFINITY;
+    for (let t = x.revealEnd!; t < x.caught! + 3000; t += 250) {
+      const p = presentAt(x, t);
+      expect(p).toBeLessThanOrEqual(t);
+      expect(p).toBeGreaterThanOrEqual(was);
+      was = p;
+      if (t >= x.caught!) expect(p).toBe(t);
+      else { expect(p).toBeCloseTo(m.frame! + x.k * (t - x.revealEnd!), 6); if (t > x.revealEnd!) expect(shownAt(x, p)).toBeCloseTo(t, 6); }
+    }
+    expect(hzAt(s, x.revealEnd! + 100, null)).toBe(10);
+    // the burst: the first mapper as the board shows it; the pages scene: the first writer's
+    expect(x.burstAt!).toBeCloseTo(shownAt(x, m.firstMapper!), 6);
+    expect(x.pages!).toBeCloseTo(shownAt(x, m.firstWriter!), 6);
+    // each page ready as the board shows it, one after another where many turned ready at once
+    const rel = Object.entries(x.released).sort((a, b) => a[1] - b[1]);
+    expect(rel.length).toBe(Object.keys(m.readyAt).length);
+    for (const [id, at] of rel) expect(at).toBeGreaterThanOrEqual(shownAt(x, m.readyAt[id]) - 1e-6);
+    for (let i = 1; i < rel.length; i++) expect(rel[i][1] - rel[i - 1][1]).toBeGreaterThanOrEqual(RELEASE - 1e-6);
+    // a stop: the board meets the build at once
+    const stop = x.revealEnd! + 1000, cut = schedule(sizes, { ...m, done: null, allPagesReady: null, stopped: stop }, { skipAt: stop, reduced: false }).intro;
+    expect(cut.caught).toBe(stop);
+    expect(presentAt(cut, stop)).toBe(stop);
   });
 });

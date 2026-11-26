@@ -36,6 +36,45 @@ import './live-window.css';
 /** What the window can tell the follow policy (live-pages.ts `LiveFollow`): who is signed in in the frame, that the person moved around in it, that the page it was sent to is on screen. */
 export type LiveLink = { setWho: (who: string | null) => void; touch: () => void; shown: (pageId: string) => void };
 
+/** What the window's frame says to the panels beside it (views/demo-logins.tsx): who is signed in there ('' nobody, null not known yet), and whether it can sign someone in from here now (the app answers in it, and was built with the link that can). */
+export type FrameSnap = { who: string | null; can: boolean };
+
+/**
+ * The window's frame, for the panels beside it: what it says (FrameSnap; React reads it with useFrame) and `viewAs`, which signs the frame in as a demo person, in
+ * place, through the app's own sign-in, as the window's account menu does. Made once by useLiveWindow; the window keeps it told, and answers `viewAs` while it is there.
+ */
+export class FrameLink {
+  private snap: FrameSnap = { who: null, can: false };
+  private subs = new Set<() => void>();
+  /** The window's own account switch, while a window is there. */
+  private asker: ((login: DemoLogin) => void) | null = null;
+  subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
+  snapshot = () => this.snap;
+  set(s: FrameSnap) {
+    if (s.who === this.snap.who && s.can === this.snap.can) return;
+    this.snap = s;
+    this.subs.forEach((f) => f());
+  }
+  /** The window answers View here with its own account switch, until the function this returns is called (it is gone). */
+  answer(f: (login: DemoLogin) => void): () => void {
+    this.asker = f;
+    return () => {
+      if (this.asker !== f) return;
+      this.asker = null;
+      this.set({ who: null, can: false });
+    };
+  }
+  /** Signs the window's frame in as this person, in place; false when no window can (it isn't there, or its app can't be signed in from here). */
+  viewAs = (login: DemoLogin): boolean => {
+    if (!this.asker || !this.snap.can) return false;
+    this.asker(login);
+    return true;
+  };
+}
+
+/** What the live window's frame says now (who is signed in there, whether it can sign someone in). */
+export const useFrame = (link: FrameLink): FrameSnap => useSyncExternalStore(link.subscribe, link.snapshot, link.snapshot);
+
 export type LiveWindowState = {
   /** The running app, from the newest build's build.app (else project.preview.webUrl); null until it answers. */
   webUrl: string | null;
@@ -46,8 +85,12 @@ export type LiveWindowState = {
   /** The page the person pinned; null = following the build. */
   pinned: string | null;
   pin: (pageId: string | null) => void;
-  /** build.app.logins → project.preview.logins → spec.seed.demo ({ label: "Name · Role label", email, password, role }). */
+  /** build.app.logins → project.preview.logins → spec.seed.demo → the Brief's demo rows (demo.seed.logins) ({ label: "Name · Role label", email, password, role }). */
   logins: readonly DemoLogin[];
+  /** The window's frame, for the panels beside it: who is signed in there (useFrame), and View here. */
+  frame: FrameLink;
+  /** View here: the window signs in as this demo person, in place (the account menu's own switch); false when it can't now. */
+  viewAs: (login: DemoLogin) => boolean;
   /* the window's own (C2 passes the state through) */
   /** The live pages, oldest first: where each opens, whom it was pictured as. */
   pages: readonly LivePage[];
@@ -113,10 +156,12 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   const brief: Brief | null = stage.brief ?? th?.brief ?? null;
   const book = useMemo(() => roleBook(brief), [brief]);
   const demo = th?.spec.seed?.demo;
+  // (the Brief's own demo rows, made when the interview finished: the people are known from Approve, before the Spec has loaded them)
+  const briefDemo = brief?.demo.seed?.logins;
   const preview = project.preview, previewLogins = preview?.logins;
   const logins = useMemo<readonly DemoLogin[]>(
-    () => (app?.logins?.length ? app.logins : previewLogins?.length ? previewLogins : demo?.length ? demoLogins(demo, book) : NO_PAGES),
-    [app, previewLogins, demo, book],
+    () => (app?.logins?.length ? app.logins : previewLogins?.length ? previewLogins : demo?.length ? demoLogins(demo, book) : briefDemo?.length ? demoLogins(briefDemo, book) : NO_PAGES),
+    [app, previewLogins, demo, briefDemo, book],
   );
   // the app answers from its build.app on; a finished run told before that event existed, and a project read before its run, have the preview's
   const webUrl = app ? sameApp(app.webUrl, preview?.webUrl)
@@ -126,6 +171,7 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   const run = th ? `${th.mode}:${th.run.spec.id}` : '';
 
   const [follow] = useState(() => new LiveFollow());
+  const [frame] = useState(() => new FrameLink());
   useEffect(() => () => follow.dispose(), [follow]);
   useEffect(() => { follow.set(live, logins, run); }, [follow, live, logins, run]);
   const snap = useSyncExternalStore(follow.subscribe, follow.snapshot, follow.snapshot);
@@ -136,9 +182,9 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
     return p || planned ? { title: p?.title ?? planned!.title, path: p?.shotPath ?? p?.path ?? planned?.path, state: p?.state } : null;
   }, [pages, plan]);
   return useMemo(() => ({
-    webUrl, live: ids, showing: snap.showing, pinned: snap.pinned, pin: follow.pin, logins,
+    webUrl, live: ids, showing: snap.showing, pinned: snap.pinned, pin: follow.pin, logins, frame, viewAs: frame.viewAs,
     pages: live, opening: snap.opening, paused: snap.paused, link, pageOf, over, replay: !!th && th.mode !== 'live', blocked, name: project.name, roles: book,
-  }), [webUrl, ids, snap, follow, logins, live, link, pageOf, over, th, blocked, project.name, book]);
+  }), [webUrl, ids, snap, follow, logins, frame, live, link, pageOf, over, th, blocked, project.name, book]);
 }
 
 /* ---------- the window ---------- */
@@ -242,6 +288,11 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
 
   /* ---- going there: signed in as whoever may open it, or only moved; the cover stays until the page has arrived ---- */
   const doing = useRef<{ key: string; step: string } | null>(null);
+  // a frame that loads anew (the dev server reloads the page in it whenever the app's code changes: every round of a build) has dropped a move it was
+  // asked for and had not made yet, so the move is asked for again (measured 2026-11-26: the window said one page for a minute while it showed another)
+  const [loads, setLoads] = useState(0);
+  const { listen } = bridge;
+  useEffect(() => listen((m) => { if (m.type === 'ready') { doing.current = null; setLoads((n) => n + 1); } }), [listen]);
   const asked = useRef<string | null>(null);   // the page Studio asked for last: a move it did not ask for is the person's own
   const { link, logins, opening } = live;
   const { ready, who: whoNow, path: pathNow, signIn, signOut, navigate } = bridge;
@@ -268,7 +319,7 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
     } else if (step === 'out') {
       void signOut(target.path).then((a) => { if (!a.ok) { setFailed((s) => new Set(s).add('')); doing.current = null; } });
     } else navigate(target.path);
-  }, [target, key, opening, up, arrived, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, canSign, failed, silent, srcPath, base, gen]);
+  }, [target, key, opening, up, arrived, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, canSign, failed, silent, srcPath, base, gen, loads]);
 
   // the cover waits for the page at most OPEN_MS, then shows the frame as it is (a page that redirects, an app that never says where it is)
   // (timed from when that page, in that version, began opening: not again each time the live pages are worked out, as they are at every event of a build)
@@ -299,9 +350,9 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
   /* ---- the account menu: anyone else, in place ---- */
   const [switching, setSwitching] = useState<{ email: string; label: string; n: number } | null>(null);
   const switches = useRef(0);
-  const switchTo = (l: DemoLogin | null) => {
+  const switchTo = (l: DemoLogin | null, dest?: string) => {
     link.touch();
-    const to = bridge.path ?? target?.path ?? undefined, n = ++switches.current;
+    const to = dest ?? bridge.path ?? target?.path ?? undefined, n = ++switches.current;
     setSwitching({ email: l?.email ?? '', label: l ? l.label : 'Signed out', n });
     setTimeout(() => setSwitching((s) => (s?.n === n ? null : s)), SWITCH_MS);
     const p = l ? bridge.signIn(l.email, l.password, to) : bridge.signOut(to);
@@ -340,6 +391,21 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
   const told = useRef(onShows);
   useLayoutEffect(() => { told.current = onShows; });
   useEffect(() => { told.current?.(state); }, [state]);
+
+  /* ---- the panels beside the window (demo-logins.tsx): who is signed in here, and View here, which signs the frame in as that person ---- */
+  const { frame } = live;
+  const canHere = canSign && bridge.ready && state === 'live';
+  useEffect(() => { frame.set({ who: bridge.ready ? bridge.who : null, can: canHere }); }, [frame, bridge.ready, bridge.who, canHere]);
+  // (they land on the page on screen when they may open it, else on the newest live page they may, else where the frame is: the app takes them on)
+  const viewHere = (l: DemoLogin) => {
+    const may = (p: LivePage) => p.kind !== 'auth' && (!p.roles.length || (!!l.role && p.roles.includes(l.role)));
+    const onScreen = bridge.path ? live.pages.find((p) => same(p.path, bridge.path)) : undefined;
+    const dest = onScreen && may(onScreen) ? onScreen.path : [...live.pages].reverse().find(may)?.path;
+    switchTo(l, dest);
+  };
+  const viewRef = useRef(viewHere);
+  useLayoutEffect(() => { viewRef.current = viewHere; });
+  useEffect(() => frame.answer((l) => viewRef.current(l)), [frame]);
   const coverWords = !live.showing ? null
     : !target ? { title: `Getting ${meta?.title ?? 'the page'} ready…`, line: meta?.state === 'failed' ? 'It didn’t finish: it opens here once it is fixed' : 'It opens here as soon as it is written and checked' }
     : live.opening ? { title: `Opening ${target.title}${need?.kind === 'in' && canSign ? ` as ${roleOf(need.login) || nameOf(need.login)}` : need?.kind === 'out' && canSign && who ? ', signed out' : ''}…`, line: need?.kind === 'in' && canSign && who !== need.login.email ? `Signing in as ${nameOf(need.login)}` : 'Opening it in the running app' }
@@ -427,7 +493,13 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
               <span>{cover.line}</span>
             </div>
           )}
-          {state === 'live' && !cover && target && <div key={key} className="s-lw__toast" role="status"><Icon name="eye" size="sm" className="s-lw__toast-i" />Now showing <b>{target.title}</b></div>}
+          {/* (said only once the frame is there: a page whose first visit outlasts the cover is still on its way, and says so; nothing while the
+              person moves around in the frame themselves) */}
+          {state === 'live' && !cover && target && !live.paused && (
+            bridge.ready && !same(bridge.path, target.path)
+              ? <div key={`${key}:on-its-way`} className="s-lw__toast" data-wait="" role="status"><span className="k-spinner k-spinner--heat s-lw__toast-spin" aria-hidden="true" />Still opening <b>{target.title}</b></div>
+              : <div key={key} className="s-lw__toast" role="status"><Icon name="eye" size="sm" className="s-lw__toast-i" />Now showing <b>{target.title}</b></div>
+          )}
           {state === 'asleep' && (
             <div className="s-lw__sleep" role="status">
               <span className="s-lw__sleep-moon" aria-hidden="true"><Icon name={restarting ? 'arrows-clockwise' : 'moon'} /></span>

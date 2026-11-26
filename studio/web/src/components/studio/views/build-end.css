@@ -1,7 +1,5 @@
-/* The end of a build (build-end.tsx): one glass card, as the live window's and the Build head's (Kiln's tokens, light and dark), that reads in a column of
-   ~560 px and floating over the stage. Ready: a seal whose tick draws in over a soft ember glow, the app's address and Open the app, then the demo people,
-   each in their role's colour (lib/studio/theater/roles.ts), their sign-in whole in mono with a copy at hand, and Open as. Stopped and Didn't finish: a quiet
-   mark, one sentence, the actions. Reduced motion: the end states, no motion. */
+/* A build that stopped or didn't finish (build-end.tsx): one glass card, as the live window's and the Build head's (Kiln's tokens, light and dark), that
+   reads in a column of ~560 px and floating over the stage: a quiet mark, one sentence, the actions. Reduced motion: no motion. */
 .s-be {
   --be-fill: color-mix(in oklab, var(--surface-raised) 84%, transparent);
   --be-fill-2: color-mix(in oklab, var(--surface-sunken) 60%, transparent);
@@ -10,8 +8,6 @@
   --be-shine: color-mix(in oklab, var(--ink) 15%, transparent);
   --be-shadow: 0 1px 2px -1px rgba(0, 0, 0, .5), 0 24px 54px -28px rgba(0, 0, 0, .85);
   --be-pill: color-mix(in oklab, var(--ink) 5%, transparent);
-  --be-glow: color-mix(in oklab, var(--ember) 30%, transparent);
-  --be-line: color-mix(in oklab, var(--ink) 8%, transparent);
   container: be / inline-size;
   position: relative; isolation: isolate; overflow: hidden;
   width: 100%; max-width: 560px; padding: 20px 20px 16px;
@@ -31,109 +27,23 @@
   --be-shine: rgba(255, 255, 255, .95);
   --be-shadow: 0 1px 2px -1px rgba(17, 17, 18, .08), 0 22px 48px -26px rgba(17, 17, 18, .28);
   --be-pill: color-mix(in oklab, var(--ink) 4%, transparent);
-  --be-glow: color-mix(in oklab, var(--ember) 20%, transparent);
-  --be-line: color-mix(in oklab, var(--ink) 7%, transparent);
-}
-/* Ready: a warm light at the top of the card, cooling */
-.s-be[data-end="ready"]::before {
-  content: ""; position: absolute; z-index: -1; left: -10%; right: -10%; top: -120px; height: 260px; pointer-events: none;
-  background: radial-gradient(50% 50% at 22% 50%, var(--be-glow), transparent 72%);
-  animation: s-be-glow 2600ms var(--ease-out) both;
 }
 @keyframes s-be-in { from { opacity: 0; transform: translateY(8px) scale(.985); } }
-@keyframes s-be-glow { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: .55; } }
-
 .s-be__head { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
 .s-be__words { display: grid; gap: 2px; min-width: 0; padding-top: 2px; }
 .s-be__title { margin: 0; font: 650 18px/24px var(--font-sans); letter-spacing: -.015em; color: var(--ink); text-wrap: balance; }
 .s-be__line { margin: 0; color: var(--text-muted); font: 400 13.5px/19px var(--font-sans); text-wrap: pretty; }
-.s-be__line b { font-weight: 600; color: var(--text); }
-
-/* the seal: a disc of success, its tick drawn in, a ring of ember light going out once */
-.s-be__seal { position: relative; display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; color: #fff;
-  background: radial-gradient(120% 120% at 30% 20%, color-mix(in oklab, var(--success) 78%, #fff 22%), var(--success));
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--success) 60%, transparent), 0 10px 24px -10px color-mix(in oklab, var(--success) 70%, transparent);
-  animation: s-be-seal 620ms var(--ease-out) 80ms both;
-}
-.s-be__seal::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ember) 55%, transparent); opacity: 0; animation: s-be-ring 1400ms var(--ease-out) 420ms both; }
-.s-be__seal svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.s-be__seal path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: s-be-tick 520ms var(--ease-out) 360ms forwards; }
-@keyframes s-be-seal { from { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.06); } to { opacity: 1; transform: none; } }
-@keyframes s-be-ring { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.5); } }
-@keyframes s-be-tick { to { stroke-dashoffset: 0; } }
-
-/* the app's address and Open the app */
-.s-be__go { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 0 56px; }
-.s-be__url {
-  display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 30px; padding: 0 10px 0 9px; border-radius: var(--radius-pill);
-  background: var(--be-pill); box-shadow: inset 0 0 0 1px var(--be-edge); color: var(--text); font: 400 12px/16px var(--font-mono); text-decoration: none;
-  transition: background-color var(--dur-hover) ease;
-}
-.s-be__url-i { flex: none; color: var(--text-subtle); }
-.s-be__url > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) { .s-be__url:hover { background: color-mix(in oklab, var(--ink) 9%, transparent); } }
-.s-be__url:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-
-/* the demo people */
-.s-be__people { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--be-line); }
-.s-be__h { margin: 0 0 8px; color: var(--text-muted); font: 600 11px/16px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; }
-.s-be__list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.s-be__person {
-  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "av who act" "av keys keys"; align-items: center; column-gap: 12px; row-gap: 7px;
-  padding: 10px 10px 11px; margin: 0 -10px; border-radius: 12px;
-  transition: background-color var(--dur-hover) ease;
-  animation: s-be-in 460ms var(--ease-out) both; animation-delay: calc(240ms + var(--i, 0) * 70ms);
-}
-.s-be__person + .s-be__person { box-shadow: 0 -1px 0 0 var(--be-line); }
-@media (hover: hover) and (pointer: fine) { .s-be__person:hover { background: color-mix(in oklab, var(--ink) 3.5%, transparent); } }
-.s-be__av {
-  grid-area: av; align-self: start; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
-  background: var(--be-role-chip, color-mix(in oklab, var(--ember) 18%, var(--surface-raised))); color: var(--be-role-ink, var(--ember-text));
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--be-role, var(--ember)) 40%, transparent);
-  font: 650 14px/1 var(--font-sans);
-}
-.s-be__who { grid-area: who; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.s-be__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/20px var(--font-sans); color: var(--ink); }
-.s-be__role {
-  flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-pill);
-  background: var(--be-role-chip, var(--be-pill)); color: var(--be-role-ink, var(--text-secondary)); font: 550 11.5px/16px var(--font-sans);
-}
-.s-be__as { grid-area: act; }
-.s-be__keys { grid-area: keys; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.s-be__key {
-  position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 28px; padding: 0 3px 0 9px; border-radius: 8px;
-  background: var(--be-pill); box-shadow: inset 0 0 0 1px var(--be-edge);
-}
-.s-be__key-i { flex: none; color: var(--text-subtle); }
-.s-be__val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font: 400 12px/16px var(--font-mono); user-select: all; }
-.s-be__copy { flex: none; }
-.s-be__key[data-said="copied"] .s-be__copy { color: var(--success); }
-.s-be__said {
-  position: absolute; z-index: 2; right: 0; bottom: calc(100% + 6px); padding: 3px 8px; border-radius: 6px; white-space: nowrap;
-  background: var(--tooltip, var(--surface-raised)); color: var(--on-tooltip, var(--text)); box-shadow: var(--shadow-overlay); font: 500 11.5px/16px var(--font-sans);
-  animation: s-be-said 1600ms var(--ease-out) both;
-}
-.s-be__key[data-said="press"] .s-be__said { animation-duration: 2600ms; }
-@keyframes s-be-said { 0% { opacity: 0; transform: translateY(3px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-.s-be__note { margin: 10px 0 0; color: var(--text-subtle); font: 400 12px/16px var(--font-sans); }
-.s-be__foot { display: flex; justify-content: flex-end; margin-top: 8px; margin-bottom: -4px; }
 
 /* stopped, didn't finish: a quiet mark, the sentence, the actions */
 .s-be__mark { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--be-pill); box-shadow: inset 0 0 0 1px var(--be-edge); color: var(--text-secondary); }
 .s-be[data-end="failed"] .s-be__mark { background: color-mix(in oklab, var(--danger) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 32%, transparent); color: var(--danger); }
 .s-be__acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 2px 52px; }
 
-/* a narrow card (a phone, a slim column): the address under the words, Open as under the person */
+/* a narrow card (a phone, a slim column): the actions under the words */
 @container be (max-width: 460px) {
-  .s-be__go, .s-be__acts { margin-left: 0; }
-  .s-be__person { grid-template-columns: 34px minmax(0, 1fr); grid-template-areas: "av who" "av keys" "av act"; }
-  .s-be__as { justify-self: start; }
+  .s-be__acts { margin-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .s-be, .s-be__person, .s-be__seal, .s-be__seal::after, .s-be[data-end="ready"]::before { animation: none; }
-  .s-be[data-end="ready"]::before { opacity: .55; }
-  .s-be__seal path { animation: none; stroke-dashoffset: 0; }
-  .s-be__said { animation-name: s-be-said-still; }
+  .s-be { animation: none; }
 }
-@keyframes s-be-said-still { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; } }

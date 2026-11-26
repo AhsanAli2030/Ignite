@@ -22,8 +22,8 @@ import { familyOf } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { SITE_IMAGERY, SITE_MOTION, contactRows, lookFrom, sendsTo, siteChips, type SiteFilmLook } from '@/lib/studio/brief/site-film';
 import { understood } from '@/lib/studio/brief/film';
-import { HERO, nameSize } from '@/lib/studio/theater/film-world';
-import type { SiteFeelData, SiteFormData, SiteIntroData, SitePageData, SiteVisitorsData } from '@/lib/studio/theater/site-film-world';
+import { HERO } from '@/lib/studio/theater/film-world';
+import { SITE_BADGE, siteNameSize, type SiteFeelData, type SiteFormData, type SiteIntroData, type SitePageData, type SiteVisitorsData } from '@/lib/studio/theater/site-film-world';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { cn } from '@/lib/utils';
 import { Reveal } from './nodes';
@@ -87,7 +87,7 @@ export const SiteIntroNode = memo(function SiteIntroNode({ data }: NodeProps<Nod
   const { intro: i, look, narrow } = data;
   useSiteFonts([look?.heading, look?.body]);
   if (ph === 'hidden') return null;
-  const size = nameSize(i.name, narrow), pad = narrow ? HERO.narrowPad : HERO.pad;
+  const size = siteNameSize(i.name, narrow), pad = narrow ? HERO.narrowPad : HERO.pad;
   const said = understood(i) && line !== 'hidden';
   const chips = siteChips(i);
   return (
@@ -101,7 +101,7 @@ export const SiteIntroNode = memo(function SiteIntroNode({ data }: NodeProps<Nod
       >
         <Reveal k="intro:name" className="world-fade" base="flex items-center gap-4">
           <span aria-hidden className={cn('grid shrink-0 place-items-center rounded-[20px] text-[32px] font-bold', WASH)}
-            style={{ width: HERO.badge, height: HERO.badge, background: look ? 'var(--site-accent)' : 'var(--ember-soft)', color: look ? 'var(--site-accent-ink)' : 'var(--ember-text)', fontFamily: look ? 'var(--site-heading)' : undefined }}>
+            style={{ width: SITE_BADGE, height: SITE_BADGE, background: look ? 'var(--site-accent)' : 'var(--ember-soft)', color: look ? 'var(--site-accent-ink)' : 'var(--ember-text)', fontFamily: look ? 'var(--site-heading)' : undefined }}>
             {initialOf(i.name)}
           </span>
           <span className="text-[22px] font-semibold leading-[30px]" style={{ color: look ? 'var(--site-muted)' : 'var(--text-muted)' }}>Step 1 · Your site</span>

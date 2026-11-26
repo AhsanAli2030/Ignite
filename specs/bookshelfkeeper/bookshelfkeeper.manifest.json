@@ -1,0 +1,1729 @@
+{
+  "version": 2,
+  "app": {"name": "bookshelfkeeper", "title": "Bookshelf Keeper", "description": "Runs a small bookshop: staff keep stock and special orders, the manager follows sales and suppliers, and customers browse, reserve and track orders.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5920, "apiPort": 5921}},
+  "backend": {
+    "roles": [
+      {"name": "STAFF", "label": "Staff", "staff": true, "description": "Manages stock and takes special orders at the shop."},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Oversees sales and suppliers for the shop."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses books, reserves copies and tracks their orders."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Reservation", "via": "customer"},
+        {"entity": "SpecialOrder", "via": "customer"},
+        {"entity": "Sale", "via": "customer"},
+        {"entity": "SaleLine", "through": "sale"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Category",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text?", "shelfArea": "string?"},
+        "api": {"list": "STAFF|MANAGER", "detail": "STAFF|MANAGER", "create": "STAFF|MANAGER", "update": "STAFF|MANAGER", "delete": "STAFF|MANAGER"},
+        "ui": {"list": ["name", "shelfArea", "description"], "form": ["name", "shelfArea", "description"], "search": ["name"], "public": ["name"]},
+        "detail": {"include": {"books": ["title", "author", "copiesInStock"]}}
+      },
+      {
+        "model": "Book",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "author": "string",
+          "isbn": "string!unique",
+          "category": {"relation": "Category", "onDelete": "SetNull", "optional": true, "inverse": "books"},
+          "price": "money",
+          "copiesInStock": "int=0",
+          "reorderLevel": "int=2",
+          "shelfLocation": "string?",
+          "cover": "image?",
+          "blurb": "text?"
+        },
+        "api": {"list": "STAFF|MANAGER|CUSTOMER", "detail": "STAFF|MANAGER|CUSTOMER", "create": "STAFF|MANAGER", "update": "STAFF|MANAGER", "delete": "STAFF|MANAGER"},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.copiesInStock": {"gte": 0}}, "message": "Stock cannot go below zero."},
+          {"test": {"$row.price": {"gte": 0}}, "message": "Price cannot be negative."}
+        ],
+        "ui": {
+          "list": ["cover", "title", "author", "isbn", "category", "price", "copiesInStock", "shelfLocation"],
+          "form": ["title", "author", "isbn", "category", "price", "copiesInStock", "reorderLevel", "shelfLocation", "cover", "blurb"],
+          "search": ["title", "author", "isbn"],
+          "public": ["title", "author", "isbn", "category", "price", "copiesInStock", "cover", "blurb"],
+          "filters": {}
+        },
+        "detail": {"include": {
+          "reservations": ["reference", "customer", "quantity", "state"],
+          "purchases": ["reference", "supplier", "quantity", "orderedOn"],
+          "saleLines": ["sale", "quantity", "amount"]
+        }}
+      },
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string!unique", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "STAFF|MANAGER|CUSTOMER", "detail": "STAFF|MANAGER|CUSTOMER", "create": "STAFF|MANAGER", "update": "STAFF|MANAGER|CUSTOMER", "delete": "STAFF|MANAGER"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone", "user"], "search": ["fullName", "email"]},
+        "detail": {"include": {
+          "reservations": ["reference", "book", "quantity", "state"],
+          "specialOrders": ["reference", "title", "quantity", "state"],
+          "purchases": ["reference", "soldAt", "total"]
+        }}
+      },
+      {
+        "model": "Reservation",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "reservations"},
+          "book": {"relation": "Book", "onDelete": "Restrict", "inverse": "reservations"},
+          "quantity": "int=1",
+          "reservedAt": "datetime=now",
+          "holdDays": "int=5",
+          "holdUntil": {"computed": {"shift": ["$row.reservedAt", {"days": "$row.holdDays"}]}, "type": "datetime"},
+          "collectedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "expiredAt": "datetime?"
+        },
+        "system": ["reference", "reservedAt", "collectedAt", "cancelledAt", "expiredAt"],
+        "numbering": {"field": "reference", "prefix": "RES-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|MANAGER|CUSTOMER", "detail": "STAFF|MANAGER|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Reserve at least one copy."}],
+        "ui": {"list": ["reference", "customer", "book", "quantity", "state", "holdUntil"], "form": ["book", "quantity"], "search": ["reference"], "dateField": "reservedAt"}
+      },
+      {
+        "model": "SpecialOrder",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "specialOrders"},
+          "title": "string",
+          "author": "string?",
+          "isbn": "string?",
+          "quantity": "int=1",
+          "note": "text?",
+          "expectedOn": "date?",
+          "orderedAt": "datetime?",
+          "arrivedAt": "datetime?",
+          "collectedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "orderedAt", "arrivedAt", "collectedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "SPO-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|MANAGER|CUSTOMER", "detail": "STAFF|MANAGER|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["reference", "customer", "title", "author", "quantity", "expectedOn", "state"], "form": ["title", "author", "quantity", "note"], "search": ["reference", "title", "author"]}
+      },
+      {
+        "model": "Sale",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "soldAt": "datetime=now", "customer": {"relation": "CustomerProfile", "onDelete": "SetNull", "optional": true, "inverse": "purchases"}, "paymentMethod": {"values": ["CARD", "CASH"], "default": "CARD"}, "total": {
+          "sum": "lines.amount"
+        }},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "SAL-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|MANAGER|CUSTOMER", "detail": "STAFF|MANAGER|CUSTOMER", "create": "STAFF|MANAGER", "update": "STAFF|MANAGER", "delete": "STAFF|MANAGER"},
+        "ui": {"list": ["reference", "soldAt", "customer", "paymentMethod", "total"], "form": ["soldAt", "customer", "paymentMethod"], "search": ["reference"], "dateField": "soldAt", "filters": {"paymentMethodFilter": {"field": "paymentMethod", "op": "in"}}},
+        "detail": {"include": {"lines": ["book", "quantity", "unitPrice", "amount"]}}
+      },
+      {
+        "model": "SaleLine",
+        "fields": {"sale": {"relation": "Sale", "onDelete": "Cascade", "inverse": "lines"}, "book": {"relation": "Book", "onDelete": "Restrict", "inverse": "saleLines"}, "quantity": "int=1", "unitPrice": "money", "amount": {"computed": "$row.quantity * $row.unitPrice", "type": "money"}},
+        "api": {"list": "STAFF|MANAGER", "detail": "STAFF|MANAGER", "create": "STAFF|MANAGER", "update": "STAFF|MANAGER", "delete": "STAFF|MANAGER"},
+        "ui": {"list": ["sale", "book", "quantity", "unitPrice", "amount"], "form": ["sale", "book", "quantity", "unitPrice"], "search": []}
+      },
+      {
+        "model": "Supplier",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "contactName": "string?", "email": "email?", "phone": "phone?", "paymentTerms": "string?", "leadTimeDays": "int?"},
+        "api": {"list": "STAFF|MANAGER", "detail": "STAFF|MANAGER", "create": "STAFF|MANAGER", "update": "STAFF|MANAGER", "delete": "STAFF|MANAGER"},
+        "ui": {"list": ["name", "contactName", "email", "phone", "paymentTerms", "leadTimeDays"], "form": ["name", "contactName", "email", "phone", "paymentTerms", "leadTimeDays"], "search": ["name", "contactName"]},
+        "detail": {"include": {"purchases": ["reference", "book", "quantity", "totalCost", "orderedOn"]}}
+      },
+      {
+        "model": "Purchase",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "supplier": {"relation": "Supplier", "onDelete": "Restrict", "inverse": "purchases"}, "book": {"relation": "Book", "onDelete": "Restrict", "inverse": "purchases"}, "quantity": "int", "unitCost": "money", "totalCost": {"computed": "$row.quantity * $row.unitCost", "type": "money"}, "orderedOn": "date=now"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PUR-", "pad": 5, "start": 1},
+        "api": {"list": "STAFF|MANAGER", "detail": "STAFF|MANAGER", "create": "STAFF|MANAGER", "update": "STAFF|MANAGER", "delete": "STAFF|MANAGER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Buy at least one copy."}],
+        "ui": {
+          "list": ["reference", "supplier", "book", "quantity", "unitCost", "totalCost", "orderedOn"],
+          "form": ["supplier", "book", "quantity", "unitCost", "orderedOn"],
+          "search": ["reference"],
+          "dateField": "orderedOn",
+          "filters": {}
+        }
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "MANAGER", "roles": "STAFF|MANAGER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "MANAGER"}
+  },
+  "frontend": {
+    "theme": {"font": "source-serif", "mode": "light", "preset": "violet-bloom", "radius": "lg"},
+    "brand": {"name": "Bookshelf Keeper", "tagline": "Every copy kept, held and found", "logoIcon": "BookMarked"},
+    "design": {
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "shape": {"buttons": "rounded", "corners": "rounded", "shadows": "soft", "radius": "md"},
+      "colors": {
+        "card": "#FCFAFD",
+        "dark": {"card": "#251E2D", "muted": "#31283A", "accent": "#D68ACB", "border": "#443850", "primary": "#DC8FD3", "background": "#1A1520", "foreground": "#F1EAF5", "mutedForeground": "#BFB1CC", "primaryForeground": "#2A1028"},
+        "muted": "#EAE2F0",
+        "accent": "#A4399A",
+        "border": "#D9CEE3",
+        "primary": "#862B80",
+        "background": "#F5F1F8",
+        "foreground": "#241A2B",
+        "mutedForeground": "#625770",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {"tone": "light"},
+      "header": {"logo": "wordmark", "layout": "centered"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border", "warmBand": "bg-muted text-foreground", "pageSheet": "bg-card border border-border rounded-xl", "quietText": "text-muted-foreground", "actionLink": "text-primary font-medium hover:underline", "figureLine": "text-title font-bold tracking-tight text-foreground", "metricCard": "bg-card border border-border rounded-xl shadow-sm", "softButton": "bg-muted text-foreground rounded-md font-medium", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "whisperBox": "bg-card border border-border rounded-xl shadow-sm", "whisperRule": "border-b border-border", "tightHeadline": "font-bold tracking-tight text-foreground"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "spacing": "comfortable",
+      "elements": {
+        "map": {
+          "parts": {"pin": "text-primary", "item": "border-b border-border text-foreground hover:bg-muted"},
+          "variant": "split"
+        },
+        "card": {
+          "parts": {"meta": "text-muted-foreground", "root": "bg-card border border-border rounded-xl shadow-sm", "title": "font-bold text-foreground"},
+          "variant": "overlay"
+        },
+        "board": {
+          "parts": {"card": "bg-card border border-border rounded-lg shadow-sm", "column": "bg-muted rounded-xl"},
+          "variant": "columns"
+        },
+        "brand": {"parts": {"wordmark": "font-semibold tracking-tight text-foreground"}, "variant": "inline"},
+        "chart": {"parts": {"bar": "fill-primary", "title": "font-semibold text-foreground"}, "variant": "split"},
+        "field": {
+          "parts": {"hint": "text-muted-foreground", "label": "font-medium text-foreground", "control": "border border-border bg-background rounded-md"},
+          "variant": "stacked"
+        },
+        "gantt": {"parts": {"bar": "bg-primary", "row": "border-b border-border"}, "variant": "table"},
+        "status": {"parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}, "variant": "pill"},
+        "figures": {
+          "parts": {"label": "text-muted-foreground", "value": "font-bold tracking-tight text-foreground"},
+          "variant": "inline"
+        },
+        "gallery": {"parts": {"tile": "rounded-lg border border-border", "caption": "text-muted-foreground"}, "variant": "mosaic"},
+        "calendar": {
+          "parts": {"day": "border-b border-border text-foreground", "header": "font-semibold text-foreground"},
+          "variant": "agenda"
+        },
+        "navLinks": {"parts": {"link": "font-medium text-foreground hover:text-primary"}, "variant": "plain"},
+        "dataTable": {
+          "parts": {"row": "border-b border-border", "root": "border border-border rounded-xl bg-card"},
+          "variant": "grid"
+        },
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "font-bold tracking-tight text-foreground"},
+          "variant": "standard"
+        },
+        "accountMenu": {"panel": "dropdown", "variant": "text", "signedOut": "links"},
+        "footerLinks": {
+          "parts": {"line": "text-muted-foreground hover:text-foreground", "title": "font-semibold text-foreground"},
+          "variant": "columns"
+        },
+        "sortableList": {
+          "parts": {"item": "bg-card border border-border rounded-lg", "handle": "text-muted-foreground"},
+          "variant": "handles"
+        },
+        "notificationCenter": {
+          "parts": {"item": "bg-card border border-border rounded-xl", "groupLabel": "font-semibold text-muted-foreground"},
+          "variant": "cards"
+        },
+        "tabs": {"variant": "segmented"},
+        "attachments": {"variant": "grid"},
+        "schedule": {"variant": "timeline"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "source-serif", "labels": "normal", "heading": "fraunces", "headingCase": "normal", "headingWeight": 600, "headingTracking": "tight"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"STAFF": "shop-desk", "MANAGER": "manager-overview", "CUSTOMER": "browse-books"},
+      "registerPage": "join"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "our-books", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 pt-6 pb-3 flex flex-col items-center gap-3", "children": [
+              {"el": "div", "class": "flex w-full items-center justify-between md:justify-center", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "Our books", "to": "our-books"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Join the shop", "to": "join", "when": "signedOut"},
+                  {"label": "Your shelf", "to": "browse-books", "roles": "CUSTOMER"}
+                ]},
+                {"el": "brand", "variant": "name", "class": "text-display"},
+                {"el": "div", "class": "md:hidden w-8"}
+              ]},
+              {"el": "div", "class": "relative flex w-full items-center justify-center", "children": [
+                {"el": "navLinks", "variant": "underline", "label": "Shop", "links": [
+                  {"label": "Our books", "to": "our-books"},
+                  {"label": "Your shelf", "to": "browse-books", "roles": "CUSTOMER"},
+                  {"label": "Shop desk", "to": "shop-desk", "roles": "STAFF"},
+                  {"label": "Shop overview", "to": "manager-overview", "roles": "MANAGER"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4 md:absolute md:right-0", "children": [
+                  {"el": "accountMenu", "variant": "text", "panel": "dropdown", "signedOut": "links", "label": "Your shelf"},
+                  {"el": "themeToggle", "variant": "icon"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-muted", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-6 py-12 flex flex-col gap-6", "children": [
+              {"el": "p", "class": "text-title tightHeadline", "text": "We keep a copy of whatever you are looking for, or we find it for you. Ask at the counter, or reserve here and we will hold it for five days."},
+              {"el": "p", "class": "quietText", "text": "Margaret Hale, and everyone at Bookshelf Keeper"},
+              {"el": "div", "class": "flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between", "children": [
+                {"el": "footerLinks", "variant": "inline", "columns": [
+                  {"title": "Shop", "lines": [
+                    {"label": "Our books", "to": "our-books"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                    {"label": "Join the shop", "to": "join", "when": "signedOut"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "shelf": {"layout": "account", "access": "CUSTOMER", "basePath": "/shelf", "home": "browse-books", "menu": "shelf", "chrome": {
+        "frame": "tabbar",
+        "class": "bg-background",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "shelf", "class": "border-r border-border bg-card", "children": [
+            {"el": "brand", "variant": "stacked", "label": "Shelf"},
+            {"el": "accountMenu", "variant": "text", "label": "Your shelf", "panel": "dropdown", "signedOut": "links"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-2 text-sm @quietText flex items-center justify-between gap-4", "children": [
+            {"el": "span", "class": "italic", "text": "Held copies wait five days at the counter."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "STAFF|MANAGER", "basePath": "/desk", "home": "shop-desk", "menu": "desk", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 py-2", "children": [
+              {"el": "brand", "variant": "inline", "label": "Shop desk"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "themeToggle"}]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "side", "menu": "desk"}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "CUSTOMER", "page": "shelf-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Join the shop", "page": "join", "icon": "BookPlus"}
+      ],
+      "byRole": {"CUSTOMER": [{"label": "Notifications", "page": "shelf-inbox", "icon": "BellRing"}], "STAFF": [{"label": "Your desk settings", "page": "desk-profile", "icon": "Settings2"}], "MANAGER": [{"label": "Your settings", "page": "desk-profile", "icon": "Settings2"}]}
+    }},
+    "footer": {"note": "© Bookshelf Keeper", "about": "Every copy kept, held and found. — the team at the shop", "columns": [
+      {"title": "Shop", "links": [{"label": "Our books", "page": "our-books"}, {"label": "Sign in", "page": "sign-in"}]}
+    ]},
+    "menus": {
+      "shelf": [
+        {"label": "Your shelf", "items": [
+          {"label": "Browse books", "page": "browse-books", "icon": "Library"},
+          {"label": "My orders", "page": "my-orders", "icon": "PackageCheck"},
+          {"label": "Reservations", "page": "my-reservations", "icon": "BookMarked", "badge": {"entity": "Reservation", "states": ["RESERVED"]}},
+          {"label": "Special orders", "page": "my-special-orders", "icon": "BookPlus", "badge": {"entity": "SpecialOrder", "states": ["ARRIVED"]}},
+          {"label": "Your details", "page": "my-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Today", "items": [
+          {"label": "Shop desk", "page": "shop-desk", "icon": "Store", "roles": "STAFF"},
+          {"label": "Shop overview", "page": "manager-overview", "icon": "ChartLine", "roles": "MANAGER"},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Stock", "items": [
+          {"label": "Books", "page": "desk-books", "icon": "Book"},
+          {"label": "Categories", "page": "desk-categories", "icon": "LibraryBig"}
+        ]},
+        {"label": "Orders", "items": [
+          {"label": "Reservations", "page": "desk-reservations", "icon": "BookMarked", "badge": {"entity": "Reservation", "states": ["RESERVED"]}},
+          {"label": "Special orders", "page": "desk-special-orders", "icon": "Truck", "badge": {"entity": "SpecialOrder", "states": ["REQUESTED", "ARRIVED"]}},
+          {"label": "Customers", "page": "desk-customers", "icon": "Contact"},
+          {"label": "Sales", "page": "desk-sales", "icon": "Receipt"}
+        ]},
+        {"label": "Suppliers", "items": [
+          {"label": "Suppliers", "page": "desk-suppliers", "icon": "Warehouse", "roles": "MANAGER"},
+          {"label": "Purchases", "page": "desk-purchases", "icon": "ShoppingBasket", "roles": "MANAGER"},
+          {"label": "Reports", "page": "desk-reports", "icon": "ChartColumn", "roles": "MANAGER"},
+          {"label": "People", "page": "desk-people", "icon": "Users", "roles": "MANAGER"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Category": {"name": "Category", "plural": "Categories", "icon": "LibraryBig"}, "Book": {"name": "Book", "plural": "Books", "icon": "Book"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Contact"}, "Reservation": {"name": "Reservation", "plural": "Reservations", "icon": "BookMarked"}, "SpecialOrder": {"name": "Special order", "plural": "Special orders", "icon": "Truck"}, "Sale": {"name": "Sale", "plural": "Sales", "icon": "Receipt"}, "SaleLine": {"name": "Sale line", "plural": "Sale lines", "icon": "ListOrdered"}, "Supplier": {"name": "Supplier", "plural": "Suppliers", "icon": "Warehouse"}, "Purchase": {"name": "Purchase", "plural": "Purchases", "icon": "ShoppingBasket"}},
+      "states": {
+        "reservationFlow": {"RESERVED": {"text": "Held", "tone": "info", "customerText": "Held for you", "icon": "BookMarked"}, "COLLECTED": {"text": "Collected", "tone": "success", "icon": "PackageCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}, "EXPIRED": {
+          "text": "Released",
+          "tone": "warning",
+          "icon": "Hourglass"
+        }},
+        "specialOrderFlow": {"REQUESTED": {"text": "Requested", "tone": "info", "icon": "Inbox"}, "ORDERED": {"text": "Ordered", "tone": "primary", "icon": "Truck"}, "ARRIVED": {"text": "Arrived", "tone": "success", "customerText": "Ready to collect", "icon": "PackageOpen"}, "COLLECTED": {"text": "Collected", "tone": "muted", "icon": "PackageCheck"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }}
+      },
+      "enums": {"Sale.paymentMethod": {
+        "CARD": {"text": "Card", "icon": "CreditCard"},
+        "CASH": {"text": "Cash", "icon": "Banknote"}
+      }},
+      "fields": {"Book.copiesInStock": "Copies in stock", "Book.isbn": "ISBN", "Reservation.holdUntil": "Held until", "Reservation.holdDays": "Days held"},
+      "formats": {"Book.cover": {"image": {"size": "sm", "shape": "square"}}, "Book.price": {}}
+    },
+    "pages": [
+      {"id": "our-books", "surface": "entry", "path": "/", "title": "Our books", "layout": "wide", "query": {"q": "string", "category": "string"}, "view": [
+        {"el": "div", "class": "flex items-start gap-4 pb-8", "children": [
+          {"el": "div", "class": "w-12 shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "div", "children": [
+            {"el": "h1", "class": "ds-display text-display tightHeadline", "text": "Every copy kept, held and found"},
+            {"el": "p", "class": "text-lede quietText max-w-2xl", "text": "Browse what is on the shelves today, then sign in to hold a copy for five days."}
+          ]}
+        ]},
+        {"el": "section", "class": "@warmBand rounded-xl p-6 md:p-8", "children": [
+          {"el": "div", "class": "flex items-baseline gap-3 pb-4", "children": [
+            {"el": "span", "class": "ds-display text-title text-primary", "text": "1"},
+            {"el": "h2", "class": "ds-display text-title tightHeadline", "text": "Find a book"}
+          ]},
+          {"el": "p", "class": "quietText pb-4", "text": "Search by title or author, or pick a shelf."},
+          {"el": "form", "action": {"query": "our-books"}, "class": "flex flex-wrap items-end gap-3", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Title or author", "class": "min-w-64"},
+            {"el": "button", "action": "submit", "text": "Search", "class": "@softButton px-4 py-2"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-4 pt-4", "children": [
+            {"el": "a", "to": "our-books", "class": "@actionLink", "text": "All shelves"},
+            {"el": "each", "tag": "div", "class": "flex flex-wrap gap-4", "source": {"entity": "Category", "public": true, "sort": "name:asc", "limit": 30}, "as": "c", "children": [
+              {"el": "a", "to": {"page": "our-books", "query": {"category": "$c.id"}}, "class": "@actionLink", "text": "{$c.name}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "py-10", "children": [
+          {"el": "div", "class": "flex items-baseline gap-3 pb-6", "children": [
+            {"el": "span", "class": "ds-display text-title text-primary", "text": "2"},
+            {"el": "h2", "class": "ds-display text-title tightHeadline", "text": "Our books"}
+          ]},
+          {
+            "el": "each",
+            "when": {"$query.category": {"isNull": true}},
+            "tag": "div",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+            "source": {"entity": "Book", "public": true, "sort": "title:asc", "limit": 48, "query": {"q": "$query.q"}},
+            "as": "b",
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-center gap-3 py-10 col-span-full", "children": [
+                {"el": "use", "view": "spineRow"},
+                {"el": "p", "class": "quietText", "text": "No book matches that search. Try another title or author."}
+              ]}
+            ],
+            "children": [{"el": "use", "view": "entryBookCard", "with": {"b": "$b"}}]
+          },
+          {
+            "el": "each",
+            "when": {"$query.category": {"isNull": false}},
+            "tag": "div",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+            "source": {"entity": "Book", "public": true, "sort": "title:asc", "limit": 48, "filter": {"where": {"category": "$query.category"}}, "query": {"q": "$query.q"}},
+            "as": "b",
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-center gap-3 py-10 col-span-full", "children": [
+                {"el": "use", "view": "spineRow"},
+                {"el": "p", "class": "quietText", "text": "Nothing on that shelf matches yet. Try another shelf."}
+              ]}
+            ],
+            "children": [{"el": "use", "view": "entryBookCard", "with": {"b": "$b"}}]
+          }
+        ]},
+        {"el": "section", "class": "@warmBand rounded-xl p-8 md:p-12", "children": [
+          {"el": "div", "class": "flex items-baseline gap-3 pb-3", "children": [
+            {"el": "span", "class": "ds-display text-title text-primary", "text": "3"},
+            {"el": "h2", "class": "ds-display text-title tightHeadline", "text": "Sign in to reserve"}
+          ]},
+          {"el": "p", "class": "quietText max-w-xl pb-5", "text": "Hold a copy at the shop for five days, or ask us to order one in. It takes a minute to join."},
+          {"el": "div", "class": "flex flex-wrap gap-4 items-center", "children": [
+            {"el": "a", "to": "join", "class": "bg-primary text-primary-foreground rounded-full px-5 py-2 font-medium", "text": "Join the shop"},
+            {"el": "a", "to": "sign-in", "class": "@actionLink", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "our-book", "surface": "entry", "path": "/books/[id]", "title": "{$page.book.title}", "layout": "wide", "load": {"book": {"entity": "Book", "by": {"id": "$params.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "our-books", "class": "@actionLink inline-flex items-center gap-2 text-sm mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to our books"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 items-start", "children": [
+          {"el": "article", "class": "lg:col-span-8 grid gap-8 md:grid-cols-5", "children": [
+            {"el": "img", "class": "md:col-span-2 w-full rounded-xl border border-border aspect-[2/3] object-cover bg-muted", "src": "{$page.book.cover.url}", "alt": "Cover of {$page.book.title}", "width": 480, "eager": true},
+            {"el": "div", "class": "md:col-span-3 flex flex-col gap-5", "children": [
+              {"el": "div", "class": "flex items-start gap-4", "children": [
+                {"el": "div", "class": "w-10 shrink-0 -mt-6", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@quietText text-sm", "text": "{$page.book.category.name}"},
+                  {"el": "h1", "class": "text-display @tightHeadline", "text": "{$page.book.title}"},
+                  {"el": "p", "class": "text-lede @quietText", "text": "by {$page.book.author}"}
+                ]}
+              ]},
+              {"el": "p", "class": "@quietText", "when": {"$page.book.blurb": {"isNull": false}}, "text": "{$page.book.blurb}"},
+              {"el": "dl", "class": "@pageSheet divide-y divide-border", "children": [
+                {"el": "div", "class": "flex justify-between px-4 py-3", "children": [
+                  {"el": "dt", "class": "@quietText", "text": "Author"},
+                  {"el": "dd", "text": "{$page.book.author}"}
+                ]},
+                {"el": "div", "class": "flex justify-between px-4 py-3", "children": [
+                  {"el": "dt", "class": "@quietText", "text": "Shelf"},
+                  {"el": "dd", "text": "{$page.book.category.name}"}
+                ]},
+                {"el": "div", "class": "flex justify-between px-4 py-3", "children": [
+                  {"el": "dt", "class": "@quietText", "text": "ISBN"},
+                  {"el": "dd", "text": "{$page.book.isbn}"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 @metricCard p-6 flex flex-col gap-4", "label": "Availability", "children": [
+            {"el": "p", "class": "@figureLine", "text": "{money:$page.book.price}"},
+            {"el": "div", "when": {"$page.book.copiesInStock": {"gt": 0}}, "class": "flex flex-col gap-1", "children": [
+              {"el": "span", "class": "@statusPill w-fit px-3 py-1", "text": "In stock"},
+              {"el": "p", "class": "@quietText text-sm", "text": "{plural:$page.book.copiesInStock|# copy|# copies} on our shelves."}
+            ]},
+            {"el": "div", "when": {"$page.book.copiesInStock": {"lte": 0}}, "class": "flex flex-col gap-1", "children": [
+              {"el": "span", "class": "@softButton w-fit px-3 py-1 text-sm", "text": "Out of stock"},
+              {"el": "p", "class": "@quietText text-sm", "text": "No copies on the shelf right now."}
+            ]},
+            {"el": "p", "class": "@quietText text-sm", "text": "Reserved copies are held for you at the shop for 5 days."},
+            {"el": "a", "when": "signedOut", "to": {"page": "sign-in", "next": true}, "class": "inline-flex justify-center rounded-md bg-primary text-primary-foreground font-medium px-4 py-2", "text": "Sign in to reserve"},
+            {"el": "a", "when": "signedOut", "to": "join", "class": "@actionLink text-sm text-center", "text": "New here? Join the shop"},
+            {"el": "a", "when": "signedIn", "to": "browse-books", "class": "inline-flex justify-center rounded-md bg-primary text-primary-foreground font-medium px-4 py-2", "text": "Open your shelf to reserve"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center bg-muted px-6 py-12", "children": [
+          {"el": "pattern", "class": "absolute inset-0"},
+          {"el": "div", "class": "relative w-full max-w-md @pageSheet shadow-sm p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-3 pb-4", "children": [
+              {"el": "div", "class": "w-10", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+              {"el": "h1", "class": "ds-display text-title tightHeadline", "text": "Welcome back to the shelves"}
+            ]},
+            {"el": "p", "class": "quietText pb-5", "text": "Customers, staff and the manager sign in with their email and password."},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "p", "class": "quietText pt-6", "children": [
+              "New here? ",
+              {"el": "a", "to": "join", "class": "@actionLink", "text": "Create a customer account"}
+            ]},
+            {"el": "p", "class": "quietText pt-2", "children": [
+              {"el": "a", "to": "our-books", "class": "@actionLink", "text": "Back to the shelf"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-muted flex items-center justify-center px-4 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-md", "children": [
+            {"el": "div", "class": "flex items-start gap-4 mb-6", "children": [
+              {"el": "use", "view": "bookmarkRibbon"},
+              {"el": "div", "class": "pt-2", "children": [
+                {"el": "h1", "class": "text-title @tightHeadline", "text": "Join the shop"},
+                {"el": "p", "class": "@quietText mt-2", "text": "Make a customer account to reserve copies, ask us to order a title in, and follow each order from your shelf."}
+              ]}
+            ]},
+            {"el": "section", "class": "@pageSheet shadow-sm p-6", "label": "Create your customer account", "children": [
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "browse-books", "toast": "Welcome to Bookshelf Keeper."}}
+            ]},
+            {"el": "div", "class": "mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4", "children": [
+              {"el": "p", "class": "@quietText", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "@actionLink", "text": "Sign in"}
+              ]},
+              {"el": "a", "to": "our-books", "class": "@actionLink", "text": "Browse our books first"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "browse-books", "surface": "shelf", "path": "/shelf", "title": "Browse books", "roles": "CUSTOMER", "layout": "wide", "query": {"q": "string", "category": "string"}, "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-5 items-center", "children": [
+            {"el": "div", "class": "md:col-span-3 space-y-4", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline", "text": "Find a book"},
+              {"el": "p", "class": "@quietText", "text": "Search by title, author or ISBN and narrow the shelf by category."},
+              {"el": "form", "action": {"query": "browse-books"}, "class": "flex gap-3", "children": [
+                {"el": "input", "name": "q", "type": "text", "placeholder": "Title, author or ISBN", "class": "flex-1"},
+                {"el": "button", "action": "submit", "text": "Search"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "a", "to": {"page": "browse-books", "query": {"q": "$query.q"}}, "class": "@softButton px-3 py-1 text-sm", "text": "All shelves"},
+                {"el": "each", "as": "c", "source": {"entity": "Category", "public": true, "sort": "name:asc", "limit": 30}, "children": [
+                  {"el": "a", "to": {"page": "browse-books", "query": {"q": "$query.q", "category": "$c.id"}}, "class": "@softButton px-3 py-1 text-sm", "text": "{$c.name}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "md:col-span-2 flex items-center gap-4", "children": [
+              {"el": "use", "view": "bookmarkRibbon"},
+              {"el": "chart", "type": "donut", "source": {"entity": "Reservation", "limit": 100}, "group": "state", "title": "Your reservations by state", "variant": "bare"}
+            ]}
+          ]}
+        ]},
+        {"el": "figures", "variant": "lead", "class": "my-8", "items": [
+          {"label": "Copies held for you", "entity": "Reservation", "state": ["RESERVED"], "to": "my-reservations"},
+          {"label": "Special orders ready to collect", "entity": "SpecialOrder", "state": ["ARRIVED"], "to": "my-special-orders"},
+          {"label": "Special orders on the way", "entity": "SpecialOrder", "state": ["REQUESTED", "ORDERED"], "to": "my-special-orders"}
+        ]},
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline", "text": "Books in the shop"},
+          {"el": "p", "class": "@quietText", "text": "Open a book to read more and reserve a copy."},
+          {"el": "each", "tag": "div", "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-4", "as": "b", "source": {"entity": "Book", "sort": "title:asc", "limit": 60, "query": {"q": "$query.q"}}, "when": {"$query.category": {"isNull": true}}, "children": [{"el": "use", "view": "shelfBookCard", "with": {"b": "$b"}}], "empty": [{"el": "use", "view": "shelfNothing"}]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-4",
+            "as": "b",
+            "source": {"entity": "Book", "filter": {"where": {"category": "$query.category"}}, "sort": "title:asc", "limit": 60, "query": {"q": "$query.q"}},
+            "when": {"$query.category": {"isNull": false}},
+            "children": [{"el": "use", "view": "shelfBookCard", "with": {"b": "$b"}}],
+            "empty": [{"el": "use", "view": "shelfNothing"}]
+          }
+        ]}
+      ]},
+      {"id": "shelf-book", "surface": "shelf", "path": "/shelf/books/[id]", "title": "{$page.book.title}", "roles": "CUSTOMER", "layout": "wide", "load": {"book": {"entity": "Book", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "browse-books", "class": "@actionLink inline-flex items-center gap-1 text-sm mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All books"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "article", "class": "lg:col-span-8 space-y-8", "children": [
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "div", "class": "shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "text-display ds-display tightHeadline", "text": "{$page.book.title}"},
+                {"el": "p", "class": "text-lede @quietText", "text": "by {$page.book.author}"}
+              ]}
+            ]},
+            {"el": "div", "class": "grid gap-6 sm:grid-cols-5", "children": [
+              {"el": "img", "class": "sm:col-span-2 w-full rounded-xl border border-border", "src": "{$page.book.cover.url}", "alt": "Cover of {$page.book.title}", "width": 480},
+              {"el": "div", "class": "sm:col-span-3 space-y-4", "children": [
+                {"el": "h2", "class": "text-title tightHeadline", "text": "About this book"},
+                {"el": "p", "class": "leading-relaxed", "text": "{$page.book.blurb}", "when": {"$page.book.blurb": {"isNull": false}}},
+                {"el": "p", "class": "@quietText", "text": "No blurb has been written for this title yet.", "when": {"$page.book.blurb": {"isNull": true}}},
+                {"el": "facts", "record": "$page.book", "fields": ["isbn", "category"], "variant": "list"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-4", "children": [
+            {"el": "div", "class": "@pageSheet p-6 space-y-5", "children": [
+              {"el": "h2", "class": "text-title tightHeadline", "text": "Reserve a copy"},
+              {"el": "p", "class": "figureLine", "text": "{money:$page.book.price}"},
+              {"el": "facts", "record": "$page.book", "fields": ["copiesInStock", "shelfLocation"], "variant": "list"},
+              {"el": "div", "when": {"$page.book.copiesInStock": {"gt": 0}}, "class": "space-y-3", "children": [
+                {"el": "form", "action": {"procedure": "reserveCopy"}, "initial": {"book": "$page.book.id", "quantity": 1}, "fields": ["quantity"], "submit": "Reserve a copy", "onDone": {"to": "my-reservations", "toast": "Reserved. We will hold it for 5 days."}},
+                {"el": "p", "class": "text-sm @quietText", "text": "Copies are held for you at the shop for 5 days."}
+              ]},
+              {"el": "div", "when": {"$page.book.copiesInStock": {"lte": 0}}, "class": "space-y-3", "children": [
+                {"el": "h3", "class": "font-semibold", "text": "Out of stock"},
+                {"el": "p", "class": "text-sm @quietText", "text": "We have no copies on the shelf right now. We can order one in for you."},
+                {"el": "a", "to": "special-order-new", "class": "@softButton inline-flex px-4 py-2", "text": "Request a special order"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "shelf", "path": "/shelf/my-orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "div", "class": "w-10 shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "pageHeader", "title": "My orders", "lead": "Copies held for you, and the books we are getting in."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 mb-4", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline", "text": "My reservations"},
+              {"el": "p", "class": "@quietText", "text": "Copies held for you, and until when."}
+            ]},
+            {"el": "a", "class": "@actionLink", "to": "my-reservations", "text": "All reservations"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@pageSheet px-5",
+            "source": {"entity": "Reservation", "filter": {"state": ["RESERVED"]}, "sort": "reservedAt:desc", "limit": 20},
+            "as": "r",
+            "empty": [
+              {"el": "div", "class": "py-8 text-center", "children": [
+                {"el": "div", "class": "w-24 mx-auto", "children": [{"el": "use", "view": "spineRow"}]},
+                {"el": "p", "class": "@quietText", "text": "Nothing is being held for you right now."},
+                {"el": "a", "class": "@actionLink", "to": "browse-books", "text": "Browse books and reserve a copy"}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow py-4", "children": [
+                {"el": "a", "to": {"page": "my-reservation", "params": {"id": "$r.id"}}, "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block", "text": "{$r.book.title}"},
+                  {"el": "span", "class": "@quietText text-sm", "text": "{$r.reference} · {plural:$r.quantity|# copy|# copies} · held until {date:$r.holdUntil}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "status", "value": "$r.state"},
+                  {"el": "button", "action": {"transition": "reservationFlow.cancel", "record": "$r"}, "class": "@softButton px-3 py-1 text-sm", "text": "Cancel", "pendingText": "Cancelling…"}
+                ]}
+              ]}
+            ]
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 px-5",
+            "source": {"entity": "Reservation", "filter": {"state": ["COLLECTED", "CANCELLED", "EXPIRED"]}, "sort": "reservedAt:desc", "limit": 5},
+            "as": "r",
+            "children": [
+              {"el": "div", "class": "@ruledRow py-3", "children": [
+                {"el": "a", "class": "@quietText min-w-0", "to": {"page": "my-reservation", "params": {"id": "$r.id"}}, "text": "{$r.book.title} · {$r.reference} · reserved {date:$r.reservedAt}"},
+                {"el": "status", "value": "$r.state"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12 @warmBand rounded-xl p-6", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 mb-4", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline", "text": "My special orders"},
+              {"el": "p", "class": "@quietText", "text": "Follow each book from requested to collected."}
+            ]},
+            {"el": "div", "class": "flex gap-4 items-center", "children": [
+              {"el": "a", "class": "@actionLink", "to": "my-special-orders", "text": "All special orders"},
+              {"el": "a", "class": "@softButton bg-card px-4 py-2", "to": "special-order-new", "text": "Request a special order"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@pageSheet px-5",
+            "source": {"entity": "SpecialOrder", "filter": {"state": ["REQUESTED", "ORDERED", "ARRIVED"]}, "sort": "createdAt:desc", "limit": 20},
+            "as": "o",
+            "empty": [
+              {"el": "div", "class": "py-8 text-center", "children": [
+                {"el": "div", "class": "w-24 mx-auto", "children": [{"el": "use", "view": "spineRow"}]},
+                {"el": "p", "class": "@quietText", "text": "No special orders in progress. Can't find a title on our shelves? We can order it in."},
+                {"el": "a", "class": "@actionLink", "to": "special-order-new", "text": "Request a special order"}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow py-4", "children": [
+                {"el": "a", "class": "min-w-0", "to": {"page": "my-special-order", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "strong", "class": "block", "text": "{$o.title}"},
+                  {"el": "span", "class": "@quietText text-sm", "text": "{$o.reference} · {$o.author} · {plural:$o.quantity|# copy|# copies}"}
+                ]},
+                {"el": "status", "value": "$o.state", "audience": "customer"}
+              ]}
+            ]
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 px-5",
+            "source": {"entity": "SpecialOrder", "filter": {"state": ["COLLECTED", "CANCELLED"]}, "sort": "createdAt:desc", "limit": 5},
+            "as": "o",
+            "children": [
+              {"el": "div", "class": "@ruledRow py-3", "children": [
+                {"el": "a", "class": "@quietText min-w-0", "to": {"page": "my-special-order", "params": {"id": "$o.id"}}, "text": "{$o.title} · {$o.reference}"},
+                {"el": "status", "value": "$o.state", "audience": "customer"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-reservations", "surface": "shelf", "path": "/shelf/reservations", "title": "My reservations", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "title": "My reservations", "lead": "Copies we are keeping behind the counter for you."}
+        ]},
+        {"el": "tabs", "variant": "segmented", "param": "state", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "sort": "reservedAt:desc", "limit": 50},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Book", "value": "{$r.book.title}"},
+                {"label": "Copies", "value": "{$r.quantity}", "align": "end"},
+                {"label": "Held until", "value": "{date:$r.holdUntil}", "hide": "sm"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "my-reservation", "params": {"id": "$r.id"}},
+              "rowActions": ["moves"],
+              "empty": "No reservations yet."
+            }
+          ]},
+          {"id": "reserved", "label": "Reserved", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "filter": {"state": ["RESERVED"]}, "sort": "reservedAt:desc", "limit": 50},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Book", "value": "{$r.book.title}"},
+                {"label": "Copies", "value": "{$r.quantity}", "align": "end"},
+                {"label": "Held until", "value": "{date:$r.holdUntil}", "hide": "sm"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "my-reservation", "params": {"id": "$r.id"}},
+              "rowActions": ["moves"],
+              "empty": "Nothing is being held for you right now."
+            }
+          ]},
+          {"id": "collected", "label": "Collected", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "filter": {"state": ["COLLECTED"]}, "sort": "reservedAt:desc", "limit": 50},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Book", "value": "{$r.book.title}"},
+                {"label": "Copies", "value": "{$r.quantity}", "align": "end"},
+                {"label": "Reserved", "value": "{date:$r.reservedAt}", "hide": "sm"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "my-reservation", "params": {"id": "$r.id"}},
+              "empty": "No collected reservations."
+            }
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "filter": {"state": ["CANCELLED"]}, "sort": "reservedAt:desc", "limit": 50},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Book", "value": "{$r.book.title}"},
+                {"label": "Copies", "value": "{$r.quantity}", "align": "end"},
+                {"label": "Reserved", "value": "{date:$r.reservedAt}", "hide": "sm"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "my-reservation", "params": {"id": "$r.id"}},
+              "empty": "No cancelled reservations."
+            }
+          ]},
+          {"id": "expired", "label": "Expired", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "filter": {"state": ["EXPIRED"]}, "sort": "reservedAt:desc", "limit": 50},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Book", "value": "{$r.book.title}"},
+                {"label": "Copies", "value": "{$r.quantity}", "align": "end"},
+                {"label": "Reserved", "value": "{date:$r.reservedAt}", "hide": "sm"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "my-reservation", "params": {"id": "$r.id"}},
+              "empty": "No released reservations."
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col items-center gap-3 @warmBand rounded-xl p-8", "children": [
+          {"el": "use", "view": "spineRow"},
+          {"el": "emptyState", "title": "Looking for another copy?", "text": "Browse the catalogue and reserve one; we hold it for five days.", "action": {"label": "Browse books", "to": "browse-books"}},
+          {"el": "a", "to": "my-orders", "class": "@actionLink", "text": "See all my orders"}
+        ]}
+      ]},
+      {"id": "my-reservation", "surface": "shelf", "path": "/shelf/reservations/[id]", "title": "Reservation {$page.res.reference}", "roles": "CUSTOMER", "layout": "wide", "load": {"res": {"entity": "Reservation", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-8", "children": [
+            {"el": "a", "to": "my-reservations", "class": "@actionLink inline-flex items-center gap-1 text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my reservations"]},
+            {"el": "div", "class": "flex items-start gap-4", "children": [
+              {"el": "div", "class": "w-10 shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@tightHeadline text-display", "text": "{$page.res.reference}"},
+                {"el": "p", "class": "@quietText text-lede", "text": "Held for you at the shop until {date:$page.res.holdUntil}."}
+              ]}
+            ]},
+            {"el": "section", "class": "@pageSheet p-6 space-y-4", "children": [
+              {"el": "h2", "class": "@tightHeadline text-title", "text": "Your reservation"},
+              {"el": "facts", "record": "$page.res", "fields": ["book", "quantity", "reservedAt", "holdUntil"], "variant": "list"},
+              {"el": "a", "to": {"page": "shelf-book", "params": {"id": "$page.res.book"}}, "class": "@actionLink inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "Book"}, "See the book"]}
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@tightHeadline text-title", "text": "What has happened"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "res",
+                "workflow": "reservationFlow",
+                "audience": "customer"
+              }},
+              {"el": "facts", "record": "$page.res", "fields": ["reservedAt", "collectedAt", "cancelledAt", "expiredAt"], "variant": "inline"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-5", "children": [
+            {"el": "div", "class": "@whisperBox p-5 space-y-4", "children": [
+              {"el": "p", "class": "@quietText text-sm", "text": "Status"},
+              {"el": "status", "value": "$page.res.state", "audience": "customer", "size": "lg"},
+              {"el": "p", "class": "@quietText text-sm", "when": {"$page.res.state": "RESERVED"}, "text": "Changed your mind? Cancelling frees the copy for someone else."},
+              {"el": "button", "when": {"$page.res.state": "RESERVED"}, "action": {"transition": "reservationFlow.cancel", "record": "$page.res"}, "class": "@softButton px-4 py-2", "text": "Cancel reservation", "pendingText": "Cancelling…", "onDone": {"to": "my-reservations", "toast": "Reservation cancelled"}}
+            ]},
+            {"el": "div", "class": "@whisperBox p-5", "children": [
+              {"el": "facts", "record": "$page.res", "fields": ["quantity", "holdUntil"], "variant": "list"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-special-orders", "surface": "shelf", "path": "/shelf/special-orders", "title": "My special orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "div", "class": "w-12 shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "div", "class": "flex-1", "children": [
+            {"el": "pageHeader", "title": "Your special orders", "lead": "Books we are ordering in for you. When one arrives you will be told, and it waits at the shop to be collected.", "actions": [
+              {"label": "Request a special order", "to": "special-order-new", "icon": "BookPlus"}
+            ]}
+          ]}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "SpecialOrder", "sort": "createdAt:desc", "limit": 50},
+          "as": "s",
+          "caption": "Your special orders",
+          "columns": [
+            {"label": "Reference", "value": "{$s.reference}"},
+            {"label": "Title", "value": "{$s.title}"},
+            {"label": "Author", "value": "{$s.author}", "hide": "sm"},
+            {"label": "Copies", "value": "{$s.quantity}", "align": "end"},
+            {"label": "Expected", "value": "{date:$s.expectedOn}", "hide": "md"},
+            {"label": "State", "status": "$s.state"}
+          ],
+          "to": {"page": "my-special-order", "params": {"id": "$s.id"}},
+          "empty": "No special orders yet. Staff can order any book in from a supplier: request one and we will tell you when it arrives."
+        },
+        {"el": "div", "class": "@quietText mt-6 flex flex-wrap items-center gap-4", "children": [
+          {"el": "p", "text": "Cannot find a title on our shelves?"},
+          {"el": "a", "class": "@actionLink", "to": "special-order-new", "text": "Request a special order"},
+          {"el": "a", "class": "@actionLink", "to": "browse-books", "text": "Browse the shelves"}
+        ]}
+      ]},
+      {"id": "special-order-new", "surface": "shelf", "path": "/shelf/special-orders/new", "title": "Request a special order", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4 mb-8", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "eyebrow": "Special orders", "title": "What would you like us to order?", "lead": "Tell us the book and how many copies. We'll take it from here.", "back": {"to": "my-special-orders", "label": "My special orders"}}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3 items-start", "children": [
+          {"el": "section", "class": "@pageSheet p-6 lg:col-span-2", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "requestSpecialOrder"},
+              "fields": [
+                {"name": "title", "label": "Title", "placeholder": "The book's title"},
+                {"name": "author", "label": "Author", "hint": "If you know it."},
+                {"name": "quantity", "label": "Copies"}
+              ],
+              "initial": {"quantity": 1},
+              "submit": "Send the request",
+              "onDone": {"to": "my-special-orders", "toast": "Request sent. We'll tell you when it arrives."}
+            }
+          ]},
+          {"el": "aside", "class": "@warmBand rounded-xl p-6 grid gap-3", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline", "text": "What happens next"},
+            {"el": "p", "class": "@quietText", "text": "Staff order the book from a supplier. You don't need to do anything else."},
+            {"el": "p", "class": "@quietText", "text": "When it arrives you'll be told in your notifications, and you can collect it from the shop."},
+            {"el": "div", "class": "flex flex-col gap-2 pt-2", "children": [
+              {"el": "a", "class": "@actionLink", "to": "shelf-inbox", "text": "Your notifications"},
+              {"el": "a", "class": "@actionLink", "to": "my-special-orders", "text": "My special orders"}
+            ]},
+            {"el": "use", "view": "spineRow"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-special-order", "surface": "shelf", "path": "/shelf/special-orders/[id]", "title": "Special order {$page.so.reference}", "roles": "CUSTOMER", "layout": "wide", "load": {"so": {"entity": "SpecialOrder", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "my-special-orders", "class": "@actionLink inline-flex items-center gap-1 text-sm", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All special orders"]},
+        {"el": "div", "class": "flex items-start gap-4 mt-4", "children": [
+          {"el": "div", "class": "shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "div", "children": [
+            {"el": "h1", "class": "text-display @tightHeadline", "text": "{$page.so.title}"},
+            {"el": "p", "class": "@quietText text-lede", "text": "{$page.so.author} · {plural:$page.so.quantity|# copy|# copies}"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3 mt-8", "children": [
+          {"el": "div", "class": "md:col-span-2 space-y-10", "children": [
+            {"el": "section", "class": "@pageSheet p-6", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline mb-4", "text": "Your special order"},
+              {"el": "facts", "record": "$page.so", "fields": ["reference", "title", "author", "quantity", "expectedOn"]},
+              {"el": "p", "class": "mt-4 @quietText", "when": {"$page.so.note": {"isNull": false}}, "text": "Your note: {$page.so.note}"},
+              {"el": "p", "class": "mt-2 @quietText", "when": {"$page.so.stateNote": {"isNull": false}}, "text": "Cancellation note: {$page.so.stateNote}"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline mb-4", "text": "Progress"},
+              {"el": "block", "block": {
+                "type": "progress",
+                "record": "so",
+                "workflow": "specialOrderFlow",
+                "path": ["REQUESTED", "ORDERED", "ARRIVED", "COLLECTED"]
+              }},
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "block", "block": {
+                  "type": "timeline",
+                  "record": "so",
+                  "workflow": "specialOrderFlow",
+                  "audience": "customer"
+                }}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@metricCard p-5 space-y-3", "children": [
+              {"el": "status", "value": "$page.so.state", "audience": "customer"},
+              {"el": "p", "class": "@quietText text-sm", "when": {"$page.so.state": "ARRIVED"}, "text": "Ready to collect from the shop."},
+              {"el": "p", "class": "@quietText text-sm", "when": {"$page.so.expectedOn": {"isNull": false}}, "text": "Expected {date:$page.so.expectedOn}"}
+            ]},
+            {"el": "div", "class": "@whisperBox p-5 space-y-3", "when": {"$page.so.state": ["REQUESTED", "ORDERED"]}, "children": [
+              {"el": "h2", "class": "font-semibold text-foreground", "text": "Cancel this order"},
+              {"el": "p", "class": "@quietText text-sm", "text": "Changed your mind? Give us a short note and we will cancel it."},
+              {"el": "block", "block": {
+                "type": "workflowActions",
+                "record": "so",
+                "workflow": "specialOrderFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-profile", "surface": "shelf", "path": "/shelf/profile", "title": "Your details", "roles": "CUSTOMER", "layout": "wide", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "div", "class": "flex items-start gap-4 mb-8", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "title": "Your details", "lead": "How the shop reaches you, and how you sign in."}
+        ]},
+        {"el": "section", "class": "@pageSheet p-6 grid gap-4 mb-10 max-w-2xl", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline", "text": "My details"},
+          {"el": "form", "edit": "$page.me", "fields": ["fullName", "email", "phone"], "submit": "Save details", "onDone": {"toast": "Your details are saved."}}
+        ]},
+        {"el": "section", "class": "grid gap-4 mb-10", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline", "text": "Account settings"},
+          {"el": "p", "class": "@quietText", "text": "Change your password and email, set up two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["security", "data"]}
+        ]},
+        {"el": "section", "class": "grid gap-4", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietText", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "shelf-inbox", "surface": "shelf", "path": "/shelf/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "shop-desk", "surface": "desk", "path": "/desk", "title": "Shop desk", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "div", "class": "w-10 shrink-0 -mt-12", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "pageHeader", "title": "Shop desk", "lead": "What is waiting at the counter today.", "actions": [
+            {"label": "Special orders board", "to": "desk-special-orders", "icon": "Truck"},
+            {"label": "Reservations", "to": "desk-reservations", "icon": "BookMarked", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-5 items-start mb-10", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "figures", "variant": "lead", "items": [
+              {"label": "Copies held for collection", "entity": "Reservation", "state": ["RESERVED"], "to": {"page": "desk-reservations"}},
+              {"label": "To place with a supplier", "entity": "SpecialOrder", "state": ["REQUESTED"]},
+              {"label": "On order", "entity": "SpecialOrder", "state": ["ORDERED"]},
+              {"label": "Ready to collect", "entity": "SpecialOrder", "state": ["ARRIVED"]}
+            ]}
+          ]},
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "chart", "title": "Takings by week", "source": {"entity": "Sale", "limit": 100}, "field": "total", "date": "soldAt", "by": "week", "periods": 8, "format": "money", "mark": "column", "compare": true}
+          ]}
+        ]},
+        {"el": "tabs", "variant": "segmented", "param": "queue", "tabs": [
+          {"id": "held", "label": "Held copies", "icon": "BookMarked", "count": {"entity": "Reservation", "filter": {"state": ["RESERVED"]}}, "children": [
+            {"el": "p", "class": "@quietText mb-3", "text": "Collect a copy when the customer comes in, or cancel to release it to the shelf."},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Reservation", "filter": {"state": ["RESERVED"]}, "sort": "reservedAt:asc", "limit": 30},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "BookMarked", "title": "Nothing is being held", "text": "New reservations appear here as customers make them.", "action": {"label": "See all reservations", "to": "desk-reservations"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow py-3 flex-wrap", "children": [
+                  {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "desk-reservation", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "strong", "class": "block", "text": "{$r.book.title} × {$r.quantity}"},
+                    {"el": "span", "class": "@quietText text-sm", "text": "{$r.reference} · {$r.customer.fullName} · reserved {date:$r.reservedAt}"}
+                  ]},
+                  {"el": "span", "class": "text-sm", "text": "Held until {date:$r.holdUntil}"},
+                  {"el": "button", "class": "@softButton px-3 py-1.5 text-sm", "action": {"transition": "reservationFlow.collect", "record": "$r"}, "text": "Mark collected", "pendingText": "Saving…"},
+                  {"el": "button", "class": "@actionLink text-sm", "action": {"transition": "reservationFlow.cancel", "record": "$r"}, "text": "Cancel"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "place", "label": "To place", "icon": "Inbox", "count": {"entity": "SpecialOrder", "filter": {"state": ["REQUESTED"]}}, "children": [
+            {"el": "p", "class": "@quietText mb-3", "text": "Oldest requests first. Order from a supplier, or cancel with a note."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-4 md:grid-cols-2 lg:grid-cols-3",
+              "source": {"entity": "SpecialOrder", "filter": {"state": ["REQUESTED"]}, "sort": "createdAt:asc", "limit": 30},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "Inbox", "title": "No requests waiting", "text": "A customer asking for a title we don't stock lands here."}
+              ],
+              "children": [
+                {"el": "div", "class": "@metricCard p-4 flex flex-col gap-2", "children": [
+                  {"el": "a", "to": {"page": "desk-special-order", "params": {"id": "$s.id"}}, "children": [
+                    {"el": "strong", "class": "block", "text": "{$s.title}"},
+                    {"el": "span", "class": "@quietText text-sm", "text": "{$s.author} · {plural:$s.quantity|# copy|# copies}"}
+                  ]},
+                  {"el": "p", "class": "@quietText text-sm", "text": "{$s.customer.fullName} · {$s.reference}"},
+                  {"el": "p", "class": "text-sm", "when": {"$s.note": {"isNull": false}}, "text": "“{$s.note}”"},
+                  {"el": "div", "class": "flex gap-3 items-center mt-auto pt-2", "children": [
+                    {"el": "button", "class": "@softButton px-3 py-1.5 text-sm", "action": {"transition": "specialOrderFlow.placeOrder", "record": "$s"}, "text": "Order from supplier", "pendingText": "Ordering…"},
+                    {"el": "button", "class": "@actionLink text-sm", "action": {"transition": "specialOrderFlow.cancel", "record": "$s"}, "text": "Cancel"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "ordered", "label": "On order", "icon": "Truck", "count": {"entity": "SpecialOrder", "filter": {"state": ["ORDERED"]}}, "children": [
+            {"el": "p", "class": "@quietText mb-3", "text": "Mark an order arrived when the books come in; the customer is told."},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "SpecialOrder", "filter": {"state": ["ORDERED"]}, "sort": "expectedOn:asc", "limit": 30},
+              "as": "o",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "Truck", "title": "Nothing is out on order", "text": "Orders placed with a supplier wait here until they arrive."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow py-3 flex-wrap", "children": [
+                  {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "desk-special-order", "params": {"id": "$o.id"}}, "children": [
+                    {"el": "strong", "class": "block", "text": "{$o.title} × {$o.quantity}"},
+                    {"el": "span", "class": "@quietText text-sm", "text": "{$o.reference} · {$o.customer.fullName} · ordered {date:$o.orderedAt}"}
+                  ]},
+                  {"el": "span", "class": "text-sm", "when": {"$o.expectedOn": {"isNull": false}}, "text": "Expected {date:$o.expectedOn}"},
+                  {"el": "button", "class": "@softButton px-3 py-1.5 text-sm", "action": {"transition": "specialOrderFlow.markArrived", "record": "$o"}, "text": "Mark arrived", "pendingText": "Saving…"},
+                  {"el": "button", "class": "@actionLink text-sm", "action": {"transition": "specialOrderFlow.cancel", "record": "$o"}, "text": "Cancel"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "arrived", "label": "Ready to collect", "icon": "PackageOpen", "count": {"entity": "SpecialOrder", "filter": {"state": ["ARRIVED"]}}, "children": [
+            {"el": "p", "class": "@quietText mb-3", "text": "Longest waiting first. Hand over the book, then mark it collected."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@pageSheet divide-y divide-border",
+              "source": {"entity": "SpecialOrder", "filter": {"state": ["ARRIVED"]}, "sort": "arrivedAt:asc", "limit": 30},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "PackageOpen", "title": "No one is waiting on a book", "text": "Arrived special orders show here until handed over."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-4 px-4 py-3 flex-wrap", "children": [
+                  {"el": "a", "to": {"page": "desk-special-order", "params": {"id": "$a.id"}}, "children": [
+                    {"el": "strong", "text": "{$a.title} × {$a.quantity}"},
+                    {"el": "span", "class": "@quietText text-sm block", "text": "{$a.reference} · {$a.customer.fullName} · arrived {date:$a.arrivedAt}"}
+                  ]},
+                  {"el": "button", "class": "@softButton px-3 py-1.5 text-sm", "action": {"transition": "specialOrderFlow.collect", "record": "$a"}, "text": "Mark collected", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "manager-overview", "surface": "desk", "path": "/desk/overview", "title": "Shop overview", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "div", "class": "shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "pageHeader", "title": "Shop overview", "lead": "The week's trade, what is running low, and the work waiting at the counter.", "actions": [
+            {"label": "All sales", "to": "desk-sales", "icon": "Receipt", "variant": "outline"},
+            {"label": "Reports", "to": "desk-reports", "icon": "ChartColumn", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Takings this week", "entity": "Sale", "metric": "sum.total", "period": "7d", "format": "money", "compare": true, "to": {"page": "desk-sales"}},
+          {"label": "Copies sold this week", "entity": "SaleLine", "metric": "sum.quantity", "period": "7d"},
+          {"label": "Spent with suppliers, 30 days", "entity": "Purchase", "metric": "sum.totalCost", "period": "30d", "format": "money", "to": {"page": "desk-purchases"}},
+          {"label": "Reservations held", "entity": "Reservation", "state": ["RESERVED"], "to": {"page": "desk-reservations"}}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "chart", "source": {"entity": "Sale", "limit": 100}, "field": "total", "date": "soldAt", "by": "day", "periods": 7, "format": "money", "title": "Sales through the week", "mark": "column", "variant": "split"},
+          {"el": "a", "class": "@actionLink text-sm", "to": "desk-reports", "text": "Sales by week and best sellers"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-2", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline mb-1", "text": "Running low"},
+            {"el": "p", "class": "@quietText text-sm mb-3", "text": "Fewest copies on the shelf first. Anything at or under its reorder level needs buying in."},
+            {
+              "el": "each",
+              "source": {"entity": "Book", "sort": "copiesInStock:asc", "limit": 6},
+              "as": "b",
+              "empty": [
+                {"el": "use", "view": "spineRow"},
+                {"el": "p", "class": "@quietText", "text": "Every title is well stocked."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow py-3", "children": [
+                  {"el": "a", "class": "min-w-0", "to": {"page": "desk-book", "params": {"id": "$b.id"}}, "children": [
+                    {"el": "strong", "class": "block truncate", "text": "{$b.title}"},
+                    {"el": "span", "class": "@quietText text-sm", "text": "{$b.author} · shelf {$b.shelfLocation}"}
+                  ]},
+                  {"el": "span", "class": "text-sm whitespace-nowrap", "text": "{$b.copiesInStock} left of {$b.reorderLevel} level"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-3 flex gap-5", "children": [
+              {"el": "a", "class": "@actionLink text-sm", "to": "desk-books", "text": "All books"},
+              {"el": "a", "class": "@actionLink text-sm", "to": "desk-purchase-new", "text": "Record a purchase"}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title @tightHeadline mb-1", "text": "Supplier spend"},
+            {"el": "p", "class": "@quietText text-sm mb-3", "text": "The latest purchases from suppliers."},
+            {
+              "el": "each",
+              "source": {"entity": "Purchase", "sort": "orderedOn:desc", "limit": 6},
+              "as": "p",
+              "empty": [
+                {"el": "use", "view": "spineRow"},
+                {"el": "p", "class": "@quietText", "text": "No purchases recorded yet."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow py-3", "children": [
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block truncate", "text": "{$p.supplier.name}"},
+                    {"el": "span", "class": "@quietText text-sm", "text": "{$p.quantity} × {$p.book.title} · {date:$p.orderedOn}"}
+                  ]},
+                  {"el": "span", "class": "font-semibold whitespace-nowrap", "text": "{money:$p.totalCost}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-3 flex gap-5", "children": [
+              {"el": "a", "class": "@actionLink text-sm", "to": "desk-purchases", "text": "All purchases"},
+              {"el": "a", "class": "@actionLink text-sm", "to": "desk-suppliers", "text": "Suppliers"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12", "children": [
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-2", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline mb-3", "text": "Reservations to collect"},
+              {
+                "el": "each",
+                "source": {"entity": "Reservation", "filter": {"state": ["RESERVED"]}, "sort": "reservedAt:asc", "limit": 6},
+                "as": "r",
+                "empty": [
+                  {"el": "use", "view": "spineRow"},
+                  {"el": "p", "class": "@quietText", "text": "Nothing is being held right now."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow py-3", "to": {"page": "desk-reservation", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "span", "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block truncate", "text": "{$r.customer.fullName}"},
+                      {"el": "span", "class": "@quietText text-sm", "text": "{$r.quantity} × {$r.book.title} · {$r.reference}"}
+                    ]},
+                    {"el": "span", "class": "text-sm whitespace-nowrap", "text": "until {date:$r.holdUntil}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@actionLink text-sm inline-block mt-3", "to": "desk-reservations", "text": "All reservations"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title @tightHeadline mb-3", "text": "Special orders waiting"},
+              {
+                "el": "each",
+                "source": {"entity": "SpecialOrder", "filter": {"state": ["REQUESTED", "ORDERED", "ARRIVED"]}, "sort": "createdAt:asc", "limit": 6},
+                "as": "o",
+                "empty": [
+                  {"el": "use", "view": "spineRow"},
+                  {"el": "p", "class": "@quietText", "text": "No special orders are waiting."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow py-3", "children": [
+                    {"el": "a", "class": "min-w-0", "to": {"page": "desk-special-order", "params": {"id": "$o.id"}}, "children": [
+                      {"el": "strong", "class": "block truncate", "text": "{$o.title}"},
+                      {"el": "span", "class": "@quietText text-sm", "text": "{$o.customer.fullName} · {$o.quantity} {plural:$o.quantity|copy|copies} · {$o.reference}"}
+                    ]},
+                    {"el": "status", "value": "$o.state"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@actionLink text-sm inline-block mt-3", "to": "desk-special-orders", "text": "Special orders board"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-books", "surface": "desk", "path": "/desk/books", "title": "Books", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every title in the catalogue with copies on the shelf", "actions": [{"label": "New book", "to": "desk-book-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Book",
+          "search": true,
+          "rowLink": {"page": "desk-book"},
+          "empty": "No books yet. Add the first title to start the catalogue."
+        }}
+      ]},
+      {"id": "desk-book", "surface": "desk", "path": "/desk/books/[id]", "title": "Book", "roles": "STAFF|MANAGER", "layout": "wide", "load": {"r": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-books", "label": "Books"}, "title": "{$page.r.title}", "lead": "A title, its stock and who has reserved it", "actions": [
+          {"label": "Edit", "to": {"page": "desk-book-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "reservations",
+              "columns": ["reference", "customer", "quantity", "state"],
+              "title": "Reservations"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "purchases",
+              "columns": ["reference", "supplier", "quantity", "orderedOn"],
+              "title": "Purchases"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "saleLines",
+              "columns": ["sale", "quantity", "amount"],
+              "title": "Sale lines"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "attachments", "record": "$page.r"}]}
+        ]}
+      ]},
+      {"id": "desk-book-new", "surface": "desk", "path": "/desk/books/new", "title": "Add a book", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-books", "label": "Books"}, "lead": "Add a new title to the catalogue"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a new title to the catalogue"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Book",
+              "mode": "create",
+              "fields": ["title", "author", "isbn", "category", "price", "copiesInStock", "reorderLevel", "shelfLocation", "cover", "blurb"],
+              "onSuccess": {"page": "desk-books"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-book-edit", "surface": "desk", "path": "/desk/books/[id]/edit", "title": "Edit book", "roles": "STAFF|MANAGER", "layout": "wide", "load": {"r": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-books", "label": "Books"}, "lead": "Correct a title's details or stock count"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct a title's details or stock count"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Book",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "author", "isbn", "category", "price", "copiesInStock", "reorderLevel", "shelfLocation", "cover", "blurb"],
+              "onSuccess": {"page": "desk-books"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-categories", "surface": "desk", "path": "/desk/categories", "title": "Categories", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "eyebrow": "Stock", "title": "Shelf categories", "lead": "Drag a category up or down to set the order the shelves run in.", "actions": [{"label": "Add a category", "to": "desk-category-new", "icon": "Plus"}]}
+        ]},
+        {"el": "sortableList", "variant": "handles", "source": {"entity": "Category", "sort": "name:asc"}, "as": "p", "title": "{$p.name}", "text": "{$p.shelfArea} · {$p.description}", "label": "Order shelf categories by dragging", "handle": true, "empty": "No categories yet. Add the first shelf section and it will appear here."},
+        {"el": "div", "class": "mt-8 flex items-center gap-4 @quietText", "children": [
+          {"el": "use", "view": "spineRow"},
+          {"el": "a", "class": "@actionLink", "to": "desk-category-new", "text": "Add the first category"}
+        ]}
+      ]},
+      {"id": "desk-category-new", "surface": "desk", "path": "/desk/categories/new", "title": "Add a category", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-categories", "label": "Categories"}, "lead": "Add a shelf section"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a shelf section"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Category",
+              "mode": "create",
+              "fields": ["name", "shelfArea", "description"],
+              "onSuccess": {"page": "desk-categories"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-reservations", "surface": "desk", "path": "/desk/reservations", "title": "Reservations", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Copies held for customers to collect"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Reservation",
+          "search": true,
+          "sort": "reservedAt:desc",
+          "rowLink": {"page": "desk-reservation"},
+          "empty": "Nothing is reserved right now.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Held", "state": ["RESERVED"]},
+            {"label": "Collected", "state": ["COLLECTED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "Released", "state": ["EXPIRED"]}
+          ]
+        }}
+      ]},
+      {"id": "desk-reservation", "surface": "desk", "path": "/desk/reservations/[id]", "title": "Reservation", "roles": "STAFF|MANAGER", "layout": "wide", "load": {"r": {"entity": "Reservation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-reservations", "label": "Reservations"}, "title": "{$page.r.reference}", "lead": "One held copy and what to do with it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "reservationFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "reservationFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-special-orders", "surface": "desk", "path": "/desk/special-orders", "title": "Special orders", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "eyebrow": "Orders", "title": "Special orders", "lead": "Move each order along with its card. Marking one arrived tells the customer."}
+        ]},
+        {"el": "board", "variant": "columns", "source": {"entity": "SpecialOrder"}, "as": "t", "columns": ["REQUESTED", "ORDERED", "ARRIVED", "COLLECTED"], "title": "{$t.title}", "subtitle": "{$t.customer.fullName} · {$t.author}", "meta": "{plural:$t.quantity|# copy|# copies} · {$t.reference}", "due": "$t.expectedOn", "to": {"page": "desk-special-order", "params": {"id": "$t.id"}}, "live": 20},
+        {"el": "each", "source": {"entity": "SpecialOrder", "limit": 1}, "as": "o", "children": [], "empty": [
+          {"el": "emptyState", "icon": "BookPlus", "title": "Nothing on order", "text": "Customers request special orders and they will appear here. Find a customer to take one for.", "action": {"label": "See customers", "to": "desk-customers"}, "variant": "dashed"}
+        ]}
+      ]},
+      {"id": "desk-special-order", "surface": "desk", "path": "/desk/special-orders/[id]", "title": "Special order", "roles": "STAFF|MANAGER", "layout": "wide", "load": {"r": {"entity": "SpecialOrder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-special-orders", "label": "Special orders"}, "title": "{$page.r.title}", "lead": "One special order and its next step", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "specialOrderFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "specialOrderFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Customer contact details"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "desk-customer"},
+          "empty": "No customers have signed up yet."
+        }}
+      ]},
+      {"id": "desk-customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "Customer", "roles": "STAFF|MANAGER", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "A customer and everything they have held or ordered"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "reservations",
+              "columns": ["reference", "book", "quantity", "state"],
+              "title": "Reservations"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "specialOrders",
+              "columns": ["reference", "title", "quantity", "state"],
+              "title": "Special orders"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "purchases",
+              "columns": ["reference", "soldAt", "total"],
+              "title": "Purchases"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-sales", "surface": "desk", "path": "/desk/sales", "title": "Sales", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Till sales, newest first", "actions": [{"label": "New sale", "to": "desk-sale-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Sale",
+          "search": true,
+          "sort": "soldAt:desc",
+          "rowLink": {"page": "desk-sale"},
+          "empty": "No sales recorded yet. Ring up the first sale.",
+          "facets": ["paymentMethod"]
+        }}
+      ]},
+      {"id": "desk-sale", "surface": "desk", "path": "/desk/sales/[id]", "title": "Sale", "roles": "STAFF|MANAGER", "layout": "wide", "load": {"r": {"entity": "Sale", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-sales", "label": "Sales"}, "title": "{$page.r.reference}", "lead": "One till sale with its lines"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "lines",
+              "columns": ["book", "quantity", "unitPrice", "amount"],
+              "title": "Lines"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-sale-new", "surface": "desk", "path": "/desk/sales/new", "title": "Record a sale", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-sales", "label": "Sales"}, "lead": "Record a till sale, then add its lines"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record a till sale, then add its lines"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Sale",
+              "mode": "create",
+              "fields": ["soldAt", "customer", "paymentMethod"],
+              "onSuccess": {"page": "desk-sales"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-sale-lines", "surface": "desk", "path": "/desk/sale-lines", "title": "Sale lines", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every title sold, line by line", "actions": [{"label": "New sale line", "to": "desk-sale-line-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "SaleLine",
+          "search": false,
+          "empty": "No sale lines yet."
+        }}
+      ]},
+      {"id": "desk-sale-line-new", "surface": "desk", "path": "/desk/sale-lines/new", "title": "Add a sale line", "roles": "STAFF|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-sale-lines", "label": "Sale lines"}, "lead": "Add a title to a sale"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a title to a sale"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SaleLine",
+              "mode": "create",
+              "fields": ["sale", "book", "quantity", "unitPrice"],
+              "onSuccess": {"page": "desk-sale-lines"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-suppliers", "surface": "desk", "path": "/desk/suppliers", "title": "Suppliers", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Wholesalers and publishers we buy from", "actions": [{"label": "New supplier", "to": "desk-supplier-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Supplier",
+          "search": true,
+          "rowLink": {"page": "desk-supplier"},
+          "empty": "No suppliers yet. Add the first one."
+        }}
+      ]},
+      {"id": "desk-supplier", "surface": "desk", "path": "/desk/suppliers/[id]", "title": "Supplier", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "Supplier", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-suppliers", "label": "Suppliers"}, "title": "{$page.r.name}", "lead": "A supplier, its terms and what we bought"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "purchases",
+              "columns": ["reference", "book", "quantity", "totalCost", "orderedOn"],
+              "title": "Purchases"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-supplier-new", "surface": "desk", "path": "/desk/suppliers/new", "title": "Add a supplier", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-suppliers", "label": "Suppliers"}, "lead": "Add a supplier"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a supplier"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Supplier",
+              "mode": "create",
+              "fields": ["name", "contactName", "email", "phone", "paymentTerms", "leadTimeDays"],
+              "onSuccess": {"page": "desk-suppliers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-purchases", "surface": "desk", "path": "/desk/purchases", "title": "Purchases", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Copies bought from suppliers", "actions": [{"label": "New purchase", "to": "desk-purchase-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Purchase",
+          "search": true,
+          "sort": "orderedOn:desc",
+          "rowLink": {"page": "desk-purchase"},
+          "empty": "No purchases yet. Record the first buy."
+        }}
+      ]},
+      {"id": "desk-purchase", "surface": "desk", "path": "/desk/purchases/[id]", "title": "Purchase", "roles": "MANAGER", "layout": "wide", "load": {"r": {"entity": "Purchase", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-purchases", "label": "Purchases"}, "title": "{$page.r.reference}", "lead": "One purchase from a supplier"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "desk-purchase-new", "surface": "desk", "path": "/desk/purchases/new", "title": "Record a purchase", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-purchases", "label": "Purchases"}, "lead": "Record copies bought from a supplier"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record copies bought from a supplier"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Purchase",
+              "mode": "create",
+              "fields": ["supplier", "book", "quantity", "unitCost", "orderedOn"],
+              "onSuccess": {"page": "desk-purchases"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-reports", "surface": "desk", "path": "/desk/reports", "title": "Reports", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "div", "class": "w-10 shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "pageHeader", "title": "How the shop is *trading*", "lead": "Takings by week, the titles that sell, what we spend with suppliers and what to reorder."}
+        ]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Takings, last 30 days", "entity": "Sale", "metric": "sum.total", "period": "30d", "format": "money", "compare": true, "to": "desk-sales"},
+          {"label": "Copies sold, last 30 days", "entity": "SaleLine", "metric": "sum.quantity", "period": "30d"},
+          {"label": "Spent with suppliers", "entity": "Purchase", "metric": "sum.totalCost", "period": "30d", "format": "money", "to": "desk-purchases"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title tightHeadline", "text": "Sales by week"},
+          {"el": "p", "class": "@quietText", "text": "Total takings per week, most recent weeks on the right."},
+          {"el": "chart", "source": {"entity": "Sale", "limit": 100}, "field": "total", "date": "soldAt", "by": "week", "periods": 12, "format": "money", "title": "Takings per week", "compare": true},
+          {"el": "a", "class": "@actionLink", "to": "desk-sales", "text": "Open all sales"}
+        ]},
+        {"el": "section", "class": "mt-10 @warmBand rounded-xl p-6", "children": [
+          {"el": "h2", "class": "text-title tightHeadline", "text": "Best-selling titles"},
+          {"el": "p", "class": "@quietText", "text": "Copies sold per title across every till sale."},
+          {"el": "chart", "type": "bars", "source": {"entity": "SaleLine", "limit": 100}, "group": "book", "field": "quantity", "title": "Copies sold per title"},
+          {"el": "a", "class": "@actionLink", "to": "desk-sale-lines", "text": "See every sale line"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title tightHeadline", "text": "Supplier spend"},
+          {"el": "p", "class": "@quietText", "text": "What each supplier has cost the shop, highest first."},
+          {"el": "chart", "type": "bars", "source": {"entity": "Purchase", "limit": 100}, "group": "supplier", "field": "totalCost", "format": "money", "title": "Spend per supplier"},
+          {"el": "a", "class": "@actionLink", "to": "desk-purchases", "text": "Open all purchases"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title tightHeadline", "text": "Low-stock titles to reorder"},
+              {"el": "p", "class": "@quietText", "text": "Fewest copies first. Compare with the reorder level before you buy."}
+            ]},
+            {"el": "a", "class": "@softButton px-4 py-2", "to": "desk-purchase-new", "text": "Record a purchase"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Book", "sort": "copiesInStock:asc", "limit": 10},
+            "as": "b",
+            "caption": "Titles with the fewest copies",
+            "columns": [
+              {"label": "Title", "value": "{$b.title}"},
+              {"label": "Author", "value": "{$b.author}", "hide": "sm"},
+              {"label": "In stock", "value": "{$b.copiesInStock}", "align": "end"},
+              {"label": "Reorder level", "value": "{$b.reorderLevel}", "align": "end"},
+              {"label": "Shelf", "value": "{$b.shelfLocation}", "hide": "md"}
+            ],
+            "to": {"page": "desk-book", "params": {"id": "$b.id"}},
+            "empty": "Every title is comfortably stocked."
+          }
+        ]}
+      ]},
+      {"id": "desk-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "div", "class": "w-10 shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "pageHeader", "title": "Who can sign in", "lead": "Everyone with an account at the shop: change a role, pause an account or send a reset link."}
+        ]},
+        {"el": "section", "class": "@pageSheet p-6 mt-6", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline mb-1", "text": "Accounts"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Staff, the manager and customers, with their roles and when they last signed in."},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "section", "class": "@warmBand rounded-xl p-6 mt-8", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline mb-1", "text": "Invite staff"},
+          {"el": "p", "class": "@quietText", "text": "Use Invite in the accounts list above: add their email, choose the Staff role, and they get a link to set a password and sign in."}
+        ]}
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your details", "roles": "STAFF|MANAGER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "div", "class": "w-10 shrink-0", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+          {"el": "pageHeader", "title": "Your details", "lead": "Your sign-in, kept the way you like it."}
+        ]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline mb-1", "text": "Account settings"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Change your password, email and two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "@pageSheet p-6 mt-8", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline mb-1", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "STAFF|MANAGER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "bookmarkRibbon": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"d": "M32 6 H64 V90 L48 74 L32 90 Z", "fill": "primary", "kind": "path", "round": true, "stroke": "primary", "strokeWidth": 2},
+            {"x1": 40, "x2": 56, "y1": 22, "y2": 22, "kind": "line", "round": true, "stroke": "primary-foreground", "opacity": 0.6, "strokeWidth": 3}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "spineRow": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 14, "y": 30, "rx": 2, "fill": "surface", "kind": "rect", "width": 14, "height": 56, "stroke": "border", "strokeWidth": 3},
+            {"x": 32, "y": 18, "rx": 2, "fill": "primary", "kind": "rect", "width": 14, "height": 68, "stroke": "primary", "strokeWidth": 3},
+            {"x": 50, "y": 38, "rx": 2, "fill": "muted", "kind": "rect", "width": 14, "height": 48, "stroke": "border", "strokeWidth": 3},
+            {"fill": "surface", "kind": "polygon", "round": true, "points": "68,86 72,26 84,28 80,86", "stroke": "border", "strokeWidth": 3},
+            {"x1": 8, "x2": 90, "y1": 88, "y2": 88, "kind": "line", "round": true, "stroke": "border", "strokeWidth": 3}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "shelfBookCard": {"params": {"b": {}}, "children": [
+        {"el": "card", "image": "{$b.cover.url}", "title": "{$b.title}", "subtitle": "{$b.author}", "meta": "{$b.category.name} · {plural:$b.copiesInStock|# copy in stock|# copies in stock}", "price": "$b.price", "ratio": "portrait", "to": {"page": "shelf-book", "params": {"id": "$b.id"}}}
+      ]},
+      "shelfNothing": [
+        {"el": "div", "class": "col-span-full flex flex-col items-center gap-3 py-8", "children": [
+          {"el": "use", "view": "spineRow"},
+          {"el": "emptyState", "title": "Nothing on the shelf matches", "text": "Clear the search or pick another category, or ask us to order it in.", "action": {"label": "Request a special order", "to": "special-order-new"}},
+          {"el": "a", "to": "browse-books", "class": "@actionLink", "text": "Clear search and category"}
+        ]}
+      ],
+      "entryBookCard": {"params": {"b": {}}, "children": [
+        {"el": "card", "image": "$b.cover.url", "alt": "Cover of {$b.title}", "title": "{$b.title}", "subtitle": "{$b.author}", "meta": "{$b.category.name}", "price": "$b.price", "ratio": "portrait", "to": {"page": "our-book", "params": {"id": "$b.id"}}}
+      ]}
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-xl mx-auto px-6 py-20 text-center flex flex-col items-center gap-5", "children": [
+        {"el": "use", "view": "spineRow"},
+        {"el": "h1", "class": "text-display tightHeadline", "text": "This shelf is empty"},
+        {"el": "p", "class": "quietText", "text": "The page you wanted has been moved, or was never stocked."},
+        {"el": "a", "to": "our-books", "class": "actionLink", "text": "Back to our books"}
+      ]}
+    ]
+  }
+}

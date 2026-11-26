@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "playerFlow", "label": "Player lifecycle", "subject": "Player", "initial": "AVAILABLE", "states": ["AVAILABLE", "INJURED", "RESTED"], "final": [], "transitions": [
+  {"action": "markInjured", "label": "Mark injured", "from": ["AVAILABLE", "RESTED"], "to": "INJURED", "roles": "MANAGER|COACH", "pre": {"requireNote": true}, "effects": [{"set": {"injuredAt": "$now", "stateNote": "$note"}}]},
+  {"action": "rest", "label": "Rest player", "from": ["AVAILABLE"], "to": "RESTED", "roles": "MANAGER|COACH", "effects": [{"set": {"restedAt": "$now"}}]},
+  {"action": "markAvailable", "label": "Clear to play", "from": ["INJURED", "RESTED"], "to": "AVAILABLE", "roles": "MANAGER|COACH", "effects": [{"set": {"availableAt": "$now"}}]}
+]}

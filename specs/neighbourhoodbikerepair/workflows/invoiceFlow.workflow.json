@@ -1,0 +1,18 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "ISSUED", "states": ["ISSUED", "OVERDUE", "PAID"], "final": ["PAID"], "transitions": [
+  {
+    "action": "markOverdue",
+    "label": "Mark overdue",
+    "from": ["ISSUED"],
+    "to": "OVERDUE",
+    "roles": "system",
+    "effects": [
+      {"set": {"overdueAt": "$now"}},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "Invoice is overdue", "kind": "invoices"}}
+    ],
+    "timeout": {"after": "P14D", "since": "issuedAt"}
+  },
+  {"action": "markPaid", "label": "Mark paid", "from": ["ISSUED", "OVERDUE"], "to": "PAID", "roles": "OWNER", "pre": {"requireFields": ["paymentMethod"]}, "effects": [
+    {"set": {"paidAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Payment received, thank you", "kind": "invoices"}}
+  ]}
+]}

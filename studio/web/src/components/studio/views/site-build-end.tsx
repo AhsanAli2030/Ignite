@@ -23,6 +23,7 @@ import type { Project } from '@/lib/mock/studio/schemas';
 import type { SiteFilm } from '@/lib/studio/theater/use-site-film';
 import { cn } from '@/lib/utils';
 import './build-end.css';
+import './site-build-end.css';
 
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
 const hostOf = (url: string) => { try { return new URL(url, window.location.href).host; } catch { return url; } };
@@ -50,7 +51,7 @@ export function SiteBuildEnd({ film, project, className }: { film: SiteFilm; pro
       router.replace(`?${p.toString()}`, { scroll: false });
     } : undefined;
     return (
-      <section className={cn('s-be', className)} data-end="ready" aria-labelledby="s-be-title">
+      <section className={cn('s-be s-sbe', className)} data-end="ready" aria-labelledby="s-be-title">
         <header className="s-be__head">
           <span className="s-be__seal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 12.4l3.6 3.6 7.4-8" pathLength={1} /></svg></span>
           <div className="s-be__words">
