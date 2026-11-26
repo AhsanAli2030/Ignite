@@ -195,6 +195,7 @@ describe('a website’s worker asks for the build when its plan passes', () => {
     {} as never,
     { clearPending: () => undefined } as never,
     {} as never,
+    { lookEnv: async () => ({}) } as never,
   ), { log: { error: () => undefined, warn: () => undefined } }) as unknown as { guarded: (r: SiteRun, body: () => Promise<{ summary: string }>) => Promise<void> };
   const run = (kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'LOOK' | 'EXPLORE') => new SiteRun('job1', 'p1', 'site1', {} as never, 5999, limits, kind, 1, null, null, null);
   const auth = process.env.STUDIO_CLAUDE_AUTH;

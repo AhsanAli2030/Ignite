@@ -9,7 +9,7 @@ import { gaveUpWords, readStop, stopInfo, type Stop } from '../jobs/stop-reason'
 import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_EXPLORE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, designLibraryEnv, jobDir } from '../paths';
 import { PreviewService, previewHost } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
-import type { Limits } from '../settings.service';
+import { SettingsService, type Limits } from '../settings.service';
 import {
   LOOK_REQUEST, cleanLead, cleanReason, cleanSay, emptySiteBrief, exploreResultSchema, siteLookKey, sitePreparedSchema,
   type ExploreResult, type JobEvent, type LiveJobEvent, type ModelSpend, type Note, type PhaseKey, type SiteBrief, type StopKind, type Target, type TokenTotals,
@@ -88,6 +88,7 @@ export class SiteWorker {
     private readonly preview: PreviewService,
     private readonly usage: UsageService,
     private readonly sites: SiteService,
+    private readonly settings: SettingsService,
   ) {}
 
   async begin(next: BuildJob & { project: ProjectRow }, limits: Limits) {
@@ -180,10 +181,12 @@ export class SiteWorker {
     if (run.cancelled) throw new SiteStop(run.reason);
     run.stderr = [];
     let last = Date.now();
+    // a design is chosen in a LOOK and (when it has to) in a Plan: they are told Settings' "Use saved looks only", read now
+    const look = run.kind === 'LOOK' || run.kind === 'SPEC' ? await this.settings.lookEnv().catch(() => ({})) : {};
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
       log: path.join(jobDir(run.id), logName),
-      env: { ...claudeChildEnv(), ...designLibraryEnv(), ...(process.env.STUDIO_CHROME ? { STUDIO_CHROME: process.env.STUDIO_CHROME } : {}), ...Object.fromEntries((['PIXABAY_API_KEY', 'PEXELS_API_KEY', 'SKETCHFAB_API_TOKEN', 'MESHY_API_KEY'] as const).filter((k) => process.env[k]).map((k) => [k, process.env[k]])) },
+      env: { ...claudeChildEnv(), ...designLibraryEnv(), ...look, ...(process.env.STUDIO_CHROME ? { STUDIO_CHROME: process.env.STUDIO_CHROME } : {}), ...Object.fromEntries((['PIXABAY_API_KEY', 'PEXELS_API_KEY', 'SKETCHFAB_API_TOKEN', 'MESHY_API_KEY'] as const).filter((k) => process.env[k]).map((k) => [k, process.env[k]])) },
       // a line the database won't take must never take the API down with it
       onLine: (line) => { last = Date.now(); void this.line(run, line).catch((e) => this.log.warn(`${run.slug}: a line was dropped: ${(e as Error).message}`)); },
       onErrLine: (line) => { last = Date.now(); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },

@@ -141,6 +141,31 @@ export function BatchOther({ header, value, on, multi, locked, max, onChange, on
   );
 }
 
+/**
+ * A typed answer (a website's facts, asked by Studio itself: the email its forms send to, an address, opening hours): one field of its kind (an email, a phone
+ * number, words) with its icon, prefilled with Studio's pick (`value`, the account's email) and an example as its placeholder; ↵ moves on, as the Other box's
+ * does. `hint` says what a blank answer keeps.
+ */
+export function BatchTyped({ header, kind, value, placeholder, hint, locked, max, onChange, onEnter }: {
+  header: string; kind: 'email' | 'phone' | 'text'; value: string; placeholder?: string; hint?: string; locked?: boolean; max?: number; onChange: (v: string) => void; onEnter?: () => void;
+}) {
+  const icon = kind === 'email' ? 'envelope-simple' : kind === 'phone' ? 'phone' : /hour|open/i.test(header) ? 'clock' : /address|visit|where/i.test(header) ? 'map-pin' : 'pencil-simple';
+  return (
+    <div className="k-batch__opts">
+      <label className="k-batch__opt k-batch__opt--writing" data-on={value.trim() ? '' : undefined}>
+        <span className="k-batch__tick" aria-hidden="true"><Icon name={icon} size="sm" /></span>
+        <input
+          className="k-batch__field" type={kind === 'email' ? 'email' : kind === 'phone' ? 'tel' : 'text'} value={value} disabled={locked} maxLength={max} placeholder={placeholder}
+          aria-label={header} autoComplete={kind === 'email' ? 'email' : kind === 'phone' ? 'tel' : 'off'} spellCheck={kind === 'text'}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter?.(); } }}
+        />
+      </label>
+      {hint && <p className="k-batch__pick">{hint}</p>}
+    </div>
+  );
+}
+
 export type ReviewRow = { label: string; answer: string; studio: boolean };
 
 /**

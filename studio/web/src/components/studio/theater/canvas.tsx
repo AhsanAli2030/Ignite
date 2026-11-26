@@ -79,6 +79,8 @@ import { introSig, moduleSig, roleSig } from '@/lib/studio/brief/film';
 import { PACE, paceVars } from '@/lib/studio/brief/stage';
 import type { Detail } from '@/lib/studio/detail';
 import { LANE_PAD, bandOf, isScene } from '@/lib/studio/theater/film-world';
+import { isSiteScene } from '@/lib/studio/theater/site-film-world';
+import { siteFilmNodeTypes } from './site-film-nodes';
 import { roleIndex } from '@/lib/studio/theater/links';
 import { roleBook } from '@/lib/studio/theater/roles';
 import type { PageDraft, RegionKey } from '@/lib/studio/theater/types';
@@ -91,7 +93,7 @@ import { edgeTypes, nodeTypes, tokenSpan } from './nodes';
 import { ENTER_MS, LEAVE_MS, useStage, type StageState } from './store';
 
 /** Every piece the world has, the interview's film's and the Build's technical film's (./build-nodes.tsx: the database, the demo data, the look) with the rest. */
-const NODE_TYPES = { ...nodeTypes, ...filmNodeTypes, ...buildNodeTypes };
+const NODE_TYPES = { ...nodeTypes, ...filmNodeTypes, ...buildNodeTypes, ...siteFilmNodeTypes };
 const EDGE_TYPES = { ...edgeTypes, ...buildEdgeTypes };
 
 export type CameraAim = 'fit' | { region: RegionKey | 'storyboard'; focus?: string; zoom?: 'storyboard' | 'region' | 'item' | 'whole' } | { key: string };
@@ -149,7 +151,7 @@ export const WHOLE_FLOOR = 0.3;
 /** The zoom a target is never framed further than: Overview's (small on purpose), a film scene's, the modules' cards', a region taken in whole, else `FLOOR`. */
 const floorOf = (t: Target, cards = CARDS_FLOOR) => (t.zoom === 'storyboard' ? 0.02 : t.zoom === 'scene' ? SCENE_FLOOR : t.zoom === 'cards' ? cards : t.zoom === 'whole' ? WHOLE_FLOOR : FLOOR);
 /** How a region is framed: a scene of the film whole down to its own floor, the film's modules (`cards`: a world with modules' cards in it), any other as a region. */
-const zoomOf = (k: RegionKey | 'storyboard', world?: World): 'scene' | 'cards' | 'region' => (isScene(k) ? 'scene' : k === 'workflows' && world?.nodes.some((n) => n.type === 'lane') ? 'cards' : 'region');
+const zoomOf = (k: RegionKey | 'storyboard', world?: World): 'scene' | 'cards' | 'region' => (isScene(k) || isSiteScene(k) ? 'scene' : k === 'workflows' && world?.nodes.some((n) => n.type === 'lane') ? 'cards' : 'region');
 const INSETS: Insets = { top: 32, right: 32, bottom: 32, left: 32 };
 const NO_DRAFTS: Record<string, PageDraft> = {};
 /** (React Flow lets a node or a move take the pointer only when something listens for its press) */

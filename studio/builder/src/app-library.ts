@@ -230,7 +230,7 @@ export type AppMatchResult = {
 };
 
 /** Settings' "saved looks only" (STUDIO_LOOK_SAVED_ONLY=1, passed by the worker): an app's look must be a saved one, the best rated, whatever its score. */
-export const savedLooksOnly = () => process.env.STUDIO_LOOK_SAVED_ONLY === '1';
+export { savedLooksOnly } from './look-settings.ts';
 
 /**
  * Looks for a saved look worth reusing. Never throws except for a stopped run.

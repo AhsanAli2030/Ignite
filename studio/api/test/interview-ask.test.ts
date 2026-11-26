@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { Prisma } from '../src/prisma/client';
 import { applyPick, askedOf, transcriptOf } from '../src/studio/interview-ask';
 import { ProjectsController } from '../src/studio/projects.controller';
-import { SITE_FIRST_QUESTION } from '../src/studio/site/site-interview.service';
 import { controlFault } from '../src/studio/shared';
 
 const DECIDE = 'Decide for me';
@@ -23,21 +22,6 @@ describe('the answers the API keeps of a question', () => {
     expect(kept({ suggestions: ['A', 'B', 'C', 'D', 'E', 'F'], control: { kind: 'choice' } }).suggestions).toEqual(['A', 'B', 'C', 'D']);
     expect(kept({ suggestions: ['A', 'B', 'C', 'D', 'E'], control: { kind: 'scale', at: 1 } })).toMatchObject({ suggestions: ['A', 'B', 'C', 'D', 'E'], control: { kind: 'scale', at: 1 } });
     expect(kept({ suggestions: ['A', 'B'], control: { kind: 'number', min: 1, max: 9, step: 1, value: 3, unit: 'days' } })).toMatchObject({ suggestions: [], control: { kind: 'number' } });
-  });
-});
-
-/**
- * A website's opening question, when Claude can't write one, is stored with the control it is drawn with: it is open-ended, so `words` (the
- * page would guess a single pick otherwise). An app has no fixed opening question: its interview reads the description (InterviewService.read).
- */
-describe('the fixed opening question', () => {
-  test('a website’s is stored by the controller with `words`, which its answers keep to', async () => {
-    const stored: Record<string, unknown>[] = [];
-    const projects = { addMessage: async (_id: string, m: Record<string, unknown>) => { stored.push(m); } };
-    const controller = new ProjectsController(projects as never, { ready: () => false } as never, ...(Array(8).fill({}) as [never, never, never, never, never, never, never, never]));
-    await (controller as unknown as { openInterview: (p: unknown, run: { end: () => void }) => Promise<void> }).openInterview({ id: 'p1', slug: 'p', kind: 'SITE' }, { end: () => undefined });
-    expect(stored).toEqual([{ role: 'STUDIO', text: SITE_FIRST_QUESTION.text, dimension: 'purpose', suggestions: SITE_FIRST_QUESTION.suggestions, control: { kind: 'words' } }]);
-    expect(controlFault(stored[0].control, SITE_FIRST_QUESTION.suggestions)).toBeNull();   // at most 3 answers to start from, and a "Decide for me" one more
   });
 });
 

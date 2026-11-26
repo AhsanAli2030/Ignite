@@ -27,19 +27,18 @@ function settings(row: Record<string, unknown> = {}) {
 
 /**
  * The environment an interviewer is really started with: an app's read of its description (plan mode: whatever effort Settings or the
- * environment chose, never one of the read's own), a website's turn, or an edit of an app's brief.
+ * environment chose, never one of the read's own), a website's read (plan mode too), or an edit of an app's brief.
  */
 async function interviewerEnv(chosen: NodeJS.ProcessEnv, what: 'APP' | 'SITE' | 'edit') {
   reset();
   run.chosen = chosen;
-  const w = world(what === 'SITE' ? 'SITE' : 'APP', what === 'edit' ? [...asked] : what === 'APP' ? asked.slice(0, 1) : asked.slice(0, 3), what === 'SITE' ? emptySiteBrief() : emptyBrief());
-  if (what === 'APP') {
-    run.lines = [{ type: 'finish', summary: 'Bookings for six clinics.', decided: [], ready: true }];
-    await w.app().read(w.project, events().emit);
+  const w = world(what === 'SITE' ? 'SITE' : 'APP', what === 'edit' ? [...asked] : asked.slice(0, 1), what === 'SITE' ? emptySiteBrief() : emptyBrief());
+  if (what === 'edit') {
+    run.lines = [];
+    await w.svc().edit(w.project, 'Take out: who pays', events().emit);
   } else {
-    run.lines = [{ type: 'ask', question: 'What must never happen?', dimension: 'purpose', suggestions: ['a', 'b'] }];
-    if (what === 'edit') await w.svc().edit(w.project, 'Take out: who pays', events().emit);
-    else await (w.svc() as { turn: (p: unknown, emit: unknown) => Promise<unknown> }).turn(w.project, events().emit);
+    run.lines = [{ type: 'finish', summary: 'Bookings for six clinics.', decided: [], ready: true }];
+    await w.svc().read(w.project, events().emit);
   }
   return childEnv(run.started[0].env);
 }

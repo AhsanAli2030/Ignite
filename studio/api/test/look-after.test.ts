@@ -15,38 +15,65 @@ const user = { id: 'u1', role: 'USER' } as never;
 const project = { id: 'p1', slug: 'harbour', kind: 'APP', archived: false, ownerId: 'u1' };
 const site = { ...project, kind: 'SITE' };
 
-describe('a website’s interview turn asks for the look when it ends', () => {
-  function answerWith(opts: { open: boolean; turn?: () => Promise<unknown>; prepare?: () => Promise<unknown> }) {
+describe('a website’s read asks for the look the app’s way: once, early at its first round when the round leaves look, motion and voice alone', () => {
+  type Ended = { kind: 'questions'; questions: { dimension: string }[] } | { kind: 'done' };
+  /** A new website (`POST /projects`, kind SITE) whose read does `read`: it may call `onSaved` with what it delivered, as InterviewService.read does right after it saves the brief. `drafting`/`open`: what the project says of its brief. */
+  function readWith(opts: { drafting: boolean; open: boolean; read: (seen: string[], opts: { onSaved?: (e: Ended) => void }) => Promise<unknown>; prepare?: () => Promise<unknown> }) {
     const seen: string[] = [];
-    const projects = { find: async () => site, answer: async () => undefined, briefOpen: async () => opts.open };
-    const siteInterview = { turn: async () => { seen.push('turn'); await opts.turn?.(); seen.push('turn ended'); } };
+    const projects = { create: async () => site, briefDrafting: async () => opts.drafting, briefOpen: async () => opts.open, get: async () => 'the project' };
+    const interview = { read: async (_p: unknown, _emit: unknown, _s: unknown, o: { onSaved?: (e: Ended) => void }) => { seen.push('read'); await opts.read(seen, o); seen.push('read ended'); } };
     const jobs = { prepareLook: async (p: { slug: string }) => { seen.push(`look for ${p.slug}`); await opts.prepare?.(); } };
     const runs = { live: () => null, begin: () => ({ emit: () => undefined, end: () => { seen.push('run ended'); } }) };
-    const res = { status() {}, setHeader() {}, flushHeaders() {}, on() {}, write() {}, end() {} };
-    const c = new ProjectsController(projects as never, { ready: () => true } as never, jobs as never, {} as never, {} as never, {} as never, {} as never, siteInterview as never, {} as never, runs as never);
+    const c = new ProjectsController(projects as never, interview as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs as never);
     (c as unknown as { log: unknown }).log = { warn: () => undefined };
-    return { seen, answer: () => c.answer(user, 'harbour', { text: 'yes' }, {} as never, res as never) };
+    return { seen, create: () => c.create(user, { kind: 'SITE', line: 'A site for a bakery' }) };
   }
-  // `lookAfter` is let go of, not waited for: the answer does not wait for the look
-  const settle = () => new Promise((r) => setTimeout(r, 0));
+  // `lookAfter` is let go of, not waited for: the read does not wait for the look
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const round = (...dimensions: string[]): Ended => ({ kind: 'questions', questions: dimensions.map((dimension) => ({ dimension })) });
 
-  test('a turn that leaves the brief open asks for the look once, after the run has ended', async () => {
-    const { seen, answer } = answerWith({ open: true });
-    await answer();
+  test('a first round that leaves the look, the motion and the voice alone asks for the design when the brief is saved, while the person answers, and not again when the read ends', async () => {
+    const { seen, create } = readWith({ drafting: true, open: false, read: async (log, o) => { log.push('saved'); o.onSaved?.(round('pages', 'contact')); await settle(); log.push('round kept'); } });
+    await create();
     await settle();
-    expect(seen).toEqual(['turn', 'turn ended', 'run ended', 'look for harbour']);
+    expect(seen).toEqual(['read', 'saved', 'look for harbour', 'round kept', 'read ended', 'run ended']);
   });
 
-  test('a brief that is not open for review asks for nothing', async () => {
-    const { seen, answer } = answerWith({ open: false });
-    await answer();
+  test('a round that asks about the look, the motion or the voice does not start the design early: it is asked for as an app’s is, only when the brief is open for review', async () => {
+    for (const touched of ['look', 'motion', 'voice']) {
+      const { seen, create } = readWith({ drafting: true, open: false, read: async (_seen, o) => { o.onSaved?.(round('pages', touched)); } });
+      await create();
+      await settle();
+      expect(seen, touched).toEqual(['read', 'read ended', 'run ended']);   // the brief is only being drafted: nothing yet, the read that writes the plan asks
+    }
+    const { seen, create } = readWith({ drafting: true, open: true, read: async (_seen, o) => { o.onSaved?.(round('look')); } });
+    await create();
     await settle();
-    expect(seen).toEqual(['turn', 'turn ended', 'run ended']);
+    expect(seen).toEqual(['read', 'look for harbour', 'read ended', 'run ended']);   // open for review: asked at once, once
   });
 
-  test('a look that cannot be asked for does not fail the answer', async () => {
-    const { answer } = answerWith({ open: true, prepare: async () => { throw new Error('the queue is down'); } });
-    await answer();
+  test('a read that ends the interview asks for the design when it saves the brief if the brief is open for review, once', async () => {
+    const { seen, create } = readWith({ drafting: false, open: true, read: async (_seen, o) => { o.onSaved?.({ kind: 'done' }); } });
+    await create();
+    await settle();
+    expect(seen).toEqual(['read', 'look for harbour', 'read ended', 'run ended']);
+  });
+
+  test('a read that stalls asks when it is over, if the brief is open then, once; one that is not open asks for nothing', async () => {
+    const stalled = async () => { throw new Error('Studio took too long writing the brief. Try again.'); };
+    const open = readWith({ drafting: false, open: true, read: stalled });
+    await open.create();
+    await settle();
+    expect(open.seen).toEqual(['read', 'run ended', 'look for harbour']);
+    const closed = readWith({ drafting: false, open: false, read: stalled });
+    await closed.create();
+    await settle();
+    expect(closed.seen).toEqual(['read', 'run ended']);
+  });
+
+  test('a look that cannot be asked for does not fail the read', async () => {
+    const { create } = readWith({ drafting: true, open: true, read: async (_seen, o) => { o.onSaved?.(round('pages')); }, prepare: async () => { throw new Error('the queue is down'); } });
+    await create();
     await settle();
   });
 });
@@ -59,7 +86,7 @@ describe('an app’s read asks for the look once: when it saves the brief, else 
     const interview = { read: async (_p: unknown, _emit: unknown, _s: unknown, opts: { onSaved?: () => void }) => { seen.push('read'); await read(seen, opts); seen.push('read ended'); } };
     const jobs = { prepareLook: async (p: { slug: string }) => { seen.push(`look for ${p.slug}`); } };
     const runs = { live: () => null, begin: () => ({ emit: () => undefined, end: () => { seen.push('run ended'); } }) };
-    const c = new ProjectsController(projects as never, interview as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs as never);
+    const c = new ProjectsController(projects as never, interview as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs as never);
     (c as unknown as { log: unknown }).log = { warn: () => undefined };
     return { seen, create: () => c.create(user, { line: 'Bookings for six clinics' }) };
   }

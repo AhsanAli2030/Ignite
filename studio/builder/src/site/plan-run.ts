@@ -42,6 +42,7 @@ import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
 import { IDEA_FILE, importOrder, type Candidate, type System } from './library.ts';
 import { libraryOn, matchBar, matchDesign, reuseFamily } from './library-match.ts';
+import { savedLooksOnly } from '../look-settings.ts';
 import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 import { sectionFile } from './generate.ts';
 import { checkOptions } from './style.ts';
@@ -1338,11 +1339,14 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
   let missed: number | undefined;
 
   ctx.reuse = null;
+  // "Use saved looks only" (Settings): the best saved design is worn whatever its score; a new one only when none can be used
+  const savedOnly = savedLooksOnly() && !ctx.brief.source;
+  if (savedOnly && !libraryOn()) emit({ type: 'note', text: 'Settings allow saved looks only, but the shared design library is switched off here, so Studio designs a new look' });
   if (libraryOn() && !ctx.brief.source) {
     lookLabel = 'Design library';
     lookRole = 'JUDGE';
-    lane('look', 'working', 'Looking for a design in the library that fits');
-    const m = await matchDesign(ctx.slug, ctx.brief, ctx.assets, { old, tried });
+    lane('look', 'working', savedOnly ? 'Choosing the saved design that fits best' : 'Looking for a design in the library that fits');
+    const m = await matchDesign(ctx.slug, ctx.brief, ctx.assets, { old, tried, ...(savedOnly ? { savedOnly: true } : {}) });
     if (abort.signal.aborted) throw new Error('Stopped');
     if (m.chosen) {
       const { candidate, score, why } = m.chosen;
@@ -1353,7 +1357,7 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
         ctx.direction = keep(drawn, { library: { id: candidate.id, name: candidate.name, score, why, status: candidate.status }, tried: [...tried, candidate.id] });
         ctx.reuse = { candidate, system: candidate.system ?? null, score, why, ideaBefore: null, oldIdea: (candidate.system?.look.language.trim().split(/(?<=[.!?])\s/)[0]) ?? '' };
         writeDirection(ctx.slug, ctx.direction);
-        emit({ type: 'note', text: `Reusing the “${candidate.name}” design from the library (${score}/10): ${why}` });
+        emit({ type: 'note', text: `Reusing the “${candidate.name}” design from the library (${score}/10${savedOnly ? ', the best of the saved designs: Settings allow saved looks only' : ''}): ${why}` });
         return;
       } catch (e) {
         // an entry that can't be drawn is no match: the site still gets made
@@ -1363,6 +1367,7 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
       }
     }
     missed = m.closest;
+    if (savedOnly) emit({ type: 'note', text: `Settings allow saved looks only, but no saved design ${m.considered ? 'could be rated' : 'suits'} this site${m.considered ? '' : ' (its kit and pictures rule them out)'}, so Studio designs a new one` });
   }
 
   lookLabel = 'Art director';
@@ -1612,7 +1617,7 @@ function prepareSpecRoot(slug: string, fromPrep?: string) {
 
 /* ---------- the one run: the design, the shell, a writer per page, each page handed to the Build ---------- */
 
-const MAX_PAGE_WRITERS = 6;
+const MAX_PAGE_WRITERS = 10;
 const WAIT_DESIGN_MS = 8 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
@@ -1951,6 +1956,7 @@ async function main() {
       look: ctx.look,
       family: { name: ctx.family?.name ?? '', idea: ctx.family?.idea ?? ctx.direction?.summary ?? '' },
       ...(ctx.direction?.library ? { library: { id: ctx.direction.library.id, name: ctx.direction.library.name, score: ctx.direction.library.score } } : {}),
+      ...(savedLooksOnly() ? { savedOnly: true } : {}),
       world: { ...(ctx.plan.cinema ? { cinema: ctx.plan.cinema } : {}), ...(ctx.plan.depth ? { depth: ctx.plan.depth } : {}) },
     };
     writeAtomic(path.join(need('dir'), 'look.out.json'), JSON.stringify(out, null, 2));

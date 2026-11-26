@@ -155,24 +155,30 @@ test('a follower that has gone gets nothing more, and the end of the run does no
 });
 
 /**
- * The routes: an answer or an edit while a run is under way is 409 and stores nothing; the stream is the run's. A website's answers are
- * one turn each (`SiteInterviewService.turn`, the 8th argument), as an app's were before plan mode; an app's routes are further down.
+ * The routes: an answer or an edit while a run is under way is 409 and stores nothing; the stream is the run's. A website's words from
+ * the interview are taken the app's way since plan mode (its stalled read reads them: `InterviewService.read`); the first tests use a
+ * website as the project, the app's own routes are further down.
  */
 const user = { id: 'u1', role: 'USER' } as never;
 const STILL = 'Studio is still reading your last answer.';
 
-type Turn = (p: unknown, emit: (e: InterviewEvent) => void, signal?: AbortSignal) => Promise<unknown>;
+type Turn = (p: unknown, emit: (e: InterviewEvent) => void, signal?: AbortSignal) => Promise<unknown>;   // a read of the interview, as the controller calls it
 
 function controller(turn?: Turn) {
   const { runs } = setup();
   const stored: string[] = [];
   const gate = { open: () => {}, wait: undefined as Promise<void> | undefined };
-  const projects = { find: async () => ({ id: 'p1', slug: 'harbour', kind: 'SITE', archived: false }), answer: async (_id: string, text: string) => { stored.push(text); }, briefOpen: async () => false };
-  const site = {
-    turn: turn ?? (async (_p: unknown, emit: (e: InterviewEvent) => void) => { emit(delta('hello')); await gate.wait; }),
+  // a website from the interview whose read has stalled: the words sent to it are read with the rest
+  const projects = {
+    find: async () => ({ id: 'p1', slug: 'harbour', kind: 'SITE', archived: false }), siteSource: async () => false, interviewState: async () => 'stalled', latestBrief: async () => ({ approvedAt: null, data: {} }),
+    addMessage: async (_id: string, m: { text: string }) => { stored.push(m.text); }, briefOpen: async () => false,
+  };
+  const interview = {
+    ready: () => true,
+    read: turn ?? (async (_p: unknown, emit: (e: InterviewEvent) => void) => { emit(delta('hello')); await gate.wait; }),
     edit: async (_p: unknown, _t: string, emit: (e: InterviewEvent) => void) => { emit({ type: 'edit.done', applied: 0 }); },
   };
-  const c = new ProjectsController(projects as never, { ready: () => true } as never, {} as never, {} as never, {} as never, {} as never, {} as never, site as never, {} as never, runs);
+  const c = new ProjectsController(projects as never, interview as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs);
   return { c, runs, stored, hold: () => { gate.wait = new Promise<void>((r) => { gate.open = r; }); return gate.open; } };
 }
 const response = () => {
@@ -198,7 +204,7 @@ test('an answer is a run of its own: its events reach the page that asked and a 
   const { res, frames } = response();
   const answering = c.answer(user, 'harbour', { text: ' yes ' }, {} as never, res);
   await new Promise((r) => setTimeout(r, 0));
-  expect(runs.live('p1')).toBe('turn');
+  expect(runs.live('p1')).toBe('opening');
   const during: string[] = [];
   let ended = false;
   runs.follow('p1', (e) => during.push(e.type), () => { ended = true; });
@@ -237,24 +243,6 @@ test('the asking page closing does not cancel the turn: a follower gets the rest
   expect(words(got)).toEqual(['Which', ' clinics?']);
   expect([ended, runs.live('p1'), questions, signal?.aborted ?? false]).toEqual([true, null, ['Which clinics?'], false]);
   expect(words(asker.frames())).toEqual(['Which']);   // nothing is written to the closed stream
-});
-
-test('an answer right after the question is not refused, though the first turn is still writing its previews', async () => {
-  let release = () => {};
-  const gate = new Promise<void>((r) => { release = r; });
-  const { c, runs, stored } = controller(async (_p, emit) => { emit(delta('Which')); emit(done()); await gate; emit(effects()); });
-  const first = response();
-  const one = c.answer(user, 'harbour', { text: 'one' }, {} as never, first.res);
-  await new Promise((r) => setTimeout(r, 0));
-  expect(runs.live('p1')).toBeNull();
-  const two = c.answer(user, 'harbour', { text: 'two' }, {} as never, response().res);   // no 409
-  await new Promise((r) => setTimeout(r, 0));
-  expect(runs.live('p1')).toBeNull();   // the second turn has said its question too
-  release();
-  await Promise.all([one, two]);
-  expect(stored).toEqual(['one', 'two']);
-  expect(kinds(first.frames())).toEqual(['question.delta', 'question.done', 'question.effects']);   // the first page still hears its own previews
-  await c.edit(user, 'harbour', { text: 'cut it' }, response().res);
 });
 
 test('a stream that cannot be opened still ends the run: the project is not left saying thinking, and the next answer is not refused', async () => {
@@ -302,7 +290,7 @@ test('the approve route: 409 in the person’s words while an answer is read, an
   let during: string | null = 'not asked';
   const jobs = { approve: async () => { during = runs.live('p1'); return 'approved'; } };
   const projects = { find: async () => ({ id: 'p1', slug: 'harbour', kind: 'APP', archived: false, ownerId: 'u1' }), interviewState: async () => 'done' };
-  const c = new ProjectsController(projects as never, {} as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs);
+  const c = new ProjectsController(projects as never, {} as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs);
   const user = { id: 'u1', role: 'USER' } as never;
   const turn = runs.begin('p1', 'turn');
   const refused = await c.approve(user, 'harbour').then(() => null, (e: Error & { getStatus(): number }) => [e.getStatus(), e.message]);
@@ -331,7 +319,7 @@ const refusal = (p: Promise<unknown>) => p.then(() => null, status);
  * waits (`round`) while it is asking. `approved`, `buildable`: the latest brief. `read` and `edit` stand in for InterviewService's; what
  * the routes did is in `calls`, in order.
  */
-function app(o: { states?: InterviewState[]; round?: typeof ROUND; approved?: boolean; buildable?: boolean; kind?: 'APP' | 'SITE'; read?: (emit: (e: InterviewEvent) => void, opts?: { onSaved?: () => void }) => Promise<unknown> } = {}) {
+function app(o: { states?: InterviewState[]; round?: typeof ROUND; approved?: boolean; buildable?: boolean; kind?: 'APP' | 'SITE'; source?: boolean; read?: (emit: (e: InterviewEvent) => void, opts?: { onSaved?: () => void }) => Promise<unknown> } = {}) {
   const { runs } = setup();
   const calls: string[] = [];
   const states = o.states ?? ['done'];
@@ -344,6 +332,8 @@ function app(o: { states?: InterviewState[]; round?: typeof ROUND; approved?: bo
     interviewState: async () => next(),
     latestBrief: async () => ({ approvedAt: o.approved ? new Date() : null, data: o.buildable === false ? emptyBrief() : BRIEFS.harbour }),
     briefData: (r: { data: unknown }) => briefSchema.parse(r.data),
+    siteSource: async () => !!o.source,   // a website read from its address has no interview
+    briefBuildable: () => o.buildable !== false,
     addMessage: async (_id: string, m: { role: string; text: string; form?: { kind: string } }) => { calls.push(`${m.role}: ${m.text}${m.form ? ` (${m.form.kind})` : ''}`); },
     addAnswers: async (_id: string, body: { questionsId: string }, questions: { id: string }[], batch?: number) => { calls.push(`answers to ${body.questionsId} (${questions.map((q) => q.id).join(', ')}) · round ${batch}`); },
     answer: async () => undefined,
@@ -364,7 +354,7 @@ function app(o: { states?: InterviewState[]; round?: typeof ROUND; approved?: bo
     },
   };
   const jobs = { approve: async () => { calls.push('approved'); return 'approved'; } };
-  const c = new ProjectsController(projects as never, interview as never, jobs as never, {} as never, {} as never, {} as never, {} as never, { turn: async () => calls.push('a website’s turn') } as never, {} as never, runs);
+  const c = new ProjectsController(projects as never, interview as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs);
   return { c, runs, calls };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -394,9 +384,9 @@ test('a read that fails tells the pages that follow it, and its run ends: the in
   expect([ended, runs.live('p1')]).toEqual([true, null]);
 });
 
-test('answers: 400 when they don’t fit, 404 for a website, 409 when the round waiting is another or none, or while Studio reads; nothing is kept', async () => {
+test('answers: 400 when they don’t fit, 404 for a website read from its address, 409 when the round waiting is another or none, or while Studio reads; nothing is kept', async () => {
   expect(await refusal(app({ states: ['asking'] }).c.answers(user, 'harbour', { answers: 'all of them' }))).toEqual([400, 'Those answers don’t fit the questions']);
-  expect(await refusal(app({ kind: 'SITE' }).c.answers(user, 'harbour', { questionsId: 'm1', answers: [] }))).toEqual([404, 'This project isn’t an app']);
+  expect(await refusal(app({ kind: 'SITE', source: true }).c.answers(user, 'harbour', { questionsId: 'm1', answers: [] }))).toEqual([404, 'This website has no interview: it was read from its address']);
   for (const [states, said] of [[['asking'], 'm9'], [['done'], 'm1'], [['stalled'], 'm1']] as const) {
     const { c, calls, runs } = app({ states: [...states] });
     expect(await refusal(c.answers(user, 'harbour', { questionsId: said, answers: [] }))).toEqual([409, ANSWERED]);
@@ -446,7 +436,7 @@ test('Try again: a stalled read or an older interview is read again in the backg
     expect([calls, runs.live('p1')]).toEqual([[], null]);
   }
   expect(await refusal(app({ states: ['reading'] }).c.retryInterview(user, 'harbour'))).toEqual([409, STILL]);
-  expect(await refusal(app({ kind: 'SITE' }).c.retryInterview(user, 'harbour'))).toEqual([404, 'This project isn’t an app']);
+  expect(await refusal(app({ kind: 'SITE', source: true }).c.retryInterview(user, 'harbour'))).toEqual([404, 'This website has no interview: it was read from its address']);
 });
 
 test('an app’s words while its round waits are refused (BRIEF_ASKING: the card takes them), and once its brief is approved; nothing is kept', async () => {
@@ -484,10 +474,18 @@ test('an app’s words while its read is stalled are more of what the person wan
   expect([moved.calls, moved.runs.live('p1')]).toEqual([[], null]);
 });
 
-test('a website’s words are still one turn each, whatever an app’s routes do', async () => {
-  const { c, calls } = app({ kind: 'SITE' });
-  await c.answer(user, 'harbour', { text: 'People nearby' }, {} as never, response().res);
-  expect(calls).toEqual(['a website’s turn']);
+test('a website’s words from the interview are taken the app’s way (done: a change with Studio’s reply; stalled: read with the rest; its round waiting: refused), and a website read from its address takes them as changes', async () => {
+  const done = app({ kind: 'SITE', states: ['done'] });
+  await done.c.answer(user, 'harbour', { text: 'People nearby' }, {} as never, response().res);
+  expect(done.calls).toEqual(['PERSON: People nearby', 'edit "People nearby" with a reply']);
+  const stalled = app({ kind: 'SITE', states: ['stalled'] });
+  await stalled.c.answer(user, 'harbour', { text: 'People nearby' }, {} as never, response().res);
+  expect(stalled.calls).toEqual(['PERSON: People nearby', 'read']);
+  const asking = app({ kind: 'SITE', states: ['asking'] });
+  expect(await refusal(asking.c.answer(user, 'harbour', { text: 'Card only' }, {} as never, response().res))).toEqual([409, BRIEF_ASKING]);
+  const source = app({ kind: 'SITE', source: true, states: ['reading'] });   // no interview to be busy with: its words are changes to its brief
+  await source.c.answer(user, 'harbour', { text: 'Make it calmer' }, {} as never, response().res);
+  expect(source.calls).toEqual(['PERSON: Make it calmer', 'edit "Make it calmer" with a reply']);
 });
 
 test('approve: refused with BRIEF_ASKING while the round waits, before what is under way is looked at; nothing is approved', async () => {

@@ -138,12 +138,15 @@ A project of kind `SITE` runs its own pipeline and shares no runner with an app.
 `docs/superpowers/specs/2026-11-03-studio-websites-design.md`. The API side is `studio/api/src/studio/site/*`; the kit every
 site is copied from is `studio/sitekit` (its reference for the writers is `KIT.md`).
 
-- **`site/interviewer.ts`:** the app interviewer's mechanics over the site Brief: it reads the whole description, writes the Brief with
-  its own defaults, then finishes or shows one form (`ask_batch`, at most `SITE_MAX_ROUNDS` = 2). No chat, no depth picker. It
-  never invents facts (§16 of the design); a missing one goes to `openQuestions` and is added on the Brief page. It also
-  chooses the site's kit (film, depth, live 3D: `experience` and `kit.why`) generously from what the organisation needs;
-  the person's own words win, heard by code (`studio-shared` kit-choice.ts) and settled by the API each time a form is
-  shown or the interview ends. `--self-test` checks the word rules (docs/superpowers/specs/2026-11-19-studio-one-website-kit-design.md).
+- **`site/interviewer.ts`:** the app's plan-mode interview over the site Brief (2026-11-26,
+  `docs/superpowers/specs/2026-11-26-websites-plan-mode-and-film-design.md`): read the description, a read-back, the understanding
+  written in film order (the site and its pages), then one round of at most four questions (`ask_batch`), the plan after the answers,
+  at most one follow-up (`MAX_ROUNDS` = 2), `finish`. It reuses the app interviewer's round checks (`checkRound`, `repairRound`,
+  `questionInFor`, with a website's `RoundRules`). Studio adds the facts a site needs to the round itself as typed tabs (`neededBatch`:
+  the forms' email prefilled with the owner's, an address, opening hours; the model keeps room for 2 questions of its own, a fact
+  that doesn't fit is asked in the follow-up), and writes their answers by code (`applyNeeded`). It never invents facts (§16 of
+  the design). The kit (film, depth, live 3D) is settled by code from the person's own words (`studio-shared` kit-choice.ts, the
+  API's `settleKit`); the model is told the usual parts for the organisation and writes `experience` only for what was asked.
 - **`site/invent.ts`, `site/axes.ts`, `site/families.ts`, `site/seed.ts`:** each site gets a design family invented for it,
   which decides how it is built. It declares a structural fingerprint, code refuses one too close to any earlier site on the
   machine, and the rules on written code come from that fingerprint. The ten fixed families are examples and the fallback.
@@ -168,7 +171,7 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   its start, `direction.ready` once its family is chosen, `look.out.json` at the end: a Plan follows only a design made
   for its own Brief, and reads its direction only after `direction.ready`). `plan-run.ts --through [--prep <look job>]`
   applies that design (re-checked), writes the shell from the Brief (`shellFromBrief`), runs a Sonnet page writer per page in
-  parallel (one cached prompt; `put_page` fixed to its page under a lock; media keys claimed per site; ≤ 6 clips; encodes,
+  parallel (up to 10 at once; one cached prompt; `put_page` fixed to its page under a lock; media keys claimed per site; ≤ 6 clips; encodes,
   renders and depth cuts queued 2 at a time), composes each page as its words land and hands it over: `design.ready`,
   `shell.ready`, `pages/<key>.json` ({ v, page }) in the job folder. `build-run.ts --follow <plan job>` scaffolds without
   touching `src/sections`, writes the header and footer at once, takes each page as it is handed over (`addPageRoutes`, a
@@ -177,7 +180,7 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
 - **`site/build-run.ts` (a BUILD job), which decides nothing:** `scaffold.ts` copies the kit to `gen-sites/<slug>`, links
   its installed packages (no install per site), writes `src/site/*` from the plan (`generate.ts`), every page's route and a
   skeleton for every section, all in about a second, and prints `site.scaffolded`, so the worker starts the site at once. Then
-  every section, the header and the footer get a writer (Sonnet 5.5, up to 8 at once, one cached prompt; effort constants at
+  every section, the header and the footer get a writer (Sonnet 5.5, up to 12 at once, one cached prompt; effort constants at
   the top of the file) with one tool, `put_section`, which answers in the same call: `checker.ts` (milliseconds; it also refuses what the site's family refuses; `autofix`
   repairs what has one right answer), `live-types.ts` (a warm TypeScript LanguageService, about 150 ms a file, before the file
   lands), then `inspector.ts` on the running site. When they finish, `tsc`, `next build`, all page visits and all forms run at

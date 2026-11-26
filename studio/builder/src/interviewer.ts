@@ -99,16 +99,16 @@ const STOPPED = 'Studio stopped before it finished the brief. Try again.';
  * A line of a transcript: an edit's, or an older interview's (`legacy`). `suggestions`, `details` and `control` are what a question of Studio's offered, which `told`
  * prints beside it; `control` is read, never trusted (`controlOf`). `lead`: the lines it said before its question; `detail`: the second line of the answer it is.
  */
-const lineSchema = z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional(), lead: z.array(z.string()).nullish(), detail: z.string().nullish(), suggestions: z.array(z.string()).nullish(), details: z.array(z.string().nullable()).nullish(), control: z.unknown().optional() });
+export const lineSchema = z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional(), lead: z.array(z.string()).nullish(), detail: z.string().nullish(), suggestions: z.array(z.string()).nullish(), details: z.array(z.string().nullable()).nullish(), control: z.unknown().optional() });
 export type Line = z.infer<typeof lineSchema>;
 
 /** A round as the API writes it: its questions as the form holds them, the person's answers, and their note (read one by one below). */
-const roundInSchema = z.object({ questions: z.array(z.unknown()), answers: z.array(z.unknown()).default([]), note: z.string().default('') });
+export const roundInSchema = z.object({ questions: z.array(z.unknown()), answers: z.array(z.unknown()).default([]), note: z.string().default('') });
 /**
  * The input of an open or an answers run, as the API writes it (see the header): the rounds' questions and answers are read below, one by one. `round`: which
  * round an answers run reads the answers of (1, or 2 for the follow-up), held to `MAX_ROUNDS`.
  */
-const planInputSchema = z.object({
+export const planInputSchema = z.object({
   mode: z.enum(['open', 'answers']),
   brief: z.unknown(),
   version: z.number(),
@@ -120,7 +120,7 @@ const planInputSchema = z.object({
   retry: z.boolean().default(false),
 });
 /** `target`: what the person pointed at, resolved by the API (a `Resolved`); read by `targetBlock`, which drops what is not one. */
-const editInputSchema = z.object({ brief: z.unknown(), version: z.number(), transcript: z.array(lineSchema), edit: z.string().min(1), open: z.string().nullable(), target: z.unknown().optional() });
+export const editInputSchema = z.object({ brief: z.unknown(), version: z.number(), transcript: z.array(lineSchema), edit: z.string().min(1), open: z.string().nullable(), target: z.unknown().optional() });
 
 /** A round an answers run reads: its questions as the card drew them, the person's answers (none for a question left blank), and their note. */
 export type Round = { questions: BatchQuestion[]; answers: BatchAnswer[]; note: string };
@@ -160,7 +160,7 @@ const STOP = new Set('a an the and or but of to in on for with at by from is are
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
 
 /** Share of the smaller question's words that the other one also has (0–1); 0 when the smaller has too few words to tell a repeat from a short question. */
-function overlap(a: string, b: string) {
+export function overlap(a: string, b: string) {
   const x = words(a);
   const y = words(b);
   if (Math.min(x.size, y.size) < REPEAT_MIN_WORDS) return 0;
@@ -169,12 +169,12 @@ function overlap(a: string, b: string) {
   return both / Math.min(x.size, y.size);
 }
 
-const REPEAT_AT = 0.6;
+export const REPEAT_AT = 0.6;
 /** A question with fewer content words than this is never a repeat: "Is that the right set?" is not "Is that the right set of roles?". */
 const REPEAT_MIN_WORDS = 4;
 
 /** What an `update_brief` note may say to the person: plain words, at most `ASK_LIMITS.noteWords` of them and `NOTE_MAX` characters; `null` for one that is not. */
-const noteOf = (note: string | undefined) => { const n = sayable(note, NOTE_MAX); return n && n.split(/\s+/).length <= ASK_LIMITS.noteWords ? n : null; };
+export const noteOf = (note: string | undefined) => { const n = sayable(note, NOTE_MAX); return n && n.split(/\s+/).length <= ASK_LIMITS.noteWords ? n : null; };
 
 /** The Brief as the interview judges what blocks: its skeleton set aside, so what the data model still lacks is said once, whole (`skeletonLeft`), and is never a question for the person. */
 const withoutSkeleton = (b: Brief): Brief => (b.skeleton === 1 ? { ...b, skeleton: 0 } : b);
@@ -329,7 +329,7 @@ const whole = (lead: string[] | null | undefined, question: string) => [...(lead
  * (`controlSaid`: the answers with their second lines, and the ones proposed, Studio's own pick or the range), each answer with its second line. So words typed
  * in place of a control can be read.
  */
-const told = (transcript: Line[]) => transcript.flatMap((m) => {
+export const told = (transcript: Line[]) => transcript.flatMap((m) => {
   if (m.role !== 'STUDIO') return [`Person: ${said(m.text, m.detail)}`];
   const suggestions = m.suggestions ?? [], control = controlOf({ control: m.control, suggestions });
   return [`Studio [${m.dimension ?? '?'}]: ${whole(m.lead, m.text)}`, ...(control ? [controlSaid(control, suggestions, m.details)] : [])];
@@ -351,7 +351,7 @@ function answerSaid(q: BatchQuestion, a: BatchAnswer | undefined): string {
  * A round and its answers, as an answers run reads them (`n`: which round, from 1): each question with what it offered and Studio's pick, then what the person
  * did with it, then their note.
  */
-function answersSaid(round: Round, n = 1): string {
+export function answersSaid(round: Round, n = 1): string {
   const lines = round.questions.map((q) => {
     const labels = q.suggestions.map((s) => s.label);
     const offered = controlSaid(q.control, labels, q.suggestions.map((s) => s.detail || null));
@@ -363,7 +363,7 @@ function answersSaid(round: Round, n = 1): string {
 }
 
 /** What a second try of a read is told first: the first try's patches are in the Brief it reads, and an append written again would be there twice. */
-const RETRY = 'An earlier try of this run stopped before it ended, and what it wrote is already in <brief>: write only what is still missing, and append nothing that is already there. ';
+export const RETRY = 'An earlier try of this run stopped before it ended, and what it wrote is already in <brief>: write only what is still missing, and append nothing that is already there. ';
 
 /** What a round is about: what changes the build and has no default Studio would bet on, in the person's terms. */
 const TOPICS = 'how people sign in and get their accounts, the look and the brand, the roles and what each may do, how the work moves, and the rules';
@@ -459,30 +459,32 @@ const ANSWERS: Record<BatchKind, readonly [number, number]> = {
 const isBatchKind = (k: unknown): k is BatchKind => (BATCH_KINDS as readonly unknown[]).includes(k);
 
 /** JSON text read as the value it holds, for a field the model may send as text; anything else, and text that is not JSON, as it is. */
-const fromText = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return v; } };
+export const fromText = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return v; } };
 /** A number the model may send as numeric text ("0"): read as the number. */
 const numberText = (v: unknown) => (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v);
 /** One line: a list of lines (the website's `lead` is one) is read as the line they make. */
 const oneLine = z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(' ') : v), z.string());
 /** Text, or the line a list of lines makes; '' for anything else (a handler may be called with what no schema read: a test does). */
-const textOf = (v: unknown) => (typeof v === 'string' ? v.trim() : Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(' ').trim() : '');
+export const textOf = (v: unknown) => (typeof v === 'string' ? v.trim() : Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(' ').trim() : '');
 
 /**
  * One question of a round as the model sends it. Loose on purpose, as the website's ask is: a reply whose call fails its schema is refused whole (a model turn
  * spent), so what the handler can check and say in its own words (a tab, a control, a pick) it checks, and what the model may leave out it may also send as null.
  */
-const questionIn = z.object({
+export const questionInFor = (keys: readonly [string, ...string[]]) => z.object({
   id: z.string().nullish(),
   header: z.string().nullish(),
   question: z.string(),
   lead: oneLine.nullish(),
-  dimension: z.enum(DIMENSION_KEYS),
+  dimension: z.enum(keys as [string, ...string[]]),
   about: z.string().nullish(),
   control: z.unknown().optional(),
   suggestions: z.array(z.object({ label: z.string(), detail: z.string().nullish() })).nullish(),
   pick: z.preprocess(numberText, z.number()).nullish(),
 });
-type QuestionIn = z.infer<typeof questionIn>;
+/** An app's question (its dimensions); a website's interviewer makes its own with `questionInFor` and the website's dimensions. */
+const questionIn = questionInFor(DIMENSION_KEYS);
+export type QuestionIn = z.infer<ReturnType<typeof questionInFor>>;
 
 /**
  * One question of a round as the model sent it, read: its words trimmed, the answers it listed (blank ones left out, each with its place `i` in the model's own
@@ -500,6 +502,23 @@ function readQuestion(q: QuestionIn) {
 }
 type ReadQuestion = ReturnType<typeof readQuestion>;
 type Kept = ReadQuestion['listed'];
+
+/**
+ * What a round's answers may not offer, by the kind of project: an app's may not promise anonymous writes or social sign-in (`APP_ROUND`); a website has no
+ * accounts at all, so nothing of the sort is refused there. `fault`: the first answer of `listed` that breaks it, as a sentence for the model (`name`: "Question 2");
+ * `keeps`: whether a repaired round keeps an answer.
+ */
+export type RoundRules = { fault: (name: string, listed: Kept) => string | null; keeps: (k: { t: string; d: string }) => boolean };
+export const APP_ROUND: RoundRules = {
+  fault: (name, listed) => {
+    const guest = listed.find((k) => GUEST.test(`${k.t} ${k.d}`));
+    if (guest) return `${name}: "${guest.t}": visitors who aren't signed in can only browse and sign up, so anything they place, book or send needs an account. Offer a quick sign-up instead.`;
+    const social = listed.find((k) => SOCIAL.test(`${k.t} ${k.d}`));
+    if (social) return `${name}: "${social.t}": Studio's apps sign people in with an email and a password (and, if wanted, a link by email); Google, Apple and other social sign-in can't be built. Offer only what can.`;
+    return null;
+  },
+  keeps: (k) => !GUEST.test(`${k.t} ${k.d}`) && !SOCIAL.test(`${k.t} ${k.d}`),
+};
 
 /** A question about the demo data, by its dimension or its words. */
 const aboutDemo = (r: ReadQuestion) => r.dimension === 'demo' || DEMO.test(`${r.header} ${r.question}`);
@@ -526,7 +545,7 @@ function cardOf(r: ReadQuestion, control: AskControl, kept: Kept): { q: BatchQue
  * whether it is one to ask at all: never the demo data, never again what an earlier round asked), then its answers (their kind and count, filler, guest and
  * social sign-in), then its words, its control, its pick, a lazy choice, and a question that repeats another.
  */
-function checkQuestion(r: ReadQuestion, n: number, before: ReadQuestion[], asked: readonly BatchQuestion[]): { fault: string } | { q: BatchQuestion } {
+export function checkQuestion(r: ReadQuestion, n: number, before: ReadQuestion[], asked: readonly BatchQuestion[], rules: RoundRules = APP_ROUND): { fault: string } | { q: BatchQuestion } {
   const name = `Question ${n + 1}`;
   if (!ID.test(r.id) || r.id.length > 40) return { fault: `${name}: its \`id\` ${r.id ? `"${r.id}" ` : ''}must be camelCase, a small letter then letters and digits ("missedVisits").` };
   const twin = before.findIndex((x) => x.id === r.id);
@@ -540,10 +559,8 @@ function checkQuestion(r: ReadQuestion, n: number, before: ReadQuestion[], asked
   if (r.listed.length < least || r.listed.length > most) return { fault: `${name} is a ${r.kind}: it has ${least === most ? `exactly ${least}` : `${least} to ${most}`} answers, and this has ${r.listed.length}.` };
   const filler = r.listed.find((k) => FILLER.test(k.t) || isDecide(k.t));
   if (filler) return { fault: `${name}: leave out the answer "${filler.t}": the card has its own Other box and Let Studio decide, and a blank answer keeps your pick.` };
-  const guest = r.listed.find((k) => GUEST.test(`${k.t} ${k.d}`));
-  if (guest) return { fault: `${name}: "${guest.t}": visitors who aren't signed in can only browse and sign up, so anything they place, book or send needs an account. Offer a quick sign-up instead.` };
-  const social = r.listed.find((k) => SOCIAL.test(`${k.t} ${k.d}`));
-  if (social) return { fault: `${name}: "${social.t}": Studio's apps sign people in with an email and a password (and, if wanted, a link by email); Google, Apple and other social sign-in can't be built. Offer only what can.` };
+  const refused = rules.fault(name, r.listed);
+  if (refused) return { fault: refused };
   const over = overLimit({ lead: r.lead ? [r.lead] : [], question: r.question, suggestions: r.listed.map((k) => ({ label: k.t, ...(k.d ? { detail: k.d } : {}) })) }, r.kind);
   if (over) return { fault: `${name}: ${over}` };
   // the control read against the answers kept: its `on` and `at` are places in the model's own list
@@ -559,13 +576,13 @@ function checkQuestion(r: ReadQuestion, n: number, before: ReadQuestion[], asked
 }
 
 /** A round as the model sent it (`asked`: the questions of the rounds already answered): the first rule it breaks (`fault`), or its questions as the card draws them. */
-function checkRound(sent: QuestionIn[], asked: readonly BatchQuestion[]): { fault: string } | { round: BatchQuestion[] } {
+export function checkRound(sent: QuestionIn[], asked: readonly BatchQuestion[], rules: RoundRules = APP_ROUND): { fault: string } | { round: BatchQuestion[] } {
   if (!sent.length) return { fault: 'A round needs at least one question. With nothing to ask, call finish instead.' };
   if (sent.length > MAX_QUESTIONS) return { fault: `A round has at most ${MAX_QUESTIONS} questions, and this has ${sent.length}: keep the ones that change the build most, and decide the rest yourself.` };
   const read = sent.map(readQuestion);
   const round: BatchQuestion[] = [];
   for (const [n, r] of read.entries()) {
-    const got = checkQuestion(r, n, read.slice(0, n), asked);
+    const got = checkQuestion(r, n, read.slice(0, n), asked, rules);
     if ('fault' in got) return got;
     round.push(got.q);
   }
@@ -578,9 +595,9 @@ function checkRound(sent: QuestionIn[], asked: readonly BatchQuestion[]): { faul
  * that is not a round's is a choice; a control that breaks a rule is repaired, keeping its kind where it can, and one with nothing left to pick from goes); its
  * pick the first answer when it named none that was kept; its tab, its id and its words cut to fit.
  */
-function repairQuestion(r: ReadQuestion, n: number, asked: readonly BatchQuestion[]): BatchQuestion | null {
+function repairQuestion(r: ReadQuestion, n: number, asked: readonly BatchQuestion[], rules: RoundRules = APP_ROUND): BatchQuestion | null {
   if (!r.question || aboutDemo(r) || askedBefore(r, asked) >= 0) return null;
-  const fit = r.listed.filter((k) => !FILLER.test(k.t) && !isDecide(k.t) && !GUEST.test(`${k.t} ${k.d}`) && !SOCIAL.test(`${k.t} ${k.d}`));
+  const fit = r.listed.filter((k) => !FILLER.test(k.t) && !isDecide(k.t) && rules.keeps(k));
   const kept = fit.slice(0, ANSWERS[r.kind ?? 'choice'][1]).map((k) => ({ ...k, t: k.t.slice(0, 60), d: k.d.slice(0, 160) }));
   const { control } = readControl(r.kind ? r.control : { kind: 'choice' }, r.given, kept);
   if (!isBatchKind(control.kind)) return null;
@@ -595,11 +612,11 @@ function repairQuestion(r: ReadQuestion, n: number, asked: readonly BatchQuestio
 }
 
 /** A round repaired past its two send-backs (`repairQuestion`): the first four questions left, none repeating one before it, each with an id of its own. */
-function repairRound(sent: QuestionIn[], asked: readonly BatchQuestion[]): BatchQuestion[] {
+export function repairRound(sent: QuestionIn[], asked: readonly BatchQuestion[], rules: RoundRules = APP_ROUND, max = MAX_QUESTIONS): BatchQuestion[] {
   const round: BatchQuestion[] = [];
   for (const [n, r] of sent.map(readQuestion).entries()) {
-    if (round.length >= MAX_QUESTIONS) break;
-    const q = repairQuestion(r, n, asked);
+    if (round.length >= max) break;
+    const q = repairQuestion(r, n, asked, rules);
     if (!q || round.some((x) => overlap(x.question, q.question) >= REPEAT_AT)) continue;
     let id = q.id;
     for (let k = 2; round.some((x) => x.id === id); k++) id = `${q.id.slice(0, 36)}${k}`;
@@ -615,9 +632,9 @@ const ASK_BATCH = `End this run by showing the person ONE round of questions, al
 const FINISH = `End the interview: the Brief is whole and buildable, and nothing that changes the build is a guess. \`summary\`: two plain sentences on what the app will do, for the person. \`decided\`: up to ${FORM_LIMITS.decided} short lines naming the notable decisions you made that the person may want to check ("Staff are invited by the owner; customers sign up themselves", "No alerts: nothing in the work needs them"), not a list of everything; when the person neither said how people get in nor answered a question about it, how they get in is one of them. finish checks the Brief first and sends back what still needs writing.`;
 
 /** What a tool answers: words for the model, and whether the call did nothing. */
-const ok = (text: string): ToolReply => ({ content: [{ type: 'text', text }] });
-const refuse = (text: string): ToolReply => ({ content: [{ type: 'text', text }], isError: true });
-const OVER = 'The run is over; stop here.';
+export const ok = (text: string): ToolReply => ({ content: [{ type: 'text', text }] });
+export const refuse = (text: string): ToolReply => ({ content: [{ type: 'text', text }], isError: true });
+export const OVER = 'The run is over; stop here.';
 
 export type ToolsIn = {
   brief: Brief;

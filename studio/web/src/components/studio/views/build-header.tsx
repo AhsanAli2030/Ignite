@@ -12,7 +12,7 @@
  * brings it back for this visit) and, once it runs, Open the app. One layout at every width a desk has (the steps spread as the stage widens, nothing jumps); a
  * narrower panel shortens the links, then makes the steps marks with the one at work keeping its name, as a phone's.
  *
- * A website's is its head as it was: what Studio is doing, the pages made, Follow, and Open the site.
+ * A website's is the same bar over its own scenes (site-stage.tsx): Design · Site map · Pages · Launch, with the clock, Stop, Show chat and Open the site.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { MapData } from 'studio-shared';
@@ -25,12 +25,12 @@ import type { Turn } from '@/components/studio/thread/build';
 import type { BuildRun } from '@/components/studio/thread/build-run';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
-import { FollowSwitch } from '@/components/studio/workspace/follow-switch';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import type { Detail } from '@/lib/studio/detail';
-import { siteSize } from '@/lib/studio/site-plan';
 import type { Frame, RailStatus, SceneKey } from '@/lib/studio/theater/types';
+import type { SiteFrame, SiteScene } from '@/lib/studio/theater/site-director';
 import type { Theater } from '@/lib/studio/theater/use-theater';
+import type { SiteFilm } from '@/lib/studio/theater/use-site-film';
 import type { BuildStage, Picked } from './build-canvas';
 
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
@@ -160,6 +160,8 @@ type HeadProps = {
   run: BuildRun | null; job: Job | null; plan: { run: PlanRun; job: Job } | null; turn: Turn | null; data: MapData | null; detail: Detail; project: Project | undefined; onOpen: () => void;
   /** An app's: the build on the canvas, whose scenes are the head (a website's head counts its pages). */
   stage?: BuildStage; onPick?: (s: SceneKey) => void; picked?: Picked;
+  /** A website's: its build film (lib/studio/theater/use-site-film.ts; null until its events are on the page), and the scene the person picked in the head. */
+  film?: SiteFilm | null; onPickSite?: (s: SiteScene) => void; sitePicked?: SiteScene | null;
 };
 
 /** The panel's head: an app's stage, or a website's counts. It follows both runs' every tick. `plan`: the plan of this turn, while it is on the map (with its job, whose start is the turn's). */
@@ -270,39 +272,108 @@ function State({ state }: { state: HeadState }) {
   );
 }
 
-/** A website's head, as it was: the state and the clock, what is made of the pages, Follow, and Open the site. */
-function SiteHead({ run, job, plan, turn, data, detail, project: p, onOpen }: HeadProps) {
-  const pr = plan?.run;
-  const state = stateOf(run, pr, p);
-  const tech = detail === 'technical', start = job?.startedAt;   // this run's own time: a wait before Fix it for me doesn't count
-  const from = plan ? plan.job.startedAt ?? plan.job.createdAt : start;   // the turn began at Approve, with its plan
-  const pages = run?.pages.length || data?.nodes.length || 0, made = run?.pages.filter((x) => x.show === 'built').length ?? 0;
-  const things = data?.records.length ?? 0, took = fmt(secsOf(start, job?.endedAt));
+/** A website's step as the head draws it: the film's statuses in the app's words (a scene playing is at work). */
+const siteStepState = (s: SiteFrame['rail'][number]['status']): StepState => (s === 'playing' ? 'live' : s);
+/** A website scene's count, as the head says it ("8 pages", "3 of 8 pages", "2 of 4 checks"); none while there is nothing to count. */
+function siteCount(r: SiteFrame['rail'][number]): string {
+  const t = r.text.trim();
+  if (!t || t === '—') return '';
+  const of = /^(\d+) \/ (\d+)$/.exec(t);
+  if (of) return r.scene === 'pages' ? `${of[1]} of ${of[2]} pages` : `${of[1]} of ${of[2]} checks`;
+  return t;
+}
+
+/**
+ * A website's head: the film's scenes in order (Design · Site map · Pages · Launch) as an app's steps are drawn (the same glass bar: each done, at work,
+ * waited on or still to come, with its count), the line under them saying what is happening now, what the turn is doing (Building, Ready to build,
+ * Stopped, Didn't finish, Live), the clock, Stop, the conversation, and Open the site once it runs. A step pressed goes to its scene. Before the film is
+ * there (its events not on the page yet) every step is to come, or done for a finished build.
+ */
+function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPickSite, sitePicked }: HeadProps) {
+  const { chat, stop } = useWorkspace();
+  const told = stateOf(run, plan?.run, p);
+  const tech = detail === 'technical';
+  const replay = !!film && film.mode !== 'live';
+  const base = told === 'running' && run && !run.outcome && job ? ENDED[job.status] ?? told : told;
+  // a build that has passed is being made until the film reaches its end card; a replay shows its own moment
+  const state: HeadState = film && replay ? (film.frame.end === 'running' ? 'running' : film.frame.end === 'ready' ? 'done' : film.frame.end === 'failed' ? 'failed' : 'stopped')
+    : film && base === 'done' && film.frame.end !== 'ready' ? 'running' : base;
+  // the turn began at Approve, with its plan: the clock counts from there, as the film does
+  const from = plan ? plan.job.approvedAt ?? plan.job.startedAt ?? plan.job.createdAt : job?.startedAt;
+  const rail = film?.frame.rail;
+  let steps: Step[] = rail
+    ? rail.map((r) => ({ key: r.scene as Step['key'], scene: r.scene as SceneKey, label: r.label, s: siteStepState(r.status), text: siteCount(r) }))
+    : SITE_STEPS.map(({ key, label }) => ({ key: key as Step['key'], scene: key as SceneKey, label, s: state === 'done' ? 'done' as const : 'upcoming' as const, text: '' }));
+  if (state === 'done') steps = steps.map((x) => ({ ...x, s: 'done' }));
+  else if (state === 'ready') steps = steps.map((x) => { const k: string = x.key; return k === 'design' || k === 'sitemap' ? { ...x, s: 'done' } : k === 'pages' || k === 'launch' ? { ...x, s: 'upcoming', text: '' } : x; });
+  else if (state === 'stopped') {
+    const first = steps.findIndex((x) => x.s === 'live' || x.s === 'waiting' || x.s === 'failed');
+    steps = steps.map((x, i) => (i === first ? { ...x, s: 'stopped' } : i > first && first >= 0 && x.s !== 'done' ? { ...x, s: 'upcoming', text: '' } : x));
+  } else if (state === 'failed') steps = steps.map((x) => (x.s === 'live' || x.s === 'waiting' ? { ...x, s: 'failed' } : x));
+  const lastOf = (f: (x: Step) => boolean) => steps.reduce((k, x, i) => (f(x) ? i : k), -1);
+  const working = lastOf((x) => x.s === 'live'), waited = lastOf((x) => x.s === 'waiting');
+  const current = working >= 0 ? working : waited;
+  const shown = current >= 0 ? current : Math.max(0, lastOf((x) => x.s === 'done'));
+  const caption = film?.frame.caption;
   const cost = (turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0) + (plan?.job.costUsd ?? 0);
-  const n = (x: number | string) => <span className="k-num">{x}</span>;
-  const size = tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} forms</span></>
-    : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} {things === 1 ? 'form' : 'forms'}</span></>;
-  // a website's plan that waits is counted as its plan was: pages, their sections, its forms
-  const secs = siteSize(data).sections;
-  const ready = <>{n(pages)} {tech ? 'routes' : 'pages'} · {n(secs)} {secs === 1 ? 'section' : 'sections'} · {n(things)} {things === 1 ? 'form' : 'forms'}</>;
+  // the time the Ready card says too (Approve to the Build's end), so the two never differ by the seconds before the plan's process began
+  const end = film?.state?.end;
+  const took = state !== 'done' ? null : end?.kind === 'ready' && end.at !== null ? fmt(end.at / 1000) : from && job?.endedAt ? fmt(secsOf(from, job.endedAt)) : null;
+  const running = state === 'running';
   return (
-    <header className="k-briefpanel__head s-build-head">
+    <header className="s-build-head s-bh" data-state={state ?? ''}>
       <h2 className="k-sr">Build</h2>
-      <div className="s-build-state" data-state={state ?? ''}>
-        <span className="s-build-state__run"><span className="k-live s-build-state__live" aria-hidden="true" /><span>Building</span>{state === 'running' && <Clock from={from} />}</span>
-        <span className="s-build-state__ready"><Icon name="list-checks" size="sm" className="s-build-state__ready-i" /><span>Ready to build</span></span>
-        <span className="s-build-state__stop"><Icon name="stop" size="sm" className="s-build-state__stop-i" /><span>Stopped</span></span>
-        <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" className="s-build-state__fail-i" /><span>Didn’t finish</span></span>
-        <span className="s-build-state__done"><span className="s-build-state__done-i"><Mark s="done" className="s-build-state__light" /></span><span>Live</span></span>
+      <State state={state} />
+      <ol className="s-build-rail s-bh__steps" aria-label="The steps of the build">
+        {steps.map((x, i) => {
+          const before = steps[i - 1];
+          const link = !before ? null : before.s === 'done' ? 'done' : before.s === 'live' || before.s === 'waiting' ? 'live' : 'upcoming';
+          const share = link === 'live' ? shareOf(before!.text) : null;
+          return (
+            <li key={x.key} className="s-bh__step" data-s={x.s} data-step={x.key} data-now={i === shown ? '' : undefined} style={{ '--i': i } as CSSProperties}>
+              {link && <span className="s-bh__link" data-s={link} style={share !== null ? ({ '--bh-share': share } as CSSProperties) : undefined} aria-hidden="true" />}
+              <button
+                type="button" className="s-bh__btn" onClick={() => onPickSite?.(x.key as SiteScene)}
+                aria-current={i === current ? 'step' : undefined} aria-pressed={sitePicked === x.key}
+                aria-label={`${x.label}${x.text ? `, ${x.text}` : ''}, ${SAID[x.s]}`}
+              >
+                <span className="s-bh__node" aria-hidden="true">
+                  <svg className="s-bh__tick" viewBox="0 0 18 18"><path d="M5.2 9.4l2.6 2.6 5-5.6" pathLength={1} /></svg>
+                </span>
+                <span className="s-bh__words">
+                  <span className="s-bh__label">{x.label}</span>
+                  <span className="s-bh__n k-num">{x.text}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="s-bh__caption">
+        {caption && <>
+          <span key={caption.title} className="s-bh__title">{caption.title}</span>
+          <span key={shapeOf(caption.line)} className="s-bh__line">{caption.line}</span>
+        </>}
+      </p>
+      <span className="k-sr" aria-live="polite">{caption?.title}</span>
+      <div className="s-bh__end">
+        {running ? <span className="s-bh__time" {...tip('Since Approve')}><Icon name="timer" size="sm" />{replay && film ? <span className="s-build-clock k-num">{fmt(film.t / 1000)}</span> : <Clock from={from} />}</span>
+          : took && <span className="s-bh__time" data-over=""><Icon name="timer" size="sm" /><span className="k-num">Built in {took}</span></span>}
+        {tech && <span className="s-bh__cost s-build-cost k-num" aria-live="off" data-k-fade>${cost.toFixed(2)}</span>}
+        {running && stop && (
+          <button type="button" className="k-btn k-btn--secondary k-btn--sm s-bh__stop" onClick={stop} aria-label="Stop the build" {...tip('Stop the build. Everything made so far is kept')}>
+            <span className="k-btn__label"><Icon name="stop" size="sm" /><span className="s-bh__btn-words">Stop</span></span>
+          </button>
+        )}
+        <button
+          type="button" className="k-btn k-btn--ghost k-btn--sm s-bh__chat" onClick={chat.hidden ? chat.show : chat.hide} aria-expanded={!chat.hidden}
+          {...tip(chat.hidden ? 'Show the conversation beside the build' : 'Hide the conversation: the build takes the screen')}
+        >
+          <span className="k-btn__label"><Icon name={chat.hidden ? 'chat-circle' : 'sidebar-simple'} size="sm" /><span className="s-bh__btn-words">{chat.hidden ? 'Show chat' : 'Hide chat'}</span></span>
+        </button>
+        {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">Open the site</span></button>}
       </div>
-      <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc data-k-fade>
-        {state === 'ready' ? ready
-          : state !== 'done' ? <>{n(made)} of {n(pages)} {tech ? 'routes' : 'pages'}</>
-          : tech ? <>{size}<span className="s-build-c-time"> · {n(took)}</span><span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
-          : <>{size}<span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
-      </span>
-      <FollowSwitch />
-      {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">Open the site</span></button>}
     </header>
   );
 }
+const SITE_STEPS = [{ key: 'design', label: 'Design' }, { key: 'sitemap', label: 'Site map' }, { key: 'pages', label: 'Pages' }, { key: 'launch', label: 'Launch' }];

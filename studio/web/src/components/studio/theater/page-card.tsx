@@ -56,6 +56,8 @@ export type PageCardTile = {
   recipe: boolean; fromPlan: boolean; chrome: boolean;
   /** The area it is in, as the board names it ("Public site", "Front desk console"): what tells apart two pages of one name, or two areas' headers and footers. */
   area?: string;
+  /** The line under the card, where the board has its own words for it (a website's: "3 of 8 sections"); else the card's. */
+  foot?: string | null;
   /** What changes its drawing (the card is drawn again only then). */
   sig: string;
 };
@@ -100,6 +102,7 @@ const modelWords = (m: string) => m.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
 
 /** The line under a card: what it holds, else where it comes from (or, a moment after a press, why it can't be shown). */
 function footWords(x: PageCardTile): string {
+  if (x.foot) return x.foot;
   if (x.chrome) return 'Shared by every page here';
   if (x.phase === 'fixing') return x.errors ? `${plural(x.errors, 'problem')} to fix` : 'Being fixed';
   if (x.phase === 'failed') return 'Needs work · see the conversation';

@@ -23,7 +23,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { answerWords, type BatchQuestion, type Brief, type InterviewState } from 'studio-shared';
+import { answerWords, type BatchQuestion, type Brief, type InterviewState, type SiteBrief } from 'studio-shared';
 import { AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { BatchAnswered } from '@/components/kiln/ask-batch';
@@ -34,6 +34,7 @@ import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { Waiting } from '@/components/studio/states/states';
 import type { Project } from '@/lib/mock/studio/schemas';
 import { useBrief } from '@/lib/studio/api';
+import { siteAnswerTargets } from '@/lib/studio/brief/site-stage';
 import { piecesOfRef } from '@/lib/studio/brief/stage';
 import { readCharacter } from '@/lib/studio/character';
 import { loadFailed } from '@/lib/studio/failure';
@@ -137,11 +138,15 @@ function inSight(el: Element): boolean {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
 }
-/** The canvas piece a question is about, as it is drawn now: the first of what its mention names (stage.ts `piecesOfRef`) in sight, else the app's own card. */
-function pieceFor(q: BatchQuestion, brief: Brief | undefined): Element | null {
+/**
+ * The canvas piece a question is about, as it is drawn now: the first of what its mention names in sight (an app's: stage.ts `piecesOfRef`; a website's, `site`:
+ * site-stage.ts `siteAnswerTargets`, by its page or form, else by what it settles: the pages, what visitors do, how it feels), else the project's own card.
+ */
+function pieceFor(q: BatchQuestion, brief: Brief | SiteBrief | undefined, site: boolean): Element | null {
   const canvas = document.querySelector('.s-brief-canvas');
   if (!canvas) return null;
-  const keys = [...(brief && q.about ? piecesOfRef(brief, q.about) : []), 'intro'];
+  const named = !brief ? [] : site ? siteAnswerTargets(brief as SiteBrief, q) : q.about ? piecesOfRef(brief as Brief, q.about) : [];
+  const keys = [...named, 'intro'];
   for (const k of keys) {
     const el = canvas.querySelector(`[data-key="${CSS.escape(k)}"]:not(g)`);
     if (el && inSight(el)) return el;
@@ -154,11 +159,11 @@ function pieceFor(q: BatchQuestion, brief: Brief | undefined): Element | null {
  * once they are taken); the flights go once Studio has them (`go`). Nothing flies under reduced motion, nor where the canvas is not in sight (a phone, the
  * Brief closed).
  */
-function aimAnswers(round: Round, brief: Brief | undefined): () => void {
+function aimAnswers(round: Round, brief: Brief | SiteBrief | undefined, site = false): () => void {
   if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
   const card = document.querySelector('.k-batch:not([data-arriving])');
   const tabs = card ? [...card.querySelectorAll<HTMLElement>('.k-batch__step')] : [];
-  const flights = round.questions.flatMap((q, i) => { const tab = tabs[i], target = tab ? pieceFor(q, brief) : null; return tab && target ? [{ from: midOf(tab), target }] : []; });
+  const flights = round.questions.flatMap((q, i) => { const tab = tabs[i], target = tab ? pieceFor(q, brief, site) : null; return tab && target ? [{ from: midOf(tab), target }] : []; });
   return () => {
     const who = readCharacter();
     flights.forEach(({ from, target }, i) => window.setTimeout(() => fling(who, { kind: 'spark', from, to: () => (target.isConnected ? midOf(target) : null), target, landed: () => {} }), i * FLY_GAP));
@@ -182,11 +187,13 @@ function DockHome({ docked, cinder }: { docked: boolean; cinder: ReturnType<type
   return null;
 }
 
-/** An app's part of the thread (see the header). `onShow`: the brief is being shown (on a phone its tab comes forward). Approve and build is the canvas head's (views/approve-button.tsx), so `setView` goes unused here. */
+/** An app's or a website's part of the thread, in plan mode (see the header). `onShow`: the brief is being shown (on a phone its tab comes forward). Approve and build is the canvas head's (views/approve-button.tsx), so `setView` goes unused here. */
 export function BatchInterview({ project: p, batch: b, onShow }: { project: Project | undefined; batch: BatchState; setView: (v: View) => void; onShow?: () => void }) {
   const { openBrief, dock, cinder } = useWorkspace();
   const phone = usePhone();
-  const brief = useBrief(b.slug).data?.data as Brief | undefined;
+  // (one read for both kinds: the server answers with the project's own Brief, a website's for a website)
+  const site = p?.kind === 'SITE';
+  const brief = useBrief(b.slug).data?.data as Brief | SiteBrief | undefined;
   const open = () => { openBrief(); onShow?.(); };
   // the round rises in only when it arrives while the person is here
   const [roundAtFirst, setRoundAtFirst] = useState<string | null | undefined>(undefined);
@@ -233,7 +240,7 @@ export function BatchInterview({ project: p, batch: b, onShow }: { project: Proj
       <BatchCard
         key={b.round.id} round={b.round} draft={b.draft} setDraft={b.setDraft} locked={b.sending || !b.answering} sending={b.sending} enter={b.round.id !== roundAtFirst} earlier={earlier}
         onSend={(body) => {
-          const at = document.activeElement, go = aimAnswers(b.round!, b.live ?? brief);
+          const at = document.activeElement, go = aimAnswers(b.round!, b.live ?? brief, site);
           carry.current = !at || at === document.body || at.closest('.k-batch') ? body.questionsId : null;
           void b.send(body).then((sent) => { if (sent) go(); else carry.current = null; });
         }}

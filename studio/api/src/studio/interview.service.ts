@@ -6,22 +6,46 @@ import type { Message as MessageRow, Project as ProjectRow } from '../prisma/cli
 import { PrismaService } from '../prisma/prisma.service';
 import { hookChain, noteOf, thoughtOf, transcriptOf, writingEvent, type Hooks } from './interview-ask';
 import { InterviewError, saveTurn } from './interview-error';
-import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
+import { INTERVIEWER_ENTRY, REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { ProjectsService } from './projects.service';
 import { SettingsService } from './settings.service';
 import {
-  APPROVE_AT, BATCH_LIMITS, BRIEF_UNSAVED, FORM_LIMITS, INTERVIEW_READ_LIMIT_MS, INTERVIEW_TURN_LIMIT_MS, MAX_QUESTIONS, MAX_ROUNDS, applyPatch, batchQuestionSchema, briefReady,
-  coverage, describePatch, formOf, lint, patchOfEvent, roundsOf, type InterviewRound,
-  type BatchQuestion, type Brief, type BriefPatch, type InterviewEvent, type MessageForm, type ModelSpend, type Target,
+  APPROVE_AT, BATCH_LIMITS, BRIEF_UNSAVED, FORM_LIMITS, INTERVIEW_READ_LIMIT_MS, INTERVIEW_TURN_LIMIT_MS, MAX_QUESTIONS, MAX_ROUNDS, SITE_APPROVE_AT, applyPatch, applySitePatch,
+  batchQuestionSchema, briefReady, coverage, describePatch, describeSitePatch, formOf, lint, patchOfEvent, roundsOf, siteBriefReady, siteCoverage, siteDecidedOf, siteLint,
+  type InterviewRound, type BatchQuestion, type Brief, type BriefPatch, type InterviewEvent, type MessageForm, type ModelSpend, type SiteBrief, type Target,
 } from './shared';
+import { sitePatch } from './site/site-patch';
+import { SiteService } from './site/site.service';
 import { resolvePiece, withSources } from './target';
 import { UsageService } from './usage.service';
 
 type Emit = (e: InterviewEvent) => void;
 
+/** An app's brief or a website's: what the interviewer of the project's kind reads and writes. */
+type AnyBrief = Brief | SiteBrief;
+type BriefRow = NonNullable<Awaited<ReturnType<ProjectsService['latestBrief']>>>;
+/**
+ * What a read and a change need to know of the project's kind (`kindOf`): an app's interviewer and Brief, or (since 2026-11-26) a website's, in the same plan
+ * mode (docs/superpowers/specs/2026-11-26-websites-plan-mode-and-film-design.md). `keep`: a patch as it may be saved (a website's never touches the uploads or
+ * the kit's own record), null to drop it. `extra`: what the interviewer is given besides the read (a website's: the owner's email, its email tab's prefill).
+ */
+type Kind = {
+  entry: string;
+  data: (row: BriefRow) => AnyBrief;
+  carry: (b: AnyBrief, carry: BriefPatch[]) => AnyBrief | null;
+  ready: (b: AnyBrief) => boolean;
+  notReady: (b: AnyBrief) => string;
+  summary: (b: AnyBrief) => string;
+  decided: (b: AnyBrief) => string[];
+  write: (project: ProjectRow, patches: BriefPatch[]) => Promise<BriefRow>;
+  keep: (p: BriefPatch) => BriefPatch | null;
+  describe: (path: string, value: unknown) => string | null;
+  extra: (project: ProjectRow) => Promise<Record<string, unknown>>;
+};
+
 /** What a read came for, as the interviewer said it: a round of questions (the first, or a follow-up), or its end (with whether the brief can be approved as it stands). */
-type Ended = { kind: 'questions'; recap: string; questions: BatchQuestion[] } | { kind: 'done'; summary: string; decided: string[]; ready: boolean };
+export type Ended = { kind: 'questions'; recap: string; questions: BatchQuestion[] } | { kind: 'done'; summary: string; decided: string[]; ready: boolean };
 
 /** What a read says when it took too long: it is tried once more, then the interview is stalled with this. */
 const SLOW_READ = 'Studio took too long writing the brief. Try again.';
@@ -80,6 +104,25 @@ function withCarry(brief: Brief, carry: BriefPatch[]): Brief | null {
   } catch {
     return null;
   }
+}
+
+/** A website's brief with what a read's earlier try wrote put on it; null when they no longer apply to it. */
+function withSiteCarry(brief: SiteBrief, carry: BriefPatch[]): SiteBrief | null {
+  try {
+    return carry.reduce(applySitePatch, brief);
+  } catch {
+    return null;
+  }
+}
+
+/** Why a website's brief can't be approved, as a stalled interview says it. */
+function siteNotReady(b: SiteBrief): string {
+  const covered = siteCoverage(b).total;
+  const gaps = [
+    ...(covered < SITE_APPROVE_AT ? [`it covers ${covered}% and needs ${SITE_APPROVE_AT}%`] : []),
+    ...siteLint(b).filter((i) => i.level === 'blocking').map((i) => `${i.section}: ${i.message}`),
+  ];
+  return `Studio couldn’t finish the brief: ${gaps.slice(0, 3).join('; ') || 'it can’t be approved as it stands'}. Try again.`;
 }
 
 /** Why a brief can't be approved, in the sentence a stalled interview shows: how much it covers when that is too little, then its first blocking items. */
@@ -163,13 +206,45 @@ export function readOf(rows: MessageRow[], fallback: string) {
  * answered so far with its answers. A change
  * the person asks for once the interview is done, and words written into the Brief, are read as an edit. It runs on the Claude
  * subscription logged in on this machine unless STUDIO_CLAUDE_AUTH is api-key or interview-key, which bill the key. A website's
- * interview is its own service (SiteInterviewService), one question a turn.
+ * interview is the same plan mode since 2026-11-26 (`kindOf`: its own interviewer, studio/builder/src/site/interviewer.ts, over its Brief).
  */
 @Injectable()
 export class InterviewService {
   private readonly log = new Logger('Interview');
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly settings: SettingsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly settings: SettingsService, private readonly sites: SiteService) {}
+
+  /** The project's kind, as a read and a change use it (see `Kind`): a website's interviewer, brief and checks, or an app's. */
+  private kindOf(p: ProjectRow): Kind {
+    if (p.kind === 'SITE') {
+      return {
+        entry: SITE_INTERVIEWER_ENTRY,
+        data: (row) => this.sites.briefData(row, p.slug),
+        carry: (b, c) => withSiteCarry(b as SiteBrief, c),
+        ready: (b) => siteBriefReady(b as SiteBrief),
+        notReady: (b) => siteNotReady(b as SiteBrief),
+        summary: (b) => (b as SiteBrief).site.oneLiner,
+        decided: (b) => siteDecidedOf(b as SiteBrief),
+        write: (project, patches) => this.sites.writeBrief(project, { patches }),
+        keep: sitePatch,
+        describe: describeSitePatch,
+        extra: async (project) => ({ accountEmail: await this.sites.ownerEmail(project).catch(() => '') }),
+      };
+    }
+    return {
+      entry: INTERVIEWER_ENTRY,
+      data: (row) => this.projects.briefData(row),
+      carry: (b, c) => withCarry(b as Brief, c),
+      ready: (b) => briefReady(b as Brief),
+      notReady: (b) => notReady(b as Brief),
+      summary: (b) => (b as Brief).app.oneLiner,
+      decided: (b) => decidedOf(b as Brief),
+      write: (project, patches) => this.projects.writeBrief(project, { patches }),
+      keep: (x) => x,
+      describe: describePatch,
+      extra: async () => ({}),
+    };
+  }
 
   /** How long an edit's run may take before it is stopped (a field so a test can shorten it). */
   private readonly limitMs = INTERVIEW_TURN_LIMIT_MS;
@@ -200,13 +275,15 @@ export class InterviewService {
 
     const got = { patches: [] as BriefPatch[], ended: null as Ended | null, said: false, failure: null as string | null, stderr: [] as string[], aborted: false };
     const queued = hookChain(hooks, () => stop(), signal, (why) => this.log.warn(`interview for ${project.slug}: ${why}`));
-    const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', file, ...args], {
+    const kind = this.kindOf(project);
+    const run = spawnGroup('bun', [kind.entry, '--input', file, ...args], {
       cwd: REPO,
       env: { ...claudeChildEnv(true), ...chosen },
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }
-        const patch = e.type === 'brief.patch' ? patchOfEvent(e) : null;
+        const raw = e.type === 'brief.patch' ? patchOfEvent(e) : null;
+        const patch = raw && kind.keep(raw);
         if (patch) {
           got.patches.push(patch);
           const note = noteOf(e.note);
@@ -286,7 +363,7 @@ export class InterviewService {
    * with how people get in as what Studio decided (`decidedOf`); any other is saved as it was written and the read fails (InterviewError)
    * with the reason, which the project shows beside Try again (`interviewErrors`).
    */
-  async read(project: ProjectRow, emit: Emit, signal?: AbortSignal, opts: { onSaved?: () => void } = {}): Promise<MessageRow> {
+  async read(project: ProjectRow, emit: Emit, signal?: AbortSignal, opts: { onSaved?: (ended: Ended) => void } = {}): Promise<MessageRow> {
     this.projects.interviewErrors.delete(project.id);
     try {
       const problem = claudeProblem(true);
@@ -301,7 +378,8 @@ export class InterviewService {
   }
 
   /** A read's two tries, and what follows when neither delivered (see `read`). */
-  private async tries(project: ProjectRow, emit: Emit, signal: AbortSignal | undefined, opts: { onSaved?: () => void }): Promise<MessageRow> {
+  private async tries(project: ProjectRow, emit: Emit, signal: AbortSignal | undefined, opts: { onSaved?: (ended: Ended) => void }): Promise<MessageRow> {
+    const kind = this.kindOf(project);
     let carry: BriefPatch[] = [];   // what the tries wrote that is not saved yet
     let failure: string | null = null, unready = false, said = false;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -320,21 +398,22 @@ export class InterviewService {
     }
     // twice with neither: a brief that can be approved with what was written is done by itself; any other stalls, saved as it was written
     const cur = await this.projects.latestBrief(project.id);
-    const brief = cur ? withCarry(this.projects.briefData(cur), carry) : null;
-    if (brief && briefReady(brief)) return this.deliver(project, carry, { kind: 'done', summary: brief.app.oneLiner.trim().slice(0, FORM_LIMITS.summaryChars), decided: decidedOf(brief), ready: true }, emit, opts.onSaved);
-    if (carry.length) await saveTurn(() => this.projects.writeBrief(project, { patches: carry }), (why) => this.log.warn(`could not save what the read of ${project.slug} wrote: ${why}`));
-    throw new InterviewError(unready && brief ? notReady(brief) : failure ?? UNFINISHED);
+    const brief = cur ? kind.carry(kind.data(cur), carry) : null;
+    if (brief && kind.ready(brief)) return this.deliver(project, carry, { kind: 'done', summary: kind.summary(brief).trim().slice(0, FORM_LIMITS.summaryChars), decided: kind.decided(brief), ready: true }, emit, opts.onSaved);
+    if (carry.length) await saveTurn(() => kind.write(project, carry), (why) => this.log.warn(`could not save what the read of ${project.slug} wrote: ${why}`));
+    throw new InterviewError(unready && brief ? kind.notReady(brief) : failure ?? UNFINISHED);
   }
 
   /**
    * One try of a read: the interviewer on the brief as it is saved with `carry` on it (what an earlier try wrote), and the conversation
    * (`readOf`). `say`: whether its read-back is relayed. Returns the delivered message (null when it delivered nothing) with what the run did.
    */
-  private async once(project: ProjectRow, emit: Emit, signal: AbortSignal | undefined, attempt: number, carry: BriefPatch[], say: boolean, onSaved?: () => void) {
+  private async once(project: ProjectRow, emit: Emit, signal: AbortSignal | undefined, attempt: number, carry: BriefPatch[], say: boolean, onSaved?: (ended: Ended) => void) {
+    const kind = this.kindOf(project);
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
     const cur = await this.projects.latestBrief(project.id);
     if (!cur) throw new InterviewError('This project has no brief');
-    const brief = withCarry(this.projects.briefData(cur), carry);
+    const brief = kind.carry(kind.data(cur), carry);
     // what the first try wrote no longer applies to the brief (it changed under the read): it could not be saved either
     if (!brief) throw new InterviewError(BRIEF_UNSAVED, 'unsaved');
     const read = readOf(rows, project.oneLiner ?? '');
@@ -342,7 +421,7 @@ export class InterviewService {
     const kept = { message: null as MessageRow | null };
     const hooks: Hooks<Ended> = { ask: async (ended, patches) => { kept.message = await this.deliver(project, [...carry, ...patches], ended, emit, onSaved); } };
     // `retry`: the second try reads the brief with what the first wrote on it, and is told so, so it writes only what is missing and appends nothing twice
-    const input = { mode: read.mode, brief, version: cur.version, description: read.description, legacy: read.legacy, round: read.round, batch: read.batch, earlier: read.earlier, retry: attempt > 0 };
+    const input = { mode: read.mode, brief, version: cur.version, description: read.description, legacy: read.legacy, round: read.round, batch: read.batch, earlier: read.earlier, retry: attempt > 0, ...(await kind.extra(project)) };
     const got = await this.run(project, input, [], label, SLOW_READ, emit, signal, hooks, { say, limitMs: this.readLimitMs });
     if (!kept.message && !got.aborted && !got.ended) this.log.warn(`interviewer for ${project.slug} ended with neither its round nor its end${got.stderr.length ? `: ${got.stderr.slice(-3).join(' | ')}` : ''}`);
     return { message: kept.message, ...got };
@@ -356,15 +435,16 @@ export class InterviewService {
    * written: a round is the next after those asked (`batch`: 1, then 2 for the follow-up), at most `MAX_ROUNDS` (one past them is never
    * shown: the read ends on the brief as it is), at most four questions, the read-back's length.
    */
-  private async deliver(project: ProjectRow, patches: BriefPatch[], ended: Ended, emit: Emit, onSaved?: () => void): Promise<MessageRow> {
-    const saved = patches.length ? await saveTurn(() => this.projects.writeBrief(project, { patches }), (why) => this.log.warn(`could not save what the read of ${project.slug} wrote: ${why}`)) : null;
-    onSaved?.();
+  private async deliver(project: ProjectRow, patches: BriefPatch[], ended: Ended, emit: Emit, onSaved?: (ended: Ended) => void): Promise<MessageRow> {
+    const kind = this.kindOf(project);
+    const saved = patches.length ? await saveTurn(() => kind.write(project, patches), (why) => this.log.warn(`could not save what the read of ${project.slug} wrote: ${why}`)) : null;
+    onSaved?.(ended);
     const asked = ended.kind === 'questions' ? await this.rounds(project) : 0;
     if (ended.kind === 'questions' && asked >= MAX_ROUNDS) {
       this.log.warn(`interviewer for ${project.slug} asked a round past the last (${MAX_ROUNDS}): the interview ends on the brief as it is`);
       const row = saved ?? (await this.projects.latestBrief(project.id));
-      const brief = row ? this.projects.briefData(row) : null;
-      ended = { kind: 'done', summary: brief?.app.oneLiner.trim().slice(0, FORM_LIMITS.summaryChars) ?? '', decided: brief ? decidedOf(brief) : [], ready: !!brief && briefReady(brief) };
+      const brief = row ? kind.data(row) : null;
+      ended = { kind: 'done', summary: brief ? kind.summary(brief).trim().slice(0, FORM_LIMITS.summaryChars) : '', decided: brief ? kind.decided(brief) : [], ready: !!brief && kind.ready(brief) };
     }
     if (ended.kind === 'questions') {
       const recap = ended.recap.trim().slice(0, FORM_LIMITS.recapChars);
@@ -398,10 +478,11 @@ export class InterviewService {
     const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 
+    const kind = this.kindOf(project);
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
     const cur = await this.projects.latestBrief(project.id);
     if (!cur) throw new InterviewError('This project has no brief');
-    const brief = this.projects.briefData(cur);
+    const brief = kind.data(cur);
 
     // a change asked for in the chat is the conversation's last message: the edit carries its words, so the transcript leaves it out
     const last = rows[rows.length - 1];
@@ -414,12 +495,12 @@ export class InterviewService {
     if (got.aborted) throw new InterviewError('The change was cancelled.');
 
     if (got.patches.length) {
-      await saveTurn(() => this.projects.writeBrief(project, { patches: got.patches }), (why) => this.log.warn(`could not save the edit's patches for ${project.slug}: ${why}`));
+      await saveTurn(() => kind.write(project, got.patches), (why) => this.log.warn(`could not save the edit's patches for ${project.slug}: ${why}`));
     } else {
       if (got.failure) throw new InterviewError(got.failure);
       if (got.stderr.length) this.log.warn(`interviewer for ${project.slug} read an edit and recorded nothing: ${got.stderr.slice(-3).join(' | ')}`);
     }
-    if (opts.reply) await this.reply(project, got.patches);
+    if (opts.reply) await this.reply(project, got.patches, kind.describe);
     emit({ type: 'edit.done', applied: got.patches.length });
   }
 
@@ -428,8 +509,8 @@ export class InterviewService {
    * plain lines (`describePatch`), or that nothing needed to change. The change is saved by now, so a reply that can't be kept is logged,
    * not a failure.
    */
-  private async reply(project: ProjectRow, patches: BriefPatch[]) {
-    const lines = [...new Set(patches.map((p) => ('value' in p ? describePatch(p.path, p.value) : null)).filter((l): l is string => !!l))].slice(0, 3);
+  private async reply(project: ProjectRow, patches: BriefPatch[], describe: Kind['describe'] = describePatch) {
+    const lines = [...new Set(patches.map((p) => ('value' in p ? describe(p.path, p.value) : null)).filter((l): l is string => !!l))].slice(0, 3);
     const text = lines.length ? ['Done.', ...lines].join('\n') : patches.length ? 'Done: the brief is updated.' : 'Nothing in the brief needed to change for that.';
     try {
       await this.projects.addMessage(project.id, { role: 'STUDIO', text });

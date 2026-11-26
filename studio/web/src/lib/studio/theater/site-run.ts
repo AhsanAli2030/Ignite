@@ -1,0 +1,404 @@
+/**
+ * A website's one run as the build film reads it (views/site-stage.tsx): the Plan's events (the design, the site map's shell, the page writers'
+ * words, the layouts), the Build's (the section writers, the pages, the checks, the site answering) and the look job's, folded at a moment into what
+ * the board shows. Pure: the clock gives `cut` (ms since epoch), the events give everything else, so a replay, a reload and the live run all read alike.
+ *
+ * Three things come out of it:
+ *   - `foldSiteRun`: the run as it stood at `cut`: the plan, the look and where it came from, every page (its words, its layout, its sections, its
+ *     state, its picture), the header and footer, the lanes of every agent, the checks, the site's address, the end.
+ *   - `siteMilestones`: when each thing happened in the whole run (ms since Approve), for the director's schedule (site-director.ts): the design,
+ *     the shell, the first agent at work, each page ready, the checks, the end.
+ *   - `siteTile`, `siteCrew`: a page as the board's card (theater/page-card.tsx) and the agents at work as the crew (characters/crew-layer.tsx).
+ *
+ * The parked website theater's model (`foldSiteRun`, `siteTracks`) is what this grew from; the web read the Build's agent lanes for none of it until now.
+ */
+import { familyOf, type DesignTokens, type LaneState, type PageMapSection, type PlanSection, type SiteGateKey, type SiteLook, type SitePageState, type SitePlan, type SitePrepared, type SiteSectionState, type StoredJobEvent } from 'studio-shared';
+import type { PageCardTile } from '@/components/studio/theater/page-card';
+import type { CrewMember } from './crew';
+import { atOf } from './timeline';
+import type { RunEvents } from './types';
+
+type Ev<T extends StoredJobEvent['type']> = Extract<StoredJobEvent, { type: T }>;
+
+/* ---------- where the design came from ---------- */
+
+/** Where a site's design came from, for the Design scene's first line. `fallback`: Settings allow saved looks only, and none fits, so a new one was made. */
+export type DesignOrigin = { from: 'library' | 'new'; name: string; score?: number; idea: string; fallback: boolean };
+
+/** The first clause of a look's summary ("Warm limestone and ink, a confident serif, slow reveals." → "Warm limestone and ink"). */
+const clause = (s: string) => s.split(/[.:;—,]/)[0].trim().slice(0, 60);
+
+/**
+ * The design's origin: the Brief's prepared design when there is one (made while the person was still on the Brief), else what the run said of it in
+ * its notes ("Reusing the “X” design from the library (8/10…)", "Invented a design family: Y…"), else the look itself, as a new design.
+ */
+export function designOrigin(prepared: SitePrepared | null, notes: readonly string[], look: SiteLook | null): DesignOrigin | null {
+  if (prepared) {
+    return prepared.library
+      ? { from: 'library', name: prepared.library.name, score: prepared.library.score, idea: prepared.family.idea, fallback: false }
+      : { from: 'new', name: prepared.family.name || clause(prepared.look.summary), idea: prepared.family.idea || prepared.look.character, fallback: !!prepared.savedOnly };
+  }
+  let found: DesignOrigin | null = null;
+  let fallback = false;
+  for (const n of notes) {
+    let m = /^Reusing the “(.+?)” design from the library \((\d+)\/10/.exec(n);
+    if (m) { found = { from: 'library', name: m[1], score: Number(m[2]), idea: look?.character ?? '', fallback: false }; continue; }
+    m = /^The design: “(.+?)” from the library/.exec(n);
+    if (m) { found = { from: 'library', name: m[1], score: found?.score, idea: look?.character ?? '', fallback: false }; continue; }
+    m = /^Invented a design family: (.+?)\.(?: |$)/.exec(n) ?? /^The design: a new design family, (.+?),/.exec(n) ?? /^Chose the (.+?) design family/.exec(n);
+    if (m) { found = { from: 'new', name: m[1], idea: look?.character ?? '', fallback }; continue; }
+    if (/^Settings allow saved looks only, but no saved design/.test(n)) { fallback = true; if (found) found = { ...found, fallback: true }; }
+  }
+  if (found) return { ...found, fallback: found.from === 'new' && (found.fallback || fallback) };
+  return look ? { from: 'new', name: clause(look.summary) || 'A new design', idea: look.character, fallback } : null;
+}
+
+/** A look as the cards' sketches draw it: the site's palette and faces (theater/sketch.tsx `sketchVars`). */
+export function lookTokens(look: SiteLook | null): DesignTokens | null {
+  if (!look) return null;
+  const c = look.palette.light;
+  return {
+    colors: { background: c.canvas, foreground: c.ink, primary: c.accent, primaryForeground: c.accentInk, card: c.surface, muted: c.surface, mutedForeground: c.muted, border: c.rule, accent: c.accent },
+    ...(look.palette.dark ? { dark: { background: look.palette.dark.canvas, foreground: look.palette.dark.ink, primary: look.palette.dark.accent } } : {}),
+    fonts: { heading: look.type.heading, body: look.type.body, headingFamily: familyOf(look.type.heading), bodyFamily: familyOf(look.type.body) },
+    corners: look.shape.radius <= 4 ? 'square' : 'rounded',
+  };
+}
+
+/* ---------- the run, as it stood ---------- */
+
+export type SiteSectionRun = { id: string; kind: string; heading: string; composed: boolean; samples: boolean; state: SiteSectionState | 'planned' };
+/** Where a page is, before the film's own pace is laid over it. */
+export type RawPhase = 'planned' | 'words' | 'words-in' | 'layout' | 'laid-out' | 'building' | 'checking' | 'fixing' | 'ready' | 'failed';
+export type SitePageRun = {
+  key: string; path: string; title: string; purpose: string;
+  sections: SiteSectionRun[];
+  /** Its page writer, and its layout: not begun, at work, or done. */
+  words: 'none' | 'working' | 'done';
+  layout: 'none' | 'working' | 'done';
+  state: SitePageState | null;
+  error?: string;
+  /** The section writer that last worked on it (`w3`). */
+  by: string | null;
+  shot: string | null; mobileShot: string | null;
+  ready: number;
+  phase: RawPhase;
+};
+export type SiteLane = { id: string; job: 's' | 'b' | 'l'; lane: string; label: string; model: string; state: LaneState; text: string; page: string | null; at: number };
+export type ChromeRun = { state: 'planned' | 'writing' | 'fixing' | 'ready' | 'failed'; ready: number; total: number };
+export type SiteGate = { ok: boolean; errors: number; detail?: string };
+export type SiteEnd = { kind: 'running' | 'ready' | 'failed' | 'stopped'; /** ms since Approve */ at: number | null; summary: string; /** What the run left to look at (a clean run: none). */ gaps: number; /** It ended in the plan, before any page was written. */ plan?: boolean };
+export type SiteRun = {
+  plan: SitePlan | null;
+  look: SiteLook | null;
+  notes: string[];
+  pages: SitePageRun[];
+  chrome: ChromeRun;
+  lanes: SiteLane[];
+  gates: Partial<Record<SiteGateKey, SiteGate>>;
+  /** The running site's address, once it answers (the API's `site.live`). */
+  liveUrl: string | null;
+  say: string | null;
+  /** The final checks began (the Build's `check` phase), ms since Approve. */
+  checkAt: number | null;
+  end: SiteEnd;
+};
+
+const sectionOf = (s: PlanSection, state: SiteSectionRun['state']): SiteSectionRun => ({ id: s.id, kind: s.kind, heading: s.heading || s.intent.slice(0, 60), composed: !!(s.composition || s.block), samples: s.samples.length > 0, state });
+const BUSY = new Set<string>(['writing', 'checking', 'fixing']);
+
+/** The run as it stood at `cut` (ms since epoch): the Plan's events, the Builds' in order (a Build again keeps what an earlier one wrote) and the look job's. */
+export function foldSiteRun(ev: RunEvents, cut: number, prepared: SitePrepared | null = null): SiteRun {
+  const rel = (e: { at: string }) => Math.max(0, atOf(e) - ev.t0);
+  let plan: SitePlan | null = null;
+  // the design made before Approve is the run's look from its first moment (the Plan says it again once it has applied it): the Design scene plays it at once
+  let look: SiteLook | null = prepared?.look ?? null;
+  let say: string | null = null;
+  const notes: string[] = [];
+  const lanes = new Map<string, SiteLane>();
+  const lane = (job: SiteLane['job'], e: Ev<'build.agent'> & { at: string }) => {
+    lanes.set(`${job}:${e.id}`, { id: `${job}:${e.id}`, job, lane: e.id, label: e.label, model: e.model, state: e.state, text: e.text ?? '', page: e.page ?? null, at: atOf(e) });
+  };
+  let specEnd: SiteEnd | null = null;
+  if (ev.look) {
+    for (const e of ev.look.events) {
+      if (atOf(e) > cut) break;
+      if (e.type === 'site.look') look = e.look;
+      else if (e.type === 'note') notes.push(e.text);
+      else if (e.type === 'build.agent') lane('l', e);
+    }
+  }
+  for (const e of ev.spec.events) {
+    if (atOf(e) > cut) break;
+    if (e.type === 'site.plan') plan = e.plan;
+    else if (e.type === 'site.look') look = e.look;
+    else if (e.type === 'note') notes.push(e.text);
+    else if (e.type === 'plan.say') say = e.text;
+    else if (e.type === 'build.agent') lane('s', e);
+    else if (e.type === 'done' && !e.ok) specEnd = { kind: 'failed', at: rel(e), summary: e.summary, gaps: e.gaps.length, plan: true };
+  }
+  // the Builds: pages, sections and lanes across all of them; the checks, the address and the end as the newest that had begun says
+  const page: Record<string, { state: SitePageState; by: string | null; error?: string; shot: string | null; mobileShot: string | null; writing: boolean }> = {};
+  const section: Record<string, SiteSectionState> = {};
+  const gates: SiteRun['gates'] = {};
+  let liveUrl: string | null = null;
+  let checkAt: number | null = null;
+  let end: SiteEnd = { kind: 'running', at: null, summary: '', gaps: 0 };
+  for (const b of ev.builds) {
+    if (!b.events.length || atOf(b.events[0]) > cut) continue;
+    checkAt = null; end = { kind: 'running', at: null, summary: '', gaps: 0 };
+    for (const e of b.events) {
+      if (atOf(e) > cut) break;
+      if (e.type === 'build.agent') lane('b', e);
+      else if (e.type === 'site.page') {
+        const prev = page[e.path];
+        // (its writer, as the lane says it: "Writer 3" → `w3`)
+        const lane = e.by ? /^Writer (\d+)$/.exec(e.by) : null;
+        page[e.path] = { state: e.state, by: lane ? `w${lane[1]}` : prev?.by ?? null, error: e.state === 'fixing' || e.state === 'failed' ? e.error : undefined, shot: e.shot ?? prev?.shot ?? null, mobileShot: e.mobileShot ?? prev?.mobileShot ?? null, writing: prev?.writing || e.state === 'writing' };
+      } else if (e.type === 'site.section') {
+        section[`${e.page}#${e.id}`] = e.state;
+      } else if (e.type === 'site.gate') gates[e.gate] = { ok: e.ok, errors: e.errors, detail: e.detail };
+      else if (e.type === 'site.live') liveUrl = e.url;
+      else if (e.type === 'phase' && e.phase === 'check') checkAt ??= rel(e);
+      else if (e.type === 'done') end = { kind: e.ok ? 'ready' : 'failed', at: rel(e), summary: e.summary, gaps: e.gaps.length };
+    }
+  }
+  if (end.kind === 'running' && specEnd) end = specEnd;
+  // a run that was stopped says so by its jobs, not its events: the stop's moment is its job's end
+  const cancelled = [ev.spec.job, ...ev.builds.map((b) => b.job)].find((j) => j.status === 'CANCELLED' && j.endedAt);
+  const stoppedAt = cancelled?.endedAt ? Math.max(0, Date.parse(cancelled.endedAt) - ev.t0) : null;
+  if (end.kind !== 'ready' && stoppedAt !== null && ev.t0 + stoppedAt <= cut) end = { kind: 'stopped', at: stoppedAt, summary: 'Stopped. Everything made so far is kept.', gaps: 0, plan: !ev.builds.some((b) => b.events.length && atOf(b.events[0]) <= cut) };
+
+  // who works where: a section writer's page, from the lane's words ("Home · Hero"), else the page it said it was on
+  const writing = new Map<string, string>();
+  const byTitle = new Map((plan?.pages ?? []).map((p) => [p.title, p] as const));
+  for (const l of lanes.values()) {
+    if (l.job !== 'b' || l.state !== 'working' || !/^w\d+$/.test(l.lane)) continue;
+    const p = byTitle.get(l.text.split(' · ')[0]);
+    if (p) writing.set(p.path, l.lane);
+  }
+
+  const pages: SitePageRun[] = (plan?.pages ?? []).map((p) => {
+    const b = page[p.path];
+    const sections = p.sections.map((s) => sectionOf(s, section[`${p.path}#${s.id}`] ?? 'planned'));
+    const readyN = sections.filter((s) => s.state === 'ready').length;
+    const wl = lanes.get(`s:words-${p.key}`), cl = lanes.get(`s:compose-${p.key}`);
+    const words: SitePageRun['words'] = sections.length ? 'done' : wl?.state === 'working' ? 'working' : 'none';
+    const composed = sections.length > 0 && sections.every((s) => s.composed);
+    const layout: SitePageRun['layout'] = composed || cl?.state === 'done' ? 'done' : cl?.state === 'working' ? 'working' : 'none';
+    const busy = sections.some((s) => BUSY.has(s.state));
+    const phase: RawPhase = b?.state === 'failed' ? 'failed'
+      : b?.state === 'checked' || b?.state === 'visited' ? 'ready'
+      : b?.state === 'fixing' || sections.some((s) => s.state === 'fixing') ? 'fixing'
+      : b?.writing || busy || readyN > 0 ? (sections.length > 0 && readyN === sections.length ? 'checking' : 'building')
+      : layout === 'working' ? 'layout'
+      : words === 'working' ? 'words'
+      : sections.length ? (composed ? 'laid-out' : 'words-in')
+      : 'planned';
+    return {
+      key: p.key, path: p.path, title: p.title, purpose: '', sections, words, layout, state: b?.state ?? null, error: b?.error, by: writing.get(p.path) ?? b?.by ?? null,
+      shot: b?.shot ?? null, mobileShot: b?.mobileShot ?? null, ready: readyN, phase,
+    };
+  });
+
+  const chromeStates = [...Object.entries(section)].filter(([k]) => k.startsWith('chrome#')).map(([, v]) => v);
+  const chromeTotal = Math.max(2, chromeStates.length);
+  const chrome: ChromeRun = {
+    state: chromeStates.some((s) => s === 'failed') ? 'failed' : chromeStates.some((s) => s === 'fixing') ? 'fixing' : chromeStates.some((s) => BUSY.has(s)) ? 'writing'
+      : chromeStates.length >= 2 && chromeStates.every((s) => s === 'ready') ? 'ready' : 'planned',
+    ready: chromeStates.filter((s) => s === 'ready').length, total: chromeTotal,
+  };
+  return { plan, look, notes, pages, chrome, lanes: [...lanes.values()], gates, liveUrl, say, checkAt, end };
+}
+
+/* ---------- when things happened, in the whole run ---------- */
+
+/** The moments that shape the film, in ms since Approve (null: not yet). */
+export type SiteMilestones = {
+  /** The design is known: the Brief's prepared one (0), else the run's `site.look`. */
+  designAt: number | null;
+  /** The site map's shell: the first plan with pages. */
+  shellAt: number | null;
+  /** The first agent at work on the pages (a page writer, a layout, a section writer). */
+  workAt: number | null;
+  /** The site answers (`site.live`). */
+  liveAt: number | null;
+  /** When each page was ready (its key). */
+  readyAt: Record<string, number>;
+  allReadyAt: number | null;
+  /** The final checks begin; the run ends (passed, didn't finish, stopped). */
+  checkAt: number | null;
+  doneAt: number | null;
+  failAt: number | null;
+  stopAt: number | null;
+};
+
+const WORK = /^(words-|compose-|w\d+$)/;
+
+/** The whole run's moments, from every event the page has (its length grows as events arrive). `prepared`: the Brief's design, made before Approve. */
+export function siteMilestones(ev: RunEvents, prepared: SitePrepared | null): SiteMilestones {
+  const rel = (e: { at: string }) => Math.max(0, atOf(e) - ev.t0);
+  const m: SiteMilestones = { designAt: prepared ? 0 : null, shellAt: null, workAt: null, liveAt: null, readyAt: {}, allReadyAt: null, checkAt: null, doneAt: null, failAt: null, stopAt: null };
+  let plan: SitePlan | null = null;
+  const pathReady: Record<string, number> = {};
+  const jobs = [ev.look, ev.spec, ...ev.builds].filter((j): j is NonNullable<typeof j> => !!j);
+  for (const j of jobs) {
+    const isBuild = j !== ev.spec && j !== ev.look;
+    for (const e of j.events) {
+      const at = rel(e);
+      if (e.type === 'site.look') m.designAt ??= at;
+      else if (e.type === 'site.plan') { plan = e.plan; if (m.shellAt === null && e.plan.pages.length) m.shellAt = at; }
+      else if (e.type === 'build.agent' && e.state === 'working' && WORK.test(e.id)) m.workAt = m.workAt === null ? at : Math.min(m.workAt, at);
+      else if (e.type === 'site.live') m.liveAt ??= at;
+      else if (e.type === 'site.page' && (e.state === 'checked' || e.state === 'visited')) pathReady[e.path] ??= at;
+      else if (e.type === 'phase' && e.phase === 'check' && isBuild) m.checkAt = at;
+      else if (e.type === 'done') { if (e.ok && isBuild) m.doneAt = at; else if (!e.ok) m.failAt = at; }
+    }
+  }
+  for (const p of plan?.pages ?? []) if (pathReady[p.path] !== undefined) m.readyAt[p.key] = pathReady[p.path];
+  const n = plan?.pages.length ?? 0;
+  if (n && Object.keys(m.readyAt).length === n) m.allReadyAt = Math.max(...Object.values(m.readyAt));
+  const cancelled = [ev.spec.job, ...ev.builds.map((b) => b.job)].find((j) => j.status === 'CANCELLED' && j.endedAt);
+  if (cancelled?.endedAt && m.doneAt === null) m.stopAt = Math.max(0, Date.parse(cancelled.endedAt) - ev.t0);
+  return m;
+}
+
+/* ---------- a page as a card ---------- */
+
+const KIND_WORDS: Record<string, string> = {
+  hero: 'Opening', intro: 'Intro', features: 'Features', services: 'Services', gallery: 'Gallery', stats: 'Figures', story: 'Story', timeline: 'Timeline', team: 'People',
+  testimonials: 'Words from others', logos: 'Logos', pricing: 'Prices', faq: 'Questions', cta: 'Call to action', contact: 'Contact', map: 'Map', events: 'Events', news: 'News', custom: 'Section',
+};
+export const kindWords = (k: string) => KIND_WORDS[k] ?? k.replace(/-/g, ' ');
+
+/** What a card of the board is shown as: the page's own phase, or the planned one before the film has reached the pages. */
+export type TileLook = { phase: PageCardTile['phase']; pill: string; more: string | null; foot: string | null };
+
+/** The card's words for where a page is (the pill, what follows it, the line under the card). */
+export function tileLook(p: SitePageRun, o: { stopped?: boolean; ready?: boolean } = {}): TileLook {
+  const n = p.sections.length;
+  const of = n ? `${p.ready} of ${n} sections` : null;
+  const phase = (raw: RawPhase): TileLook => {
+    switch (raw) {
+      case 'words': return { phase: 'mapping', pill: 'Words', more: null, foot: 'Its writer is putting the words down' };
+      case 'words-in': return { phase: 'mapped', pill: 'Words in', more: null, foot: `${n} section${n === 1 ? '' : 's'} planned` };
+      case 'layout': return { phase: 'mapping', pill: 'Layout', more: null, foot: 'Choosing how each section looks' };
+      case 'laid-out': return { phase: 'mapped', pill: 'Laid out', more: null, foot: `${n} section${n === 1 ? '' : 's'} laid out` };
+      case 'building': return { phase: 'writing', pill: 'Building', more: of, foot: of };
+      case 'checking': return { phase: 'checking', pill: 'Checking', more: null, foot: 'Every section written: checking the page' };
+      case 'fixing': return { phase: 'fixing', pill: 'Fixing', more: null, foot: p.error ? 'Mending a problem the check found' : 'Being fixed' };
+      case 'ready': return { phase: 'ready', pill: 'Ready', more: null, foot: n ? `${n} section${n === 1 ? '' : 's'}` : 'Written and checked' };
+      case 'failed': return { phase: 'failed', pill: 'Needs work', more: null, foot: 'Needs work · see the conversation' };
+      default: return { phase: 'planned', pill: 'Planned', more: null, foot: null };
+    }
+  };
+  // a page the stopped run was at work on: stopped
+  if (o.stopped && (p.phase === 'building' || p.phase === 'checking' || p.phase === 'fixing' || p.phase === 'words' || p.phase === 'layout')) return { phase: 'stopped', pill: 'Stopped', more: null, foot: 'Stopped before it was finished' };
+  // (a page that is ready before the film has shown it ready is still being checked)
+  if (p.phase === 'ready' && o.ready === false) return phase('checking');
+  return phase(p.phase);
+}
+
+const NO_SECTIONS: PageMapSection[] = [];
+
+/** A page as the board's card: `look` says where it is (and may be held back by the film), `i` its place. */
+export function siteTile(p: SitePageRun, look: TileLook, o: { shot?: string | null; planned?: boolean } = {}): PageCardTile {
+  const sections: PageMapSection[] = !o.planned && p.sections.length ? p.sections.map((s) => ({ id: s.id, title: s.heading || kindWords(s.kind), intent: kindWords(s.kind) })) : NO_SECTIONS;
+  const kind = p.path === '/' ? 'home' : 'content';
+  const progress = look.phase === 'writing' && p.sections.length ? Math.min(0.92, p.ready / p.sections.length) : look.phase === 'checking' ? 0.94 : null;
+  const shot = o.shot ?? null;
+  return {
+    id: p.key, key: `page:${p.key}`, title: p.title, path: p.path, kind, entity: null, about: p.purpose,
+    roles: [], who: '', phase: look.phase, pill: look.pill, more: look.more, aria: `${p.title}, ${look.pill.toLowerCase()}`, state: look.phase === 'writing' ? 'writing' : p.state ?? 'planned',
+    progress, by: p.by, errors: p.error ? 1 : 0, sections, actions: 0, sketch: null, drafting: false, shot, recipe: false, fromPlan: false, chrome: false,
+    foot: look.foot,
+    sig: [look.phase, look.pill, look.more, look.foot, p.title, p.path, p.words, p.layout, progress, p.by, shot, sections.map((s) => s.id).join(','), p.ready].join('|'),
+  };
+}
+
+/** The header and footer as a card: what every page of the site shares. */
+export function chromeTile(c: ChromeRun, o: { stopped?: boolean; held?: boolean } = {}): PageCardTile {
+  const phase: PageCardTile['phase'] = o.held ? 'planned' : o.stopped && (c.state === 'writing' || c.state === 'fixing') ? 'stopped' : c.state === 'writing' ? 'writing' : c.state === 'fixing' ? 'fixing' : c.state === 'ready' ? 'ready' : c.state === 'failed' ? 'failed' : 'planned';
+  const pill = { planned: 'Planned', writing: 'Building', fixing: 'Fixing', ready: 'Ready', failed: 'Needs work', stopped: 'Stopped' }[phase as 'planned'] ?? 'Planned';
+  return {
+    id: 'area:site', key: 'area:site', title: 'Header and footer', path: '', kind: 'layout', entity: null, about: '', roles: [], who: '', phase, pill, more: phase === 'writing' ? `${c.ready} of ${c.total}` : null,
+    aria: `The header and footer, ${pill}`, state: phase, progress: phase === 'writing' ? Math.min(0.92, c.ready / c.total) : null, by: null, errors: 0, sections: NO_SECTIONS, actions: 0, sketch: null, drafting: false, shot: null,
+    recipe: false, fromPlan: false, chrome: true, foot: 'Shared by every page of the site', sig: `${phase}|${c.ready}`,
+  };
+}
+
+/* ---------- the crew ---------- */
+
+/**
+ * The agents at work as the crew on the board: a page's writer and its layout stand on the page (a "mapper" in the crew's words: they listen, they do
+ * not build), a section writer on the page it is writing (its lane's words "Home · Hero", else the page its event named; the header and footer on the
+ * shared card), a fixer on the page being fixed. The planner and the art director have no page, so no one on the board.
+ */
+/** A page writer's long errand, from its lane's line (builder site/plan-run.ts `contentLane`): what its page waits on, or null while it writes. */
+/** (Each fits the crew's tag beside "Words · ", 224px.) */
+const ERRANDS: [RegExp, string][] = [
+  [/^Looking at \d+ photograph/, 'Choosing photographs'],
+  [/^Preparing a photo for depth/, 'Giving a photo depth'],
+  [/^Looking for clips/, 'Finding film clips'],
+  [/^Cutting a reel/, 'Cutting a film reel'],
+  [/^Looking for 3D models/, 'Finding 3D models'],
+  [/^Making a 3D model/, 'Making a 3D model'],
+  [/^Looking (closely )?at model:/, 'Studying a 3D model'],
+];
+export const errandOf = (text: string) => ERRANDS.find(([re]) => re.test(text.trim()))?.[1] ?? null;
+
+export function siteCrew(r: SiteRun): CrewMember[] {
+  const pages = r.pages;
+  const byKey = new Map(pages.map((p) => [p.key, p]));
+  const byTitle = new Map(pages.map((p) => [p.title, p]));
+  const byPath = new Map(pages.map((p) => [p.path, p]));
+  const out: CrewMember[] = [];
+  const fixing = pages.find((p) => p.phase === 'fixing') ?? null;
+  for (const l of r.lanes) {
+    if (l.state !== 'working') continue;
+    const id = `${l.job}:${l.lane}`;
+    const words = /^words-(.+)$/.exec(l.lane), layout = /^compose-(.+)$/.exec(l.lane);
+    if (words || layout) {
+      const p = byKey.get((words ?? layout)![1]);
+      if (!p) continue;
+      // a page writer on a long errand (a photo cut for depth can take minutes) says so: its page is waiting on that, not on words
+      const errand = words ? errandOf(l.text) : null;
+      const name = words ? 'Words' : 'Layout', doing = errand ? `${errand} for ${p.title}` : words ? `Writing the words of ${p.title}` : `Laying out ${p.title}`;
+      out.push({ id, kind: 'mapper', lane: l.lane, on: `page:${p.key}`, page: p.key, name, doing, label: errand ? `${name} · ${errand}` : `${name} · ${p.title}`, mood: errand ? 'working' : 'listening' });
+    } else if (/^w\d+$/.test(l.lane)) {
+      const n = l.lane.slice(1);
+      const [first, ...rest] = l.text.split(' · ');
+      const named = l.page ? byPath.get(l.page) ?? byKey.get(l.page) ?? null : null;
+      const p = named ?? byTitle.get(first) ?? null;
+      const chrome = !p && (l.page === 'chrome' || /^(header|footer|header and footer)$/i.test(l.text.trim()));
+      if (!p && !chrome) continue;
+      const what = p ? (rest.join(' · ') || p.title) : l.text.trim() || 'Header and footer';
+      out.push({ id, kind: 'writer', lane: l.lane, on: p ? `page:${p.key}` : 'area:site', page: p?.key ?? null, name: `Writer ${n}`, doing: p ? `Writing ${what}` : 'Header and footer', label: `Writer ${n} · ${p ? `Writing ${what}` : 'Header and footer'}`, mood: 'working' });
+    } else if (/^fix-/.test(l.lane)) {
+      const p = fixing ?? (r.chrome.state === 'fixing' ? null : byTitle.get(l.text) ?? null);
+      const chrome = !p && r.chrome.state === 'fixing';
+      if (!p && !chrome) continue;
+      const doing = chrome ? 'Fixing the header and footer' : `Fixing ${p!.title}`;
+      out.push({ id, kind: 'fixer', lane: l.lane, on: p ? `page:${p.key}` : 'area:site', page: p?.key ?? null, name: 'Fixer', doing, label: `Fixer · ${doing}`, mood: 'working', arriving: 'help' });
+    }
+  }
+  const num = (m: CrewMember) => Number(/^w(\d+)$/.exec(m.lane)?.[1] ?? 0);
+  return [...out.filter((m) => m.kind === 'writer').sort((a, b) => num(a) - num(b)), ...out.filter((m) => m.kind === 'fixer'), ...out.filter((m) => m.kind === 'mapper')];
+}
+
+/** How a member that left the crew goes: its lane's own ending. */
+export function siteCrewExit(m: CrewMember, r: SiteRun): 'done' | 'failed' | 'gone' {
+  if (r.end.kind === 'stopped') return 'gone';
+  const l = r.lanes.find((x) => x.lane === m.lane);
+  return l?.state === 'failed' ? 'failed' : 'done';
+}
+
+/** The crew in a few words: "5 writers · 2 layouts · 1 fixer". */
+export function siteCrewWords(crew: readonly CrewMember[]): string {
+  const n = (f: (m: CrewMember) => boolean) => crew.filter(f).length;
+  const w = n((m) => m.kind === 'writer'), f = n((m) => m.kind === 'fixer'), words = n((m) => m.kind === 'mapper' && m.name === 'Words'), lay = n((m) => m.kind === 'mapper' && m.name === 'Layout');
+  return [
+    words ? `${words} page writer${words === 1 ? '' : 's'}` : '', lay ? `${lay} layout${lay === 1 ? '' : 's'}` : '',
+    w ? `${w} writer${w === 1 ? '' : 's'}` : '', f ? `${f} fixer${f === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' · ');
+}

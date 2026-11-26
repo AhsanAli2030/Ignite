@@ -1,195 +1,207 @@
 /**
- * The website Interviewer: the same run as the app Interviewer (../interviewer.ts), over the site Brief.
+ * The STUDIO Interviewer for a website, in plan mode (2026-11-26, docs/superpowers/specs/2026-11-26-websites-plan-mode-and-film-design.md): the app's
+ * interview (../interviewer.ts, docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md) over a website's Brief. One run of a senior creative
+ * strategist, spawned by the API (studio/api InterviewService through its website adapter). It runs on the Claude API or on Claude Code (src/engine.ts).
  *
- *   bun studio/builder/src/site/interviewer.ts --input <file.json> [--mode edit]
+ *   bun studio/builder/src/site/interviewer.ts --input <file.json>               (open or answers: the mode is in the file)
+ *   bun studio/builder/src/site/interviewer.ts --input <file.json> --mode edit
  *
- * The input file is { brief, version, transcript: [{role, text, dimension?, lead?, detail?, suggestions?, details?, control?}], answer, answerDetail?, picked? } (see
- * ../interviewer.ts for `lead`, `detail`, `answerDetail`, `suggestions`, `details`, `control` and `picked`). The model gets two tools,
- * update_brief and ask; this script applies patches to its own copy of the Brief (studio-shared) so
- * the tool result can report coverage and lint, and prints NDJSON on stdout for the API to persist
- * and relay:
- *   {type:'brief.patch', path, value | op:'remove', match?, note?} · {type:'coverage', ...}
- *   {type:'ask', question, lead, dimension, suggestions, details, label, about, control?, focus?}
- *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
- * A question comes in pieces, with a control and a focus, and a patch may carry a note, as for the app Interviewer (../interviewer.ts): the model's `on` and `at` are moved
- * to the answers that were kept, a control may come as JSON text (`parseControl`) with `null` or text sub-fields (`looseControl`), and a control that breaks a rule is sent back once, then repaired and printed (`repairControl`). The closing line (a finished interview) prints one suggestion and no control.
- * After `ask` the model calls preview_answers once (see ../interviewer.ts): {type:'effects', effects: (BriefPatch[] | null)[]}, what each suggestion
- * would do to the brief, checked here against the brief as it stands; after a `multi` all of them must stand alone, or {type:'effects', effects: []}. Nothing is
- * previewed after a `number` or a `words` question with no answers. update_brief is closed once ask has been called.
- * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
+ * Ask first, then plan, as for an app:
+ * - `open`: read the description once; write a read-back (2 to 4 plain lines before any tool call: what Studio understood); write only that understanding
+ *   with update_brief, in the order the person watches the site appear on the canvas (the film: the site, its pages); then ask ONE round (ask_batch) of what
+ *   changes the site and the description leaves open (what visitors should do first, the pages, the look and the brand, how it moves and whether it uses
+ *   film, depth or live 3D, the voice), Studio's pick chosen on each. Studio adds to the round, itself, the facts a site can't work without and nobody may
+ *   invent (studio-shared site/needs.ts `neededBatch`: the email the forms send to, prefilled with the account's; the address of a place people visit; a
+ *   venue's opening hours), as typed tabs; they count toward its four questions. Only when the description settles everything is the whole Brief written and
+ *   the run finished; a finish with facts still to ask, while a round is left, is turned into a round of those facts.
+ * - `answers`, round 1: the typed facts are written by code first (`applyNeeded`); then the model applies the other answers, writes the whole Brief in film
+ *   order (the pages and their sections, what visitors do, how it feels) and finishes, or asks ONE short follow-up round.
+ * - `answers`, round 2 (`MAX_ROUNDS`): apply, complete, always finish (no ask_batch).
+ * - `edit` (`--mode edit`): a change: words the person sent once the interview was done, or wrote into the Brief. update_brief only, at most 6 model turns.
  *
- * `--mode edit` (see ../interviewer.ts): the person wrote something into the brief. The input is { brief, version, transcript, edit, open, target? };
- * the model gets update_brief only and asks nothing, so the question on the screen stays unanswered. Exit 0 when the run ends, 2 when it failed having
- * recorded nothing.
- * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here, through Claude Code; with a key, the Claude API (src/engine.ts).
- * Besides those lines it prints {type:'thinking', text}: the newest whole sentence of the model's thinking, at most one every 900 ms.
- * And {type:'writing', path, name?, remove?} while the model is still writing its calls (src/writing.ts): one for each patch of update_brief once its object is whole in the
- * streamed input (`path` as written, `name` the title or label of what it adds, `remove: true` for a removal), and {type:'writing', path:'ask'} when ask starts.
- * They come before the tool runs and change nothing in the brief: the patches are still validated and printed as brief.patch by the tool. None is printed once ask has run.
+ * Input, open and answers: the app's ({ mode, brief, version, description, legacy?, round?, batch?, earlier?, retry? }, ../interviewer.ts `readPlanInput`) and
+ * `accountEmail`: the project owner's email, which the email tab is prefilled with. Input, edit: { brief, version, transcript, edit, open, target? }.
+ * NDJSON out, exit codes and the stop after the round or the end are the app's (see ../interviewer.ts): brief.patch · coverage · thinking · writing · say ·
+ * noted (describeSitePatch) · question · retract · questions{batch, recap, questions} · finish{summary, decided, ready} · usage · error; open and answers exit
+ * 0 when finished, 3 when asked, 2 with neither, 1 on a crash; edit 0, or 2 when it recorded nothing.
+ *
+ * The guards: ask_batch is held to what Studio understood (`siteUnderstandingGaps`: the name, the one-liner in Studio's words), sent back for the round's
+ * rules (../interviewer.ts `checkRound`, a website's rules: it has no accounts, so no answer is refused for sign-in), and for more questions than the room left
+ * beside Studio's facts; past two send-backs it is repaired. finish is held (at most twice) to `siteFinishGaps` (coverage at the approve bar, nothing blocking,
+ * a home page, two sections a page, the main action, the voice, the look's direction). The kit (film, depth, live 3D) is settled by code from the person's
+ * words (the API's `settleKit`); the interviewer is told the usual parts for this kind of organisation, and writes `experience` only when the person asked.
+ * Uploads, the kit's own record, the prepared design and a URL source are the server's: patches to them are refused.
+ * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts); the model and the effort are the environment's (src/models.ts: STUDIO_MODEL_INTERVIEW, STUDIO_EFFORT_INTERVIEW).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, answersKept, choiceFault, applySitePatch, controlOf, controlSaid, isDecide, heldTwins, keepDepth, maxAnswers, overLimit, parseControl, previewEffects, readControl, readFocus, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type AskControl, type AskKind, type BriefPatch, type Resolved, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import {
+  ASK_LIMITS, BATCH_LIMITS, FORM_LIMITS, MAX_QUESTIONS, MAX_ROUNDS, NEED_IDS, NOTE_MAX, SITE_APPROVE_AT, SITE_DIMENSIONS, answerUtterances, applyNeeded, applySitePatch,
+  describeSitePatch, hearKit, keepDepth, kitFit, neededBatch, normaliseExperience, partsLabel, readJsonField, siteBriefReady, siteBriefSchema, siteCoverage,
+  siteDecidedOf, siteFinishGaps, siteLint, siteUnderstandingGaps, type BatchQuestion, type BriefPatch, type KitUtterance, type Resolved, type SiteBrief, type SiteDimensionKey,
+} from 'studio-shared';
 import { authProblem } from '../auth.ts';
-import { engineFor, engineTool, toolPatch, lineList } from '../engine.ts';
+import { engineFor, engineTool, lineList, toolPatch, type ToolReply } from '../engine.ts';
+import {
+  OVER, RETRY, answersSaid, askedOf, checkRound, editInputSchema, fromText, noteOf, ok, questionInFor, readPlanInput, refuse, repairRound, textOf, told,
+  type Line, type PlanRead, type QuestionIn, type Round, type RoundRules,
+} from '../interviewer.ts';
 import { modelProblem } from '../models.ts';
 import { supportedFonts } from '../fonts.ts';
 import { targetBlock } from '../target-block.ts';
 import type { Writing } from '../writing.ts';
+import { industryNotes } from './industry.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM = readFileSync(path.join(HERE, '..', '..', 'prompt', 'site', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
   `\n\n## Fonts\nOnly these typefaces exist; when the person names one, record the closest key as written here in design.typeface: ${supportedFonts(process.cwd()).join(', ')}.`;
-const DIMENSION_KEYS = SITE_DIMENSIONS.map((d) => d.key) as [SiteDimensionKey, ...SiteDimensionKey[]];
+const SITE_KEYS = SITE_DIMENSIONS.map((d) => d.key) as [SiteDimensionKey, ...SiteDimensionKey[]];
+/** A website's question as the model sends it: the app's, over a website's dimensions. */
+const questionIn = questionInFor(SITE_KEYS);
 
 const modeAt = process.argv.indexOf('--mode');
-/** `--mode edit`: the person wrote into the brief; see the header. */
+/** `--mode edit`: a change the person asked for, or wrote into the brief; see the header. */
 const edit = modeAt !== -1 && process.argv[modeAt + 1] === 'edit';
-const AGAIN = edit ? 'Try the change again.' : 'Send your answer again.';
 
 const out = (e: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(e)}\n`);
 const log = (m: string) => process.stderr.write(`[site-interviewer] ${m}\n`);
 
-const baseInput = z.object({
-  brief: z.unknown(),
-  version: z.number(),
-  // `suggestions`, `details` and `control` are what a question of Studio's offered; `control` is read, never trusted (`controlOf`)
-  transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional(), lead: z.array(z.string()).nullish(), detail: z.string().nullish(), suggestions: z.array(z.string()).nullish(), details: z.array(z.string().nullable()).nullish(), control: z.unknown().optional() })),
-});
-/**
- * `picked`: the answer is a suggestion the person picked (`option`), or the answers of a `multi` (`options`, none for "None of these"), and its effect (these patches) is
- * already in `brief` (the API applied it before this run).
- * `answerDetail`: the second line of the suggestion the answer is, when it had one (picked or not).
- */
-const pickedSchema = z.union([z.object({ option: z.number(), applied: z.array(z.unknown()) }), z.object({ options: z.array(z.number()), applied: z.array(z.unknown()) })]);
-type Picked = z.infer<typeof pickedSchema>;
-const inputSchema = baseInput.extend({ answer: z.string(), answerDetail: z.string().nullish(), picked: pickedSchema.optional() });
-/** `target`: what the person pointed at, resolved by the API (a `Resolved`); read by `targetBlock`, which drops what is not one. */
-const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.string().nullable(), target: z.unknown().optional() });
-type Line = z.infer<typeof inputSchema>['transcript'][number];
+/** What the person is told when a read stops without the questions or the end: the API tries once more, then offers Try again. */
+const STOPPED = 'Studio stopped before it finished the brief. Try again.';
 
-/** The system prompt's addendum for an edit (`--mode edit`): the words are the person's own change to the brief, not an answer. */
-const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the question on the screen stays unanswered. A held question for a fact leaves the map by itself when your edit writes its path, so never remove it. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing. Use only update_brief: there is no ask and no preview_answers this turn.';
+/** A website's round: nothing is refused for sign-in or accounts (a website has neither); the round's other rules are the app's. */
+const SITE_ROUND: RoundRules = { fault: () => null, keeps: () => true };
 
-/** Questions before a finished interview may hand over. Only someone who chose a thorough interview gets more. */
-const DEPTH_FLOOR = { quick: 2, standard: 3, thorough: 12 } as const;
-/** Past this the interview hands over, whatever is still open. */
-const DEPTH_CAP = { quick: 5, standard: 9, thorough: 18 } as const;
-const REVIEW_CHIP = 'Review the brief';
-
-type Earlier = { dimension?: string | null }[];
-const dimsOf = (earlier: Earlier) => earlier.map((m) => m.dimension);
-
-/**
- * The interview is over when every topic has had its one question and the Brief page can open. Decided here, not by the
- * model, so it never circles: a judgement it has asked about is decided, and a fact waits for the Brief page.
- */
-function finished(b: SiteBrief, earlier: Earlier) {
-  const cov = siteCoverage(b);
-  if (!siteReady(b, cov)) return false;
-  if (earlier.length >= DEPTH_CAP[b.context.depth]) return true;
-  return earlier.length >= DEPTH_FLOOR[b.context.depth] && siteStageOf(b, cov, dimsOf(earlier)).key === 'review';
+/** The input of an open or an answers run: the app's, and the owner's email that the email tab is prefilled with. */
+export function readSiteInput(raw: unknown): ReturnType<typeof readPlanInput> & { accountEmail: string } {
+  const accountEmail = z.object({ accountEmail: z.string().default('') }).passthrough().parse(raw ?? {}).accountEmail;
+  return { ...readPlanInput(raw), accountEmail };
 }
 
-/** A button must be a real answer: not a template to fill in, nor a promise of one that records nothing. */
-const NOT_AN_ANSWER = /\[[^\]]*\]|\b(?:i'?ll|i will|let me)\b.*\b(?:now|next|below|in a (?:moment|second|minute))\b|\b(?:below|here it is|pasted)\b/i;
-/** The suggestions that can be shown, each with its second line (or null) and its index in the model's own list: preview_answers names a suggestion by that index. The caller cuts them to what the kind keeps. */
-function cleanSuggestions(list: { label: string; detail?: string }[], b: SiteBrief) {
-  const ready = siteReady(b);
-  return list.flatMap((s, i) => { const t = s.label.trim(); return t && !NOT_AN_ANSWER.test(t) && (ready || t !== REVIEW_CHIP) ? [{ t, d: s.detail?.trim() || null, i }] : []; });
-}
+/** The system prompt's addendum for a change (`--mode edit`): the words are a change the person wants, not the interview. */
+const EDIT_ADDENDUM = '\n\n## This run\nThis run is a change, not the interview: the person asked for it once the interview was done, or wrote it into the brief (a sentence of their own, "Take out: …"). Write no read-back. Record the change with update_brief, and keep the rest of the Brief in step with it: a page taken out leaves the forms that were only on it, a new page gets its purpose and sections. Don’t ask anything; any questions on the screen stay unanswered. A held question for a fact leaves the map by itself when your edit writes its path, so never remove it. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing. Use only update_brief: there is no ask_batch and no finish this run.';
 
-/** The kind of control the model named (as an object, or as JSON text of one): one of the six, else a choice (what the page draws when it cannot read a control). */
-const kindOf = (raw: unknown): AskKind => ASK_KINDS.find((k) => k === (parseControl(raw).value as { kind?: unknown } | null)?.kind) ?? 'choice';
+/** What a run may not change: what the person uploaded, the kit's own record (settled by Studio from their words), the design made in the background, a URL's source. */
+const SERVER_OWNED: [RegExp, string][] = [
+  [/^assets(\.|$)/, 'uploads are the person’s: read them, never change them'],
+  [/^kit\.(?!why$)|^kit$/, 'the kit is settled by Studio from the person’s words: write `experience` when they asked for film, depth or live 3D, and `kit.why` for why'],
+  [/^prepared(\.|$)/, 'the design made in the background is Studio’s: never write it'],
+  [/^source(\.|$)/, 'only a site rebuilt from a URL has a source'],
+];
 
-/** A patch of a `multi` answer's preview that holds whatever the other answers are: an append, or a removal by its words. */
-const standsAlone = (p: BriefPatch) => (p.op === 'remove' ? p.match !== undefined : p.path.endsWith('.-'));
-
-/** What an `update_brief` note may say to the person: plain words, at most `ASK_LIMITS.noteWords` of them and `NOTE_MAX` characters; `null` for one that is not. */
-const noteOf = (note: string | undefined) => { const n = sayable(note, NOTE_MAX); return n && n.split(/\s+/).length <= ASK_LIMITS.noteWords ? n : null; };
-
-const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
-const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
-
-/** Share of the smaller turn's words that the other one also has (0–1); 0 when the smaller has too few words to tell a repeat from a short question. */
-function overlap(a: string, b: string) {
-  const x = words(a);
-  const y = words(b);
-  if (Math.min(x.size, y.size) < REPEAT_MIN_WORDS) return 0;
-  let both = 0;
-  for (const w of x) if (y.has(w)) both++;
-  return both / Math.min(x.size, y.size);
-}
-
-const REPEAT_AT = 0.6;
-/** A turn with fewer content words than this is never a repeat: "Is that the right set?" is not "Is that the right set of roles?". */
-const REPEAT_MIN_WORDS = 4;
-
-const WRAP = '<interview_finished>Studio has what it needs: do not ask anything new. Record the latest answer, then call ask with one short lead line saying what you just recorded or what the site will be, and as the question one plain sentence with no question mark saying it is ready to review, naming any facts still to add there.</interview_finished>';
-
-/** An answer as the model reads it: its words, and the second line of the suggestion it is, when it had one. */
-const said = (text: string, detail?: string | null) => (detail ? `${text} (${detail})` : text);
-
-/** What a question said as a whole: the lines before it, then the question. */
-const whole = (lead: string[] | null | undefined, question: string) => [...(lead ?? []), question].join(' ');
+/* ---------- what the run reads ---------- */
 
 /**
- * The transcript as the model reads it: each question with the lines it said before it and, on its own line, what it offered (`controlSaid`: the answers with their second
- * lines, and the ones proposed, Studio's own pick or the range), each answer with its second line. So words typed in place of a control can be read.
+ * The part of the Brief the film shows next, for the next update_brief (the person watches the site appear in this order): the site and its visitors (the
+ * name, the one-liner, who it is for, the field, the one thing a visitor should do), the pages, each page's sections, then what visitors do (forms, a way to
+ * reach them), then how it feels (voice, the look's direction, motion) and the rest. Null once every part is written.
  */
-const told = (transcript: Line[]) => transcript.flatMap((m) => {
-  if (m.role !== 'STUDIO') return [`Person: ${said(m.text, m.detail)}`];
-  const suggestions = m.suggestions ?? [], control = controlOf({ control: m.control, suggestions });
-  return [`Studio [${m.dimension ?? '?'}]: ${whole(m.lead, m.text)}`, ...(control ? [controlSaid(control, suggestions, m.details)] : [])];
-}).join('\n');
+export function nextInSiteFilm(b: SiteBrief): string | null {
+  const site = [
+    ...(!b.site.name.trim() ? ['site.name'] : []),
+    ...(!b.site.oneLiner.trim() ? ['site.oneLiner'] : []),
+    ...(!b.site.audience.trim() ? ['site.audience'] : []),
+    ...(!b.context.industry.trim() ? ['context (persona, industry, today, goals)'] : []),
+    ...(!b.site.primaryAction.label.trim() ? ['site.primaryAction'] : []),
+  ];
+  if (site.length) return `the site and its visitors (still to write: ${site.join(', ')})`;
+  if (!b.pages.length) return 'the pages: key, title, path ("/" for home) and purpose of each, home first';
+  const thin = b.pages.filter((p) => p.sections.length < 2);
+  if (thin.length) return `each page's sections in order, a few words each (still to write: ${thin.map((p) => p.title).join(', ')})`;
+  const rest = [
+    ...(!b.contact.forms.length && !b.contact.email.trim() && !b.contact.phone.trim() ? ['contact: the forms worth having, with their fields'] : []),
+    ...(!b.content.story.trim() && !b.content.offerings.length ? ['content: the story and what is offered (facts only from the person)'] : []),
+    ...(!b.voice.tone.trim() ? ['voice.tone'] : []),
+    ...(!b.design.direction.trim() ? ['design.direction (the person’s words, or "Studio designs an original look")'] : []),
+    ...(!b.motion.ideas.length ? ['motion (level and ideas)'] : []),
+    ...(!b.seo.title.trim() ? ['seo'] : []),
+  ];
+  return rest.length ? `the rest: ${rest.join(', ')}` : null;
+}
 
-/** What the model is told of a pick: a suggestion (1-based, as it numbers them), several of a `multi`, or none of them. */
-const pickedTag = (p: Picked) => 'option' in p
-  ? `<picked option="${p.option + 1}">The person picked this suggestion; its effect is already in the brief (${JSON.stringify(p.applied)}); record only what it implies beyond that.</picked>`
-  : p.options.length
-    ? `<picked options="${p.options.map((i) => i + 1).join(', ')}">The person picked these suggestions; their effects are already in the brief (${JSON.stringify(p.applied)}); record only what they imply beyond that.</picked>`
-    : '<picked options="">The person wants none of them (none of the suggestions you offered): nothing was applied to the brief; record what that tells you.</picked>';
+/** Whether what an open run writes before it asks is written: the site (its name and one-liner in Studio's words), its field, and the pages it proposes. */
+const understood = (b: SiteBrief, description: string) => !siteUnderstandingGaps(b, description).length && !!b.context.industry.trim() && b.pages.length > 0;
 
-export function context(brief: SiteBrief, version: number, transcript: Line[], answer: string, picked?: Picked, answerDetail?: string | null) {
+/** What the person said in this read, for the kit: the description (and an older interview's answers), or the rounds' answers. */
+function personWords(read: PlanRead): KitUtterance[] {
+  if (read.mode === 'answers') return [...(read.earlier ?? []), ...(read.round ? [read.round] : [])].flatMap((r) => answerUtterances(r.questions, r.answers, r.note));
+  return [{ text: read.description }, ...read.legacy.filter((m) => m.role !== 'STUDIO').map((m) => ({ text: m.text }))];
+}
+
+/** The kit as this run starts: the usual parts for this kind of organisation, what the Brief has, and what the person's own words say of film, depth and 3D. */
+function kitContext(b: SiteBrief, read: PlanRead) {
+  const fit = kitFit(b, read.description);
+  const heard = hearKit(b.kit, personWords(read));
+  const quotes = heard.said.slice(-4).map((x) => `“${x.text}”`).join(' ');
+  const now = normaliseExperience(b.experience);
+  return [
+    `<kit_default kind="${fit.kind}" parts="${partsLabel(fit.parts) || 'none'}">${fit.why}</kit_default>`,
+    `<kit_now parts="${partsLabel(now) || 'none'}" settled="${b.kit.decided ? 'yes' : 'not yet'}">${b.kit.why || ''}</kit_now>`,
+    `<kit_words asked="${partsLabel(heard.asked) || 'none'}" ruled_out="${partsLabel(heard.refused) || 'none'}" plain="${heard.plain ? 'yes' : 'no'}">${quotes || 'Nothing said about film, depth or 3D.'} Studio settles the kit from these words after you: write \`experience\` only for what they asked for.</kit_words>`,
+  ].join('\n');
+}
+
+/** What a run is asked to do, by its stage (`next`: the part of the Brief the film shows next), after `RETRY` on a second try. See the app's `taskOf`. */
+function taskOf(read: PlanRead, next: string | null, room: number, facts: BatchQuestion[]): string {
+  const then = next ? ` Next in the film: ${next}.` : ' Every part of the Brief is written: check it against <lint> and <coverage> before you end.';
+  const again = read.retry ? RETRY : '';
+  const asked = askedOf(read);
+  const studioAsks = facts.length ? ` Studio adds ${facts.map((q) => q.header).join(', ')} to your round itself (<needed_facts>; what doesn't fit beside your questions is asked in a short follow-up): never ask them, and ask at most ${room} question${room === 1 ? '' : 's'} of your own.` : '';
+  if (read.mode === 'answers') {
+    const apply = 'Write a short read-back of what their answers settle, 2 to 4 plain lines, before any tool call. Apply them with update_brief: a blank answer is your pick, which is not in the Brief yet, so write it; their own words are read the sensible way for this organisation; an answer beats the description. The facts they typed (email, address, hours) are already written by Studio. The voice, the look and the motion already in the Brief stay as they are unless an answer changes them: Studio is designing from them.';
+    if (asked >= MAX_ROUNDS) return `${again}The person answered your follow-up round (<answers round="${asked}">; their first round's answers stand too). ${apply} Then complete the whole Brief with update_brief in film order, one update_brief per reply, deciding with professional defaults anything still open, and call finish. This was the last round: there is no ask_batch now.${then}`;
+    return `${again}The person answered your round (<answers round="1">). ${apply} Then write the whole Brief with update_brief in film order, one update_brief per reply, deciding with professional defaults what nobody said, and call finish. Only when their answers opened something new that changes the site, and that you can't decide yourself, ask ONE short follow-up round with ask_batch instead of finish (your pick chosen on each, nothing round 1 asked); it is the last round.${studioAsks}${then}`;
+  }
+  const ask = `Then ask ONE round with ask_batch: usually 2 or 3 questions of your own, about what changes the site and the description leaves open (what visitors should do first, the pages, the look and the brand by feel, how it moves and whether it uses film, depth or live 3D, the voice), your recommended pick chosen on each.${studioAsks} Only when the description settles every one of these, write the whole Brief instead, in film order, and call finish.`;
+  if (read.legacy.length) return `${again}This is an older interview that asked one question at a time and never finished (<earlier_interview>). Read the description and every answer in it, write your read-back (2 to 4 plain lines) before any tool call, then write what you understood with update_brief in film order, one update_brief per reply. ${ask} Never ask again what it already answered.${then}`;
+  return `${again}Read the whole description. Write your read-back (2 to 4 plain lines) before any tool call: what you understood, and that you have a few questions before you write the plan. Then write only what you understood with update_brief in film order, one update_brief per reply: site.name, site.oneLiner in your own words, site.type, site.audience and the main action, context (persona, industry, today, goals), and the pages you propose (key, title, path, purpose; their sections come after the answers). When your round will not ask about the look, the motion or the voice, write those now too (voice.tone, design.direction: the person's words or "Studio designs an original look", motion.level), so Studio can design the site while the person answers. Nothing else yet: the plan is written once the person has answered. ${ask}${then}`;
+}
+
+/** What an open or an answers run reads: the Brief, the profile, the field's notes, coverage and lint, the description, an older interview, the kit, the facts Studio asks, the rounds and their answers, and the task. */
+export function context(brief: SiteBrief, version: number, read: PlanRead, accountEmail = '') {
   const cov = siteCoverage(brief);
   const items = siteLint(brief);
-  const asked = transcript.filter((m) => m.role === 'STUDIO');
-  const stage = siteStageOf(brief, cov, dimsOf(asked));
   const dims = SITE_DIMENSIONS.map((d) => `${d.label} ${cov.byDimension[d.key]}%`).join(' · ');
-  const recent = asked.slice(-3).map((m) => m.dimension ?? '?').join(', ') || 'none yet';
   const c = brief.context;
-  const [lo, hi] = SITE_DEPTH_QUESTIONS[c.depth];
-  // every question asked so far has its answer by now: the latest answer is the last one's
-  const left = siteQuestionsLeft(brief, asked.length, dimsOf(asked));
-  const togo = left ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate)` : 'none left: the brief is ready to review';
+  const answered = [...(read.earlier ?? []), ...(read.round ? [read.round] : [])];
+  const facts = factsFor(brief, accountEmail, answered.flatMap((r) => r.questions));
+  const room = roomFor(facts.length);
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
-    `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
-    `<stage number="${stage.number}" of="${stage.of}">${stage.label}${stage.focus ? ` — focus: ${stage.focus}` : ''}</stage>`,
-    `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; ${togo}; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${lo}–${hi}. Last asked about: ${recent}.</progress>`,
-    `<coverage total="${cov.total}%">${dims}.</coverage>`,
-    `<already_asked>${[...new Set(dimsOf(asked).filter(Boolean))].join(', ') || 'nothing yet'}. One question per topic: never go back to these. Decide what is a judgement; a missing fact waits for the Brief page.</already_asked>`,
-    asked.length >= DEPTH_CAP[c.depth] && !finished(brief, asked) ? `<limit>${asked.length} questions is already too many. Decide everything that is a judgement yourself now.</limit>` : '',
+    `<profile persona="${c.persona}">industry: ${c.industry || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
+    industryNotes(brief),
+    `<coverage total="${cov.total}%" approveAt="${SITE_APPROVE_AT}%">${dims}.</coverage>`,
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
-    `<transcript>\n${told(transcript)}\n</transcript>`,
-    `<latest_answer>\n${said(answer, answerDetail)}\n</latest_answer>`,
-    picked ? pickedTag(picked) : '',
-    finished(brief, asked) ? WRAP : '',
-    'Record what the latest answer tells you with update_brief, then call ask with the next question, then preview_answers.',
+    `<description chars="${read.description.length}">\n${read.description}\n</description>`,
+    read.legacy.length ? `<earlier_interview>\n${told(read.legacy)}\n</earlier_interview>` : '',
+    kitContext(brief, read),
+    `<needed_facts>${facts.length ? `Studio adds these to your round itself, as typed answers (never ask them, never invent them): ${facts.map((q) => q.question).join(' · ')}` : 'none open'}</needed_facts>`,
+    `<round asked="${askedOf(read)}" of="${MAX_ROUNDS}" />`,
+    ...(read.mode === 'answers' ? answered.map((r, i, all) => answersSaid(r, askedOf(read) - all.length + i + 1)) : []),
+    `<task>${taskOf(read, nextInSiteFilm(brief), room, facts)}</task>`,
   ].filter(Boolean).join('\n\n');
 }
 
-/** What an edit turn reads: the brief as it stands, the open question (which this edit does not answer) and the person's words. */
+/**
+ * How many questions of its own the model may ask in a round beside `facts` of Studio's: what is left of the four, but never fewer than two (the
+ * questions that shape the site come first; a fact that does not fit is asked in the follow-up round, `ask`).
+ */
+export const roomFor = (facts: number) => Math.max(2, MAX_QUESTIONS - facts);
+
+/** The facts a site needs that are still open and were never asked (`asked`: the questions of the rounds so far), as typed questions of a round. */
+function factsFor(b: SiteBrief, accountEmail: string, asked: readonly BatchQuestion[]): BatchQuestion[] {
+  return neededBatch(b, { accountEmail, asked: asked.map((q) => q.id) });
+}
+
+/** What a change reads: the brief as it stands, a question on the screen (which this change does not answer), and the person's words. */
 function editContext(brief: SiteBrief, version: number, transcript: Line[], change: string, open: string | null, target?: Resolved) {
   const cov = siteCoverage(brief);
   const items = siteLint(brief);
   const dims = SITE_DIMENSIONS.map((d) => `${d.label} ${cov.byDimension[d.key]}%`).join(' · ');
-  const c = brief.context;
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
-    `<profile persona="${c.persona}" depth="${c.depth}">industry: ${c.industry || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
     `<transcript>\n${told(transcript)}\n</transcript>`,
@@ -200,34 +212,83 @@ function editContext(brief: SiteBrief, version: number, transcript: Line[], chan
   ].filter(Boolean).join('\n\n');
 }
 
-/** What the model is told when it patches an upload: they are the person's. */
-const UPLOADS = 'uploads are the person\'s: read them, never change them';
+/* ---------- the tools ---------- */
+
+/** A model question that asks for one of the facts Studio asks itself (the email, an address, opening hours): left out when that fact is on the round. */
+const ASKS_FACT: Record<string, RegExp> = {
+  [NEED_IDS.email]: /\b(e-?mail|inbox)\b/i,
+  [NEED_IDS.address]: /\b(address|where (are you|is it)|located|location)\b/i,
+  [NEED_IDS.hours]: /\b(opening hours|hours|open(ing)? times|when are you open)\b/i,
+};
+
+const ASK_BATCH = `End this run by showing the person ONE round of questions, all at once on one card (a tab each, and a Review tab). Ask first, then plan: after the description, write what you understood (site.name and site.oneLiner in your own words, the visitors and the main action, the field, the pages you propose), then ask what changes the site and the description leaves open: what visitors should do first, the pages, the look and the brand (by feel, never colours or fonts of your own), how it moves and whether it uses film, depth or live 3D, the voice. Usually 2 or 3 questions of your own; Studio adds the facts a site needs (the forms' email, an address, opening hours) itself, and they count toward the round's ${MAX_QUESTIONS}. After the first round's answers, ask a second, short round only for something new the answers opened, never again what the first asked; there is no third. ask_batch is sent back until site.name and site.oneLiner are written. \`recap\` (optional): your read-back; the words you wrote before your first tool call are used when you leave it out. Each question: \`id\` (camelCase: "firstStep"), \`header\` (the tab, at most ${BATCH_LIMITS.headerChars} characters: "First step"), \`question\` (one sentence of at most ${ASK_LIMITS.questionWords} words), \`lead\` (optional: one line of at most ${ASK_LIMITS.leadWords} words saying why it matters), the \`dimension\` it settles, \`about\` (optional: page:<page key> or rec:<form key>), \`control\` (an object with a \`kind\`, below), \`suggestions\` (the answers: each a \`label\` of at most ${ASK_LIMITS.labelWords} words in the person's voice and a \`detail\` of at most ${ASK_LIMITS.detailWords} words saying what Studio builds when it is picked), and your recommended pick, which starts selected (a blank answer keeps it). The kinds: {"kind":"choice"} one of ${BATCH_LIMITS.optionsMin}–${BATCH_LIMITS.optionsMax} answers, \`pick\` the index (from 0) of yours; {"kind":"confirm"} exactly 2 answers, the yes first, \`pick\` yours; {"kind":"multi","on":[0,2]} any of ${BATCH_LIMITS.optionsMin}–${BATCH_LIMITS.optionsMax} answers, \`on\` the ones you propose; {"kind":"scale","at":1} ${BATCH_LIMITS.scaleMin}–${BATCH_LIMITS.scaleMax} answers in order, least to most, \`at\` yours; {"kind":"number","min":1,"max":10,"step":1,"value":4,"unit":"pages"} a quantity with no answers, \`value\` yours. Never an answer "Other", "Decide for me" or "Not sure" (the card has an Other box and Let Studio decide), and never a fact you made up (an email, a price, a name).`;
+
+const FINISH = `End the interview: the Brief is whole and buildable, and nothing that changes the site is a guess. \`summary\`: two plain sentences on what the site will be and do, for the person. \`decided\`: up to ${FORM_LIMITS.decided} short lines naming the notable decisions you made that the person may want to check ("Five pages, with the menu on its own page", "The look: an original design, calm and warm"), not a list of everything. finish checks the Brief first and sends back what still needs writing. When facts a site needs are still open and a round is left, Studio asks them before the end.`;
+
+export type SiteToolsIn = {
+  brief: SiteBrief;
+  /** open (the default): all three tools; answers: ask_batch until `MAX_ROUNDS` rounds were asked (`round`); edit: update_brief only. */
+  mode?: 'open' | 'answers' | 'edit';
+  /** An answers run's round (1 or 2). */
+  round?: number;
+  /** The questions of the rounds already answered: a follow-up never asks one again, and a fact asked once is never asked again. */
+  asked?: readonly BatchQuestion[];
+  /** The person's own words: the one-liner must not be them as typed. */
+  description?: string;
+  /** The owner's email: the email tab is prefilled with it. */
+  accountEmail?: string;
+  out: (e: Record<string, unknown>) => void;
+  log: (m: string) => void;
+};
 
 /**
- * The three tools of a website interview turn over `o.brief`, with the state they share (see `../interviewer.ts`). Exported so a test can call the
- * handlers; `main` hands them to the model. `out` prints an event, `log` a line on stderr.
+ * The tools of a website run over `o.brief` (update_brief, ask_batch, finish), the handlers of what streams (`writing`, `say`, `tool`, `question`, `patch`), and
+ * the state they share; see the app's `interviewTools`. Exported so a test can call the handlers; `main` hands them to the engine.
  */
-export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (e: Record<string, unknown>) => void; log: (m: string) => void }) {
+export function interviewTools(o: SiteToolsIn) {
   const { out, log } = o;
+  const mode = o.mode ?? 'open';
+  const description = o.description ?? '';
+  const asked = o.asked ?? [];
+  const asks = mode === 'open' || (mode === 'answers' && askedOf({ mode, asked: o.round }) < MAX_ROUNDS);
+  const batch = mode === 'open' ? 1 : askedOf({ mode: 'answers', asked: o.round }) + 1;
   let brief = o.brief;
-  // A depth the person picked is theirs: patches may not change it.
   const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
-  let asked = false;
-  let shown: string[] = [];   // the labels of the suggestions ask sent
-  let given = 0, shownAt: number[] = [];   // the list the model gave ask (its length) and where each shown one stood in it: preview_answers names a suggestion by that index
-  let shownKind: AskKind | null = null;   // the kind of control ask printed (none: null)
+  let ended: 'asked' | 'finished' | null = null;
   let recorded = 0;
-  let updateRefused = false, updateSentBack = false;   // the last update_brief applied nothing and has not been redone since; ask was sent back for it
+  let updateRefused = false, updateSentBack = false;
+  let askRejected = 0, finishRejected = 0;
+  let started = false;
+  let said = '', saidIn: string | null = null;
+  let shown = 0;
+
+  const retract = () => { out({ type: 'retract' }); shown = 0; };
+  /** The facts still to ask on this run's round, from the Brief as it stands now. */
+  const facts = () => factsFor(brief, o.accountEmail ?? '', asked);
+  const notWritten = (call: 'ask_batch' | 'finish'): ToolReply | null => {
+    if (!updateRefused || updateSentBack) return null;
+    updateSentBack = true;
+    return refuse(`Your last update_brief changed nothing: every patch in it was refused, so what you meant to write is not in the Brief yet, and ${call} ends the run without it. Call update_brief again with the patches corrected, then call ${call} again.`);
+  };
+  /**
+   * The round as it is shown: the model's questions (less any that ask for a fact Studio asks itself), then as many of those facts as fit in the four,
+   * the email first; a fact that does not fit is asked in the follow-up round (a finish while facts are open and a round is left ends on them).
+   */
+  const ask = (own: BatchQuestion[], recap: string) => {
+    const typed = facts();
+    const mine = own.filter((q) => !typed.some((f) => ASKS_FACT[f.id]?.test(`${q.header} ${q.question}`))).slice(0, roomFor(typed.length));
+    ended = 'asked';
+    out({ type: 'questions', batch, recap: (recap || said.trim()).slice(0, FORM_LIMITS.recapChars), questions: [...mine, ...typed.slice(0, Math.max(0, MAX_QUESTIONS - mine.length))] });
+  };
 
   const updateBrief = engineTool(
     'update_brief',
-    `Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words and ${NOTE_MAX} characters, in the person’s words, saying what you just wrote down ("Home, Work and Contact are planned"); the person sees it. Returns the new coverage, the current interview stage and its focus, and any lint problems.`,
+    `Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words and ${NOTE_MAX} characters, in the person’s words, saying what you just wrote down ("Home, Work and Contact are planned"); the person sees it. Returns the new coverage and any lint problems, and, while the Brief is still being written, \`next\`: the part the person watches appear next.`,
     { patches: z.array(toolPatch), note: z.string().optional() },
     async ({ patches, note }) => {
-      if (asked) return { content: [{ type: 'text', text: 'The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.' }], isError: true };
+      if (ended) return refuse(OVER);
       const rejected: { path: string; reason: string }[] = [];
       let applied = 0;
-      // A note that is too long or is not plain words is left out (the patches are not): it is never a reason to send the call back.
       let owed = noteOf(note);
       for (const p of patches) {
         const removing = p.op === 'remove';
@@ -236,7 +297,8 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
           if (p.value_json === undefined) { rejected.push({ path: p.path, reason: 'value_json is needed to set a value' }); continue; }
           try { value = readJsonField(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
         }
-        if (p.path.split('.')[0] === 'assets') { rejected.push({ path: p.path, reason: UPLOADS }); continue; }
+        const owned = SERVER_OWNED.find(([re]) => re.test(p.path));
+        if (owned) { rejected.push({ path: p.path, reason: owned[1] }); continue; }
         const kept = keepDepth(removing ? { op: 'remove', path: p.path, ...(p.match === undefined ? {} : { match: p.match }) } : { path: p.path, value }, lockedDepth);
         if (typeof kept === 'string') { rejected.push({ path: p.path, reason: kept }); continue; }
         const patch: BriefPatch = kept;
@@ -254,182 +316,204 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
       const cov = siteCoverage(brief);
       out({ type: 'coverage', ...cov });
       const items = siteLint(brief);
-      const soFar = o.transcript.filter((m) => m.role === 'STUDIO');
-      const stage = siteStageOf(brief, cov, dimsOf(soFar));
+      const film = mode === 'edit' ? null : nextInSiteFilm(brief);
+      const next = film && mode === 'open' && understood(brief, description)
+        ? `ask_batch: what you understood is written, so ask your round now; only when the description settles everything material, go on with ${film}`
+        : film;
       const report = {
-        ...(finished(brief, soFar) ? { interview: `finished. ${WRAP}` } : {}),
         applied, rejected, coverage: cov.total, byDimension: cov.byDimension,
-        stage: `${stage.number} of ${stage.of}: ${stage.label}`, focus: stage.focus,
         blocking: items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`),
         advisory: items.filter((x) => x.level === 'advisory').map((x) => `${x.section}: ${x.message}`).slice(0, 8),
+        ...(next ? { next } : {}),
       };
       updateRefused = applied === 0 && rejected.length > 0;
       return { content: [{ type: 'text', text: JSON.stringify(report) }], isError: updateRefused };
     },
   );
 
-  const earlier = o.transcript.filter((m) => m.role === 'STUDIO');
-  let repeatsRejected = 0;
-  let tooLongRejected = false;
-  let wrapRejected = false;
-  let topicRejected = false;
-  let controlRejected = false;
-  let previewed = false, previewSentBack = false;   // preview_answers ended the turn; its multi previews were sent back
-
-  const ask = engineTool(
-    'ask',
-    `Finish the turn: the one next question, written in pieces. \`lead\` (optional): ${ASK_LIMITS.leadLines} short line of at most ${ASK_LIMITS.leadWords} words, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`control\`, always: how the person answers, an object with a \`kind\`: {"kind":"choice"} pick one of 2–${ASK_LIMITS.suggestionsMax} answers; {"kind":"confirm"} yes or no, exactly 2 answers, the yes first; {"kind":"multi","on":[0,2]} any of 2–${maxAnswers('multi')} answers, \`on\` the indexes (from 0) of the ones you propose; {"kind":"scale","at":1} ${CONTROL_LIMITS.scaleMin}–${maxAnswers('scale')} answers in order, least to most, \`at\` the index of the one you would pick; {"kind":"number","min":15,"max":90,"step":5,"value":45,"unit":"minutes","marks":[{"at":30,"label":"Half hour"}]} a quantity, no answers, \`value\` on a step, \`unit\` at most ${CONTROL_LIMITS.unitWords} words, \`marks\` optional (at most ${CONTROL_LIMITS.marksMax}, each label at most ${CONTROL_LIMITS.markWords} words); {"kind":"words"} the person types, 0–${maxAnswers('words')} answers to start from. A choice or words may also end with a "Decide for me", one more than its most. \`suggestions\`: the answers, ready to send, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). \`focus\` (optional): 1–${CONTROL_LIMITS.focusWords} words that occur in the question, the ones it turns on. Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the page it is about ("The address for Visit?"), and what it is \`about\`: page:<page key> (leave it out when it is about no page).`,
-    // `control` is loose on purpose: a call that fails its schema is refused whole, which would skip "sent back once, then accepted"; the handler checks it (`readControl`).
-    // What a model may leave out it may also send as null: `suggestions` (a number has none), `lead`, `label`, `about`, `focus`, a `detail`. A call that fails its schema is refused whole.
-    { lead: lineList.nullish(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().nullish() })).nullish(), label: z.string().nullish(), about: z.string().nullish(), control: z.unknown().optional(), focus: z.string().nullish() },
-    async ({ lead: leadIn, question, dimension, suggestions: suggestionsIn, label: labelIn, about: aboutIn, control, focus }) => {
-      const suggestions = (suggestionsIn ?? []).map((s) => ({ label: s.label, ...(s.detail ? { detail: s.detail } : {}) })), label = labelIn ?? undefined, about = aboutIn ?? undefined;
-      // The last update_brief changed nothing (every patch refused): the question closes the brief, so asked now it would leave what the answer told us unrecorded. Sent back
-      // once, so the model corrects update_brief first; a second ask goes through whatever happened, because a turn always ends.
-      if (!asked && updateRefused && !updateSentBack) {
-        updateSentBack = true;
-        return { content: [{ type: 'text', text: 'Your last update_brief changed nothing: every patch in it was refused, so what the answer told you is not in the Brief yet, and asking now closes the Brief. Call update_brief again with the patches corrected, then call ask again.' }], isError: true };
-      }
-      const lead = (leadIn ?? []).map((l) => l.trim()).filter(Boolean);
-      const over = finished(brief, earlier);
-      if (over && !asked) {
-        if (question.includes('?') && !wrapRejected) {
-          wrapRejected = true;
-          return { content: [{ type: 'text', text: 'The interview is finished, so don\'t ask anything. Say what you recorded in the lead line, and in the question, with no question mark, that it is ready to review, then call ask again.' }], isError: true };
+  const askBatch = engineTool(
+    'ask_batch',
+    ASK_BATCH,
+    { recap: z.string().nullish(), questions: z.preprocess(fromText, z.array(questionIn)) },
+    async ({ recap, questions }) => {
+      if (ended) return refuse(OVER);
+      if (!asks) return refuse(mode === 'answers' ? 'This was the last round: decide what is still open yourself, then call finish.' : 'This run is a change: record it with update_brief, then stop.');
+      const back = notWritten('ask_batch');
+      if (back) { retract(); return back; }
+      const sent = (Array.isArray(questions) ? questions : []) as QuestionIn[];
+      const unwritten = (gaps: string[]) => `Write what you understood first, so the person sees it beside the questions: ${gaps.join('; ')}. Put these right with update_brief (none of them is a question for the person).`;
+      const gaps = siteUnderstandingGaps(brief, description);
+      const room = roomFor(facts().length);
+      let round: BatchQuestion[];
+      if (askRejected < 2) {
+        const got = gaps.length ? { fault: unwritten(gaps) }
+          : sent.length > room ? { fault: `This round has room for ${room} questions of yours: Studio adds ${facts().map((q) => q.header).join(', ')} itself. Keep the ones that change the site most, and decide the rest yourself.` }
+          : checkRound(sent, asked, SITE_ROUND);
+        if ('fault' in got) {
+          askRejected++;
+          retract();
+          return refuse(`${got.fault} Then call ask_batch again.`);
         }
-        asked = true;
-        shown = [REVIEW_CHIP];
-        previewed = true;   // the closing line offers only "Review the brief": nothing to preview
-        out({ type: 'ask', question: question.trim(), lead, dimension, suggestions: shown, details: [null] });
-        return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
+        round = got.round;
+      } else {
+        if (gaps.length) { retract(); return refuse(`${unwritten(gaps)} Then call ask_batch again.`); }
+        round = repairRound(sent, asked, SITE_ROUND, room);
+        if (!round.length && !facts().length) { retract(); return refuse('Nothing is left to ask: call finish.'); }
       }
-      // One question per topic: going back to one is sent back once, naming what is next.
-      if (!asked && !topicRejected && earlier.some((m) => m.dimension === dimension)) {
-        topicRejected = true;
-        const next = siteStageOf(brief, siteCoverage(brief), dimsOf(earlier));
-        return { content: [{ type: 'text', text: `You already asked about ${dimension}. If that was a judgement, decide it yourself with update_brief; if it was a fact, add it to openQuestions. ${next.focus ? `Ask about ${next.focus} instead (${next.label}).` : 'Nothing else needs asking, so say what you recorded in the lead line, and in the question, with no question mark, that it is ready to review.'} Then call ask again.` }], isError: true };
-      }
-      // A question that mostly repeats an earlier one is sent back (twice at most, so a turn always ends).
-      const twin = earlier.find((m) => overlap(whole(lead, question), whole(m.lead, m.text)) >= REPEAT_AT);
-      if (!asked && twin && repeatsRejected < 2) {
-        repeatsRejected++;
-        return { content: [{ type: 'text', text: `That repeats an earlier question ("${twin.text.slice(0, 160)}"), which is already answered. Ask about something else, then call ask again.` }], isError: true };
-      }
-      // A piece over its limit is sent back once, with which and by how much; the next ask goes through whatever it says, so a turn always ends.
-      const kind = kindOf(control);
-      const broken = overLimit({ lead, question, suggestions }, kind);
-      if (!asked && broken && !tooLongRejected) {
-        tooLongRejected = true;
-        return { content: [{ type: 'text', text: broken }], isError: true };
-      }
-      // The answers that are kept (what the kind allows) and the control that goes with them. A control that breaks a rule is sent back once, naming it, before anything is
-      // recorded; a second one is repaired and printed (it keeps its kind where it can), so a turn always ends. No control and no answers is `words`: the composer is the control.
-      const listed = cleanSuggestions(suggestions, brief);
-      const kept = answersKept(kind, listed.map((k) => k.t)).map((j) => listed[j]);
-      const read = control == null ? null : readControl(control, suggestions.length, kept, listed.some((k) => isDecide(k.t)));
-      if (!asked && read?.fault && !controlRejected) {
-        controlRejected = true;
-        return { content: [{ type: 'text', text: `${read.fault} Call ask again with a control that keeps that rule.` }], isError: true };
-      }
-      let sent: AskControl | null = read?.control ?? null;   // a fault that was sent back once is repaired (`readControl`), not dropped
-      if (!sent && !kept.length) sent = { kind: 'words' };
-      // A choice whose answers show it is another control ("Both…": several can be true; amounts: a number) is sent back, saying which, on the control's one send-back:
-      // a turn still ends, and what comes next is taken as it is.
-      const lazy = (sent?.kind ?? 'choice') === 'choice' ? choiceFault(kept.map((k) => k.t)) : null;
-      if (!asked && lazy && !controlRejected) {
-        controlRejected = true;
-        return { content: [{ type: 'text', text: `${lazy} Call ask again.` }], isError: true };
-      }
-      const took: string[] = [];
-      if (!asked && question.trim()) {
-        // The question asked now is the map's open note: one held under the same label and subject would be drawn twice (see ../interviewer.ts), so it goes, and the model is told.
-        for (const held of heldTwins(brief.openQuestions, { label, about })) {
-          const patch: BriefPatch = { op: 'remove', path: 'openQuestions', match: held.text };
-          try { brief = applySitePatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
-        }
-        asked = true;
-        shown = kept.map((k) => k.t);
-        shownAt = kept.map((k) => k.i);
-        given = suggestions.length;
-        shownKind = sent?.kind ?? null;
-        previewed = !kept.length;   // no answers: nothing to preview, the turn ends with ask
-        const focused = readFocus(focus, question.trim());
-        out({ type: 'ask', question: question.trim(), lead, dimension, suggestions: shown, details: kept.map((k) => k.d), label: label ?? '', about: about ?? '', ...(sent ? { control: sent } : {}), ...(focused ? { focus: focused } : {}) });
-      }
-      const lastTwo = earlier.slice(-2).map((m) => m.dimension);
-      const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';
-      const gone = took.length ? ` Took ${took.map((t) => `“${t}”`).join(' and ')} out of openQuestions: you are asking it now.` : '';
-      return { content: [{ type: 'text', text: `${asked && previewed ? 'ok — the turn is over; stop here.' : 'ok — now call preview_answers, then stop.'}${gone}${note}` }] };
+      ask(round, textOf(recap));
+      return ok('ok — the questions are shown; the run is over. Stop here.');
     },
   );
 
-  const previewAnswers = engineTool(
-    'preview_answers',
-    'After ask: for each suggestion you can predict, exactly the update_brief patches you would make if the person sent that suggestion as written (`suggestion` is its index in the list you gave ask, from 0). The person sees each effect on the map when they point at that answer, and picking it applies those patches as written. Skip a suggestion you cannot predict. After a multi, give every suggestion a set, and each patch must stand alone: an append (a path ending in "-") or a removal by its words (op "remove" with a match); the sets of the ones the person ticks are applied together. After a number, or words with no answers, do not call it. Call it once; the turn is over after it.',
-    { effects: z.array(z.object({ suggestion: z.number().int(), patches: z.array(toolPatch) })) },
-    async ({ effects }) => {
-      if (!asked) return { content: [{ type: 'text', text: 'Call ask first.' }], isError: true };
-      if (previewed) return { content: [{ type: 'text', text: 'The previews are already sent; stop here.' }], isError: true };
-      // checked against the brief as it stands now, with the refusals update_brief has (the person's depth, their uploads), so each set is applied as written when its suggestion is picked
-      const guard = (p: BriefPatch) => (p.path.split('.')[0] === 'assets' ? UPLOADS : keepDepth(p, lockedDepth));
-      const { effects: list, dropped } = previewEffects(brief, applySitePatch, guard, given, effects);
-      // A multi's answers are applied together, all or nothing: each needs its set, and each patch must stand alone. Sent back once; a second try previews nothing, so a turn always ends.
-      const unfit = shownKind === 'multi' ? shownAt.filter((i) => !list[i]?.every(standsAlone)) : [];
-      if (unfit.length && !previewSentBack) {
-        previewSentBack = true;
-        const why = (i: number) => { const d = dropped.find((x) => x.suggestion === i); return `suggestion ${i}${d ? ` (${d.reason})` : ''}`; };
-        return { content: [{ type: 'text', text: `After a multi every suggestion needs a set of patches, and each patch must stand alone: an append (a path ending in "-") or a removal by its words (op "remove" with a match). Not yet right: ${unfit.map(why).join(', ')}. Call preview_answers again with every suggestion.` }], isError: true };
+  const finish = engineTool(
+    'finish',
+    FINISH,
+    { summary: z.string(), decided: lineList.nullish() },
+    async ({ summary, decided }) => {
+      if (ended) return refuse(OVER);
+      if (mode === 'edit') return refuse('This run is a change: record it with update_brief, then stop.');
+      const back = notWritten('finish');
+      if (back) return back;
+      const gaps = siteFinishGaps(brief, description);
+      if (gaps.length && finishRejected < 2) {
+        finishRejected++;
+        return refuse(`The brief isn’t finished yet: ${gaps.join('; ')}. Put these right with update_brief, deciding what the person did not say (none of them is a question). Then call finish again.`);
       }
-      previewed = true;
-      for (const d of dropped) log(`preview: suggestion ${d.suggestion} dropped: ${d.reason}`);
-      if (unfit.length) log(`preview: a multi whose previews do not all stand alone (suggestions ${unfit.join(', ')}): none kept`);
-      out({ type: 'effects', effects: unfit.length ? [] : shownAt.map((i) => list[i]) });   // by place in `shown`, which is what the page reads
-      return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
+      // the facts a site needs are asked before the end while a round is left: the run ends on a round of them instead
+      if (asks && facts().length) {
+        if (shown) retract();
+        ask([], '');
+        log('finish with facts still to ask: the run ends on a round of them');
+        return ok('ok — Studio asks the facts the site needs before the end; the run is over. Stop here.');
+      }
+      if (shown) retract();
+      const lines = [...new Set((Array.isArray(decided) ? decided : [decided]).map(textOf).filter(Boolean))];
+      // where the forms' messages go is always named when the site has forms and the model named none
+      const toldWhere = lines.some((d) => /\b(message|e-?mail|enquir|inbox)/i.test(d));
+      const extra = !toldWhere ? siteDecidedOf(brief).filter((d) => /^Form messages/.test(d)) : [];
+      const all = [...lines.slice(0, FORM_LIMITS.decided - extra.length), ...extra];
+      ended = 'finished';
+      out({ type: 'finish', summary: (textOf(summary) || brief.site.oneLiner.trim()).slice(0, FORM_LIMITS.summaryChars), decided: all, ready: siteBriefReady(brief) });
+      return ok('ok — the interview is done. Stop here.');
     },
   );
 
-  /** What the model is writing, as the engine says it (src/writing.ts): printed until the question has been asked, and not after. */
-  const writing = (w: Writing) => { if (!asked) out({ type: 'writing', ...w }); };
+  const writing = (w: Writing) => { if (!ended) out({ type: 'writing', ...w }); };
+  const say = (delta: string, block: string) => {
+    if (ended || started || mode === 'edit' || !delta) return;
+    if (saidIn !== null && block !== saidIn && said.trim()) { said += '\n\n'; out({ type: 'say', text: '\n\n' }); }
+    saidIn = block;
+    said += delta;
+    out({ type: 'say', text: delta });
+  };
+  const tool = (_name: string) => { started = true; };
+  const question = (index: number, raw: unknown) => {
+    if (ended || !asks) return;
+    const q = (raw && typeof raw === 'object' ? raw : {}) as { header?: unknown; question?: unknown };
+    const header = textOf(q.header), text = textOf(q.question);
+    if (typeof q.header !== 'string' || typeof q.question !== 'string' || !header || !text) return;
+    shown++;
+    out({ type: 'question', index, header: header.slice(0, BATCH_LIMITS.headerChars), text });
+  };
+  const patch = (raw: unknown) => {
+    if (ended) return;
+    const p = (raw && typeof raw === 'object' ? raw : {}) as { path?: unknown; op?: unknown; value_json?: unknown; value?: unknown };
+    if (typeof p.path !== 'string' || !p.path || p.op === 'remove') return;
+    let value: unknown;
+    try { value = readJsonField(p.value_json ?? p.value); } catch { return; }
+    const text = describeSitePatch(p.path, value);
+    if (text) out({ type: 'noted', text });
+  };
+  /** The typed facts of the round just answered, written by code before the model reads (an answers run): printed as the Brief's patches. */
+  const applyTyped = (round: Round | null) => {
+    if (!round) return;
+    for (const p of applyNeeded(brief, round.answers, round.questions)) {
+      try { brief = applySitePatch(brief, p); recorded++; out({ type: 'brief.patch', ...p }); } catch (e) { log(`a typed fact was not written: ${(e as Error).message}`); }
+    }
+  };
 
-  return { updateBrief, ask, previewAnswers, writing, get asked() { return asked; }, get recorded() { return recorded; }, get previewed() { return previewed; }, get brief() { return brief; } };
+  return {
+    updateBrief, askBatch, finish, writing, say, tool, question, patch, applyTyped,
+    get ended() { return ended; }, get recorded() { return recorded; }, get brief() { return brief; }, get said() { return said; },
+  };
+}
+
+/* ---------- the run ---------- */
+
+/** An open or an answers run: the read, the Brief, then the round or the end (see the header). */
+async function runPlan(input: ReturnType<typeof readSiteInput>, signal: AbortSignal) {
+  const initial = siteBriefSchema.parse(input.brief);
+  const answered = [...(input.earlier ?? []), ...(input.round ? [input.round] : [])];
+  const asked = answered.flatMap((r) => r.questions);
+  const round = askedOf(input);
+  const tools = interviewTools({ brief: initial, mode: input.mode, round, asked, description: input.description, accountEmail: input.accountEmail, out, log });
+  // the facts the person typed are Studio's to write, before the model reads the Brief
+  if (input.mode === 'answers') tools.applyTyped(input.round);
+  const res = await engineFor()({
+    system: SYSTEM,
+    prompt: context(tools.brief, input.version, input, input.accountEmail),
+    tools: input.mode === 'open' || round < MAX_ROUNDS ? [tools.updateBrief, tools.askBatch, tools.finish] : [tools.updateBrief, tools.finish],
+    maxTurns: 20,
+    signal,
+    onThinking: (text) => out({ type: 'thinking', text }),
+    onWriting: tools.writing,
+    onSay: tools.say,
+    onTool: tools.tool,
+    onPatch: tools.patch,
+    onQuestion: tools.question,
+    done: () => tools.ended !== null,
+    endOnDone: true,
+  });
+  if (signal.aborted) process.exit(2);
+  if (res.turns > 0) out({ type: 'usage', turns: res.turns, costUsd: res.costUsd, spend: res.spend });
+  if (tools.ended) process.exit(tools.ended === 'finished' ? 0 : 3);
+  if (res.stopped === 'auth' || res.stopped === 'error') {
+    log(res.message ?? res.stopped);
+    out({ type: 'error', message: res.stopped === 'auth' && res.message ? res.message : STOPPED });
+    process.exit(1);
+  }
+  log(`the run ended with neither questions nor a finish${res.stopped ? ` (${res.message ?? res.stopped})` : ''}`);
+  out({ type: 'error', message: STOPPED });
+  process.exit(2);
+}
+
+/** A change (`--mode edit`): update_brief only; it ends when the model stops. */
+async function runEdit(input: z.infer<typeof editInputSchema>, signal: AbortSignal) {
+  const initial = siteBriefSchema.parse(input.brief);
+  const tools = interviewTools({ brief: initial, mode: 'edit', out, log });
+  const res = await engineFor()({
+    system: SYSTEM + EDIT_ADDENDUM,
+    prompt: editContext(initial, input.version, input.transcript, input.edit, input.open, input.target as Resolved | undefined),
+    tools: [tools.updateBrief],
+    maxTurns: 6,
+    signal,
+    onThinking: (text) => out({ type: 'thinking', text }),
+    onWriting: tools.writing,
+    onPatch: tools.patch,
+    done: () => false,
+  });
+  if (signal.aborted) process.exit(2);
+  if (res.turns > 0) out({ type: 'usage', turns: res.turns, costUsd: res.costUsd, spend: res.spend });
+  if (res.stopped === 'auth' || res.stopped === 'error') {
+    log(res.message ?? res.stopped);
+    out({ type: 'error', message: res.stopped === 'auth' ? res.message : 'The interview stopped unexpectedly. Try the change again.' });
+    process.exit(1);
+  }
+  const failed = !res.ok && !tools.recorded;
+  if (failed) out({ type: 'error', message: 'The interviewer stopped before it read the change. Try the change again.' });
+  process.exit(failed ? 2 : 0);
 }
 
 async function main() {
   const i = process.argv.indexOf('--input');
-  if (i === -1 || !process.argv[i + 1]) { log('usage: site/interviewer.ts --input <file.json>'); process.exit(1); }
-  if (modeAt !== -1 && !edit) { log('usage: site/interviewer.ts --input <file.json> [--mode edit]'); process.exit(1); }
+  if (i === -1 || !process.argv[i + 1] || (modeAt !== -1 && !edit)) { log('usage: site/interviewer.ts --input <file.json> [--mode edit]'); process.exit(1); }
   const problem = authProblem() ?? modelProblem(['INTERVIEW'], ['INTERVIEW']);
   if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
-
   const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
-  const input = edit ? { ...editInputSchema.parse(raw), answer: '', answerDetail: undefined, picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null, target: undefined };
-  const initial = siteBriefSchema.parse(input.brief);
-  const tools = interviewTools({ brief: initial, transcript: input.transcript, out, log });
-
   const abort = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
-
-  // An edit gets update_brief only: with no ask to call, it cannot ask anything. Nor is it ever "done" early: it ends when the model stops, so a second update_brief (for a problem the first reports) is not lost.
-  const res = await engineFor()({
-    system: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
-    prompt: edit ? editContext(initial, input.version, input.transcript, input.edit, input.open, input.target as Resolved | undefined) : context(initial, input.version, input.transcript, input.answer, input.picked, input.answerDetail),
-    tools: edit ? [tools.updateBrief] : [tools.updateBrief, tools.ask, tools.previewAnswers],
-    maxTurns: edit ? 4 : 10,
-    signal: abort.signal,
-    onThinking: (text) => out({ type: 'thinking', text }),
-    onWriting: tools.writing,
-    done: () => !edit && tools.asked && tools.previewed,
-  });
-  if (abort.signal.aborted) process.exit(2);
-  if (res.turns > 0) out({ type: 'usage', turns: res.turns, costUsd: res.costUsd, spend: res.spend });
-  if (res.stopped === 'auth' || res.stopped === 'error') {
-    log(res.message ?? res.stopped);
-    out({ type: 'error', message: res.stopped === 'auth' ? res.message : `The interview stopped unexpectedly. ${AGAIN}` });
-    process.exit(1);
-  }
-  const failed = !res.ok && (edit ? !tools.recorded : !tools.asked);
-  if (failed) out({ type: 'error', message: `The interviewer stopped before ${edit ? 'it read the change' : 'asking the next question'}. ${AGAIN}` });
-  process.exit(edit ? (failed ? 2 : 0) : tools.asked ? 0 : 2);
+  if (edit) await runEdit(editInputSchema.parse(raw), abort.signal);
+  else await runPlan(readSiteInput(raw), abort.signal);
 }
 
-if (import.meta.main) main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: `The interview stopped unexpectedly. ${AGAIN}` }); process.exit(1); });
+if (import.meta.main) main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: edit ? 'The interview stopped unexpectedly. Try the change again.' : STOPPED }); process.exit(1); });

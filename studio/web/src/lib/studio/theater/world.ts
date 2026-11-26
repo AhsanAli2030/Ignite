@@ -16,6 +16,8 @@ import { asPage, briefPages, human as words } from '@/components/studio/theater/
 import { SANS, columnWords, erdDoc, layoutErd, tableSize, textWidth, type Detail as TableDetail, type ErdDoc, type ErdItem } from '@/components/studio/spec/erd-model';
 import { NODE_H, happyPath, layoutMachine, machineLoops, machineMoves, nodeWidth, styleOf, BAD_END, human, type Pt, type Route, type Style } from '@/components/studio/spec/workflow-model';
 import { filmOf, type Film, type FilmIntro, type FilmModule, type FilmRole } from '@/lib/studio/brief/film';
+import type { SiteFilm } from '@/lib/studio/brief/site-film';
+import { layoutSiteFilm, siteShape, type SiteFeelData, type SiteFormData, type SiteIntroData, type SitePageData, type SiteVisitorsData } from './site-film-world';
 import type { Detail } from '@/lib/studio/detail';
 import type { SpecState } from '@/lib/studio/spec-state';
 import { LANE_ITEM, NARROW_GAP, NARROW_SLOT, SCENES, isScene, laneBox, laneItems, machineHeadH, sceneBoxes, sceneW, type Box, type RoleSlots } from './film-world';
@@ -104,7 +106,13 @@ export type WorldNode =
   | { id: string; type: 'intro'; position: Pt; width: number; height: number; data: IntroData }
   | { id: string; type: 'module'; position: Pt; width: number; height: number; data: ModuleData }
   | { id: string; type: 'role'; position: Pt; width: number; height: number; data: RoleData }
-  | { id: string; type: 'lane'; position: Pt; width: number; height: number; data: LaneData; zIndex?: number };
+  | { id: string; type: 'lane'; position: Pt; width: number; height: number; data: LaneData; zIndex?: number }
+  // a website's interview film (./site-film-world.ts)
+  | { id: string; type: 'siteIntro'; position: Pt; width: number; height: number; data: SiteIntroData }
+  | { id: string; type: 'sitePage'; position: Pt; width: number; height: number; data: SitePageData }
+  | { id: string; type: 'siteVisitors'; position: Pt; width: number; height: number; data: SiteVisitorsData }
+  | { id: string; type: 'siteForm'; position: Pt; width: number; height: number; data: SiteFormData }
+  | { id: string; type: 'siteFeel'; position: Pt; width: number; height: number; data: SiteFeelData };
 
 export type WorldEdge =
   | { id: string; type: 'relation'; source: string; target: string; data: RelationEdgeData }
@@ -342,7 +350,7 @@ const FLOW_ITEM = 84;
  */
 const ROW_ONE: RegionKey[] = ['intro', 'roles', 'workflows', 'data', 'demo', 'look'];
 /** The regions in the world's order: row one left to right, then the site map under it (a phone's: one under another, in this order). */
-export const ROWS: RegionKey[] = [...ROW_ONE, 'pages'];
+export const ROWS: RegionKey[] = [...ROW_ONE, 'pages', 'sitepages', 'visitors', 'feel'];   // (the last three: a website's film, ./site-film-world.ts)
 
 const plainTitle = (p: { title: string; id: string }) => p.title.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim() || human(p.id);
 const roleWords = (r: string, labels: Record<string, string>) => r.split('|').map((x) => { const k = x.replace(/^@/, ''); return labels[k] ?? human(k); }).join(', ');
@@ -368,6 +376,11 @@ export type WorldInput = {
   film?: Film;
   /** a phone's world (a viewport of 760 px or less): the regions one under another, the film's scenes 600 wide */
   narrow?: boolean;
+  /**
+   * a website's interview film (lib/studio/brief/site-film.ts): when set, the world is the website's four scenes (the site, its pages, what visitors do,
+   * how it feels: theater/site-film-world.ts) and nothing of an app's; `brief` is then null and `spec` empty
+   */
+  site?: SiteFilm;
 };
 
 const tableDetail = (d: Detail | undefined): TableDetail => (d === 'technical' ? 'all' : 'words');
@@ -388,6 +401,7 @@ function pagesOf(i: WorldInput): { pages: ScreenPage[]; surfaces: NonNullable<Sp
 
 /** The layout's identity: what changes it (so it is computed again only then). */
 export function worldShape(i: WorldInput): string {
+  if (i.site) return siteShape(i.site, !!i.narrow);   // a website's film is laid out by ./site-film-world.ts
   const pages = pagesOf(i).pages.map((p) => `${p.id}@${p.surface}:${p.roles ?? ''}:${p.title}`).join(',');
   // a workflow or a table that changes while the person answers lays the world out again
   const flows = i.spec.wfOrder.map((k) => { const w = i.spec.workflows[k]; return w ? JSON.stringify([k, w.states, w.transitions, w.kind === 'procedures' ? w.procedures?.length : 0]) : k; }).join('|');
@@ -423,6 +437,7 @@ const NO_RESERVE: Reserve = { regions: {}, slots: {} };
 
 /** `reserve`: what the last layout of this world left (its regions, workflow slots and lanes never shrink below it). */
 export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE): Promise<World> {
+  if (i.site) return layoutSiteFilm(i, reserve);   // a website's interview film: its own four scenes, nothing of an app's
   const nodes: WorldNode[] = [];
   const edges: WorldEdge[] = [];
   const push = (n: WorldNode) => { nodes.push(n); };

@@ -6,9 +6,8 @@
  * and the build that follows it (thread/build.tsx: `?job=` one of them, else the newest) are one turn, told in the thread.
  * An app's is performed on the canvas (build-canvas.tsx, one-canvas design §3.8): it starts as the world the Brief view drew at
  * Approve, and plays what is new (the site map landing, the pages written live, the launch); its scenes are the head, in place of
- * the counts. A website's keeps the map: what the plan changes fires and cools, the pages take their places as the site map lands,
- * and each page then fills with its sections as it is written; a page it couldn't finish keeps the danger edge (which run draws a
- * piece is build-run.ts `buildHas`; the character is the plan's until the first page is written, then the build's). The head says
+ * the counts. A website's is its own film (site-stage.tsx, on lib/studio/theater/use-site-film.ts): Design, Site map, Pages (a board of page cards with a crew, beside the
+ * running site), Launch, then its Ready card; its scenes are the head too. The head says
  * what Studio is doing (build-header.tsx: an app's is the stage's progress across the top, its steps, the line of what is happening, the clock, Stop and Show chat;
  * Building, Ready to build for a plan that waits, Stopped, Didn't finish, Live) and offers Open the app once it runs. In Simple a page's Open (in what the canvas says of it when it is pressed) zooms into it (plan-page-zoom.tsx), starting
  * from its card: the page's diagram, and what is said next is about that page; minimized, it is a chip at the canvas's foot. Technical puts a pane beside the canvas in one split (key
@@ -16,16 +15,13 @@
  * its file in the spec.
  */
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { kebab } from 'studio-shared';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
 import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
-import { FlowMap } from '@/components/studio/map/flow-map';
-import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useBuild } from '@/components/studio/thread/build';
-import { buildHas } from '@/components/studio/thread/build-run';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { usePlan } from '@/components/studio/thread/plan';
 import { useTicks } from '@/components/studio/thread/runs';
@@ -33,6 +29,8 @@ import { builtAfter } from '@/lib/studio/one-run';
 import { PLAN_GAP } from '@/lib/studio/views';
 import { useSpecModel } from '@/lib/studio/api';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
+import type { SiteScene } from '@/lib/studio/theater/site-director';
+import { useSiteFilm } from '@/lib/studio/theater/use-site-film';
 import { useSplits } from '@/hooks/use-split';
 import { BuildCanvas, useBuildStage, type Picked as Aim } from './build-canvas';
 import { BuildHeader, stateOf } from './build-header';
@@ -40,13 +38,13 @@ import { BuildTechPanel } from './build-tech-panel';
 import { AppStage, STUDIO_SCENES, studioOf } from './pages-studio';
 import { PlanPageZoom, type Picked } from './plan-page-zoom';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
+import { SiteStage } from './site-stage';
 import { Unreadable } from './unreadable';
 import './build-view.css';
 import './plan-view.css';
 
 const MAP_LABEL = 'The build, on the canvas of the app: its database, demo data, look and pages';
-const SITE_MAP_LABEL = 'The build, on the map of the site: its pages under the home page';
-const noSub = () => () => {};
+const SITE_MAP_LABEL = 'The build of the site: its design, site map, pages and launch';
 
 export default function BuildView() {
   const { slug, project, cinder, detail, setView, setAbout, focusComposer, say } = useWorkspace();
@@ -69,8 +67,6 @@ export default function BuildView() {
   const beside = planned ?? (site || asked ? null : newestPlan);
   const run = shownBuild?.run ?? null, pr = beside?.run ?? null, data = plan.map;
   useGoogleFonts(site ? [] : [data?.look?.head, data?.look?.body]);   // the pages wear the app's look in its own faces from the first frame, as the Brief view drew them
-  // the map's engine as state, not a ref: a map made again (a remount, StrictMode's second mount) brings everything to the new one
-  const [map, setMap] = useState<FlowMapEngine | null>(null);
   const spec = useRef<SpecPick>(null);
   const splits = useSplits();
   // Technical's pane: the checks and the log, or the spec (an app's; its reads begin the first time it is shown, and it is kept once shown)
@@ -84,6 +80,9 @@ export default function BuildView() {
   const app = !!project && !site;
   const builds = useMemo(() => (shownBuild && turn ? turn.runs.slice(0, turn.runs.indexOf(shownBuild) + 1).map((x) => x.job) : []), [shownBuild, turn]);
   const stage = useBuildStage({ slug, project, plan: beside?.job ?? null, builds, on: app });
+  // a website's build is performed on its own stage (site-stage.tsx): its plan and the turn's builds on the film's clock; its scenes are the head
+  const film = useSiteFilm({ slug, project, spec: site ? planned?.job ?? newestPlan?.job ?? null : null, builds, on: site });
+  const [sitePick, setSitePick] = useState<SiteScene | null>(null);
   const [aim, setAim] = useState<Aim>(null);
   const [follow, setFollow] = useState(true);
   // the stage is the canvas (the database, the demo data, the look) or the Pages Studio (the site map, the pages, the launch): the build's own place
@@ -117,20 +116,6 @@ export default function BuildView() {
   // the plan's data model, for a zoomed page: its workflows, roles and choices
   const { data: model } = useSpecModel(slug, !site);
 
-  // a website's map: the plan has the character until the build writes its first page, then the build has it
-  const writing = useSyncExternalStore(run?.subscribe ?? noSub, () => !!run?.pages.some((x) => x.show !== 'raw'), () => false);
-  const planLeads = !!pr && !writing;
-  // both runs drive a website's map: a map drawn again (new data, Simple ↔ Technical, another run, the character changing hands) is brought up to date at once, in one go
-  useLayoutEffect(() => {
-    if (!site) return;   // an app's runs tell the thread; the canvas draws their events itself
-    const go = () => {
-      pr?.attach(map, planLeads ? cinder : null, run ? (id) => buildHas(run, id) : undefined, planLeads);
-      run?.attach(map, planLeads ? null : cinder, null, !!pr);
-    };
-    if (map) map.dress(go); else go();
-    return () => { pr?.attach(null, null); run?.attach(null, null); };
-  }, [run, pr, map, data, cinder, site, planLeads, detail]);
-
   // a piece pressed in Technical opens its file in the spec, once the spec is there
   useEffect(() => {
     if (!pick || !spec.current) return;
@@ -140,26 +125,24 @@ export default function BuildView() {
   // the spec says when a press found a file: the pane goes to it then (and unfolds), and not before
   const showSpec = useCallback(() => { setSide('spec'); splits.find((s) => s.key === 'tbuild')?.open('b', true); }, [splits]);
 
-  const head = <BuildHeader run={run} job={shownBuild?.job ?? null} plan={planned} turn={ahead ? null : turn} data={data} detail={detail} project={project} onOpen={() => setView('app')} stage={app ? stage : undefined} onPick={pickScene} picked={aim} />;
-  if (!project || !data) return <div className="k-briefpanel s-build-panel">{head}<PanelState thing="The build" read={plan.read} /></div>;
+  const head = <BuildHeader run={run} job={shownBuild?.job ?? null} plan={planned} turn={ahead ? null : turn} data={data} detail={detail} project={project} onOpen={() => setView('app')} stage={app ? stage : undefined} onPick={pickScene} picked={aim} film={site ? film : undefined} onPickSite={(s) => setSitePick(sitePick === s ? null : s)} sitePicked={sitePick} />;
+  if (!project || (!data && !site)) return <div className="k-briefpanel s-build-panel">{head}<PanelState thing="The build" read={plan.read} /></div>;
 
+  // (a website's film needs none of the plan's map: it is read only for an app)
+  const md = data as NonNullable<typeof data>;
   const tech = detail === 'technical', specs = tech && !site;   // a website's plan has no spec files: its Technical pane is the checks and the log
   // a page of the map by its canvas id (a plan's page is its node; a Brief's screen is its node by its key in kebab)
-  const nodeOf = (id: string) => data.nodes.find((n) => n.id === id) ?? data.nodes.find((n) => n.id === kebab(id));
+  const nodeOf = (id: string) => md.nodes.find((n) => n.id === id) ?? md.nodes.find((n) => n.id === kebab(id));
   const pieceOf = (id: string) => canvasRoot.current?.querySelector<HTMLElement>(`[data-key="page:${CSS.escape(id)}"]`)
     ?? [...(canvasRoot.current?.querySelectorAll<HTMLElement>('[data-key^="page:"]') ?? [])].find((e) => kebab(e.dataset.key!.slice(5)) === id) ?? null;
-  const onPick = (key: string) => {
-    if (tech) { if (specs) { setSpecShown(true); setPick(key); } }
-    else if (key.startsWith('node:')) setDrill({ id: key.slice(5), key: window.Kiln.byKey() });
-  };
   // a press on the canvas opens the piece's facts beside it (the canvas's own); in Technical any piece also opens its file. A page's facts offer Open: its zoom from its card (Simple)
   const onPress = (key: string) => { if (tech) { setSpecShown(true); setPick(key); } };
   const onOpenPage = (id: string) => { const n = !tech ? nodeOf(id) : undefined; if (n) setDrill({ id: n.id, key: window.Kiln.byKey() }); };
   const failed = run?.pages.find((x) => x.show === 'failed')?.id ?? null;
   const outcome = state === 'done' || state === 'ready' ? 'ok' : state === 'failed' ? 'failed' : state === 'stopped' ? 'stopped' : 'running';
-  // an app's stage: the canvas, crossfading into the Pages Studio once the site map takes the stage (pages-studio.tsx `AppStage`); a website keeps its map
+  // an app's stage: the canvas, crossfading into the Pages Studio once the site map takes the stage (pages-studio.tsx `AppStage`); a website's is its own film (site-stage.tsx)
   const flow = site
-    ? <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} onPick={onPick} />
+    ? <SiteStage film={film} project={project} detail={detail} cinder={cinder} picked={sitePick} setPicked={setSitePick} />
     : <AppStage
         stage={stage} project={project} detail={detail} studio={studio} state={state} outcome={outcome} watched={!!run?.watched} cinder={cinder}
         canvas={(
@@ -184,7 +167,7 @@ export default function BuildView() {
         }}
         a={{ className: opened && !drill?.min ? 's-build-map s-build-map--zoom' : 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, live: !!(pr?.live || run?.live), fade: 'veil', children: <>
           {flow}{site && <Unreadable open={plan.unreadable} />}
-          {opened && drill && <PlanPageZoom slug={slug} data={data} node={opened} model={site ? null : model} picked={drill.pick ?? null} onPick={(p) => { setDrill({ ...drill, pick: p }); if (p) focusComposer(); }} onSay={say} piece={() => (site ? map?.node(opened.id) ?? null : pieceOf(opened.id))} mapRoot={() => (site ? map?.root ?? null : canvasRoot.current)} instant={drill.key} onClose={() => setDrill(null)} onOpen={(id) => setDrill({ id, key: drill.key })} minimized={!!drill.min} onMinimize={(min) => setDrill({ ...drill, min })} />}
+          {opened && drill && <PlanPageZoom slug={slug} data={md} node={opened} model={site ? null : model} picked={drill.pick ?? null} onPick={(p) => { setDrill({ ...drill, pick: p }); if (p) focusComposer(); }} onSay={say} piece={() => pieceOf(opened.id)} mapRoot={() => canvasRoot.current} instant={drill.key} onClose={() => setDrill(null)} onOpen={(id) => setDrill({ id, key: drill.key })} minimized={!!drill.min} onMinimize={(min) => setDrill({ ...drill, min })} />}
         </> }}
         b={tech ? {
           className: onSpec ? 's-build-side s-build-side--spec' : 's-build-side', label: onSpec ? 'Spec' : 'Checks and log', live: !!run?.live, fade: true, children: <>
@@ -197,7 +180,7 @@ export default function BuildView() {
               </header>
             )}
             <div className="s-build-checks"><BuildTechPanel run={run} site={site} /></div>
-            {specs && specShown && <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} onOpen={showSpec} />}
+            {specs && specShown && <PlanSpecPanel key={slug} ref={spec} slug={slug} data={md} onOpen={showSpec} />}
           </>,
         } : undefined}
       />

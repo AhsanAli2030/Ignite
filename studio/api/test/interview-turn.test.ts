@@ -1,18 +1,18 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { ProjectsService } from '../src/studio/projects.service';
-import { SITE_FIRST_QUESTION } from '../src/studio/site/site-interview.service';
 import { interviewErrorEvent } from '../src/studio/interview-error';
 import { sayAsked, transcriptOf } from '../src/studio/interview-ask';
 import { InterviewRuns } from '../src/studio/interview-runs';
-import { BRIEF_UNSAVED, batchQuestionSchema, briefSchema, emptyBrief, emptySiteBrief, type InterviewEvent } from '../src/studio/shared';
+import { BRIEF_UNSAVED, batchQuestionSchema, briefSchema, emptyBrief, emptySiteBrief, siteBriefSchema, siteDecidedOf, type InterviewEvent } from '../src/studio/shared';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
-import { asked, events, install, msg, reset, run, world } from './interview-harness';
+import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
+import { OWNER_EMAIL, asked, events, install, msg, reset, run, world } from './interview-harness';
 
 /**
  * An app's interview in plan mode (`InterviewService.read`): the interviewer reads the description (or the answers to its round), its
  * read-back, notes and questions are relayed as they come, and what it came for, its one round or its end, is kept as Studio's message
- * with its form, after the patches are saved once. A website's interview is one question a turn (`SiteInterviewService.turn`): its
- * question is streamed word by word and kept as Studio's message. On plain inputs (see interview-harness.ts).
+ * with its form, after the patches are saved once. A website's interview is the same plan mode (`InterviewService.read` for a SITE: its own
+ * interviewer, its brief, `sitePatch`, `siteDecidedOf`). On plain inputs (see interview-harness.ts).
  */
 beforeAll(install);
 beforeEach(reset);
@@ -447,317 +447,133 @@ describe('what Studio says while it reads', () => {
   });
 });
 
-/* ---------------- a website's turn: one question at a time ---------------- */
+/* ---------------- a website's read: the same plan mode, over the site brief ---------------- */
 
-const siteRows = [msg('PERSON', 'A site for a bakery', 0), msg('STUDIO', 'Who is it for?', 1, 'audience'), msg('PERSON', 'People nearby', 2)];
-const siteAsk = { type: 'ask', question: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'] };
+const siteOpening = [msg('PERSON', 'A site for a bakery', 0)];
+const siteQuestion = (id = 'pages', over: Record<string, unknown> = {}) => ({
+  id, header: 'Pages', question: 'Which pages do people need?', lead: '', dimension: 'pages', about: '',
+  control: { kind: 'choice' }, suggestions: [{ label: 'About and Contact', detail: '' }, { label: 'Menu, About and Contact', detail: 'A page for what you bake' }], pick: 0, ...over,
+});
+/** The email tab Studio adds to a website's round itself: a typed fact, prefilled with the owner's email. */
+const emailTab = { id: 'needEmail', header: 'Email', question: 'Which email address should visitors write to?', lead: '', dimension: 'contact', about: '', control: { kind: 'words' }, suggestions: [], pick: null, input: { kind: 'email', placeholder: 'name@example.com', value: OWNER_EMAIL } };
 const sitePatch = { type: 'brief.patch', path: 'site.audience', value: 'People nearby' };
 /** A website's project over a copy of `rows` (a test may change its rows in place). */
-const site = (rows = siteRows) => world('SITE', [...rows], emptySiteBrief());
+const site = (rows = siteOpening) => world('SITE', [...rows], emptySiteBrief());
 
-describe('SiteInterviewService.turn', () => {
-  test('the turn over the site brief: transcript, answer, patches saved, the question kept with its site dimension', async () => {
+describe('InterviewService.read for a website', () => {
+  test('a website’s open read runs the website interviewer on its description, with the owner’s email, and delivers its round with the typed email tab prefilled', async () => {
     const w = site();
-    run.lines = [sitePatch, siteAsk, usage];
+    run.lines = [sitePatch, round([siteQuestion(), emailTab]), usage];
     const { got, emit } = events();
-    await w.svc().turn(w.project, emit);
+    await w.svc().read(w.project, emit);
+    expect(run.started).toHaveLength(1);
+    expect(run.started[0].args[0]).toEndWith('site/interviewer.ts');
     expect(run.started[0].args).not.toContain('--mode');
-    const input = run.started[0].input as { answer: string; transcript: { text: string; dimension: string | null }[] };
-    expect(input.answer).toBe('People nearby');
-    expect(input.transcript).toEqual([{ role: 'PERSON', text: 'A site for a bakery', dimension: null }, { role: 'STUDIO', text: 'Who is it for?', dimension: 'audience' }]);
-    expect(got.map((e) => e.type)).toEqual(['brief.patch', 'question.done']);
-    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'pages', suggestions: ['About and Contact'], label: '', about: '', text: 'Which pages do people need?' });
-    expect(w.created).toEqual([{ role: 'STUDIO', text: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'], label: null, about: null }]);
-    expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('People nearby');
+    expect(run.started[0].input).toMatchObject({ mode: 'open', description: 'A site for a bakery', legacy: [], batch: null, version: 1, accountEmail: OWNER_EMAIL });
+    expect(siteBriefSchema.parse(run.started[0].input.brief)).toEqual(siteBriefSchema.parse(emptySiteBrief()));
+    expect(got.map((e) => e.type)).toEqual(['brief.patch', 'questions']);
+    const form = w.created[0].form as { kind: string; batch: number; questions: { id: string; input?: unknown; control: unknown }[] };
+    expect(form.kind).toBe('questions');
+    expect(form.batch).toBe(1);
+    expect(form.questions.map((q) => q.id)).toEqual(['pages', 'needEmail']);
+    expect(form.questions[1]).toMatchObject({ control: { kind: 'words' }, input: { kind: 'email', value: OWNER_EMAIL } });   // a typed answer, kept as a text box
+    expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('People nearby');   // saved once, at delivery
     expect(w.brief.rev).toBe(1);
     await new Promise((r) => setTimeout(r, 0));
-    expect(w.usage.map((u) => u.label)).toEqual(['Interview · answer 1']);
+    expect(w.usage.map((u) => u.label)).toEqual(['Interview · reading the description']);
   });
 
-  test('the usage of the opening question is its own; the opening turn answers the one-liner', async () => {
-    const w = site([siteRows[0]]);
-    run.lines = [siteAsk, usage];
-    await w.svc().turn(w.project, events().emit);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(w.usage.map((u) => u.label)).toEqual(['Interview · opening question']);
-    expect((run.started[0].input as { answer: string }).answer).toBe('A site for a bakery');
-  });
-
-  test('a website’s turn relays the thought, the note and the question in pieces the same way', async () => {
+  test('a website’s patches go through sitePatch: the person’s uploads, the old style flag and the kit’s choice are dropped, the kit’s reason kept; dropped ones are not streamed either', async () => {
     const w = site();
-    run.lines = [{ type: 'thinking', text: 'The bakery sells on the day it bakes.' }, { ...sitePatch, note: 'Noted who it is for' }, { ...siteAsk, lead: ['Most visitors are neighbours.'], suggestions: ['About', 'Contact'], details: ['Who you are', null] }];
-    const { got, emit } = events();
-    await w.svc().turn(w.project, emit);
-    expect(got.map((e) => e.type)).toEqual(['interview.thinking', 'brief.patch', ...Array(4).fill('question.delta'), 'question.done']);
-    expect(got.find((e) => e.type === 'brief.patch')).toMatchObject({ note: 'Noted who it is for' });
-    expect(got.at(-1)).toMatchObject({ text: 'Which pages do people need?', lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
-    expect(w.created[0]).toMatchObject({ lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
-  });
-
-  test('a website’s turn relays what is being written, and leaves out a thought that shows the workings or comes after the question', async () => {
-    const w = site();
-    run.hang = true;
     run.lines = [
-      { type: 'writing', path: 'pages.-', name: 'Visit' }, { type: 'writing', path: 'site.tagline', name: 'Update the schema' }, { type: 'writing', path: 'ask' },
-      { type: 'thinking', text: 'The ask call did succeed, though, so I can’t redo it.' }, { type: 'thinking', text: 'The bakery sells on the day it bakes.' }, siteAsk,
+      sitePatch,
+      { type: 'brief.patch', path: 'assets.-', value: { key: 'x' } }, { type: 'brief.patch', path: 'cinematic', value: true },
+      { type: 'brief.patch', path: 'kit', value: { why: 'A calm bakery wants no film' } }, { type: 'brief.patch', path: 'kit.plain', value: true },
+      round([siteQuestion()]),
     ];
     const { got, emit } = events();
-    const turn = w.svc().turn(w.project, emit);
-    await until(() => got.some((e) => e.type === 'question.done'));
-    run.feeds[0]({ type: 'thinking', text: 'The previews are next.' });
-    run.feeds[0]({ type: 'writing', path: 'pages.-', name: 'Late' });
-    run.release!();
-    await turn;
-    expect(got.map((e) => (e.type === 'interview.writing' ? `writing ${e.path}${e.name ? ` ${e.name}` : ''}` : e.type))).toEqual(['writing pages.- Visit', 'writing site.tagline', 'writing ask', 'interview.thinking', 'question.done']);
-    expect(got.find((e) => e.type === 'interview.thinking')).toEqual({ type: 'interview.thinking', text: 'The bakery sells on the day it bakes.' });
+    await w.svc().read(w.project, emit);
+    expect(got.filter((e) => e.type === 'brief.patch').map((e) => (e as { path: string }).path)).toEqual(['site.audience', 'kit.why']);
+    const saved = w.brief.data as { site: { audience: string }; kit: { why: string; plain: boolean }; assets: unknown[] };
+    expect([saved.site.audience, saved.kit.why, saved.kit.plain]).toEqual(['People nearby', 'A calm bakery wants no film', false]);
+    expect(saved.assets).toEqual([]);
   });
 
-  test('a label is cut at 60 characters, and what is not a ref is not kept as one; a label and a ref are kept as they come, each without the other', async () => {
-    const cut = site();
-    run.lines = [{ ...siteAsk, label: 'x'.repeat(90), about: 'the visit page' }];
+  test('an answers read of a website: the round as the card drew it, with its typed email tab, and the answers go to the interviewer', async () => {
+    const q = siteQuestion();
+    const rows = [
+      ...siteOpening,
+      msg('STUDIO', 'Which pages do people need?', 1, null, { kind: 'questions', batch: 1, recap: RECAP, questions: [q, emailTab] }),
+      msg('PERSON', 'Pages: About and Contact', 2, null, { kind: 'answers', batch: 1, questionsId: 'm1', answers: [{ id: 'pages', selected: ['About and Contact'], other: '' }, { id: 'needEmail', selected: [], other: 'hello@bakery.test' }], note: '' }),
+    ];
+    const w = site(rows);
+    run.lines = [finish(false)];
+    await w.svc().read(w.project, events().emit).catch(() => undefined);
+    expect(run.started[0].input).toMatchObject({ mode: 'answers', round: 1, accountEmail: OWNER_EMAIL });
+    const batch = run.started[0].input.batch as { id: string; questions: { id: string }[]; answers: { id: string; other: string }[] };
+    expect(batch.questions.map((x) => x.id)).toEqual(['pages', 'needEmail']);
+    expect(batch.answers.map((a) => [a.id, a.other])).toEqual([['pages', ''], ['needEmail', 'hello@bakery.test']]);
+  });
+
+  test('twice with neither, on a website brief that can be built: it is done by itself, its one-liner the summary, what Studio decided from siteDecidedOf', async () => {
+    const marrow = SITES.find((s) => s.slug === 'marrowgrain')!.brief;
+    const w = world('SITE', siteOpening, marrow);
+    run.script = [[STOPPED], [STOPPED]];
     const { got, emit } = events();
-    await cut.svc().turn(cut.project, emit);
-    expect(got.at(-1)).toMatchObject({ label: 'x'.repeat(60), about: '' });
-    expect(cut.created[0]).toMatchObject({ label: 'x'.repeat(60), about: null });
-
-    reset();
-    const w = site();
-    run.lines = [{ ...siteAsk, label: 'The Visit address?', about: 'page:visit' }];
-    const kept = events();
-    await w.svc().turn(w.project, kept.emit);
-    expect(kept.got.at(-1)).toMatchObject({ label: 'The Visit address?', about: 'page:visit' });
-    expect(w.created[0]).toMatchObject({ label: 'The Visit address?', about: 'page:visit' });
-
-    reset();
-    const half = site();
-    run.lines = [{ ...siteAsk, label: 'Opening hours?' }];
-    await half.svc().turn(half.project, events().emit);
-    expect(half.created[0]).toMatchObject({ label: 'Opening hours?', about: null });
+    await w.svc().read(w.project, emit);
+    const brief = siteBriefSchema.parse(marrow);
+    const decided = siteDecidedOf(brief);
+    expect(decided.length).toBeGreaterThan(0);
+    expect(got.at(-1)).toEqual({ type: 'interview.done', id: 'm99', summary: brief.site.oneLiner, decided, ready: true });
+    expect(w.created[0].form).toEqual({ kind: 'done', summary: brief.site.oneLiner, decided, ready: true });
   });
 
-  test('a lead of more than three lines says the rest in its third: nothing the question rests on is dropped', async () => {
+  test('a website brief that will not take the patches fails the read as unsaved, at once: no round is kept', async () => {
     const w = site();
-    const lead = ['One.', 'Two.', 'Three.', ' Four. ', 'Five.'];
-    run.lines = [{ ...siteAsk, suggestions: ['A', 'B'], lead }];
-    const { got, emit } = events();
-    await w.svc().turn(w.project, emit);
-    const joined = ['One.', 'Two.', 'Three. Four. Five.'];
-    expect(said(got, 'question.delta').map((e) => (e as { text: string }).text).join('')).toBe(joined.join('\n'));
-    expect(got.at(-1)).toMatchObject({ type: 'question.done', lead: joined });
-    expect(w.created[0]).toMatchObject({ lead: joined });
-    expect(transcriptOf([...siteRows, { ...msg('STUDIO', 'Which pages do people need?', 3, 'pages'), lead: w.created[0].lead } as never])[3]).toMatchObject({ lead: joined });   // the interviewer reads it back
-  });
-
-  test('the lead is said first, then the brief is written, then the question is kept and done: a page that joins sees the question with the patches', async () => {
-    const w = site();
-    run.lines = [sitePatch, { ...siteAsk, suggestions: ['A', 'B'], lead: ['One.', 'Two.'] }];
-    const seen: { type: string; rev: number; made: number }[] = [];
-    await w.svc().turn(w.project, (e) => { seen.push({ type: e.type, rev: w.brief.rev, made: w.created.length }); });
-    const at = (t: string) => seen.filter((s) => s.type === t);
-    expect(at('question.delta').length).toBeGreaterThan(0);
-    expect(at('question.delta').every((s) => s.rev === 0 && s.made === 0)).toBe(true);   // nothing is written while the lead is said
-    expect(at('question.done')).toEqual([{ type: 'question.done', rev: 1, made: 1 }]);   // both are by the time it is done
-  });
-
-  test('a lead or details that are not whole are dropped, and the question is still asked', async () => {
-    const w = site();
-    run.lines = [{ ...siteAsk, suggestions: ['A', 'B'], lead: ['one', '', 'three'], details: [null, null] }];
-    const { got, emit } = events();
-    await w.svc().turn(w.project, emit);
-    expect(got.map((e) => e.type)).toEqual(['question.done']);
-    expect(got.at(-1)).toMatchObject({ text: 'Which pages do people need?' });
-    expect(got.at(-1)).not.toHaveProperty('lead');
-    expect(got.at(-1)).not.toHaveProperty('details');
-    expect(w.created[0].lead).toBeUndefined();
-    expect(w.created[0].details).toBeUndefined();
-  });
-
-  test('a brief that will not take the patches fails the turn as unsaved: no question follows', async () => {
-    const w = site();
-    run.lines = [{ type: 'brief.patch', op: 'remove', path: 'motion.ideas.0', match: 'Words nobody wrote' }, siteAsk];
-    const { got, emit } = events();
-    const err = await w.svc().turn(w.project, emit).catch((e) => e);
+    run.lines = [{ type: 'brief.patch', op: 'remove', path: 'motion.ideas.0', match: 'Words nobody wrote' }, round([siteQuestion()])];
+    const err = await w.svc().read(w.project, events().emit).catch((e) => e);
     expect(interviewErrorEvent(err)).toEqual({ type: 'error', message: 'Studio couldn’t save that to the brief.', code: 'unsaved' });
-    expect(got.some((e) => e.type === 'question.done')).toBe(false);
     expect(w.created).toEqual([]);
+    expect(run.started).toHaveLength(1);
   });
 
-  test('no question and a failure: the failure, and no question is made up', async () => {
-    const w = site();
-    run.lines = [{ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' }];
-    const err = await w.svc().turn(w.project, events().emit).catch((e) => e);
-    expect(interviewErrorEvent(err)).toEqual({ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' });
-    expect(w.created).toEqual([]);
-  });
-
-  test('Claude not available: the sentence, and nothing is run', async () => {
+  test('Claude not available: the sentence, and nothing is run, for a website too', async () => {
     const w = site();
     run.problem = 'Claude Code isn’t signed in on this machine.';
-    const err = await w.svc().turn(w.project, events().emit).catch((e) => e);
+    const err = await w.svc().read(w.project, events().emit).catch((e) => e);
     expect(err.message).toBe('Claude Code isn’t signed in on this machine.');
     expect(run.started).toEqual([]);
   });
-
-  test('cancelled: nothing saved or asked; too slow: the answer’s words; no question and no failure: the site’s own question, said the same way', async () => {
-    const cancelled = site();
-    run.lines = [sitePatch, siteAsk];
-    const ctrl = new AbortController();
-    ctrl.abort();
-    const err = await cancelled.svc().turn(cancelled.project, events().emit, ctrl.signal).catch((e) => e);
-    expect(err.message).toBe('The answer was cancelled.');
-    expect(cancelled.brief.rev).toBe(0);
-    expect(cancelled.created).toEqual([]);
-
-    reset();
-    const slow = site();
-    run.hang = true;
-    expect((await slow.svc(20).turn(slow.project, events().emit).catch((e) => e)).message).toBe('The interviewer took too long. Send your answer again.');
-
-    reset();
-    const bare = site([siteRows[0]]);
-    const { got, emit } = events();
-    await bare.svc().turn(bare.project, emit);
-    expect(bare.created).toEqual([{ role: 'STUDIO', text: SITE_FIRST_QUESTION.text, dimension: 'purpose', suggestions: [], label: null, about: null, control: { kind: 'words' } }]);
-    expect(got.map((e) => e.type)).toEqual(['question.done']);   // no lead: nothing is streamed
-  });
 });
 
-describe('a website’s picked answer, and the second lines of its suggestions', () => {
+describe('the second lines of a website’s suggestions', () => {
   /** A question with a lead and a second line for its second answer, and the person's answer to it. */
   const questioned = (answer: string, effects: unknown = null) => [
-    siteRows[0],
+    siteOpening[0],
     { ...msg('STUDIO', 'Which pages?', 1, 'pages'), suggestions: ['About', 'Contact'], lead: ['Most visitors are neighbours.'], details: [null, 'A form and a map'], effects },
     msg('PERSON', answer, 2),
   ];
-  type Input = { transcript: { lead?: string[]; detail?: string }[]; picked?: { option: number; detail?: string }; answerDetail?: string };
-  const idea = (text: string) => ({ path: 'motion.ideas.-', value: text });
+  type Input = { transcript: { lead?: string[]; detail?: string }[] };
 
-  test('the interviewer gets each question’s lead in the transcript', async () => {
-    const w = site(questioned('Contact'));
-    await w.svc().turn(w.project, events().emit);
-    const input = run.started[0].input as Input;
-    expect(input.transcript[1].lead).toEqual(['Most visitors are neighbours.']);
-    expect(input.transcript[0]).not.toHaveProperty('lead');
-  });
-
-  test('a picked answer sends its detail as answerDetail whether or not its effects applied; picked itself has none', async () => {
-    const effect = idea('The map is on Contact');
-    const applied = site(questioned('Contact', [null, [effect]]));
-    await applied.svc().turn(applied.project, events().emit, undefined, { message: 'm1', option: 1 });
-    const withEffects = run.started[0].input as Input;
-    expect(withEffects.picked).toEqual({ option: 1, applied: [effect] });   // the effects applied, and no detail rides on picked
-    expect(withEffects.answerDetail).toBe('A form and a map');
-
-    const bare = site(questioned('Contact'));   // a pick whose effects were never stored
-    await bare.svc().turn(bare.project, events().emit, undefined, { message: 'm1', option: 1 });
-    const noEffects = run.started[1].input as Input;
-    expect(noEffects.picked).toBeUndefined();
-    expect(noEffects.answerDetail).toBe('A form and a map');
-  });
-
-  test('a turn that failed after a pick was applied, and is sent again, does not apply the pick twice: the interviewer is told it was applied, and the brief is written once', async () => {
-    const effect = idea('The map is on Contact');
-    const w = site(questioned('Contact', [null, [effect]]));
-    run.lines = [{ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' }];
-    await expect(w.svc().turn(w.project, events().emit, undefined, { message: 'm1', option: 1 })).rejects.toThrow();
-    const ideas = () => (w.brief.data as { motion: { ideas: string[] } }).motion.ideas;
-    expect(ideas()).toEqual(['The map is on Contact']);
-    expect(w.brief.rev).toBe(1);
-    w.rows[1].effects = w.effects.m1;   // what the question holds now: the previews are gone, what the pick applied is kept in their place
-    expect(w.rows[1].effects).toEqual({ option: 1, applied: [effect] });
-    run.lines = [];
-    const { got, emit } = events();
-    await w.svc().turn(w.project, emit, undefined, { message: 'm1', option: 1 });   // the person sends it again
-    expect(w.brief.rev).toBe(1);   // not written again
-    expect(ideas()).toEqual(['The map is on Contact']);
-    expect((run.started.at(-1)!.input as Input).picked).toEqual({ option: 1, applied: [effect] });
-    expect(got.some((e) => e.type === 'brief.patch')).toBe(false);   // the page read the brief after its failed turn
-  });
-
-  test('a typed answer that is not a suggestion as written, or whose suggestion has no second line, sends no answerDetail', async () => {
-    const typed = site(questioned('Contact, with a map'));
-    await typed.svc().turn(typed.project, events().emit);
-    const plain = site(questioned('About'));   // a suggestion, with no second line
-    await plain.svc().turn(plain.project, events().emit);
-    const first = site([siteRows[0]]);   // no question before it
-    await first.svc().turn(first.project, events().emit);
-    for (const r of run.started) expect(r.input).not.toHaveProperty('answerDetail');
-    expect(run.started).toHaveLength(3);
-  });
-
-  test('a past picked answer in the transcript carries its detail, in a turn and in an edit', async () => {
+  test('a past picked answer in the transcript carries its detail, and each question its lead, in a change', async () => {
     const rows = [...questioned('Contact'), msg('STUDIO', 'Who is it for?', 3, 'audience'), msg('PERSON', 'Neighbours', 4)];
     const w = site(rows);
-    await w.svc().turn(w.project, events().emit);
-    const input = run.started[0].input as Input;
-    expect(input.transcript.map((m) => m.detail)).toEqual([undefined, undefined, 'A form and a map', undefined]);
-    expect(input.answerDetail).toBeUndefined();   // the latest answer, "Neighbours", is not a suggestion
-
     await w.svc().edit(w.project, 'Take out: nothing', events().emit);
-    expect((run.started[1].input as Input).transcript.map((m) => m.detail)).toEqual([undefined, undefined, 'A form and a map', undefined, undefined]);
+    const input = run.started[0].input as Input;
+    expect(input.transcript.map((m) => m.detail)).toEqual([undefined, undefined, 'A form and a map', undefined, undefined]);
+    expect(input.transcript[1].lead).toEqual(['Most visitors are neighbours.']);
+    expect(input.transcript[0]).not.toHaveProperty('lead');
   });
 });
 
 describe('the control and the focus of a website’s question', () => {
   const six = ['About', 'Menu', 'Contact', 'Visit', 'Shop', 'Journal'];
   const control = { kind: 'multi', on: [0, 2] };
-  const questionDone = (got: { type: string }[]) => got.at(-1) as Record<string, unknown>;
-
-  test('a control and a focus are kept with the question and sent in question.done; a multi keeps all six answers', async () => {
-    const w = site();
-    run.lines = [{ ...siteAsk, suggestions: six, control, focus: ' pages ' }];
-    const { got, emit } = events();
-    await w.svc().turn(w.project, emit);
-    expect(questionDone(got)).toEqual({ type: 'question.done', id: 'm99', dimension: 'pages', suggestions: six, label: '', about: '', text: 'Which pages do people need?', control, focus: 'pages' });
-    expect(w.created).toEqual([{ role: 'STUDIO', text: 'Which pages do people need?', dimension: 'pages', suggestions: six, label: null, about: null, control, focus: 'pages' }]);
-  });
-
-  test('a choice is cut at four answers and a scale at five, by the kind the control names', async () => {
-    const w = site();
-    run.lines = [{ ...siteAsk, suggestions: six, control: { kind: 'scale', at: 4 } }];
-    await w.svc().turn(w.project, events().emit);
-    expect(w.created[0].suggestions).toEqual(six.slice(0, 5));
-    expect(w.created[0].control).toEqual({ kind: 'scale', at: 4 });
-    const plain = site();
-    run.lines = [{ ...siteAsk, suggestions: six }];
-    await plain.svc().turn(plain.project, events().emit);
-    expect(plain.created[0].suggestions).toEqual(six.slice(0, 4));   // no control: a choice
-    expect(plain.created[0].control).toBeUndefined();
-  });
-
-  test('a control that does not read for the answers kept is left out, a focus that is not in the question too; the question is still asked', async () => {
-    const w = site();
-    run.lines = [{ ...siteAsk, suggestions: ['A', 'B'], control: { kind: 'multi', on: [5] }, focus: 'a word the question lacks' }];
-    const { got, emit } = events();
-    await w.svc().turn(w.project, emit);
-    expect(got.at(-1)).not.toHaveProperty('control');
-    expect(got.at(-1)).not.toHaveProperty('focus');
-    expect(w.created[0].control).toBeUndefined();   // present or absent: never null or ''
-    expect(w.created[0].focus).toBeUndefined();
-  });
-
-  test('a question with no answers is words, whether its control did not read or it had none; a number keeps its range', async () => {
-    const bare = site();
-    run.lines = [{ ...siteAsk, suggestions: [] }];
-    await bare.svc().turn(bare.project, events().emit);
-    expect(bare.created[0].control).toEqual({ kind: 'words' });
-    const bad = site();
-    run.lines = [{ ...siteAsk, suggestions: [], control: { kind: 'choice' } }];
-    await bad.svc().turn(bad.project, events().emit);
-    expect(bad.created[0].control).toEqual({ kind: 'words' });
-    const number = { kind: 'number', min: 1, max: 12, step: 1, value: 5, unit: 'pages' };
-    const dial = site();
-    run.lines = [{ ...siteAsk, suggestions: ['not an answer of a number'], control: number }];
-    const { got, emit } = events();
-    await dial.svc().turn(dial.project, emit);
-    expect(dial.created[0]).toMatchObject({ suggestions: [], control: number });
-    expect(questionDone(got)).toMatchObject({ suggestions: [], control: number });
-  });
 
   test('the transcript row of a question carries what it offered: its answers, their second lines and its control', async () => {
     const q = { ...msg('STUDIO', 'Which pages?', 1, 'pages'), suggestions: six.slice(0, 3), details: [null, 'What you bake', null], control };
-    const w = site([siteRows[0], q, msg('PERSON', 'About, Contact', 2)]);
-    await w.svc().turn(w.project, events().emit);
+    const w = site([siteOpening[0], q, msg('PERSON', 'About, Contact', 2)]);
+    await w.svc().edit(w.project, 'Take out: nothing', events().emit);
     const transcript = (run.started[0].input as { transcript: unknown[] }).transcript;
     expect(transcript[1]).toEqual({ role: 'STUDIO', text: 'Which pages?', dimension: 'pages', suggestions: six.slice(0, 3), details: [null, 'What you bake', null], control });
     expect(transcript[0]).toEqual({ role: 'PERSON', text: 'A site for a bakery', dimension: null });

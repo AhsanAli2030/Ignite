@@ -40,7 +40,7 @@ import { addPageRoutes, scaffold, syncModels, syncPictures, syncVideos } from '.
 import { checkOptions } from './style.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
-const MAX_WRITERS = 8;
+const MAX_WRITERS = 12;
 /** A writer's tries: after these, the final pass takes over. */
 const MAX_TRIES = 3;
 
@@ -680,7 +680,8 @@ class Pool {
         worked = true;
         this.inFlight.set(partKey(t), t);
         const where = t.page === 'chrome' ? t.title : `${this.ctx.plan.pages.find((p) => p.path === t.page)?.title ?? t.page} · ${t.title}`;
-        emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: modelLabel(model('BUILD')), state: 'working', text: where.slice(0, 120) });
+        // (`page`: the page's address, or 'chrome' for the header and footer: the Build's crew stands on that page's card)
+        emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: modelLabel(model('BUILD')), state: 'working', text: where.slice(0, 120), page: t.page });
         try {
           const ok = await writePart(this.ctx, t, this.system, () => this.saved(t), onStart);
           onStart = undefined;
@@ -891,7 +892,10 @@ async function saveDesign(slug: string, brief: Parameters<typeof prepare>[1], pe
   try {
     const waited = await Promise.race([pending, new Promise<null>((resolve) => setTimeout(() => resolve(null), WAIT_MS))]);
     if (gaps.length) { log('design library: not saved: the build left things to look at'); return; }
-    log(`design library: ${commit(slug, brief, waited)}`);
+    const saved = commit(slug, brief, waited);
+    log(`design library: ${saved}`);
+    // said to the person too: the Build's Ready card says the design was saved (it reads this note)
+    if (saved.startsWith('saved ')) emit({ type: 'note', text: 'Your design was saved to the design library' });
     const promoted = promote(slug);
     if (promoted) log(`design library: ${promoted}`);
   } catch (e) {

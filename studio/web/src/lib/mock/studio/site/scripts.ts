@@ -42,19 +42,27 @@ export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boole
     out.push([2, content('working', 'Reading the plan')], [5, { type: 'site.plan', plan }], [5, content('working', 'Rewrote what you asked for')], [7, content('done', 'The change is in')], [7.5, { type: 'usage', turns: 5, costUsd: 0.06 }]);
     end = 7;
   } else {
-    out.push([2, art('working', 'Choosing colours and type')], [2, content('working', 'Writing the sitemap')]);
+    // the one run, as the real Plan makes it: the site map's shell at once (every page, no words yet), a writer for every page working in parallel (each
+    // lands its page's sections when it is done), the design settled meanwhile (a saved design reused and made this site's own), then a layout per page
+    const shell: SitePlan = { ...plan, pages: plan.pages.map((p) => ({ ...p, sections: [] })) as PlanPage[] };
+    const grown = (n: number): SitePlan => ({ ...plan, pages: plan.pages.map((p, j) => (j < n ? p : { ...p, sections: [] })) as PlanPage[] });
+    const words = (key: string, title: string, state: 'working' | 'done', text: string) => agent(`words-${key}`, `Words: ${title}`, 'claude-sonnet-5-5', state, text);
+    out.push([0.8, { type: 'site.plan', plan: shell }], [1.5, art('working', 'Choosing colours and type')], [1.5, content('working', 'Writing the sitemap')]);
+    const lookAt = 3;
+    out.push([lookAt - 0.4, { type: 'note', text: `Reusing the “${look.summary.split(/[.:—,]/)[0].trim().slice(0, 40) || 'Studio'}” design from the library (8/10): it suits ${plan.pages.length} pages and this tone` }]);
     plan.pages.forEach((p, i) => {
-      out.push([4 + i * 3, { type: 'site.plan', plan: { ...plan, pages: plan.pages.slice(0, i + 1) as PlanPage[] } }], [4 + i * 3, content('working', `Writing ${p.title}`)]);
+      const done = lookAt + 0.8 + i * 1.1;
+      out.push([1.6, words(p.key, p.title, 'working', 'Writing its words')], [done, { type: 'site.plan', plan: grown(i + 1) }], [done, words(p.key, p.title, 'done', `${p.sections.length} section${p.sections.length === 1 ? '' : 's'} written`)]);
     });
-    const t = 4 + plan.pages.length * 3, lookAt = Math.min(t, 9);
+    const t = lookAt + 0.8 + (plan.pages.length - 1) * 1.1;
     out.push([lookAt, { type: 'site.look', look }], [lookAt, art('done', look.summary)]);
     plan.pages.forEach((p, i) => {
-      const from = Math.max(lookAt, 4 + i * 3) + 1;
-      out.push([from, lay(p.key, p.title, 'working')], [from + 3, lay(p.key, p.title, 'done', p.sections.length)]);
-      end = Math.max(end, from + 3);
+      const from = lookAt + 0.8 + i * 1.1 + 0.4;
+      out.push([from, lay(p.key, p.title, 'working')], [from + 2.5, lay(p.key, p.title, 'done', p.sections.length)]);
+      end = Math.max(end, from + 2.5);
     });
-    out.push([t + 1, content('done', `${plan.pages.length} pages, ${plan.pages.reduce((n, p) => n + p.sections.length, 0)} sections`)], [t + 1, { type: 'usage', turns: 14, costUsd: first ? 0.94 : 0.31 }]);
-    if (opts.say && first) out.push([t + 1, { type: 'plan.say', text: opts.say }]);
+    out.push([t + 0.5, content('done', `${plan.pages.length} pages, ${plan.pages.reduce((n, p) => n + p.sections.length, 0)} sections`)], [t + 0.5, { type: 'usage', turns: 14, costUsd: first ? 0.94 : 0.31 }]);
+    if (opts.say && first) out.push([t + 0.5, { type: 'plan.say', text: opts.say }]);
     end = Math.max(end, t + 1);
   }
   const c = end + 1;
@@ -83,13 +91,16 @@ export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boole
 export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fail?: number; kept?: string[] } = {}): Scripted[] {
   const all = plan.pages, kept = new Set(opts.kept ?? []);
   const pages = all.filter((p) => !kept.has(p.key));   // `kept`: pages an earlier build had written and checked, which this one only takes up again
-  const writers = Math.min(4, Math.max(1, Math.ceil(pages.length / 2)));
+  const writers = Math.min(8, Math.max(2, Math.ceil(pages.length * 0.75)));
+  // a section writer's lane, as the real Build says it: working on "<page> · <section>" (or the header and footer), waiting between, done at the end
+  const lane = (n: number, state: 'waiting' | 'working' | 'done', text: string): JobEvent => ({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: 'claude-sonnet-5-5', state, text });
   const section = (page: string, id: string, title: string, state: SiteSectionState, error?: string): JobEvent => ({ type: 'site.section', page, id, title, state, ...(error ? { error } : {}) });
   const out: Scripted[] = [
     [0, { type: 'phase', phase: 'scaffold', label: 'Setting up the site' }],
     ...all.map((p): Scripted => [0, { type: 'site.page', path: p.path, title: p.title, state: 'planned' }]),
     ...pages.flatMap((p) => p.sections.map((s): Scripted => [0.1, section(p.path, s.id, s.heading.slice(0, 70) || s.kind, 'queued')])),
     [0.1, section('chrome', 'header', 'Header', 'queued')], [0.1, section('chrome', 'footer', 'Footer', 'queued')],
+    ...Array.from({ length: writers }, (_, i): Scripted => [0.2, lane(i + 1, 'waiting', 'Waiting for the next page')]),
     [2, { type: 'note', text: 'Copied the kit, linked its packages, wrote the colours, fonts, forms and navigation' }],
     ...(pages[0] ? [[3, { type: 'build.lead', page: pages[0].path }] as Scripted] : []),   // the first page with something left to write
     [3, { type: 'phase', phase: 'pages', label: 'Writing the site' }],
@@ -102,11 +113,14 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
   if (opts.kept) out.push([0.3, section('chrome', 'header', 'Header', 'ready')], [0.3, section('chrome', 'footer', 'Footer', 'ready')]);
   else {
     out.push(
-      [3, section('chrome', 'header', 'Header', 'writing')], [5, section('chrome', 'header', 'Header', 'checking')], [6, section('chrome', 'header', 'Header', 'ready')],
-      [6, section('chrome', 'footer', 'Footer', 'writing')], [7, section('chrome', 'footer', 'Footer', 'checking')], [8, section('chrome', 'footer', 'Footer', 'ready')],
+      [3, section('chrome', 'header', 'Header', 'writing')], [3, lane(1, 'working', 'Header')], [5, section('chrome', 'header', 'Header', 'checking')], [6, section('chrome', 'header', 'Header', 'ready')],
+      [6, section('chrome', 'footer', 'Footer', 'writing')], [6, lane(2, 'working', 'Footer')], [7, section('chrome', 'footer', 'Footer', 'checking')], [8, section('chrome', 'footer', 'Footer', 'ready')],
+      [8, lane(2, 'waiting', 'Waiting for the next page')],
       [8, { type: 'usage', turns: 6, costUsd: 0.42 }],
     );
   }
+  // the site answers soon after its first page begins (the real worker says so when its dev server is up)
+  out.push([(opts.kept ? 3 : 8) + 1.5, { type: 'site.live', url: `/api/mock/studio/site-preview/${slug}` }]);
   let last = opts.kept ? 3 : 8;
   const stop = opts.fail === undefined ? pages.length : Math.min(opts.fail, pages.length - 1);
   pages.slice(0, stop + (opts.fail === undefined ? 0 : 1)).forEach((p, i) => {
@@ -117,7 +131,7 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     out.push([start, { type: 'site.page', path: p.path, title: p.title, state: 'writing', by }]);
     p.sections.forEach((s, j) => {
       const at = start + j * step, title = s.heading.slice(0, 70) || s.kind;
-      out.push([at, section(p.path, s.id, title, 'writing')]);
+      out.push([at, section(p.path, s.id, title, 'writing')], [at, lane(w, 'working', `${p.title} · ${title}`)]);
       if (failing && j === Math.min(1, n - 1)) {
         out.push([at + 1.5, section(p.path, s.id, title, 'fixing', 'It imports a component that doesn’t exist')], [at + 3, section(p.path, s.id, title, 'failed', 'It imports a component that doesn’t exist')]);
         return;
@@ -136,12 +150,17 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     }
     if (i === 1 && opts.fail === undefined && !opts.kept) {
       out.push([start + 5, { type: 'site.page', path: p.path, title: p.title, state: 'fixing', by: 'Checker', error: 'A section uses useScroll without "use client" — added it' }]);
+      out.push([start + 5, { type: 'build.agent', id: `fix-${p.key}`, label: 'Fixer', model: 'claude-sonnet-5-5', state: 'working', text: 'A section uses useScroll without "use client"' }]);
+      out.push([start + 7, { type: 'build.agent', id: `fix-${p.key}`, label: 'Fixer', model: 'claude-sonnet-5-5', state: 'done', text: 'Fixed' }]);
       out.push([start + 7, { type: 'site.page', path: p.path, title: p.title, state: 'checked', by }]);
     } else {
       out.push([start + 6, { type: 'site.page', path: p.path, title: p.title, state: 'checked', by }]);
     }
     last = Math.max(last, start + 8);
+    out.push([start + 6.5, lane(w, 'waiting', 'Waiting for the next page')]);
   });
+  // (every writer is done once the pages are)
+  for (let n = 1; n <= writers; n++) out.push([last + 0.5, lane(n, 'done', 'Finished')]);
   if (opts.fail !== undefined) {
     const p = pages[stop];
     out.push(

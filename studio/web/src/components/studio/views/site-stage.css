@@ -1,0 +1,97 @@
+/* A website's build film (site-stage.tsx): the design scene, then the board of the Pages Studio (pages-studio.css, reused as it is) with the site's own parts:
+   the navigation that draws, and the foot with the controls. Kiln's tokens, light and dark; the glass is the canvas's (globals.css `.theater .world-glass`).
+   The stage wears the site's accent once its design has played (`--app-primary`, set on `.s-site`). Reduced motion: fades only. */
+
+.s-site { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; height: 100%; padding: 0 0 10px; background: var(--background); }
+.s-site__stage { flex: 1 1 0; min-height: 0; min-width: 0; }
+.s-site__wait { display: flex; flex: 1; align-items: center; justify-content: center; gap: 10px; color: var(--text-muted); font: 500 14px/20px var(--font-sans); }
+/* the controls: Skip, Follow, Overview, Watch the build, the replay's own */
+.s-site__foot { display: flex; flex: none; justify-content: flex-end; padding: 0 24px; }
+
+/* ---------- the design scene ---------- */
+.s-ss-design {
+  position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 22px; min-height: 0; min-width: 0; padding: 28px clamp(16px, 4vw, 44px) 20px; overflow: hidden auto; color: var(--text);
+  background-color: var(--background);
+  background-image:
+    radial-gradient(60% 52% at 18% -10%, color-mix(in oklab, var(--theater-accent) 14%, transparent), transparent 72%),
+    radial-gradient(42% 46% at 96% 104%, color-mix(in oklab, var(--theater-accent) 8%, transparent), transparent 72%);
+  scrollbar-width: thin;
+}
+.s-ss-design__head { display: grid; gap: 6px; max-width: 760px; }
+.s-ss-eyebrow { display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: var(--ember-text); font: 600 12px/16px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; }
+.s-ss-spin { width: 12px; height: 12px; }
+.s-ss-design__title { margin: 0; color: var(--ink); font-size: clamp(30px, 4.4vw, 52px); font-weight: 500; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.s-ss-design__line { margin: 0; color: var(--text-secondary); font: 400 15px/22px var(--font-sans); text-wrap: pretty; }
+.s-ss-design__idea { margin: 4px 0 0; color: var(--text-muted); font: italic 400 15px/22px var(--font-sans); text-wrap: pretty; }
+.s-ss-design__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; align-items: start; min-width: 0; }
+.s-ss-col { display: grid; gap: 18px; min-width: 0; align-content: start; }
+.s-ss-card { display: grid; gap: 12px; padding: 18px 20px 20px; border-radius: 22px; min-width: 0; }
+.s-ss-card__h { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-secondary); font: 600 13px/18px var(--font-sans); letter-spacing: .02em; }
+
+.s-ss-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 10px; margin: 0; padding: 0; list-style: none; }
+.s-ss-swatch { display: grid; gap: 4px; min-width: 0; }
+.s-ss-swatch__chip { display: block; aspect-ratio: 1.5; border-radius: 12px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent), 0 1px 2px rgba(0, 0, 0, .12); }
+.s-ss-swatch__name { color: var(--text); font: 500 12.5px/16px var(--font-sans); }
+.s-ss-swatch__hex { color: var(--text-muted); font: 400 11.5px/14px var(--font-mono); text-transform: uppercase; }
+
+.s-ss-type { display: flex; align-items: flex-end; gap: 16px; }
+.s-ss-type__aa { color: var(--ink); font-size: 72px; line-height: .9; }
+.s-ss-type__who { display: grid; gap: 1px; padding-bottom: 6px; min-width: 0; }
+.s-ss-type__who b { color: var(--text); font: 500 17px/22px var(--font-sans); overflow-wrap: anywhere; }
+.s-ss-type__who small, .s-ss-kit__part small { color: var(--text-muted); font: 400 12.5px/17px var(--font-sans); }
+.s-ss-type__body { margin: 0; padding-top: 12px; border-top: 1px solid var(--glass-edge, var(--line)); color: var(--text-secondary); font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
+
+/* the sample page: the site's own colours, its name, its line, washed in as it arrives */
+.s-ss-sample { display: grid; border: 1px solid; overflow: hidden; box-shadow: 0 1px 2px -1px rgba(0, 0, 0, .3), 0 24px 44px -26px rgba(0, 0, 0, .55); }
+.s-ss-sample__nav { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-bottom: 1px solid; font: 400 13px/18px var(--font-sans); }
+.s-ss-sample__nav b { margin-right: auto; font-size: 18px; font-weight: 500; }
+.s-ss-sample__nav i { padding: 5px 12px; font-style: normal; font-weight: 600; font-size: 12.5px; }
+.s-ss-sample__hero { display: grid; gap: 14px; justify-items: start; padding: 34px 22px 30px; }
+.s-ss-sample__hero p { margin: 0; max-width: 24ch; font-size: clamp(22px, 2.8vw, 32px); line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
+.s-ss-sample__hero span { padding: 8px 16px; font: 600 13px/18px var(--font-sans); }
+.s-ss-sample__rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 18px 20px; }
+.s-ss-sample__rows span { display: block; height: 54px; border: 1px solid; border-radius: 10px; }
+
+.s-ss-kit { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.s-ss-kit__part { display: flex; align-items: flex-start; gap: 12px; color: var(--theater-accent); }
+.s-ss-kit__part > span { display: grid; gap: 1px; min-width: 0; }
+.s-ss-kit__part b { color: var(--text); font: 600 14px/20px var(--font-sans); }
+.s-ss-kit__why { margin: 0; padding-top: 10px; border-top: 1px solid var(--glass-edge, var(--line)); color: var(--text-secondary); font: 400 13.5px/20px var(--font-sans); text-wrap: pretty; }
+
+/* the design not known yet: its cards to come, drawn faintly */
+.s-ss-design__wait { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; }
+.s-ss-design__wait > i { display: block; height: 170px; border-radius: 22px; background: linear-gradient(90deg, var(--glass-edge, var(--line)), transparent); opacity: .5; animation: s-ss-breathe 1.8s ease-in-out infinite alternate both; }
+.s-ss-design__wait > i:nth-child(2) { animation-delay: .25s; }
+.s-ss-design__wait > i:nth-child(3) { animation-delay: .5s; }
+@keyframes s-ss-breathe { from { opacity: .22; } to { opacity: .55; } }
+
+/* ---------- the navigation, drawn in the site's colours ---------- */
+.s-ss-nav { display: flex; align-items: center; gap: 18px; margin: 0 2px 14px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 14px; font: 400 14px/20px var(--font-sans); box-shadow: 0 1px 2px -1px rgba(0, 0, 0, .25), 0 12px 24px -16px rgba(0, 0, 0, .4); min-width: 0; }
+/* the name keeps its words (up to half the bar); a link that doesn't fit beside it wraps onto a second line the bar hides, never cut mid-word */
+.s-ss-nav__name { flex: none; max-width: 50%; font-size: 20px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-ss-nav__links { display: flex; flex: 1 1 0; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; align-items: center; column-gap: 18px; row-gap: 20px; height: 20px; min-width: 0; overflow: hidden; }
+.s-ss-nav__links > span { white-space: nowrap; }
+.s-ss-nav__cta { flex: none; padding: 6px 14px; border-radius: 99px; font-style: normal; font-weight: 600; font-size: 13px; }
+
+/* ---------- the board's own touches ---------- */
+.s-site .s-ps { height: 100%; }
+.s-site .s-ps[data-overview] { grid-template-columns: minmax(0, 1fr); }
+.s-site .s-ps[data-overview] .s-ps__live-col { display: none; }
+.s-site .s-ps__launch { padding: 14px 16px; }
+
+@media (max-width: 640px) {
+  .s-ss-nav__links { display: none; }
+  .s-site__foot { padding: 0 12px; }
+}
+[data-motion="reduce"] .s-ss-design :is(.world-fade-up, .world-fade, .world-pop, .world-wash) { animation: s-ss-fade 200ms ease both !important; }
+@keyframes s-ss-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .s-ss-design :is(.world-fade-up, .world-fade, .world-pop, .world-wash), .s-ss-nav { animation: s-ss-fade 200ms ease both !important; }
+}
+
+/* the site's window in a slim column: no one is signed in, so the address keeps the page's path where an app's window shows its avatar */
+@container lw (max-width: 420px) {
+  .s-ss-live .s-lw__where { flex: 1 1 auto; min-width: 0; }
+  .s-ss-live .s-lw__address { min-width: 0; }
+  .s-ss-live .s-lw__path { display: inline; }
+}

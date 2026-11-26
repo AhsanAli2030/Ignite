@@ -29,7 +29,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type AskKind, type AskedQuestion, type Brief, type Extras, type MapData, type MapNode, type MapRecord, type PieceState, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
+import { type AskKind, type AskedQuestion, type Brief, type Extras, type MapData, type MapNode, type MapRecord, type PieceState, type SiteBrief, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
@@ -38,6 +38,8 @@ import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line, type Made } from '@/components/studio/thread/interview';
+import { planMode } from '@/components/studio/thread/batch-host';
+import { siteCanvasPieces, siteKeyOfRef, siteStageOf } from '@/lib/studio/brief/site-stage';
 import { catchAt, fling } from '@/components/studio/thread/fling';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
 import { inPane, perchEl, showOn, standOf } from '@/components/studio/theater/show';
@@ -132,6 +134,7 @@ const whatRec = (r: MapRecord) => JSON.stringify({ ...r, col: undefined });
 const piecesOf = (d: MapData) => new Map([...d.nodes.map((n): [string, string] => [n.id, what(n)]), ...d.records.map((r): [string, string] => [`rec:${r.id}`, whatRec(r)])]);
 /** Every piece an app's canvas draws, by its key, as `sectionsOf` says it: the film's app, its parts' and its people's cards, each workflow, each lane's one-step actions (and the tables and pages a stage that draws them has). */
 const canvasPieces = (s: Stage) => {
+  if (s.site) return siteCanvasPieces(s.site);   // a website's film: its poster, its page cards, its forms, what visitors do, how it feels
   const x = sectionsOf(s);
   const of = (m: Map<string, string>, kind: string) => [...m].map(([k, w]): [string, string] => [`${kind}:${k}`, w]);
   return new Map([...(x.intro ? [['intro', x.intro] as [string, string]] : []), ...of(x.modules, 'module'), ...of(x.roles, 'role'), ...of(x.flows, 'flow'), ...x.lists, ...of(x.tables, 'table'), ...of(x.pages, 'page')]);
@@ -268,8 +271,10 @@ function dotOf(pane: 'Brief' | 'Map'): Element | null {
 export default function BriefView({ slug }: { slug: string; view: View }) {
   const { project: p, cinder, sheet, setSheet, swapped } = useWorkspace();
   const site = p?.kind === 'SITE';   // a website's brief is written the same way, over its own sentences and its pages
-  // an app's brief is a drawer over its canvas, open while the address says so (`?sheet=brief`), at the panel's outer edge (away from the conversation)
-  const drawer = !site && sheet === 'brief';
+  // a website read from its address keeps its brief beside its flow map (`mapped`); in plan mode (an app, a website from the interview, since 2026-11-26) the
+  // canvas is the whole panel and plays the film, and the brief is a drawer over it, open while the address says so (`?sheet=brief`), at the panel's outer edge
+  const mapped = site && !planMode(p);
+  const drawer = !mapped && sheet === 'brief';
   const side = swapped ? 'left' : 'right';
   const setDrawer = (on: boolean) => setSheet(on ? 'brief' : null);
   const [drawerW, setDrawerW] = useState(0);   // its width while it is drawn: the canvas frames beside it
@@ -286,7 +291,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const { data: jobs } = useJobs(slug, app && (!!p?.briefReady || !!p?.briefApproved));   // a LOOK job runs only once the brief is open for review
   // a website's map (lib/studio/brief/canvas.ts, at the brief stage): its pages, what the Brief says enough about to be drawn planned (every page), its notes.
   // An app's is the one canvas (./brief-canvas.tsx), drawn from what the Brief compiles to (`stageOf`)
-  const canvas = useCanvas(site ? brief : undefined, site, asked, jobs);
+  const canvas = useCanvas(mapped ? brief : undefined, mapped, asked, jobs);
   const made = canvas?.made ?? NO_EXTRAS, data = canvas?.data ?? null;
   // the answer being pointed at: the brief with its patches applied (none that apply, or none that change anything, is no preview)
   const ghostBrief = useMemo(() => {
@@ -315,13 +320,14 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const [detail] = useDetail();
   const cv = useRef<BriefCanvasApi>(null);
   const appBrief = !site && brief ? (brief as Brief) : null;
+  const siteBrief = site && !mapped && brief ? (brief as SiteBrief) : null;   // a website's film (lib/studio/brief/site-stage.ts)
   // (the person's own words for the app, the conversation's first: the app's card quotes them, then what Studio understood under them)
   const idea = iv.batch?.description ?? null;
-  const stage = useMemo(() => (appBrief ? stageOf(appBrief, jobs, idea) : null), [appBrief, jobs, idea]);
+  const stage = useMemo(() => (appBrief ? stageOf(appBrief, jobs, idea) : siteBrief ? siteStageOf(siteBrief, jobs, idea) : null), [appBrief, siteBrief, jobs, idea]);
   const preview = useMemo(() => (stage && ghostBrief && !site ? previewOf(stage, stageOf(ghostBrief as Brief, jobs, idea)) : null), [stage, ghostBrief, site, jobs, idea]);
   const [tab, setTab] = useState<'brief' | 'map'>('brief');
   const gen = useRef(0);       // which firing a screen's heat belongs to: a screen fired again since stays hot
-  const previewing = site ? shownMap !== data : !!preview;   // the board is drawn for a preview: the character keeps to where it is
+  const previewing = mapped ? shownMap !== data : !!preview;   // the board is drawn for a preview: the character keeps to where it is
   const busy = iv.reading;   // Studio is reading an answer (this page's own, or a run it follows), or writing the opening question
   const turn = useRef(0);   // which turn Studio is writing in: each is a run of its own for follow-work.ts (its lines, its counts)
   useLayoutEffect(() => {   // before what a turn writes is drawn
@@ -331,43 +337,49 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   }, [busy]);
   const note = iv.turn?.note ?? '';   // what Studio says it wrote down for this answer, when it says so
   const hold = busy && !iv.turn?.choosing && !iv.turn?.asked;   // Studio is thinking, its writing not begun: where the play has the character (not the film's), the canvas does not take it
-  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, hold, note, settled, drawer });
-  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, hold, note, settled, drawer }; });
+  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, mapped, previewing, busy, hold, note, settled, drawer });
+  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, mapped, previewing, busy, hold, note, settled, drawer }; });
 
   /*
    * The map's pieces, whichever map it is: an app's canvas by its keys (`page:<key>`, `table:<Model>`, `flow:<workflow>`, …), a website's flow map by its
    * ids (`<page>`, `node:<page>` to light). Each reads the page as it is now.
    */
   const board = {
-    root: (): Element | null => (latest.current.site ? map.current?.root ?? null : cv.current?.root() ?? null),
-    node: (k: string): Element | null => (latest.current.site ? map.current?.node(k) ?? null : cv.current?.piece(k) ?? null),
-    light: (keys: string[]) => { if (latest.current.site) map.current?.light(keys.length ? keys : null); else cv.current?.light(keys); },
+    root: (): Element | null => (latest.current.mapped ? map.current?.root ?? null : cv.current?.root() ?? null),
+    node: (k: string): Element | null => (latest.current.mapped ? map.current?.node(k) ?? null : cv.current?.piece(k) ?? null),
+    light: (keys: string[]) => { if (latest.current.mapped) map.current?.light(keys.length ? keys : null); else cv.current?.light(keys); },
     /** The pieces mentions name. */
     keys: (refs: string[]): string[] => {
-      const { brief: b, data: d, site: isSite } = latest.current;
-      if (isSite) return d ? keysOf(refs, d) : [];
+      const { brief: b, data: d, site: isSite, mapped: onMap } = latest.current;
+      if (onMap) return d ? keysOf(refs, d) : [];
+      // a website's film: its page cards and its forms (site-stage.ts `siteKeyOfRef`)
+      if (isSite) return [...new Set(refs.flatMap((r) => { const k = siteKeyOfRef(r); return k ? [k] : []; }))];
       return b ? [...new Set(refs.flatMap((r) => piecesOfRef(b as Brief, r)))] : [];
     },
     /** The sentences that tell a piece. */
     told: (k: string): Element[] => {
-      const { brief: b, site: isSite } = latest.current;
-      if (isSite) return sentencesOf(k.startsWith('sec:') ? `node:${k.slice(4).split('/')[0]}` : k, true);
+      const { brief: b, site: isSite, mapped: onMap } = latest.current;
+      if (onMap) return sentencesOf(k.startsWith('sec:') ? `node:${k.slice(4).split('/')[0]}` : k, true);
+      // a website's film: a page card is told by its page's sentences, a form by the sentences that name it
+      if (isSite) return k.startsWith('spage:') ? sentencesOf(`node:${k.slice(6)}`, true) : k.startsWith('sform:') ? sentencesOf(`rec:${k.slice(6)}`, true) : k === 'intro' ? told(['oneLiner'], []) : [];
       if (!b) return [];
       const t = toldBy(b as Brief, k);
       return told(t.lines, t.refs);
     },
     /** The piece a mention ref lands on: on an app's canvas the first of its pieces that is drawn (the film's cards first), else the first. */
     of: (ref: string | null | undefined): string | null => {
-      const { brief: b, data: d, site: isSite } = latest.current;
-      if (isSite) return d ? pieceAt(d, ref) : null;
+      const { brief: b, data: d, site: isSite, mapped: onMap } = latest.current;
+      if (onMap) return d ? pieceAt(d, ref) : null;
+      if (isSite) return ref ? siteKeyOfRef(ref) : null;
       const keys = b && ref ? piecesOfRef(b as Brief, ref) : [];
       return keys.find((k) => !!cv.current?.piece(k)) ?? keys[0] ?? null;
     },
     /** The piece a question is about. */
     about: (q: Line): string | null => {
-      const { brief: b, data: d, site: isSite } = latest.current;
+      const { brief: b, data: d, site: isSite, mapped: onMap } = latest.current;
       if (!b) return null;
-      if (isSite) return d ? nodeAbout(q, b, d, true) : null;
+      if (onMap) return d ? nodeAbout(q, b, d, true) : null;
+      if (isSite) return q.about ? siteKeyOfRef(q.about) : null;
       return pieceAbout(b as Brief, q.about, q.text, (k) => !!cv.current?.piece(k));
     },
   };
@@ -390,7 +402,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
    * The character is the canvas's film's on a desktop app's Brief view (./brief-canvas.tsx `useDirector` takes it from scene to scene): not the play of a turn's
    * (thread/play.ts, which a phone and a website keep), and nothing else here talks over it. Read as it is now (a window narrowed to a phone's gives it back).
    */
-  const filmOwns = () => !latest.current.site && !narrow();
+  const filmOwns = () => !latest.current.mapped && !narrow();
   /**
    * With a question open, the character is at home, on the composer, listening; with none, at home. While Studio reads, the play has it; while the film plays,
    * the film has it (it goes home when the film is over: `onShow`).
@@ -409,7 +421,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
    * follows the work itself.
    */
   const fire = async (ids: string[]) => {
-    const isSite = latest.current.site, m = map.current, c = cv.current;
+    const isSite = latest.current.mapped, m = map.current, c = cv.current;
     if (isSite ? !m : !c) return;
     const g = ++gen.current, el = board.node(ids[0]), follows = latest.current.answering;
     ids.forEach((id) => { if (isSite) m!.state(id, 'firing'); else c!.heat(id, true); heat.current.set(id, g); });
@@ -431,7 +443,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (follows && isSite) workDone(run, ids[0], ids[0].startsWith('rec:') ? 'record' : 'page', 'written');
     for (const [id, k] of heat.current) {
       if (k !== g) continue;   // a piece fired again since stays hot
-      if (latest.current.site) map.current?.state(id, latest.current.settled.has(id) ? 'planned' : 'raw'); else cv.current?.heat(id, false);
+      if (latest.current.mapped) map.current?.state(id, latest.current.settled.has(id) ? 'planned' : 'raw'); else cv.current?.heat(id, false);
       heat.current.delete(id);
     }
     setHotIds(new Set(heat.current.keys()));
@@ -619,7 +631,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const show = () => {
       const place = toldAt(spot, site), el = place?.matches('.k-briefpiece') ? place.querySelector('.k-briefpiece__text') ?? place : place;
       if (!el) return;
-      if (site) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (mapped) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       else bringIn(el, { centre: true });
       if (flashed.current) { clearTimeout(flashed.current.t); flashed.current.el.classList.remove('is-lit'); }
       el.classList.add('is-lit');
@@ -627,11 +639,11 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     };
     // an app's waits for its drawer, kept by `whenRead` with the piece it is for: the host's spot is let go now, so a landing that never comes (the drawer was slow
     // to open, a press on the canvas came first, the view went) leaves no spot behind, and the same row pressed again lands again
-    if (!site) { sawSpot(); whenRead(show, false); return; }
+    if (!mapped) { sawSpot(); whenRead(show, false); return; }
     const raf = requestAnimationFrame(() => { sawSpot(); show(); });
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sawSpot` is the host's setter under a new arrow each render; the drawer is read as it is now
-  }, [spot, site]);
+  }, [spot, site, mapped]);
   useEffect(() => () => { if (flashed.current) { clearTimeout(flashed.current.t); flashed.current.el.classList.remove('is-lit'); } }, []);
   const docLit = useRef<Element[]>([]);
   const quiet = useRef(false);   // the map lit from the brief: its own onLight is not the pointer's
@@ -673,7 +685,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     lastKeys.current = '';
     if (held.current) { if (!key) lightMap([held.current]); return; }
     litDoc(key ? board.told(key) : []);
-    if (!latest.current.site) board.light(key ? [key] : []);   // the canvas lights what the pointer is on itself (the flow map does)
+    if (!latest.current.mapped) board.light(key ? [key] : []);   // the canvas lights what the pointer is on itself (the flow map does)
   };
   /** A click on a piece: the brief opens on its first sentence, and both stay lit. */
   const onMapPick = (key: string) => {
@@ -681,7 +693,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (!els.length) return;   // nothing written about it yet
     held.current = key;
     litDoc(els);
-    if (!latest.current.site) {
+    if (!latest.current.mapped) {
       board.light([key]);
       // an app's: the drawer opens, then its own scroller brings the first sentence near its top (read again then: the brief may have been built again meanwhile).
       // The focus stays where it is: the person is on the canvas
@@ -845,13 +857,13 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (before !== undefined) void qc.invalidateQueries({ queryKey: keys.brief(slug) });
   }, [madeLooks, qc, slug]);
 
-  if (!p || !brief || (site && !data) || (!site && !stage)) {
+  if (!p || !brief || (mapped && !data) || (!mapped && !stage)) {
     return (
       <div className="k-briefpanel s-statepanel">
         <header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header>
         {/* the brief while it is read (BriefPanel: no skeletons, no spinner): a website's raw pieces, where its sentences will stand; an app's panel as it will be, the
             canvas's empty ground with nothing on it (a project not known yet too) */}
-        {read.error ? <PanelState thing="The brief" read={read} /> : site ? (
+        {read.error ? <PanelState thing="The brief" read={read} /> : mapped ? (
           <div className="k-briefpanel__body" role="status" aria-busy="true">
             <span className="k-sr">Loading the brief</span>
             <div className="s-brief-doc s-brief-loading" aria-hidden="true">
@@ -870,39 +882,40 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const state = view?.approvedAt
     ? <span className="k-briefpanel__meta">Version <span className="k-num">{view.version}</span> · approved</span>
     // (an app's says what its plan's steps say at their last, Ready to approve, beside its Approve and build; a website's has no steps: Ready to build)
-    : ready && <span className="s-brief-ready"><Icon name="check" size="sm" />{site ? 'Ready to build' : 'Ready to approve'}</span>;
+    : ready && <span className="s-brief-ready"><Icon name="check" size="sm" />{mapped ? 'Ready to build' : 'Ready to approve'}</span>;
 
   // the view follows what Studio writes into the brief while the brief can be seen: a website's always (beside its map), an app's while its drawer is open,
   // on a phone (on a desktop the film has the character, and nothing talks over it: not even "Writing the brief")
   const doc = (
     <BriefDoc
       key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ghost={ghostBrief} ask={iv.ask} edit={iv.edit} keep={iv.keep} asking={iv.asking} readOnly={readOnly(p)}
-      onWrote={(el) => { const l = latest.current; if (l.busy && (l.site || l.drawer) && !filmOwns()) void followWork(el, { run: `brief:${turn.current}`, key: 'sentence', say: 'Writing the brief', quiet: true }); }}
+      onWrote={(el) => { const l = latest.current; if (l.busy && (l.mapped || l.drawer) && !filmOwns()) void followWork(el, { run: `brief:${turn.current}`, key: 'sentence', say: 'Writing the brief', quiet: true }); }}
     />
   );
   return (
-    <div className="k-briefpanel s-brief-panel" data-tab={site ? tab : undefined}>
+    <div className="k-briefpanel s-brief-panel" data-tab={mapped ? tab : undefined}>
       <header className="k-briefpanel__head">
         <h2 className="k-sr">Brief</h2>
-        {site && (
+        {mapped && (
           <Seg label="Show" size="sm" className="s-brief-seg">
             <SegItem pressed={tab === 'brief'} live={writing && tab !== 'brief'} onClick={() => setTab('brief')}>Brief</SegItem>
             <SegItem pressed={tab === 'map'} live={hot && tab !== 'map'} onClick={() => setTab('map')}>Map</SegItem>
           </Seg>
         )}
         <div className="s-brief-state">
-          <Left n={view?.approvedAt || ready ? null : view?.left ?? null} />
+          {/* (a website read from its address counts its questions left; in plan mode the step line in the chat says where the interview is) */}
+          <Left n={view?.approvedAt || ready || !mapped ? null : view?.left ?? null} />
           {state}
         </div>
         <FollowSwitch />
         {/* an app's brief: the head's Brief button opens and closes its drawer (the live dot while Studio writes into it closed) */}
-        {!site && <BriefToggle ref={toggle} open={drawer} live={writing && !drawer} onToggle={() => setDrawer(!drawer)} />}
+        {!mapped && <BriefToggle ref={toggle} open={drawer} live={writing && !drawer} onToggle={() => setDrawer(!drawer)} />}
         {/* and, once the brief can be built, Approve and build beside it (the conversation only says the plan is ready) */}
-        {!site && <ApproveButton slug={slug} />}
+        {!mapped && <ApproveButton slug={slug} />}
       </header>
       <div className="s-panel-body">
       <StaleNotice thing="The brief" read={read} />
-      {site ? (
+      {mapped ? (
         <Split
           className="s-brief-split"
           opts={{
@@ -920,10 +933,10 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
         // an app's: the canvas is the whole panel and the brief a drawer over its outer edge, first in the order (Tab from the head's Brief button goes into it)
         <div className="s-brief-stage" data-drawer={drawer ? 'open' : undefined}>
           <BriefDrawer open={drawer} side={side} toggle={toggle} onClose={() => setDrawer(false)} onWidth={setDrawerW}><BriefDecided lines={iv.batch?.done?.decided ?? []} />{doc}</BriefDrawer>
-          <section className="s-brief-map" aria-label="How the app flows">
+          <section className="s-brief-map" aria-label={site ? 'How the site comes together' : 'How the app flows'}>
             {/* the film plays while Studio writes too (it is not held); with nothing drawn yet (a new project's first moment) its ground */}
             <BriefCanvas
-              ref={cv} stage={stage!} preview={preview} brief={(ghostBrief ?? brief) as Brief} open={asked} detail={detail} onLight={onMapLight} onPress={onMapPick}
+              ref={cv} stage={stage!} preview={preview} brief={(ghostBrief ?? brief) as Brief | SiteBrief} open={asked} detail={detail} onLight={onMapLight} onPress={onMapPick}
               onShow={(k, spark, words) => onShow(k, spark, words)}
               over={drawer && drawerW ? { px: drawerW, side } : undefined} reading={busy}
               empty={<div className="s-brief-ground" aria-hidden="true" />}

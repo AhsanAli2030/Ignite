@@ -38,7 +38,7 @@
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useViewport } from '@xyflow/react';
-import type { AskedQuestion, Brief } from 'studio-shared';
+import type { AskedQuestion, Brief, SiteBrief } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Canvas, type CameraAim } from '@/components/studio/theater/canvas';
@@ -47,6 +47,8 @@ import type { Detail } from '@/lib/studio/detail';
 import { FILM_SCENES, type FilmScene } from '@/lib/studio/brief/film';
 import { actsOf, blank, calm, filmless, ideaOnly, introOnly, notesOf, reshapes, sectionsOf, still, type Act, type Cue, type Mark, type Note, type Stage, type previewOf } from '@/lib/studio/brief/stage';
 import type { RegionKey } from '@/lib/studio/theater/types';
+import { isSiteScene, type SiteScene } from '@/lib/studio/theater/site-film-world';
+import { siteActsOf, siteBlank, siteCanvasPieces, siteFilmless, siteIdeaOnly, siteIntroOnly } from '@/lib/studio/brief/site-stage';
 import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import type { World } from '@/lib/studio/theater/world';
 import './brief-film.css';
@@ -72,7 +74,7 @@ type Props = {
   /** An answer being pointed at, drawn over it (`previewOf`), when it changes anything the canvas draws. */
   preview: ReturnType<typeof previewOf>;
   /** The Brief the notes are read from: the preview's while there is one. */
-  brief: Brief;
+  brief: Brief | SiteBrief;   // a website's, with a website's stage (`stage.site`)
   open: AskedQuestion | null;
   detail: Detail;
   onLight: (key: string | null) => void;
@@ -113,11 +115,20 @@ const ROOM = 320;
 const roomBeside = (w: number, cover: number) => w - Math.min(cover, w) - INSETS.left - INSETS.right >= ROOM;
 /** A turn's writes land in a burst: the change plays once the Brief has been still this long (a change to the app alone at once: `introOnly`). */
 const SETTLE_MS = 450;
+/*
+ * A website's stage (`stage.site`: its interview film, lib/studio/brief/site-stage.ts) plays its own acts; an app's the film's (lib/studio/brief/stage.ts). The
+ * director and the canvas ask these, whichever the stage is.
+ */
+const actsFor = (prev: Stage, next: Stage, look: { was: string | null; now: string | null }) => (next.site ? siteActsOf(prev, next) : actsOf(prev, next, look));
+const introOnlyFor = (prev: Stage, next: Stage) => (next.site ? siteIntroOnly(prev.site ?? next.site, next.site) : introOnly(prev, next));
+const filmlessFor = (s: Stage) => (s.site ? siteFilmless(s) : filmless(s));
+const blankFor = (s: Stage) => (s.site ? siteBlank(s.site) : blank(s));
+const ideaOnlyFor = (s: Stage) => (s.site ? siteIdeaOnly(s.site) : ideaOnly(s));
 /** How long the director waits before it plays the change from `prev` to `next`. */
-const settleFor = (prev: Stage, next: Stage) => (introOnly(prev, next) ? 0 : SETTLE_MS);
+const settleFor = (prev: Stage, next: Stage) => (introOnlyFor(prev, next) ? 0 : SETTLE_MS);
 /** How long an act waits for its world to be laid out at most (the camera's longest flight, and the layout). */
 const LAND_MS = 3500;
-const tokensOf = (s: Stage) => (s.brief?.look ? JSON.stringify(s.brief.look.tokens) : null);
+const tokensOf = (s: Stage) => (s.site ? s.site.feel.look?.key ?? null : s.brief?.look ? JSON.stringify(s.brief.look.tokens) : null);
 /** The key a node of the world is known by (canvas.tsx `keyOf`). */
 const keyOf = (n: World['nodes'][number]) => ('key' in n.data ? n.data.key : n.type === 'region' ? `region:${n.data.region}` : n.id);
 
@@ -128,10 +139,11 @@ const usePhone = () => useSyncExternalStore(onPhone, () => matchMedia(PHONE).mat
 
 /** The keys of an act's own section of the canvas, for the region its camera aims at (the film's scenes and the workflows, the data model, the site map, the look, the demo data). */
 const SECTION: Partial<Record<RegionKey, RegExp>> = {
+  sitepages: /^spage:/, visitors: /^(visitors|sform:)/, feel: /^feel/,
   intro: /^intro/, roles: /^role:/, workflows: /^(module|state|move|flow|flows|lane):/, data: /^(table|base)/, pages: /^(page|area):/, look: /^look/, demo: /^(counts|demo|person)/,
 };
 /** The kinds of piece the character shows a change on, the first first. */
-const SHOWN = ['intro', 'module:', 'role:', 'state:', 'table:', 'page:', 'move:', 'flow:', 'lane:', 'area:', 'look', 'counts', 'person:'];
+const SHOWN = ['intro', 'module:', 'role:', 'state:', 'table:', 'page:', 'move:', 'flow:', 'lane:', 'area:', 'look', 'counts', 'person:', 'spage:', 'visitors', 'sform:', 'feel'];
 /** What the character shows of an act with no cues: the first piece that arrived, changed or left in the act's own section (`keys`: the canvas's, as it landed), else the piece it aims at. */
 function showOf(aim: CameraAim, keys: string[]): string | null {
   const region = regionOf(aim), re = region && region !== 'storyboard' ? SECTION[region] : undefined, own = re ? keys.filter((k) => re.test(k)) : [];
@@ -203,7 +215,7 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
   const [rest, setRest] = useState<CameraAim | undefined>(undefined);
   const [reveal, setReveal] = useState<Record<string, number>>({});
   const [playing, setPlaying] = useState(false);
-  const [scene, setScene] = useState<FilmScene | null>(null);
+  const [scene, setScene] = useState<FilmScene | SiteScene | null>(null);
   const [again, setAgain] = useState(0);
   const played = useRef(opts.from ?? target);
   const playedLook = useRef(tokensOf(target));
@@ -245,7 +257,7 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
     const look = tokensOf(next);
     // (the camera has moved on from the app's scene: a change to it is drawn in place, `calm`)
     const away = !!aimed.current && regionOf(aimed.current) !== 'intro';
-    const acts = calm(actsOf(prev, next, { was: playedLook.current, now: look }), { away, working: latest.current.working });
+    const acts = calm(actsFor(prev, next, { was: playedLook.current, now: look }), { away, working: latest.current.working });
     played.current = next;
     if (look) playedLook.current = look;
     if (!acts.length) { give(next); setPlaying(false); return; }   // (a replay with nothing to play is over)
@@ -310,7 +322,7 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
   const adopt = useCallback((): boolean => {
     const { target: next } = latest.current;
     if (busy.current || next === played.current) return false;
-    const acts = actsOf(played.current, next, { was: playedLook.current, now: tokensOf(next) });
+    const acts = actsFor(played.current, next, { was: playedLook.current, now: tokensOf(next) });
     if (acts.length) setRest(acts[0].aim);   // (at rest the canvas frames where it changed, as after a change it played)
     played.current = next;
     const look = tokensOf(next);
@@ -347,7 +359,7 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
     landed.current = null;
     aimed.current = null;
     card.current = null;
-    const from = filmless(latest.current.target);
+    const from = filmlessFor(latest.current.target);
     played.current = from;
     give(from);
     setReveal({});
@@ -372,18 +384,24 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
 export const aimWords =(a: CameraAim) => (a === 'fit' ? 'fit' : 'key' in a ? a.key : a.focus ? `${a.region}:${a.focus}` : `region:${a.region}`);
 /** The regions as the buttons at the canvas's foot name them: the film's scenes, then what the Build view's world has besides. */
 const REGIONS: [RegionKey, string][] = [['intro', 'App'], ['roles', 'Roles'], ['workflows', 'Modules'], ['data', 'Data model'], ['pages', 'Site map'], ['look', 'Look'], ['demo', 'Demo data']];
-const isFilm = (k: string): k is FilmScene => (FILM_SCENES as readonly string[]).includes(k);
+/** A website's film's scenes, as the foot names them. */
+const SITE_REGIONS: [RegionKey, string][] = [['intro', 'Site'], ['sitepages', 'Pages'], ['visitors', 'Visitors'], ['feel', 'Feel']];
+const isFilm = (k: string): k is FilmScene | SiteScene => (FILM_SCENES as readonly string[]).includes(k) || isSiteScene(k);
 /** The region an aim is in (the whole world: `storyboard`). */
 function regionOf(a: CameraAim): RegionKey | 'storyboard' | null {
   if (a === 'fit') return null;
   if (!('key' in a)) return a.region;
   const kind = a.key.split(':')[0];
+  // (a website's film: its page cards, what visitors do and its forms, how it feels)
+  if (kind === 'spage') return 'sitepages';
+  if (kind === 'visitors' || kind === 'sform') return 'visitors';
+  if (kind === 'feel') return 'feel';
   return kind === 'intro' ? 'intro' : kind === 'role' ? 'roles'
     : kind === 'module' || kind === 'flow' || kind === 'state' || kind === 'move' || kind === 'flows' || kind === 'lane' ? 'workflows' : kind === 'table' || kind === 'rel' || kind === 'base' ? 'data'
     : kind === 'page' || kind === 'area' ? 'pages' : kind === 'look' ? 'look' : kind === 'counts' || kind === 'demo' || kind === 'person' ? 'demo' : null;
 }
 /** The film's scene an aim is on (none for the rest of the world). */
-const sceneOf = (a: CameraAim): FilmScene | null => { const r = regionOf(a); return r && isFilm(r) ? r : null; };
+const sceneOf = (a: CameraAim): FilmScene | SiteScene | null => { const r = regionOf(a); return r && isFilm(r) ? r : null; };
 /** The piece an element is part of (a note: the piece it is about). */
 const pointedAt = (t: Element) => t.closest<HTMLElement>('[data-note]')?.dataset.of ?? t.closest('[data-key]')?.getAttribute('data-key') ?? null;
 
@@ -415,7 +433,7 @@ function marksCss(marks: [string, keyof typeof LOOK][]): string {
 }
 
 /** The open questions' notes on their pieces: a pin far off, its words close up; the one being asked brighter. Several on one piece are one note that counts them. */
-function Notes({ world, brief, open, box, onNear }: { world: World; brief: Brief; open: AskedQuestion | null; box: React.RefObject<HTMLDivElement | null>; onNear: (near: boolean) => void }) {
+function Notes({ world, brief, open, box, onNear }: { world: World; brief: Brief | SiteBrief; open: AskedQuestion | null; box: React.RefObject<HTMLDivElement | null>; onNear: (near: boolean) => void }) {
   const { zoom } = useViewport();
   // the marks keep their size on screen too (`px`)
   useEffect(() => { box.current?.style.setProperty('--cv-z', String(zoom || 1)); }, [zoom, box]);
@@ -424,7 +442,8 @@ function Notes({ world, brief, open, box, onNear }: { world: World; brief: Brief
   const at = useMemo(() => new Map(world.nodes.map((n) => [keyOf(n), n])), [world]);
   const groups = useMemo(() => {
     const by = new Map<string, Note[]>();
-    for (const n of notesOf(brief, open, (k) => at.has(k))) by.set(n.key, [...(by.get(n.key) ?? []), n]);
+    // (an app's open questions only: a website's film has no notes)
+    if ('app' in brief) for (const n of notesOf(brief, open, (k) => at.has(k))) by.set(n.key, [...(by.get(n.key) ?? []), n]);
     return [...by.values()];
   }, [brief, open, at]);
   return (
@@ -467,7 +486,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   }, [cut]);
   const held = useRef(false);   // the person holds the camera (`taken`, below): the character does not go where it does not fly
   // a Brief that is only its idea (a new project): its app plays at once, from a canvas with nothing on it
-  const [from] = useState(() => (ideaOnly(real) ? filmless(real) : undefined));
+  const [from] = useState(() => (ideaOnlyFor(real) ? filmlessFor(real) : undefined));
   const director = useDirector(real, detail, reduced, !!preview, { onShow: (k, spark, words) => { if (spark || !k || !held.current) onShow?.(k, spark, words); }, from, working: reading, wide: true });
   const { shown, aim, rest, reveal, playing, scene, adopt, onApply } = director;
   useEffect(() => {
@@ -481,7 +500,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   const box = useRef<HTMLDivElement>(null);
   // the canvas is drawn while the stage draws anything (or a preview does), and through the render a replay starts from nothing in (it is playing then): the
   // world, the foot and the button pressed stay where they are
-  const bare = blank(shown), shape = !bare || !!preview || playing;
+  const bare = blankFor(shown), shape = !bare || !!preview || playing;
   // (a phone's world: its scenes one under another)
   const input = useMemo(() => ({ ...(preview?.stage ?? shown), narrow }), [preview, shown, narrow]);
   // what is drawn over an edge (the Brief drawer): how much of the canvas it covers, and, while a frame worth reading is left beside it, the frame the camera
@@ -514,6 +533,12 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   // (A replay's first render has nothing of the film yet: its scenes are the Brief's, never locked for a frame)
   const told = playing && bare ? real : input;
   const foot = useMemo(() => {
+    if (told.site) {
+      // a website's film: its four scenes, each locked until it is written
+      const x = siteCanvasPieces(told.site), keys = [...x.keys()];
+      const has: Partial<Record<RegionKey, boolean>> = { intro: x.has('intro') && !!told.site.intro.name, sitepages: keys.some((k) => k.startsWith('spage:')), visitors: x.has('visitors') || keys.some((k) => k.startsWith('sform:')), feel: x.has('feel') };
+      return SITE_REGIONS.map(([k, label]) => ({ k, label, written: !!has[k] }));
+    }
     const x = sectionsOf(told);
     const has: Partial<Record<RegionKey, boolean>> = {
       intro: !!x.intro, roles: x.roles.size > 0, workflows: x.modules.size > 0 || x.flows.size > 0 || x.lists.size > 0, data: x.tables.size > 0, pages: x.pages.size > 0,
@@ -522,7 +547,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
     return REGIONS.filter(([k]) => (isFilm(k) ? !told.regions || told.regions.includes(k) : has[k])).map(([k, label]) => ({ k, label, written: !!has[k] }));
   }, [told]);
   // pressed: the scene the camera is on; at rest, the one it rests on (else the first written, which the canvas frames)
-  const there = regionOf(camera === 'fit' ? rest ?? { region: foot.find((f) => f.written)?.k ?? 'workflows' } : camera);
+  const there = regionOf(camera === 'fit' ? rest ?? { region: foot.find((f) => f.written)?.k ?? (input.site ? 'intro' : 'workflows') } : camera);
   // the canvas takes the app's colours only where it draws a look made for the Brief (the Build view's world): the film stays in Studio's
   const live = useMemo(() => ({ accent: (!input.regions || input.regions.includes('look')) && !!input.brief?.look }), [input]);
   const [lit, setLit] = useState<string[]>([]);
@@ -575,7 +600,7 @@ export const BriefCanvas = forwardRef<BriefCanvasApi, Props>(function BriefCanva
   });
 
   // what plays, said (polite): kept on the page whatever is drawn (the ground before a new project's first act too), so each scene is told as it begins
-  const playingWords = scene ? REGIONS.find(([k]) => k === scene)?.[1] : null;
+  const playingWords = scene ? [...REGIONS, ...SITE_REGIONS].find(([k]) => k === scene)?.[1] : null;
   const said = <p className="k-sr" aria-live="polite">{playingWords ? `Playing: ${playingWords}` : ''}</p>;
   if (!shape) return <>{empty}{said}</>;
   return (

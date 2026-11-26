@@ -231,7 +231,7 @@ describe('the Claude API engine', () => {
       ]);
     });
 
-    test('a call that ends a run is said once, when it starts, before any of its input has come: the website’s question, the app’s round and its end', async () => {
+    test('a call that ends a run is said once, when it starts, before any of its input has come: the app’s question, the app’s round and its end', async () => {
       for (const tool of ['ask', 'ask_batch', 'finish']) {
         const lines: string[] = [];
         const { client } = stub([say(reply([{ tool, pieces: [() => lines.push('-- start'), '{"question":"Who?"', () => lines.push('-- more'), '}'] }], 'end_turn'))]);
@@ -340,13 +340,13 @@ describe('the Claude API engine', () => {
       expect(writingOf({ path: 'screens.-', value: { title: 'Today' } })).toEqual({ path: 'screens.-', name: 'Today' });
     });
 
-    test('the schema the model is sent still says value_json is a string: the app’s update_brief, and the website’s previews', async () => {
+    test('the schema the model is sent still says value_json is a string: the app’s update_brief, and the website’s', async () => {
       const tools = appTools({ brief: emptyBrief(), out: () => undefined, log: () => undefined });
-      const site = siteTools({ brief: emptySiteBrief(), transcript: [], out: () => undefined, log: () => undefined });
+      const site = siteTools({ brief: emptySiteBrief(), out: () => undefined, log: () => undefined });
       const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);
-      await runClaudeApi(run({ tools: [tools.updateBrief, site.previewAnswers] }), client);
+      await runClaudeApi(run({ tools: [tools.updateBrief, site.updateBrief] }), client);
       expect(sent[0].tools[0].input_schema.properties.patches.items.properties.value_json.type).toBe('string');
-      expect(sent[0].tools[1].input_schema.properties.effects.items.properties.patches.items.properties.value_json.type).toBe('string');
+      expect(sent[0].tools[1].input_schema.properties.patches.items.properties.value_json.type).toBe('string');
     });
 
     test('the Claude Code engine’s names for the tools are read the same, and a patch with no path is not said', () => {
@@ -443,20 +443,25 @@ describe('the Claude API engine', () => {
 });
 
 describe('the interviewers’ tools on the Claude API', () => {
-  const site = () => siteTools({ brief: emptySiteBrief(), transcript: [], out: () => undefined, log: () => undefined });
+  /** A website Brief the interviewer has understood: its name and its one-liner in Studio's words are written, so a round may be asked. */
+  const understood = () => { const b = emptySiteBrief(); return { ...b, site: { ...b.site, name: 'Marrow & Grain', oneLiner: 'A neighbourhood bakery that sells bread on the day it bakes it.' } }; };
+  /** A question of a website's round as ask_batch takes it, with Studio's pick. */
+  const SITE_ROUND_Q = { id: 'pages', header: 'Pages', question: 'Which pages do people need?', dimension: 'pages', control: { kind: 'choice' }, suggestions: [{ label: 'About and Contact' }, { label: 'Menu, About and Contact', detail: 'A page for what you bake' }], pick: 0 };
 
-  test('the website interviewer’s three tools go out as tool definitions, each with an object schema', async () => {
-    const tools = site();
+  test('the website interviewer’s three tools go out as tool definitions, each with an object schema; a question of the round needs only its words and its dimension, as the app’s', async () => {
+    const tools = siteTools({ brief: emptySiteBrief(), out: () => undefined, log: () => undefined });
     const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);
-    await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers] }), client);
-    expect(sent[0].tools.map((t: { name: string }) => t.name)).toEqual(['update_brief', 'ask', 'preview_answers']);
+    await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish] }), client);
+    expect(sent[0].tools.map((t: { name: string }) => t.name)).toEqual(['update_brief', 'ask_batch', 'finish']);
     for (const t of sent[0].tools) expect(t.input_schema.type).toBe('object');
-    const ask = sent[0].tools[1].input_schema;
-    expect(ask.required).toEqual(['question', 'dimension']);   // a number has no answers to send, so `suggestions` may be left out; nothing else is needed
-    expect(ask.properties.dimension.enum.length).toBeGreaterThan(3);
-    expect(JSON.stringify(ask.properties.lead)).toContain('"array"');   // an array, or null
-    expect(JSON.stringify(ask.properties.focus)).toContain('"null"');   // what may be left out may be null: a reply that sends one is not refused whole
-    expect(Object.keys(ask.properties)).toEqual(expect.arrayContaining(['control', 'focus']));   // the control is in the schema, loose, and never required
+    const batch = sent[0].tools[1].input_schema;
+    expect(batch.required).toEqual(['questions']);
+    const question = batch.properties.questions.items;
+    expect(question.required).toEqual(['question', 'dimension']);   // the rest is the handler's to check, in its own words
+    expect(question.properties.dimension.enum.length).toBeGreaterThan(3);
+    expect(Object.keys(question.properties)).toEqual(expect.arrayContaining(['id', 'header', 'lead', 'about', 'control', 'suggestions', 'pick']));
+    for (const k of ['id', 'header', 'lead', 'about', 'pick']) expect(JSON.stringify(question.properties[k]), k).toContain('"null"');   // what may be left out may be null: a reply that sends one is not refused whole
+    expect(sent[0].tools[2].input_schema.required).toEqual(['summary']);
   });
 
   test('the app interviewer’s three tools go out as tool definitions, each with an object schema; a question of the round needs only its words and its dimension, and its control is loose', async () => {
@@ -520,45 +525,45 @@ describe('the interviewers’ tools on the Claude API', () => {
     ] }]);
   });
 
-  test('the website interviewer: a question with a multi and its focus, then a preview of every answer, ends the turn with both printed', async () => {
+  test('the website interviewer: a round with a multi is shown with Studio’s own typed email tab after it, prefilled with the account’s email, and ends the run', async () => {
     const events: Record<string, unknown>[] = [];
-    const tools = siteTools({ brief: emptySiteBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
-    const append = (n: number) => ({ path: 'content.faqs.-', value_json: JSON.stringify({ q: `Question ${n}?`, a: 'An answer.' }) });
-    const asking = { question: 'Which of these do you want?', dimension: 'pages', suggestions: [{ label: 'Late jobs' }, { label: 'New bookings' }, { label: 'No shows' }], control: { kind: 'multi', on: [2, 0] }, focus: 'these' };
-    const { client } = stub([say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [0, 1, 2].map((suggestion) => ({ suggestion, patches: [append(suggestion)] })) } }], 'tool_use'))]);
-    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+    const tools = siteTools({ brief: understood(), description: 'A bakery', accountEmail: 'owner@bakery.test', out: (e) => { events.push(e); }, log: () => undefined });
+    const multi = { id: 'wanted', header: 'Wanted', question: 'Which of these do you want?', dimension: 'content', suggestions: [{ label: 'Late jobs' }, { label: 'New bookings' }, { label: 'No shows' }], control: { kind: 'multi', on: [2, 0] } };
+    const { client } = stub([say(reply([{ tool: 'ask_batch', input: { recap: 'A bakery.', questions: [SITE_ROUND_Q, multi] } }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish], done: () => tools.ended !== null }), client);
     expect(res).toMatchObject({ ok: true, turns: 1 });
-    expect(events.map((e) => e.type)).toEqual(['ask', 'effects']);
-    expect(events[0]).toMatchObject({ suggestions: ['Late jobs', 'New bookings', 'No shows'], control: { kind: 'multi', on: [0, 2] }, focus: 'these' });
-    expect((events[1].effects as unknown[][]).map((set) => set?.length)).toEqual([1, 1, 1]);
+    expect(events.map((e) => e.type)).toEqual(['questions']);
+    const round = events[0].questions as { id: string; control: unknown; input?: { kind: string; value?: string } }[];
+    expect(round.map((q) => q.id)).toEqual(['pages', 'wanted', 'needEmail']);
+    expect(round[1].control).toMatchObject({ kind: 'multi', on: [0, 2] });
+    expect(round[2]).toMatchObject({ control: { kind: 'words' }, input: { kind: 'email', value: 'owner@bakery.test' } });   // Studio asks the fact, never the model
+    expect(tools.ended).toBe('asked');
   });
 
   test('the website interviewer: a control of the wrong shape passes the tool’s schema, is sent back once with its rule, and the same question again goes out with the control repaired', async () => {
     const events: Record<string, unknown>[] = [];
-    const tools = siteTools({ brief: emptySiteBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
-    const asking = { question: 'Who may cancel a booking?', dimension: 'pages', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }], control: { kind: 'dial', at: 'high' } };
-    const { sent, client } = stub([
-      say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
-      say(reply([{ tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
-    ]);
-    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+    const tools = siteTools({ brief: understood(), description: 'A bakery', out: (e) => { events.push(e); }, log: () => undefined });
+    const bad = { questions: [{ ...SITE_ROUND_Q, control: { kind: 'dial', at: 'high' } }] };
+    const { sent, client } = stub([say(reply([{ tool: 'ask_batch', input: bad }], 'tool_use')), say(reply([{ tool: 'ask_batch', input: { questions: [SITE_ROUND_Q] } }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish], done: () => tools.ended !== null }), client);
     expect(res).toMatchObject({ ok: true, turns: 2 });   // the schema did not refuse the reply: the handler answered the call
-    const answers = sent[1].messages.at(-1).content;
-    expect(answers[0]).toMatchObject({ tool_use_id: 'toolu_1', is_error: true });
-    expect(answers[0].content).toContain('The control\'s kind is one of choice, confirm, multi, scale, number, words.');
-    expect(answers[0].content).not.toContain('failed its input check');
-    expect(events.filter((e) => e.type === 'ask')).toEqual([expect.objectContaining({ suggestions: ['Only staff', 'The guest too'] })]);
-    expect(events.find((e) => e.type === 'ask')).toMatchObject({ control: { kind: 'choice' } });   // its kind was no kind: with two answers it is a choice
+    const answer = sent[1].messages.at(-1).content[0];
+    expect(answer).toMatchObject({ tool_use_id: 'toolu_1', is_error: true });
+    expect(answer.content).toContain('its `control` is an object whose `kind` is one of choice, confirm, multi, scale, number.');
+    expect(answer.content).not.toContain('failed its input check');
+    expect(events.map((e) => e.type)).toEqual(['retract', 'questions']);
+    expect((events[1].questions as { control: unknown }[])[0]).toMatchObject({ control: { kind: 'choice' } });
   });
 
-  test('the website interviewer: a number question with no `suggestions` and a null `focus`, `lead`, `label` and `about` is not refused whole: it goes out in one turn', async () => {
+  test('the website interviewer: a number question with no `suggestions` and a null `lead`, `about` and `pick` is not refused whole: it goes out in one turn', async () => {
     const events: Record<string, unknown>[] = [];
-    const tools = siteTools({ brief: emptySiteBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
-    const asking = { lead: null, question: 'How long is a visit?', dimension: 'pages', label: null, about: null, focus: null, control: { kind: 'number', min: 15, max: 90, step: 5, value: 45, unit: 'minutes' } };
-    const { client } = stub([say(reply([{ tool: 'ask', input: asking }], 'tool_use'))]);
-    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+    const tools = siteTools({ brief: understood(), description: 'A bakery', out: (e) => { events.push(e); }, log: () => undefined });
+    const loose = { recap: null, questions: [{ id: 'howMany', lead: null, question: 'How many pages?', header: 'Pages', dimension: 'pages', about: null, pick: null, control: { kind: 'number', min: 3, max: 12, step: 1, value: 5, unit: 'pages' } }] };
+    const { client } = stub([say(reply([{ tool: 'ask_batch', input: loose }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.askBatch, tools.finish], done: () => tools.ended !== null }), client);
     expect(res).toMatchObject({ ok: true, turns: 1 });   // refused whole, it would have been a second turn
-    expect(events).toEqual([{ type: 'ask', question: 'How long is a visit?', lead: [], dimension: asking.dimension, suggestions: [], details: [], label: '', about: '', control: expect.objectContaining({ kind: 'number' }) }]);
+    const round = events.find((e) => e.type === 'questions')!.questions as { suggestions: unknown[]; lead: string; control: unknown }[];
+    expect(round[0]).toMatchObject({ suggestions: [], lead: '', control: expect.objectContaining({ kind: 'number', value: 5 }) });
   });
 });
 

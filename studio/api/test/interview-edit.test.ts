@@ -4,7 +4,7 @@ import { briefSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
 import { asked, events, install, msg, reset, rule, run, world } from './interview-harness';
 
 /**
- * An edit the person wrote into the brief (`InterviewService.edit`, and the website's): it runs the interviewer in `--mode edit`,
+ * An edit the person wrote into the brief (`InterviewService.edit`, for an app and for a website alike): it runs the interviewer in `--mode edit`,
  * relays its patches, saves them through writeBrief and ends with `edit.done`. It is not an answer: no message is made. A change an
  * app's person asked for in the chat once its interview was done is the same edit with Studio's reply kept after it (`{ reply: true }`).
  * On plain inputs (see interview-harness.ts).
@@ -188,7 +188,7 @@ describe('InterviewService.edit', () => {
   });
 });
 
-describe('SiteInterviewService.edit', () => {
+describe('InterviewService.edit for a website', () => {
   const brief = () => ({ ...emptySiteBrief(), openQuestions: ['Who pays?', 'When?'] });
 
   test('the same: edit mode, a set and a removal saved, no message, edit.done', async () => {
@@ -197,12 +197,21 @@ describe('SiteInterviewService.edit', () => {
     const { got, emit } = events();
     await w.svc().edit(w.project, 'fade the sections up; take out who pays', emit);
     expect(run.started[0].args.slice(-2)).toEqual(['--mode', 'edit']);
-    expect(run.started[0].input).toMatchObject({ edit: 'fade the sections up; take out who pays', open: 'What must never happen?' });
+    expect(run.started[0].input).toMatchObject({ edit: 'fade the sections up; take out who pays', open: null });   // no question of one a turn waits for an edit to answer
     expect(got.map((e) => e.type)).toEqual(['brief.patch', 'brief.patch', 'edit.done']);
     const saved = w.brief.data as { motion: { ideas: string[] }; openQuestions: { text: string }[] };
     expect(saved.motion.ideas).toEqual(['Sections fade up']);
     expect(saved.openQuestions).toEqual([{ text: 'When?', label: '', about: '' }]);   // held as strings, found by their words, stored as objects
     expect(w.created).toEqual([]);
+  });
+
+  test('a change asked for in the chat gets Studio’s reply in a website’s plain lines (describeSitePatch), and the kit’s choice is not the interviewer’s to write', async () => {
+    const w = world('SITE', asked, brief());
+    run.lines = [{ type: 'brief.patch', path: 'site.name', value: 'Marrow & Grain' }, { type: 'brief.patch', path: 'kit.plain', value: true }];
+    await w.svc().edit(w.project, 'call it Marrow & Grain', events().emit, undefined, undefined, { reply: true });
+    expect(w.created).toHaveLength(1);
+    expect(w.created[0].text).toBe('Done.\nNamed it Marrow & Grain');
+    expect((w.brief.data as { kit: { plain: boolean } }).kit.plain).toBe(false);
   });
 
   test('a run that takes too long: the same edit words', async () => {

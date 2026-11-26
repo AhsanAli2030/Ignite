@@ -285,7 +285,7 @@ function BuilderGroup({ s }: { s?: Settings }) {
         </Row>
         <Row
           label="Use saved looks only" name="savedLooksOnly"
-          hint="On: every app wears the saved look that matches it best. Off: a saved look is used when it matches 7/10 or more, else Studio designs a new one."
+          hint="On: every app and website wears the saved look that matches it best (a new one only when none can be used). Off: a saved look is used when it matches 7/10 or more, else Studio designs a new one."
         >
           <button
             type="button" className="k-switch" role="switch" aria-checked={!!savedOnly} aria-label="Use saved looks only" disabled={!s}

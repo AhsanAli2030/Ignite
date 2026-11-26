@@ -253,7 +253,7 @@ function revealed(b: Board, x: Intro | null, t: number, drafted: ReadonlySet<str
  * The pages that have just turned ready on the board (the moment each did, by id): its tile lights up for a moment. Not the ones already ready when the board
  * was first seen (a reload, a build opened later), nor any in a replay's clock going back.
  */
-function useJustReady(tiles: BoardTile[], epoch: string, t: number): ReadonlyMap<string, number> {
+export function useJustReady(tiles: BoardTile[], epoch: string, t: number): ReadonlyMap<string, number> {
   const ready = tiles.filter((x) => x.phase === 'ready').map((x) => x.id);
   const sig = ready.join('|');
   const [seen, setSeen] = useState<{ epoch: string; sig: string; ready: ReadonlySet<string>; at: ReadonlyMap<string, number> } | null>(null);
@@ -270,7 +270,7 @@ function useJustReady(tiles: BoardTile[], epoch: string, t: number): ReadonlyMap
 }
 const EMPTY_AT: ReadonlyMap<string, number> = new Map();
 /** How long a tile that has just turned ready stays lit (ms). */
-const JUST_MS = 1400;
+export const JUST_MS = 1400;
 /** Pages coming Live together on the board: one after another, this far apart (ms). */
 const LIVE_STEP = 140;
 
@@ -376,7 +376,7 @@ const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'Ar
  * The board scrolls itself to keep the most of the crew in view (each with the room over its tile where it stands), never for less than it shows now; the
  * newest page drafted while the site map is written. Not while the person's hand is on it (a wheel, a touch, a drag of its bar, a key): it waits 8 s.
  */
-function useBusyInView(board: React.RefObject<HTMLDivElement | null>, keys: () => string[], room: number, reduced: boolean, over: boolean) {
+export function useBusyInView(board: React.RefObject<HTMLDivElement | null>, keys: () => string[], room: number, reduced: boolean, over: boolean) {
   const keysRef = useRef(keys);
   useLayoutEffect(() => { keysRef.current = keys; });
   useEffect(() => {
@@ -504,7 +504,7 @@ function useStudioCharacter({ cinder, th, perch, outcome, watched, failed, showi
 /* ---------- drawing ---------- */
 
 /** A ring of how much is done (0 to 1), its arc drawn round as it fills. */
-function Ring({ value, size = 30, stroke = 3, tone }: { value: number; size?: number; stroke?: number; tone?: 'ok' | 'work' }) {
+export function Ring({ value, size = 30, stroke = 3, tone }: { value: number; size?: number; stroke?: number; tone?: 'ok' | 'work' }) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   return (
     <svg className="s-ps-ring" data-tone={tone} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
@@ -890,7 +890,7 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
 const WINDOW_HEAD: Record<WindowShows, string> = { none: 'Your app', starting: 'Your app, starting', asleep: 'Your app, asleep', live: 'Your app, live' };
 
 /** The board before there is a page to show: the areas to come, drawn faintly, while the site map is planned. */
-function Waiting() {
+export function Waiting() {
   return (
     <div className="s-ps-waiting" aria-hidden="true">
       {[5, 4, 6].map((n, a) => (

@@ -5,6 +5,7 @@ import { ProjectsService } from '../src/studio/projects.service';
 import { SiteService } from '../src/studio/site/site.service';
 import { SITE_DEPTH_QUESTIONS, batchQuestionSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
+import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
 
 /**
  * The brief view's `left`: the questions a website's interview has left (studio-shared `questionsLeft`), measured against the answers the
@@ -226,9 +227,16 @@ describe('a project’s briefApproved and status', () => {
     expect((await done.projects.view(project('APP') as never, { jobs: [], brief: row(BRIEFS.harbour) as never, costUsd: 0 })).interviewError).toBeNull();
   });
 
-  test('a website’s interview is not an app’s: no interview state, and its messages are not read for one', async () => {
-    const v = await viewOf([row(emptySiteBrief())], [], [], new InterviewRuns(), 'SITE');
-    expect([v.interview, v.interviewError]).toEqual([null, null]);
-    expect(v.asked).toEqual([]);
+  test('a website from the interview has its interview read like an app’s (stalled, then done) and opens its brief once the site can be built; one read from its address has none', async () => {
+    const marrow = SITES.find((f) => f.slug === 'marrowgrain')!.brief;
+    expect((await viewOf([row(marrow)], [], [{ role: 'PERSON' }], new InterviewRuns(), 'SITE')).interview).toBe('stalled');
+    const done = await viewOf([row(marrow)], [], undefined, new InterviewRuns(), 'SITE');
+    expect([done.interview, done.briefReady]).toEqual(['done', true]);
+    expect(done.asked).toHaveLength(1);   // its messages are read for the state
+    const thin = await viewOf([row(emptySiteBrief())], [], undefined, new InterviewRuns(), 'SITE');
+    expect([thin.interview, thin.briefReady]).toEqual(['done', false]);   // a site that can't be built yet stays closed, whatever the interview says
+    const fromUrl = await viewOf([row({ ...emptySiteBrief(), source: { url: 'https://bakery.test', request: '' } })], [], undefined, new InterviewRuns(), 'SITE');
+    expect([fromUrl.interview, fromUrl.interviewError]).toEqual([null, null]);
+    expect(fromUrl.asked).toEqual([]);
   });
 });

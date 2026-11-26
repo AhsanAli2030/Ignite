@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * An app's Approve and build, in the canvas head beside the Brief button (the conversation keeps to one line that the plan is ready). Shown once the brief can
+ * An app's Approve and build (and a website's from the interview), in the canvas head beside the Brief button (the conversation keeps to one line that the plan is ready). Shown once the brief can
  * be built (`p.briefReady`, while it is drafted); held (`batch-host.ts` `approveHold`: dimmed, in the tab order, its tooltip saying why, ⌘↵ too) while a round
  * waits for its answers, Studio writes, a change asked for is being made, or a new look is being made: the server would refuse it then. Pressed (or ⌘↵ from
  * anywhere on the page) it approves the brief and the build takes the screen (`enterBuild`: the Build view at once, the conversation sliding away as the canvas
@@ -16,7 +16,7 @@ import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { useInterview } from '@/components/studio/thread/interview';
-import { approveHold } from '@/components/studio/thread/batch-host';
+import { approveHold, planMode } from '@/components/studio/thread/batch-host';
 import { useApproveBrief, useJobs } from '@/lib/studio/api';
 import { lookAgainOf } from '@/lib/studio/brief-prep';
 import { approveFailed } from '@/lib/studio/failure';
@@ -31,7 +31,8 @@ export function ApproveButton({ slug }: { slug: string }) {
   const { data: jobs } = useJobs(slug, !!p?.briefReady);
   const busy = approve.isPending || approve.isSuccess;
   // (approved, it says so until the Build view takes its place: the project is seeded as approved a moment before the view changes)
-  const shown = !!p && p.kind === 'APP' && (busy || (p.status === 'DRAFTING' && p.briefReady && !p.briefApproved));
+  // an app's, and a website's from the interview (plan mode, since 2026-11-26: its Approve starts the one run, the plan and the build at once)
+  const shown = !!p && planMode(p) && (busy || (p.status === 'DRAFTING' && p.briefReady && !p.briefApproved));
   const held = approveHold(batch, lookAgainOf(jobs));
   // the plan became ready while the person is here: the button arrives (`data-arrive`, brief-view.css: it grows in, its neighbours making room, then a soft
   // ring goes out from it once). A page that opens with it there shows it at once

@@ -159,6 +159,11 @@ export const sitePreparedSchema = z.object({
   look: siteLookSchema,
   family: z.object({ name: z.string().default(''), idea: z.string().default('') }),
   library: z.object({ id: z.string(), name: z.string(), score: z.number() }).optional(),
+  /**
+   * Settings asked for saved looks only when it was made ("Use saved looks only"): with a `library` it is the best saved design; without one,
+   * no saved design could be used for this site, so Studio designed a new one (and says so).
+   */
+  savedOnly: z.boolean().optional(),
   /** The film's look and the depth world (plan.ts cinemaLookSchema / depthWorldSchema), when the site has them. */
   world: z.object({ cinema: z.unknown().optional(), depth: z.unknown().optional() }).optional(),
 });

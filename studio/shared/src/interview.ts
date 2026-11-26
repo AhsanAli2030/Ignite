@@ -1,4 +1,9 @@
 /**
+ * The interview, in plan mode, for an app and (since 2026-11-26, docs/superpowers/specs/2026-11-26-websites-plan-mode-and-film-design.md)
+ * for a website from the interview, with the same forms, rounds and caps. A website's round may also hold Studio's own typed
+ * questions (the facts a site needs: the forms' email, an address, opening hours; site/needs.ts `neededBatch`): a text box
+ * instead of answers (`input`), its control `words`.
+ *
  * The App interview, in plan mode (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md): ask first, then plan,
  * the way Claude Code does before it writes a plan. Studio reads the person's description once, says back what it understood and
  * writes only that understanding (the app's name, what it is, who it is for, the modules and the people the description makes
@@ -31,8 +36,8 @@ const DIMENSION_KEYS = [...new Set([...DIMENSIONS.map((d) => d.key), ...SITE_DIM
  */
 export const MAX_ROUNDS = 2;
 export const MAX_QUESTIONS = 4;
-/** A website's interview: one form of what its description leaves open, and one more only if the answers open something. */
-export const SITE_MAX_ROUNDS = 2;
+/** A website's interview asks the same rounds as an app's (it is the same plan mode since 2026-11-26). */
+export const SITE_MAX_ROUNDS = MAX_ROUNDS;
 
 /* A website's typed facts and options (site/needs.ts): its own questions, not the app's round (`batchQuestionSchema`, below). */
 
@@ -129,12 +134,23 @@ export const batchQuestionSchema = z.object({
   control: z.preprocess((x) => looseControl(parseControl(x).value), z.unknown()),
   suggestions: z.array(batchSuggestionSchema).max(BATCH_LIMITS.optionsMax).default([]),
   pick: z.number().int().min(0).nullable().default(null),
+  /**
+   * A typed answer (a website's facts, asked by Studio itself: site/needs.ts `neededBatch`): the tab is a text box of this kind,
+   * prefilled with `value` (Studio's pick: the account's email), with no answers to pick from; its control is `words`.
+   */
+  input: interviewInputSchema.optional(),
 }).superRefine((q, ctx) => {
   // the round's own rules first (no "Decide for me", its kinds, its counts of answers), then the control's (ask-control.ts),
   // then Studio's pick
   const labels = labelsOf(q);
   if (labels.some(isDecide)) {
     ctx.addIssue({ code: 'custom', path: ['suggestions'], message: 'The card has its own Let Studio decide: leave "Decide for me" out of the answers' });
+    return;
+  }
+  // a typed fact is a text box: its control is words, with no answers to pick from
+  if (q.input) {
+    const k = (q.control as { kind?: unknown } | null)?.kind;
+    if (k !== 'words' || labels.length) ctx.addIssue({ code: 'custom', path: ['control'], message: 'A typed question (input) is {"kind":"words"} with no answers to pick from' });
     return;
   }
   const kind = (q.control as { kind?: unknown } | null)?.kind;
@@ -157,9 +173,12 @@ export const batchQuestionSchema = z.object({
   }
 }).transform((q) => {
   // a question that broke a rule above never gets here (the parse stops at its issues), so its control reads
-  const control = readAskControl(q.control, labelsOf(q)) as AskControl;
+  const control: AskControl = q.input ? { kind: 'words' } : readAskControl(q.control, labelsOf(q)) as AskControl;
   return { ...q, control, pick: control.kind === 'choice' || control.kind === 'confirm' ? q.pick : null };
 });
+
+/** What a typed question left blank keeps when Studio has nothing to prefill (an address, opening hours): the site goes without it for now. */
+export const TYPED_BLANK = 'Leave it for now';
 
 /**
  * The person's answer to one question: the labels they picked (`selected`), the number they set (`value`, on a number), and
@@ -258,6 +277,8 @@ export function roundsOf(messages: (FormMessage & { id?: string })[]): Interview
 
 /** Studio's own pick for a question, in words: what a blank answer keeps ("Ask them to rebook", "The patient, The physio", "45 minutes"). */
 export function studioPick(q: BatchQuestion): string {
+  // a typed fact: what Studio prefilled (the account's email), else nothing for now
+  if (q.input) return q.input.value?.trim() || TYPED_BLANK;
   const labels = labelsOf(q);
   const c = q.control;
   switch (c.kind) {
@@ -294,6 +315,8 @@ export function answersText(questions: BatchQuestion[], answers: BatchAnswer[], 
   const lines = batch > 1 ? ['Follow-up:'] : [];
   lines.push(...questions.map((q) => {
     const { words, studio } = answerWords(q, answers.find((x) => x.id === q.id));
+    // a typed fact left blank: what Studio prefilled, or nothing for now
+    if (q.input && studio) return `${q.header}: ${words === TYPED_BLANK ? 'left for now' : `${words} (as prefilled)`}`;
     return `${q.header}: ${studio ? (words ? `Studio’s pick (${words})` : 'Studio’s pick') : words}`;
   }));
   if (note.trim()) lines.push(`Also: ${note.trim()}`);

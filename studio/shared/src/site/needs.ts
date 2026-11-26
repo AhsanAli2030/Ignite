@@ -2,10 +2,11 @@
  * The facts a website can't work without and Studio may not invent (websites design §16): where visitors' messages go,
  * the address of a place people visit, and a venue's opening hours. The interview asks them in its form, as typed
  * answers (`input`), instead of leaving them for the person to find on the Brief; code writes the answers into the
- * Brief (`applyNeeded`), never a model. A blank answer leaves the fact out, and the site goes without it (the forms send
- * to the account's email, set at Approve).
+ * Brief (`applyNeeded`), never a model. In the plan-mode interview (2026-11-26) they are typed tabs of the round Studio asks
+ * (`neededBatch`): a blank email keeps what Studio prefilled (the account's email); a blank address or opening hours leaves
+ * the fact out, and the site goes without it (the forms send to the account's email, set at Approve, whatever happens).
  */
-import type { InterviewAnswer, InterviewQuestion } from '../interview';
+import type { BatchQuestion, InterviewAnswer, InterviewQuestion } from '../interview';
 import type { BriefPatch } from '../patch';
 import type { SiteBrief } from './brief';
 
@@ -54,9 +55,26 @@ export function neededFacts(b: SiteBrief, opts: { accountEmail?: string } = {}):
   return out;
 }
 
-/** The Brief patches for the typed answers (empty, or not an email, changes nothing). */
-export function applyNeeded(b: SiteBrief, answers: InterviewAnswer[]): BriefPatch[] {
-  const typed = (id: string) => (answers.find((a) => a.id === id)?.other ?? '').trim();
+/**
+ * The facts still open as questions of a plan-mode round (shared/interview.ts `batchQuestionSchema`, typed): Studio's own, added
+ * to the round the interviewer asks (they count toward its four). Their control is `words` with an `input`; Studio's pick is what
+ * is prefilled (the account's email), else nothing for now. `asked`: the ids of facts an earlier round asked (never asked twice).
+ */
+export function neededBatch(b: SiteBrief, opts: { accountEmail?: string; asked?: Iterable<string> } = {}): BatchQuestion[] {
+  const asked = new Set(opts.asked ?? []);
+  return neededFacts(b, opts).filter((q) => !asked.has(q.id)).map((q) => ({
+    id: q.id, header: q.header, question: q.question, dimension: q.dimension, about: '',
+    lead: q.id === NEED_IDS.email ? 'Your site’s forms send their messages here.' : q.id === NEED_IDS.address ? 'It goes on the site’s map and in its footer.' : 'Visitors look for this before they come.',
+    control: { kind: 'words' as const }, suggestions: [], pick: null, input: q.input,
+  }));
+}
+
+/**
+ * The Brief patches for the typed answers (empty, or not an email, changes nothing). `questions`: the round's questions, when the
+ * answers are to a plan-mode round: a typed fact left blank then keeps Studio's pick, what was prefilled (the account's email).
+ */
+export function applyNeeded(b: SiteBrief, answers: Pick<InterviewAnswer, 'id' | 'other'>[], questions: Pick<BatchQuestion, 'id' | 'input'>[] = []): BriefPatch[] {
+  const typed = (id: string) => (answers.find((a) => a.id === id)?.other ?? '').trim() || (questions.find((q) => q.id === id)?.input?.value ?? '').trim();
   const patches: BriefPatch[] = [];
   const email = typed(NEED_IDS.email);
   if (isEmail(email)) {

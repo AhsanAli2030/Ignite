@@ -7,13 +7,12 @@ import { CurrentUser, type AuthUser } from '../common/decorators/current-user.de
 import { AssetsService, type AssetOwner } from './assets.service';
 import { interviewErrorEvent } from './interview-error';
 import { InterviewRuns, type Busy, type RunKind } from './interview-runs';
-import { InterviewService } from './interview.service';
+import { InterviewService, type Ended } from './interview.service';
 import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
 import { ProjectsService, assertWritable } from './projects.service';
-import { BRIEF_ASKING, BRIEF_READING, answersBodySchema, briefReady, readPick, type InterviewEvent, type InterviewState, type Target } from './shared';
-import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
+import { BRIEF_ASKING, BRIEF_READING, answersBodySchema, type InterviewEvent, type InterviewState, type Target } from './shared';
 import { SiteService } from './site/site.service';
 import { checkSiteUrl } from './site/source-url';
 import { SpecService } from './spec.service';
@@ -28,6 +27,9 @@ const BRIEF_APPROVED = 'The brief is approved: ask for changes to the plan or th
 const MOVED_ON = 'The interview moved on while that was sent. Reload the page.';
 
 /** /apis/v1/studio/projects — projects, the interview, briefs, builds, spec and preview of each. */
+/** A website question about one of these settles what its design is made from (`siteLookKey`: the look, the motion, the voice): its design waits for the answers. */
+const DESIGN_DIMENSIONS: ReadonlySet<string> = new Set(['look', 'motion', 'voice']);
+
 @Controller('studio/projects')
 export class ProjectsController {
   private readonly log = new Logger('Projects');
@@ -42,7 +44,6 @@ export class ProjectsController {
     private readonly preview: PreviewService,
     private readonly usage: UsageService,
     private readonly sites: SiteService,
-    private readonly siteInterview: SiteInterviewService,
     private readonly store: AssetsService,
     private readonly runs: InterviewRuns,
   ) {}
@@ -95,10 +96,13 @@ export class ProjectsController {
     return p;
   }
 
-  /** An app's own routes (its interview's round, Try again) answer only for an app: a website's interview asks one question a turn. */
-  private async app(user: AuthUser, slug: string) {
+  /**
+   * The interview's own routes (its round's answers, Try again) answer for an app and for a website from the interview (both in plan mode since 2026-11-26);
+   * a website read from its address has no interview.
+   */
+  private async planned(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
-    if (p.kind === 'SITE') throw new NotFoundException('This project isn’t an app');
+    if (p.kind === 'SITE' && (await this.projects.siteSource(p))) throw new NotFoundException('This website has no interview: it was read from its address');
     return p;
   }
 
@@ -132,7 +136,7 @@ export class ProjectsController {
       return this.projects.get(user, p.slug);
     }
     const run = this.runs.begin(p.id, 'opening');
-    void (kind === 'APP' ? this.readRun(p, run) : this.openInterview(p, run));
+    void this.readRun(p, run);
     return this.projects.get(user, p.slug);
   }
 
@@ -157,37 +161,16 @@ export class ProjectsController {
   /**
    * The look of a read's brief, asked for once: the moment the read saves the brief (a round is shown, or it is done), so the look and
    * the demo rows are made while the person reads the brief; else when the read is over. Only a brief that can be approved gets one
-   * (`briefOpen`): a round asked first leaves it unfinished, so its look waits for the read that writes the plan.
+   * (`briefOpen`): a round asked first leaves it unfinished, so its look waits for the read that writes the plan. A website's design starts
+   * earlier when it can: at its first round, when no question of the round touches what the design is made from (the look, the motion,
+   * the voice: `siteLookKey`), so it is made while the person answers and the plan is written.
    */
   private lookOnce(p: ProjectRow) {
     let asked = false;
     return {
-      onSaved: () => { asked = true; void this.lookAfter(p); },
+      onSaved: (ended: Ended) => { asked = true; void this.lookAfter(p, p.kind === 'SITE' && ended.kind === 'questions' && !ended.questions.some((q) => DESIGN_DIMENSIONS.has(q.dimension))); },
       after: () => { if (!asked) void this.lookAfter(p); },
     };
-  }
-
-  /** A website's opening question, with Claude, or its fixed one when Claude can't answer in time. Its events are kept in `run` for a page that arrives while it is written. */
-  private async openInterview(p: ProjectRow, run: ReturnType<InterviewRuns['begin']>) {
-    try {
-      if (this.interview.ready()) {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 90_000);
-        try {
-          await this.siteInterview.turn(p, run.emit, ctrl.signal);
-          return;
-        } catch {
-          /* fall back to the fixed first question */
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-      await this.projects.addMessage(p.id, { role: 'STUDIO', ...SITE_FIRST_QUESTION });
-    } catch (e) {
-      this.log.warn(`could not open the interview for ${p.slug}: ${(e as Error).message}`);
-    } finally {
-      run.end();
-    }
   }
 
   @Get(':slug')
@@ -207,9 +190,8 @@ export class ProjectsController {
 
   /**
    * Words the person sends to the interview, streamed as server-sent InterviewEvents. The page closing does not cancel the run: what it is
-   * for is still saved, and a page that comes back follows it. A website's are its answer to the open question, one turn (`pick`: the answer
-   * is a suggestion of the question it replies to, several of a multi's, or a number, read by `readPick`; see `applyPick`). An app's are
-   * taken by where its interview stands (`appMessage`). `target`: what an app's words point at (read by `readTarget`).
+   * for is still saved, and a page that comes back follows it. An app's and a website's (both in plan mode) are taken by where the interview
+   * stands (`appMessage`); a website read from its address takes them as changes. `target`: what the words point at (read by `readTarget`).
    */
   @Post(':slug/messages')
   async answer(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
@@ -218,17 +200,8 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write an answer first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
-    if (p.kind !== 'SITE') return this.appMessage(p, text.slice(0, 8000), readTarget(body?.target, this.warn), res);
-    const run = this.beginRun(p, 'turn');
-    try {
-      await this.projects.answer(p.id, text.slice(0, 8000));
-    } catch (e) {
-      run.end();
-      throw e;
-    }
-    await this.pipeRun(res, run, (emit) => this.siteInterview.turn(p, emit, undefined, readPick(body?.pick)));
-    void this.lookAfter(p);
     void req;
+    return this.appMessage(p, text.slice(0, 8000), readTarget(body?.target, this.warn), res);
   }
 
   /**
@@ -263,12 +236,17 @@ export class ProjectsController {
    * go), while Studio reads, and once the brief is approved. `thinking`: as `ProjectsService.interviewOf` takes it.
    */
   private async messageWay(p: ProjectRow, thinking?: boolean): Promise<'change' | 'read'> {
+    // a website read from its address has no interview: words sent to it are changes to its brief
+    if (p.kind === 'SITE' && (await this.projects.siteSource(p))) {
+      if ((await this.projects.latestBrief(p.id))?.approvedAt) throw new ConflictException(BRIEF_APPROVED);
+      return 'change';
+    }
     const state = await this.projects.interviewState(p, thinking);
     if (state === 'asking') throw new ConflictException(BRIEF_ASKING);
     if (state === 'reading' || state === 'working') throw this.busy(this.runs.live(p.id) ?? 'opening');
     const cur = await this.projects.latestBrief(p.id);
     if (cur?.approvedAt) throw new ConflictException(BRIEF_APPROVED);
-    return state === 'done' || (state === 'legacy' && !!cur && briefReady(this.projects.briefData(cur))) ? 'change' : 'read';
+    return state === 'done' || (state === 'legacy' && !!cur && this.projects.briefBuildable(p, cur)) ? 'change' : 'read';
   }
 
   /**
@@ -282,7 +260,7 @@ export class ProjectsController {
   @Post(':slug/answers')
   @HttpCode(200)
   async answers(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
-    const p = await this.app(user, slug);
+    const p = await this.planned(user, slug);
     assertWritable(p);
     const parsed = answersBodySchema.safeParse(body ?? {});
     if (!parsed.success) throw new HttpException('Those answers don’t fit the questions', HttpStatus.BAD_REQUEST);
@@ -311,7 +289,7 @@ export class ProjectsController {
   @Post(':slug/interview/retry')
   @HttpCode(200)
   async retryInterview(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
-    const p = await this.app(user, slug);
+    const p = await this.planned(user, slug);
     assertWritable(p);
     if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
     const waits = (s: InterviewState) => s === 'stalled' || s === 'legacy';
@@ -340,7 +318,7 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
-    await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit, undefined, readTarget(body?.target, this.warn)));
+    await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => this.interview.edit(p, text.slice(0, 8000), emit, undefined, readTarget(body?.target, this.warn)));
     void this.lookAfter(p);
   }
 
@@ -373,9 +351,10 @@ export class ProjectsController {
    * The look (an app's, with its demo data; a website's design) made in the background for the brief as it is now, once the brief is open for
    * review, so Approve finds it ready (a LOOK job; `jobs.prepareLook` makes nothing while the one made still fits). Approve makes it in any case.
    */
-  private async lookAfter(p: ProjectRow) {
+  private async lookAfter(p: ProjectRow, early = false) {
     try {
-      if (await this.projects.briefOpen(p)) await this.jobs.prepareLook(p);
+      // `early`: a website's first round left the design's inputs alone, so it is made now, before the plan is written (see `lookOnce`)
+      if (early ? await this.projects.briefDrafting(p) : await this.projects.briefOpen(p)) await this.jobs.prepareLook(p);
     } catch (e) {
       this.log.warn(`look for ${p.slug}: ${(e as Error).message}`);
     }
@@ -418,7 +397,8 @@ export class ProjectsController {
       run.end();
       throw e;
     }
-    void this.openInterview(p, run);
+    // the interview opens as a new one does: Studio reads what the person wrote and asks its first round (plan mode)
+    void this.readRun(p, run);
     return this.projects.get(user, slug);
   }
 
@@ -573,12 +553,12 @@ export class ProjectsController {
   async approve(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
-    if (p.kind !== 'SITE' && (await this.projects.interviewState(p)) === 'asking') throw new ConflictException(BRIEF_ASKING);
+    if ((await this.projects.interviewState(p)) === 'asking') throw new ConflictException(BRIEF_ASKING);
     const busy = this.runs.live(p.id);
     if (busy) throw new ConflictException(busy === 'approving' ? 'The brief is being approved.' : BRIEF_READING);
     const release = this.runs.hold(p.id);
     try {
-      if (p.kind !== 'SITE' && (await this.projects.interviewState(p, false)) === 'asking') throw new ConflictException(BRIEF_ASKING);
+      if ((await this.projects.interviewState(p, false)) === 'asking') throw new ConflictException(BRIEF_ASKING);
       return await this.jobs.approve(user, slug);
     } finally {
       release();

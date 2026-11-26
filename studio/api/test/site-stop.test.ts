@@ -14,6 +14,7 @@ const fake = (started: { ok: boolean; logTail: string }) => new SiteWorker(
   { startSite: async () => started, stop: async () => undefined } as never,
   { clearPending: () => undefined } as never,
   {} as never,
+  { lookEnv: async () => ({}) } as never,
 );
 const priv = (w: SiteWorker) => w as unknown as {
   stop: (r: SiteRun, why: string, kind?: string) => void;

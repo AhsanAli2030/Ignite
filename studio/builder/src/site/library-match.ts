@@ -2,7 +2,9 @@
  * Does a design that already exists suit this organisation? Code filters first (structure too close to the last sites,
  * what was already shown on this project, a picture policy the brief can't live with), a keyword shortlist of twelve,
  * then a strict judge (the judge model) rates each 0 to 10. At the bar the design is reused; below it the caller invents one.
- * Anything that goes wrong here returns "no match": a site always gets made.
+ * With "Use saved looks only" (Settings, `savedOnly`) the variety rules are lifted and the best-rated saved design is reused
+ * whatever its score: the caller invents one only when nothing could be rated. Anything that goes wrong here returns "no
+ * match": a site always gets made.
  */
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -46,7 +48,7 @@ export type MatchResult = {
 };
 
 /** What the code filters leave of the library for this brief. Exported for the dry-run command and the self-check. */
-export function eligible(slug: string, brief: SiteBrief, assets: SiteAsset[], opts: { old?: Direction | null; tried?: string[]; origin?: string; skipRecent?: boolean } = {}): { list: Candidate[]; skipped: { dir: string; problems: string[] }[] } {
+export function eligible(slug: string, brief: SiteBrief, assets: SiteAsset[], opts: { old?: Direction | null; tried?: string[]; origin?: string; skipRecent?: boolean; savedOnly?: boolean } = {}): { list: Candidate[]; skipped: { dir: string; problems: string[] }[] } {
   const { all, skipped } = candidates();
   // a dry run over an existing site has no "last sites": every design is open to it
   const past = opts.skipRecent ? [] : history(slug).slice(0, WINDOW).map(fingerprintOf);
@@ -57,7 +59,10 @@ export function eligible(slug: string, brief: SiteBrief, assets: SiteAsset[], op
   const own = opts.origin ?? originOf(slug);
   const photos = assets.filter((a) => a.kind === 'photo').length;
   const drawn = (f: Fingerprint) => f.pictures === 'drawn-only' || f.pictures === 'type-only';
-  const list = all.filter((c) => {
+  // "Use saved looks only" (Settings): every saved design that suits the site may be offered, however often or lately it was used, so
+  // the site wears the best saved one rather than a new one; what makes a design unfit for this site still applies
+  const saved = !!opts.savedOnly;
+  const fits = all.filter((c) => {
     if (tried.has(c.id)) return false;
     // a design made for some parts of the kit serves a site that uses at least those (its plan adds the rest); a site
     // with film or depth is made of pictures, so a design that draws everything in code or in type can't carry it
@@ -67,15 +72,16 @@ export function eligible(slug: string, brief: SiteBrief, assets: SiteAsset[], op
     if ((parts.includes('cinematic') || parts.includes('depth')) && drawn(c.fingerprint)) return false;
     if (c.kind === 'builtin' && !builtinsOn()) return false;
     // a structure already used `cap` times lately rests (the site it came from counts as a use)
-    if (past.filter((p) => different(c.fingerprint, p) < TOO_CLOSE).length >= cap) return false;
-    // this site's own saved design is never offered back to it
-    if (c.system?.origin === own) return false;
-    if ([...recent, ...before].some((p) => different(c.fingerprint, p) < TOO_CLOSE)) return false;
+    if (!saved && past.filter((p) => different(c.fingerprint, p) < TOO_CLOSE).length >= cap) return false;
+    if (!saved && [...recent, ...before].some((p) => different(c.fingerprint, p) < TOO_CLOSE)) return false;
     if (brief.design.imagery !== 'photography' && !drawn(c.fingerprint)) return false;
     // a site with its own photographs keeps them: a design that draws everything in code can't be it
     if (photos >= 3 && drawn(c.fingerprint)) return false;
     return true;
   });
+  // this site's own saved design is never offered back to it (with saved looks only: unless it is the only saved design that fits)
+  const others = fits.filter((c) => c.system?.origin !== own);
+  const list = saved && !others.length ? fits : others;
   return { list, skipped };
 }
 
@@ -109,7 +115,7 @@ async function rate(list: Candidate[], brief: SiteBrief, assets: SiteAsset[]): P
 }
 
 /** Looks for a design worth reusing. Never throws except for a stopped run. */
-export async function matchDesign(slug: string, brief: SiteBrief, assets: SiteAsset[], opts: { old?: Direction | null; tried?: string[]; origin?: string; at?: number; skipRecent?: boolean } = {}): Promise<MatchResult> {
+export async function matchDesign(slug: string, brief: SiteBrief, assets: SiteAsset[], opts: { old?: Direction | null; tried?: string[]; origin?: string; at?: number; skipRecent?: boolean; savedOnly?: boolean } = {}): Promise<MatchResult> {
   const none: MatchResult = { chosen: null, closest: -1, rated: [], considered: 0 };
   try {
     const { list, skipped } = eligible(slug, brief, assets, opts);
@@ -119,7 +125,8 @@ export async function matchDesign(slug: string, brief: SiteBrief, assets: SiteAs
     const scores = await rate(short, brief, assets);
     if (!scores.size) return { ...none, considered: list.length };
     const rated = short.filter((c) => scores.has(c.id)).map((c) => ({ id: c.id, name: c.name, ...scores.get(c.id)! }));
-    const bar = opts.at ?? matchBar();
+    // with saved looks only the best-rated saved design is worn, whatever its score
+    const bar = opts.savedOnly ? 0 : opts.at ?? matchBar();
     const past = history(slug);
     const uses = (c: Candidate) => past.filter((d) => d.library?.id === c.id || d.family === c.id || d.family === `library-${c.id}`).length;
     const fits = short

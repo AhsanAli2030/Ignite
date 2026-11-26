@@ -27,6 +27,7 @@ import type { Job } from '@/lib/mock/studio/schemas';
 import { emptySpec, type SpecState } from '../spec-state';
 import { SCENES, laneItems } from '../theater/film-world';
 import { briefShown, briefSpec } from '../theater/from-brief';
+import type { SiteScene } from '../theater/site-film-world';
 import type { RegionKey } from '../theater/types';
 import { moveKey, worldShape, type WorldInput } from '../theater/world';
 import { EMPTY_FILM, FILM_SCENES, STORY, filmOf, introChips, introParts, introSig, moduleSig, recordKeyOf, roleFacts, roleSig, says, withIdea, type Film, type FilmIntro, type FilmModule, type FilmRole, type FilmScene } from './film';
@@ -212,7 +213,7 @@ function demoPieces(s: Stage) {
  * there, says `say` (at most 40 characters), and the scene playing is `scene`. `aim`: the camera's aim it goes with (0 the act's own, i + 1 its `aims[i]`),
  * so under reduced motion each cue is cut to with its aim (`still`).
  */
-export type Cue = { at: number; key: string; say?: string; scene?: FilmScene; aim?: number };
+export type Cue = { at: number; key: string; say?: string; scene?: FilmScene | SiteScene; aim?: number };
 
 /**
  * One act of a performance. The canvas is given `stage` and the camera `aim` at once: the canvas lays the new world out when its

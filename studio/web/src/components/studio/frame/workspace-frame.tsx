@@ -14,7 +14,7 @@ import { Split } from '@/components/kiln/split';
 import { OFFLINE_SENTENCE, useOnline } from '@/components/studio/states/connection';
 import { Gone, StaleNotice, StateButton, Waiting } from '@/components/studio/states/states';
 import { IMAGE_TYPES, useAttachments, type Taken } from '@/components/studio/thread/attachments';
-import { approveHold } from '@/components/studio/thread/batch-host';
+import { approveHold, planMode } from '@/components/studio/thread/batch-host';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
@@ -268,10 +268,12 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const build = useBuildHost(slug, p, giveBack, plan.map);
   useLayoutEffect(() => { toBuild.current = build.queue; });
   const site = p?.kind === 'SITE';
+  // the Brief is a drawer over the canvas in plan mode (an app's, a website's from the interview); a website read from its address keeps its Brief beside its map
+  const drawer = planMode(p);
   const openBrief = useCallback(() => {
-    replace({ view: 'brief', job: null, watch: null, speed: null, from: null, ...(site ? {} : { sheet: 'brief' }) });
+    replace({ view: 'brief', job: null, watch: null, speed: null, from: null, ...(drawer ? { sheet: 'brief' } : {}) });
     setTab('panel');   // (a phone: the panel's tab; nothing on a desk)
-  }, [replace, site]);
+  }, [replace, drawer]);
   // the Build stage (`enterBuild`): what the approval changed is put in the cache, so the Build view opens on the approved project at once (its lock, and the
   // Brief, never show for the round trip a read would take), and the view changes; the conversation is folded once the Build view is drawn (below)
   const [staging, setStaging] = useState(0);
@@ -285,7 +287,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     stagedAt.current = Date.now();
     setStaging((n) => n + 1);
   }, [qc, slug, setView]);
-  const buildable = p?.kind === 'APP' && p.status === 'DRAFTING' && !!p.briefReady;
+  const buildable = planMode(p) && p?.status === 'DRAFTING' && !!p.briefReady;
   useEffect(() => {   // the Build view's code, while the brief waits for Approve (when the page is idle): Approve opens it with nothing to load
     if (!buildable) return;
     const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 600));
@@ -554,7 +556,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           opts={{
             key: 'chat', label: 'Resize the conversation', kind: 'gap', def: 'var(--chat-width)', swapped,
             // the conversation keeps its width across every view; the panel keeps room for a split inside it, or an app's brief drawer beside a frame of canvas
-            min: { a: 320, b: () => panelRoom(view === 'brief' && p?.kind === 'APP') },
+            min: { a: 320, b: () => panelRoom(view === 'brief' && planMode(p)) },
             fold: { a: { icon: 'chat-circle', label: 'Conversation', foot: true } },
           }}
           a={{

@@ -11,7 +11,7 @@ function controller(p: ReturnType<typeof row>) {
   const projects = { find: async () => p, patchBrief: async () => 'patched' };
   const store = { add: () => 'added', patch: () => 'patched', remove: () => 'removed' };
   const jobs = { attachedToRunning: async () => [] };
-  return new ProjectsController(projects as never, { ready: () => true } as never, jobs as never, {} as never, {} as never, {} as never, {} as never, {} as never, store as never);
+  return new ProjectsController(projects as never, { ready: () => true } as never, jobs as never, {} as never, {} as never, {} as never, {} as never, store as never);
 }
 const writes: [string, (c: ProjectsController) => unknown][] = [
   ['an answer', (c) => c.answer(user, 'harbour', { text: 'yes' }, {} as never, {} as never)],

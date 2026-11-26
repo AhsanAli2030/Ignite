@@ -20,7 +20,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { FORM_LIMITS, answerWords, studioPick, type AnswersBody, type AskControl, type BatchAnswer, type BatchQuestion } from 'studio-shared';
-import { AskBatch, BatchAsk, BatchOptions, BatchOther, BatchQueue, BatchReview, type ReviewRow } from '@/components/kiln/ask-batch';
+import { AskBatch, BatchAsk, BatchOptions, BatchOther, BatchQueue, BatchReview, BatchTyped, type ReviewRow } from '@/components/kiln/ask-batch';
 import { Icon } from '@/components/kiln/icon';
 import { Kbds } from '@/components/kiln/kbd';
 import { tip } from '@/components/kiln/tooltip-attrs';
@@ -83,8 +83,10 @@ export function reviewRows(round: Round, answers: (id: string) => BatchAnswer | 
   return round.questions.map((x) => { const w = answerWords(x, answers(x.id)); return { label: x.header, answer: w.words, studio: w.studio }; });
 }
 
-/** The kinds answered with the box's own rows (a number keeps the dial). */
-const rowsOf = (q: BatchQuestion) => q.control.kind !== 'number';
+/** The kinds answered with the box's own rows (a number keeps the dial; a website's typed fact is a field of its own, `BatchTyped`). */
+const rowsOf = (q: BatchQuestion) => q.control.kind !== 'number' && !q.input;
+/** What a typed fact left as it is keeps, in words under its field. */
+const typedHint = (q: BatchQuestion) => (q.input?.value ? 'Prefilled with your account’s email: change it if messages should go elsewhere' : 'Leave it blank to add it later');
 /** The row Studio would pick (the "Recommended" tag): its pick on a pick-one or a yes or no, its stop on a scale, the ones it ticks on a pick-several. */
 function recommended(q: BatchQuestion): number[] {
   const c = q.control;
@@ -223,7 +225,12 @@ export function BatchCard({ round, draft, setDraft, locked, sending, enter, earl
     >
       {q ? (
         <BatchAsk key={q.id} id={qid} question={q.question} lead={q.lead}>
-          {rowsOf(q) ? (
+          {q.input ? (
+            <BatchTyped
+              header={q.header} kind={q.input.kind} placeholder={q.input.placeholder} hint={typedHint(q)} locked={locked} max={FORM_LIMITS.otherChars}
+              value={a ? a.other : q.input.value ?? ''} onChange={(v) => update((d) => withAnswer(d, q, { selected: [], other: v }))} onEnter={next}
+            />
+          ) : rowsOf(q) ? (
             <BatchOptions
               labelledBy={qid} multi={q.control.kind === 'multi'} locked={locked} onPick={(i) => pick(q, i)}
               on={on?.options ?? (on?.option !== undefined ? [on.option] : [])}

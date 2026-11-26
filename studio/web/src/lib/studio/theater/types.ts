@@ -12,7 +12,9 @@ export type SceneKey = 'intro' | 'data' | 'workflows' | 'look' | 'demo' | 'sitem
  * `modules` and `roles` are the interview film's first three scenes (the app, its parts, its people), drawn before the workflows
  * (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md).
  */
-export type RegionKey = 'intro' | 'modules' | 'roles' | 'data' | 'workflows' | 'look' | 'demo' | 'pages' | 'launch';
+export type RegionKey = 'intro' | 'modules' | 'roles' | 'data' | 'workflows' | 'look' | 'demo' | 'pages' | 'launch'
+  /* a website's interview film (lib/studio/brief/site-film.ts; its first scene is `intro`, its card the site's): its pages, what visitors do, how it feels */
+  | 'sitepages' | 'visitors' | 'feel';
 
 /** What a page writer has written of its page so far (live only: never stored, so a replay has none). */
 export type PageDraft = { sketch: Sketch[]; writer: string; at: number };

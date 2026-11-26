@@ -51,7 +51,7 @@ import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, pieces
 import { countOf } from './plan';
 import { readEdit, type EditOutcome } from './read-edit';
 import { useSettle } from './settle';
-import { useBatchHost, type BatchState } from './batch-host';
+import { planMode, useBatchHost, type BatchState } from './batch-host';
 import { BatchInterview } from './batch-interview';
 
 export type { Line };
@@ -458,14 +458,15 @@ export function useTurnsHost(slug: string, p: Project | undefined, giveBack: (te
 }
 
 /**
- * The interview's host, for the frame (once): an app's (`useBatchHost`, plan mode) or a website's (`useTurnsHost`, one question a turn), by the project's kind. Both
- * are always called, each inert for the other kind, so the hooks keep their order while the project loads and when its kind is first known.
+ * The interview's host, for the frame (once): plan mode's (`useBatchHost`) for an app and, since 2026-11-26, for a website from the interview; the per-turn
+ * host (`useTurnsHost`) only for a website read from its address, whose thread is its request and its approval card (`planMode`). Both are always called, each
+ * inert for the other, so the hooks keep their order while the project loads and when its kind is first known.
  */
 export function useInterviewHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void): InterviewHost {
-  const app = p?.kind === 'APP';
-  const turns = useTurnsHost(slug, app ? undefined : p, giveBack);
-  const batch = useBatchHost(slug, app ? p : undefined, giveBack);
-  return app ? batch : turns;
+  const plan = planMode(p);
+  const turns = useTurnsHost(slug, plan ? undefined : p, giveBack);
+  const batch = useBatchHost(slug, plan ? p : undefined, giveBack);
+  return plan ? batch : turns;
 }
 
 export type InterviewHost = ReturnType<typeof useTurnsHost>;
@@ -540,10 +541,13 @@ function LookRow({ b, slug, again }: { b: Brief; slug: string; again: ReturnType
 
 type InterviewProps = { project: Project | undefined; setView: (v: View) => void; /** A piece is being shown in the Brief: where the Brief is behind a tab (a phone), it comes forward. */ onShow?: () => void };
 
-/** The interview's part of the thread: an app's (plan mode: its round, the approval with what is ready) or a website's (one question a turn), by the project's kind. */
+/**
+ * The interview's part of the thread: plan mode's (its round, the approval with what is ready) for an app and for a website from the interview; the per-turn
+ * thread for a website read from its address (its request, its approval card).
+ */
 export function Interview(props: InterviewProps) {
   const { batch } = useInterview();
-  return props.project?.kind === 'APP' && batch ? <BatchInterview {...props} batch={batch} /> : <TurnsInterview {...props} />;
+  return planMode(props.project) && batch ? <BatchInterview {...props} batch={batch} /> : <TurnsInterview {...props} />;
 }
 
 /** A website's interview in the thread, one question a turn. */

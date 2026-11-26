@@ -20,7 +20,6 @@ export const run = { lines: [] as object[], script: null as object[][] | null, s
 export const reset = () => Object.assign(run, { lines: [], script: null, started: [], chosen: {}, problem: null, hang: false, release: undefined, feeds: [], killed: 0 });
 
 let InterviewService: typeof import('../src/studio/interview.service').InterviewService;
-let SiteInterviewService: typeof import('../src/studio/site/site-interview.service').SiteInterviewService;
 let ProjectsService: typeof import('../src/studio/projects.service').ProjectsService;
 let SiteService: typeof import('../src/studio/site/site.service').SiteService;
 let AssetsService: typeof import('../src/studio/assets.service').AssetsService;
@@ -43,13 +42,14 @@ export async function install() {
   }));
   mock.module(src('paths'), () => ({ ...paths, claudeProblem: (forInterview?: boolean) => run.problem ?? realProblem(forInterview) }));   // the real check unless a test says what is wrong
   ({ InterviewService } = await import('../src/studio/interview.service'));
-  ({ SiteInterviewService } = await import('../src/studio/site/site-interview.service'));
   ({ ProjectsService } = await import('../src/studio/projects.service'));
   ({ SiteService } = await import('../src/studio/site/site.service'));
   ({ AssetsService } = await import('../src/studio/assets.service'));
 }
 
 const now = new Date('2026-11-07T10:00:00Z');
+/** The email of the project's owner, as the hand-made prisma has it. */
+export const OWNER_EMAIL = 'owner@bakery.test';
 /** A message row; `form`: an app interview's form on it (null for none). */
 export const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number, dimension: string | null = role === 'STUDIO' ? 'rules' : null, form: unknown = null) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension, suggestions: [] as string[], label: null as string | null, about: null as string | null, effects: null as unknown, lead: null as unknown, details: null as unknown, control: null as unknown, focus: null as string | null, form, createdAt: new Date(now.getTime() + i) });
 export const rule = (text: string) => ({ text, kind: 'validation' as const });
@@ -79,19 +79,20 @@ export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data
       },
     },
     project: { update: async (a: unknown) => { w.projectUpdates.push(a); } },
+    user: { findUnique: async () => ({ email: OWNER_EMAIL }) },   // the owner's email: `SiteService.ownerEmail`, what a website's typed email tab starts with
   };
   const usage = { record: async (a: { label: string }) => { w.usage.push(a); } };
   const settings = { interviewEnv: async () => run.chosen };   // what Settings chose for the interview: a test sets run.chosen
   const projects = new ProjectsService(prisma as never, {} as never, usage as never, new InterviewRuns());
   const sites = new SiteService(prisma as never, projects, new AssetsService());
-  const project = { id: 'p1', slug: kind === 'APP' ? 'editapp' : 'editsite', name: 'P', oneLiner: 'one line', kind } as never;
-  /** The service under test; `limitMs` shortens how long a run may take (an edit's, a turn's and each try of a read). */
+  const project = { id: 'p1', slug: kind === 'APP' ? 'editapp' : 'editsite', name: 'P', oneLiner: 'one line', kind, ownerId: 'u1' } as never;
+  /** The service under test; `limitMs` shortens how long a run may take (an edit's and each try of a read). */
   const svc = (limitMs?: number) => {
-    const s = kind === 'APP' ? new InterviewService(prisma as never, projects, usage as never, settings as never) : new SiteInterviewService(prisma as never, projects, sites, usage as never, settings as never);
+    const s = new InterviewService(prisma as never, projects, usage as never, settings as never, sites);   // one service for both kinds (`kindOf`); the real SiteService over the same prisma reads and writes a website's brief
     return limitMs ? Object.assign(s, { limitMs, readLimitMs: limitMs }) : s;
   };
-  /** The app's interview service, for its read: `svc()` typed as the app's. */
-  const app = (limitMs?: number) => svc(limitMs) as InstanceType<typeof InterviewService>;
+  /** The interview service, for a read: the same as `svc()` (kept for the app's tests). */
+  const app = (limitMs?: number) => svc(limitMs);
   return Object.assign(w, { project, svc, app, projects });
 }
 

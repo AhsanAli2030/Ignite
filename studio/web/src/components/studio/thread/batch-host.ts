@@ -4,8 +4,13 @@
  * An app's interview in plan mode, as the conversation hosts it (docs/superpowers/specs/2026-11-24-plan-mode-interview-and-film-design.md C2, C4). Studio asks
  * first, then plans, as Claude Code does: it reads the person's description, writes what it understood (the app, its parts, its people) and asks a round of at
  * most four questions, each with its own pick already chosen (none when the description says it all: then it writes the whole plan at once). The answers are
- * read as the whole plan is written; then it finishes, or asks one short follow-up round (`MAX_ROUNDS`: two at most), whose answers always finish it. Websites
- * keep the per-turn host (interview.tsx `useTurnsHost`); `useInterviewHost` there picks this one for an app.
+ * read as the whole plan is written; then it finishes, or asks one short follow-up round (`MAX_ROUNDS`: two at most), whose answers always finish it.
+ *
+ * A website from the interview is asked the same way since 2026-11-26 (docs/superpowers/specs/2026-11-26-websites-plan-mode-and-film-design.md): the same
+ * events, forms, rounds and routes, over its own Brief (its patches applied with `applySitePatch`). What it understood first is the site, who it is for and
+ * the one thing a visitor should do, and the pages the description names; its round may hold Studio's own typed questions too (the facts a site needs: the
+ * forms' email, prefilled with the account's, an address, opening hours). A website read from its address has no interview: it keeps the per-turn host
+ * (interview.tsx `useTurnsHost`, its request and its approval card). `planMode` says which a project is, and `useInterviewHost` there picks by it.
  *
  * Studio's reads run in the background (a new project's, the answers', Try again): the project says `thinking`, and the page follows the run's events
  * (`followInterview`, from its start, then live), so the read-back types in, each thing Studio notes is a line, the brief and the canvas change as it writes
@@ -29,8 +34,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BRIEF_UNSAVED, FORM_LIMITS, INTERVIEW_READ_FAILED, MAX_QUESTIONS, NOTE_MAX, answersText, applyPatch, formOf, interviewStateOf, patchOfEvent, roundsOf,
-  type AnswersBody, type BatchAnswer, type BatchQuestion, type Brief, type InterviewEvent, type InterviewState, type Target,
+  BRIEF_UNSAVED, FORM_LIMITS, INTERVIEW_READ_FAILED, MAX_QUESTIONS, NOTE_MAX, answersText, applyPatch, applySitePatch, formOf, interviewStateOf, patchOfEvent, roundsOf,
+  type AnswersBody, type BatchAnswer, type BatchQuestion, type Brief, type InterviewEvent, type InterviewState, type SiteBrief, type Target,
 } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
@@ -41,6 +46,13 @@ import { composerMode } from '@/lib/studio/views';
 import type { InterviewHost, Made, Turn } from './interview';
 import { readThread, taskOf, writingTask, type Line } from './line';
 import { readEdit, type EditOutcome } from './read-edit';
+
+/**
+ * Whether a project's interview is in plan mode, this host's: an app's, and a website's from the interview (since 2026-11-26). A website read from its address
+ * (`source`) has no interview: its thread is its request and its approval card (the per-turn host, interview.tsx), and its Brief view keeps the brief beside
+ * the flow map. Not yet known (the project not read): no.
+ */
+export const planMode = (p: Pick<Project, 'kind' | 'source'> | null | undefined): boolean => !!p && (p.kind === 'APP' || (p.kind === 'SITE' && !p.source));
 
 /* ---------------------------------------------------------------- the round and its answers */
 
@@ -240,11 +252,14 @@ function notedOf(text: string): NotedLine {
   return { key: `n${++notedSeq}`, kind: m ? m[1].trim() : '', name: (m ? m[2] : text).trim() };
 }
 
-/** A streamed patch applied to the brief; one that does not apply leaves it as it is (the server's copy comes when the run ends). */
-function appliedTo(brief: Brief, e: Parameters<typeof patchOfEvent>[0]): Brief {
+/**
+ * A streamed patch applied to the brief, an app's or (`site`) a website's; one that does not apply leaves it as it is (the server's copy comes when the run
+ * ends). interview.tsx `applied`, kept here: this file loads none of that one's code.
+ */
+function appliedTo(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0], site: boolean): Brief | SiteBrief {
   const patch = patchOfEvent(e);
   if (!patch) return brief;
-  try { return applyPatch(brief, patch); } catch { return brief; }
+  try { return site ? applySitePatch(brief as SiteBrief, patch) : applyPatch(brief as Brief, patch); } catch { return brief; }
 }
 
 /** A piece's name stays this long on the thought line, so a burst of patches does not flicker through it. */
@@ -353,8 +368,8 @@ export type BatchState = {
   answering: boolean;
   /** The conversation while it is not there (loading, or why not). */
   read: Read | null;
-  // what the Brief view and the canvas read of the per-turn host
-  live: Brief | null;
+  // what the Brief view and the canvas read of the per-turn host (`live`: an app's Brief, or a website's)
+  live: Brief | SiteBrief | null;
   reading: boolean;
   turn: Turn | null;
   edit: (text: string, target?: Target) => Promise<EditOutcome>;
@@ -386,25 +401,26 @@ export function approveHold(b: Pick<BatchState, 'state' | 'run' | 'ownWords' | '
 }
 
 /**
- * The host of an app's interview (the frame, once, through `useInterviewHost`). Inert for a website or a project not read yet (`p` undefined): its effects wait
- * for an app. `giveBack`: words the page could not keep go back to the composer, with what they pointed at.
+ * The host of an interview in plan mode, an app's or a website's from the interview (the frame, once, through `useInterviewHost`). Inert for a website read
+ * from its address or a project not read yet (`p` undefined: `planMode`): its effects wait for one. `giveBack`: words the page could not keep go back to the
+ * composer, with what they pointed at.
  */
 export function useBatchHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void): InterviewHost {
   const qc = useQueryClient();
   const messagesRead = useMessages(slug);
   const { data: messages } = messagesRead;
-  const app = p?.kind === 'APP';
-  const thinking = app && !!p.thinking;
+  const on = planMode(p);
+  const thinking = on && !!p?.thinking;
   const [run, setRun] = useState<ReadRun | null>(null);
-  const [live, setLive] = useState<Brief | null>(null);
+  const [live, setLive] = useState<Brief | SiteBrief | null>(null);
   const [waiting, setWaiting] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [spot, setSpot] = useState<Made | null>(null);
   const retryRun = useRetryInterview(slug);
 
-  const read = useMemo(() => readBatch(app ? messages ?? [] : []), [app, messages]);
-  const thread = useMemo(() => readThread(app ? messages ?? [] : []), [app, messages]);
-  const said = app && messages ? interviewStateOf(messages, thinking) : null;
+  const read = useMemo(() => readBatch(on ? messages ?? [] : []), [on, messages]);
+  const thread = useMemo(() => readThread(on ? messages ?? [] : []), [on, messages]);
+  const said = on && messages ? interviewStateOf(messages, thinking) : null;
   // What the conversation holds is the newest word on a round that waits and on an end (the project is read on its own clock), unless Studio is reading: the
   // answers just sent are the project's to say first. A run read here says it is reading. Else the project's word, else the conversation's.
   const state: InterviewState = run && run.kind !== 'change' ? (run.kind === 'answers' ? 'working' : 'reading')
@@ -413,7 +429,7 @@ export function useBatchHost(slug: string, p: Project | undefined, giveBack: (te
   const takesChanges = state === 'done' || (state === 'legacy' && !!p?.briefReady);
   const round = state === 'asking' ? read.round : null;
   const away = thinking && !run;
-  const answering = !!p && app && composerMode(p) === 'answer';
+  const answering = !!p && on && composerMode(p) === 'answer';
 
   // the card's draft: this browser's, for this round (a new round starts clean); kept as it changes
   const [kept, setKept] = useState<{ id: string | null; draft: BatchDraft }>({ id: null, draft: EMPTY_DRAFT });
@@ -472,7 +488,9 @@ export function useBatchHost(slug: string, p: Project | undefined, giveBack: (te
       if (wait) pending = window.setTimeout(set, wait); else set();
     };
     const spoke = () => Math.max(1, Math.round((Date.now() - t0) / 1000));
-    let brief: Brief | null = qc.getQueryData<{ data: Brief }>(keys.brief(slug))?.data ?? null;
+    // (one query for both kinds: the server answers with the brief the project has, a website's Brief for a website)
+    const site = now.current.p?.kind === 'SITE';
+    let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
     let ok = true, began = false, unsaved = false, why: unknown = null, failure = '', delivered: string | null = null;
     try {
       for (let r = await stream.next(); !r.done; r = await stream.next()) {
@@ -482,7 +500,7 @@ export function useBatchHost(slug: string, p: Project | undefined, giveBack: (te
           const patch = patchOfEvent(e), note = typeof e.note === 'string' ? e.note.trim() : '';
           update((x) => ({ ...x, patches: x.patches + 1, choosing: true, ...(note && note.length <= NOTE_MAX ? { note } : {}) }));
           if (patch) task(taskOf(patch), true);
-          if (brief) { const next = appliedTo(brief, e); if (next !== brief) setLive((brief = next)); }
+          if (brief) { const next = appliedTo(brief, e, site); if (next !== brief) setLive((brief = next)); }
         } else if (e.type === 'interview.thinking') {
           const thought = e.text.trim();
           if (thought) { task(thought); update((x) => ({ ...x, thought, thoughts: x.thoughts + 1 })); }
@@ -603,9 +621,10 @@ export function useBatchHost(slug: string, p: Project | undefined, giveBack: (te
 
   /** Words written into the brief, read as a change to it with no reply (BriefDoc, words pointed at a piece): the brief and the canvas change as Studio records them. */
   const runEdit = async (text: string, target?: Target): Promise<EditOutcome> => {
-    let brief: Brief | null = qc.getQueryData<{ data: Brief }>(keys.brief(slug))?.data ?? null;
+    const site = now.current.p?.kind === 'SITE';
+    let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
     const outcome = await readEdit(qc, slug, text, (e) => {
-      if (e.type === 'brief.patch' && brief) { const next = appliedTo(brief, e); if (next !== brief) setLive((brief = next)); }
+      if (e.type === 'brief.patch' && brief) { const next = appliedTo(brief, e, site); if (next !== brief) setLive((brief = next)); }
     }, target);
     setLive(null);
     if ((outcome === 'failed' || outcome === 'unsaved') && !text.startsWith('Take out: ')) giveBack(text, target);   // the person's sentence is in no brief: it is in the composer
@@ -705,7 +724,7 @@ export function useBatchHost(slug: string, p: Project | undefined, giveBack: (te
     keep: giveBack,
     read: batch.read,
     stale: messages ? readOf(messagesRead) : null,
-    batch: app ? batch : null,
+    batch: on ? batch : null,
   };
 }
 

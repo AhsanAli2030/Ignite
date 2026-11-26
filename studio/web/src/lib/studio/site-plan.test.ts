@@ -14,7 +14,7 @@ describe('foldSitePlan', () => {
     const f = foldSitePlan(stored(planRun(plan, look)));
     expect(f.plan?.pages.map((p) => p.key)).toEqual(['home', 'coffees', 'wholesale', 'visit']);
     expect(f.look?.character).toBe(look.character);
-    expect(Object.keys(f.lanes).sort()).toEqual(['compose-coffees', 'compose-home', 'compose-visit', 'compose-wholesale', 'content', 'look']);
+    expect(Object.keys(f.lanes).sort()).toEqual(['compose-coffees', 'compose-home', 'compose-visit', 'compose-wholesale', 'content', 'look', 'words-coffees', 'words-home', 'words-visit', 'words-wholesale']);   // (a page writer for every page: the one run's)
     expect(f.lanes.content.state).toBe('done');
     expect(f.check).toMatchObject({ ok: true, errors: 0 });
   });

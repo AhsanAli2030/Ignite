@@ -13,7 +13,7 @@ import { PreviewService, previewHost } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
 import {
   DEPTHS, PROJECT_ARCHIVED, answersText, roundsOf, applyPatch, briefReady, briefSchema, coverage, emptyBrief, emptySiteBrief, formOf, interviewStateOf, lint, readAskDetails, readAskLead, readEffects,
-  readInterview, siteBriefSchema, siteCoverage, siteReady,
+  readInterview, siteBriefReady, siteBriefSchema, siteCoverage, siteReady,
   type AnswerEffects, type AnswersBody, type AskControl, type BatchAnswer, type BatchQuestion, type Brief, type BriefPatch, type InterviewState, type MessageForm, type ModelSpend, type TilePicture,
 } from './shared';
 import { UsageService } from './usage.service';
@@ -180,12 +180,13 @@ export class ProjectsService implements OnModuleInit {
     const explored = !!sourceUrl && explores.some((j) => j.status === 'PASSED') && !explores.some(active);
     const run = this.runs.live(p.id);
     const thinking = reading(run);
-    // an app's interview, from its messages' forms: read while its brief is being drafted (one more query), and over once the brief is approved
-    const interview = p.kind === 'SITE' ? null : briefApproved ? 'done' : await this.interviewState(p, thinking);
+    // the interview, from its messages' forms (an app's, and since 2026-11-26 a website's from the interview: the same plan mode): read while its
+    // brief is being drafted (one more query), and over once the brief is approved. A website read from its address has none
+    const interview = sourceUrl ? null : briefApproved ? 'done' : await this.interviewState(p, thinking);
     // an app's brief opens once it is buildable and its interview is done, or is an older one that never finished (Studio can wrap it up,
     // or the person approves it as it is): never while the round waits for its answers, or while Studio is still reading. The look made
     // ahead of Approve does not wait for that (`briefOpen`): it starts when the round is shown
-    const briefReady = briefApproved || (sourceUrl ? explored : !!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief) && (interview === 'done' || interview === 'legacy')));
+    const briefReady = briefApproved || (sourceUrl ? explored : !!brief && this.briefBuildable(p, brief) && (interview === 'done' || interview === 'legacy'));
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'
       : explores.some(active) ? 'EXPLORING'
@@ -220,10 +221,30 @@ export class ProjectsService implements OnModuleInit {
     };
   }
 
+  /** Whether a brief can be built as it stands: an app's (`briefReady`), a website's (`siteBriefReady`: the approve bar, nothing blocking). */
+  briefBuildable(p: Pick<ProjectRow, 'kind'>, row: BriefRow): boolean {
+    if (p.kind !== 'SITE') return this.appBriefReady(row);
+    const parsed = siteBriefSchema.safeParse(row.data);
+    return parsed.success && siteBriefReady(parsed.data);
+  }
+
+  /** A website's source, when it was read from its address (an EXPLORE job wrote its brief): it has no interview. */
+  async siteSource(p: Pick<ProjectRow, 'id' | 'kind'>): Promise<string | null> {
+    if (p.kind !== 'SITE') return null;
+    const row = await this.latestBrief(p.id);
+    return (row?.data as { source?: { url?: string } } | undefined)?.source?.url ?? null;
+  }
+
+  /** The working brief is still being drafted (not approved): a website's design may start before the plan is written (see the controller's `lookOnce`). */
+  async briefDrafting(p: Pick<ProjectRow, 'id'>) {
+    const brief = await this.latestBrief(p.id);
+    return !!brief && !brief.approvedAt;
+  }
+
   /** The working brief is open for review and not approved yet (the view's `briefReady`, without the jobs): when its look is worth making ahead of Approve. */
   async briefOpen(p: ProjectRow) {
     const brief = await this.latestBrief(p.id);
-    return !!brief && !brief.approvedAt && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief));
+    return !!brief && !brief.approvedAt && (p.kind === 'SITE' ? this.siteOpen(brief) : this.appBriefReady(brief));
   }
 
   private appBriefReady(row: BriefRow) {
@@ -259,7 +280,8 @@ export class ProjectsService implements OnModuleInit {
     return parsed.success ? siteCoverage(parsed.data).total : brief.coverage;
   }
 
-  private siteBriefReady(row: BriefRow) {
+  /** A website's brief has its plan written (the Brief opens, and its design is worth making ahead of Approve). */
+  private siteOpen(row: BriefRow) {
     const parsed = siteBriefSchema.safeParse(row.data);
     // The Brief page is where a missing address gets filled in, so it can't wait for one. Approving still does.
     return parsed.success && siteReady(parsed.data);
