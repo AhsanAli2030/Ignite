@@ -7,9 +7,9 @@
  * (`interview.done`), or an edit's end (`edit.done`). It is settled. Nothing is refused for it and the project is no longer `thinking`, but it keeps sending what it still
  * writes (a website's previews) to whoever follows, until it ends. The next run replaces it.
  *
- * The kinds, as the API names them: `opening`, Studio's first read (an app reads the description and writes its brief, a website asks its opening question), and an app's
- * read run again (Try again, or words sent while its interview is stalled); `turn`, a website's answer; `answers`, an app's answers to its round; `edit`, words written into
- * the brief, or a change asked for once an app's interview is done.
+ * The kinds, as the API names them: `opening`, Studio's first read (an app's or a website's description, read in plan mode: it writes what it understood and asks its
+ * round), and a read run again (Try again, or words sent while the interview is stalled); `turn`, an answer to a website read from its address (its per-turn thread);
+ * `answers`, the answers to a round; `edit`, words written into the brief, or a change asked for once the interview is done.
  */
 import type { InterviewEvent } from 'studio-shared';
 
@@ -68,6 +68,22 @@ export function begin(slug: string, kind: RunKind) {
     over: () => run.dropped,
   };
 }
+
+/**
+ * Why each project's last read stopped, by slug: the sentence the project says beside Try again (the API's `interviewErrors`, kept in memory there too), an app's
+ * and a website's alike. A read that starts clears it (batch-runs.ts). Kept on globalThis under a `__studio` key, so `_scenario { reset }` clears it with everything else.
+ */
+const stalled = () => ((globalThis as unknown as { __studioStalled?: Record<string, string> }).__studioStalled ??= {});
+export const stalledOf = (slug: string): string | null => stalled()[slug] ?? null;
+export const setStalled = (slug: string, why: string | null) => { if (why) stalled()[slug] = why; else delete stalled()[slug]; };
+
+/**
+ * The projects whose first round's answers ask a follow-up round (`_scenario { followUp: true }`, batch-runs.ts `batchScenario`), an app or a website, kept on
+ * globalThis under a `__studio` key, so `_scenario { reset }` clears it with everything else.
+ */
+const followUps = () => ((globalThis as unknown as { __studioFollowUp?: Record<string, true> }).__studioFollowUp ??= {});
+export const followsUp = (slug: string) => !!followUps()[slug];
+export const setFollowUp = (slug: string, on: boolean) => { if (on) followUps()[slug] = true; else delete followUps()[slug]; };
 
 /** Puts the project's runs away at once, with what they kept (a test puts the project back as it was: a run still going would write into it). */
 export function abandon(slug: string) {

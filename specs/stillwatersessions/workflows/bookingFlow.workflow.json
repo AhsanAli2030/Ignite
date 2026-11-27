@@ -1,0 +1,20 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Booking lifecycle", "subject": "Booking", "initial": "WAITLISTED", "states": ["WAITLISTED", "BOOKED", "ATTENDED", "NO_SHOW", "CANCELLED"], "final": ["ATTENDED", "NO_SHOW", "CANCELLED"], "transitions": [
+  {"action": "promote", "label": "Move into class", "from": ["WAITLISTED"], "to": "BOOKED", "roles": "OWNER|TEACHER|system", "effects": [
+    {"set": {"bookedAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "A place opened up: you're in the class", "kind": "bookings"}}
+  ]},
+  {
+    "action": "cancelBooking",
+    "label": "Cancel booking",
+    "from": ["BOOKED", "WAITLISTED"],
+    "to": "CANCELLED",
+    "roles": "MEMBER|OWNER",
+    "pre": {"where": [
+      {"test": {"any": [{"$row.member.user": "$actor.id"}, {"$actor.role": {"in": ["OWNER"]}}]}, "message": "Only the member on this booking can do this."}
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now"}}],
+    "ui": {"confirm": "Cancel this booking? Within 12 hours of the class the credit is not returned."}
+  },
+  {"action": "markAttended", "label": "Mark attended", "from": ["BOOKED"], "to": "ATTENDED", "roles": "TEACHER|OWNER", "effects": [{"set": {"attendedAt": "$now"}}]},
+  {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "TEACHER|OWNER", "effects": [{"set": {"noShowAt": "$now"}}]}
+]}

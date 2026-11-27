@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /**
  * Kiln Panes, the rules of `Shell.split()` in studio/design/screens/shell.js: two panes and the edge between them (a Kiln
@@ -51,8 +52,8 @@ export type SplitOptions = {
 };
 type State = { w: number | null; fold: Side | null; auto: Side | null };
 
-/** Folds made for a moment, not for good (the Build stage): `keep`, not saved. */
-export type FoldOptions = { keep?: boolean };
+/** Folds made for a moment, not for good (the Build stage): `keep`, not saved; `now`: made at once, for a view transition that draws the change (Approve → Build). */
+export type FoldOptions = { keep?: boolean; now?: boolean };
 /** A mounted split, as the Layout menu sees it. */
 export type SplitEntry = {
   key: string; spec: SplitOptions['fold']; folded: (k: Side) => boolean; toggle: (k: Side) => void; open: (k: Side, now?: boolean) => void;
@@ -104,7 +105,7 @@ export function minInside(el: Element | null | undefined, fallback: number): num
   return fallback;
 }
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 /** Springs run for a pointer; a key, and reduced motion, move at once. */
 const springs = () => !reduced() && !window.Kiln.byKey();
 /** What a pointer makes happen is animated and what a key makes happen is not: by a spring, or, under reduced motion, by a fade. */
@@ -311,9 +312,9 @@ export function useSplit(o: SplitOptions, on = true) {
    * A fold for a moment (`splitOf(key).fold`: the Build stage folds the conversation): by the spring, the pane sliding out as it fades, whatever began it, a
    * key too; a fade under reduced motion. On a phone the panes are tabs: the state alone. `keep`: not saved.
    */
-  const foldFor = (k: Side, { keep = false }: FoldOptions = {}) => {
+  const foldFor = (k: Side, { keep = false, now = false }: FoldOptions = {}) => {
     if (fold === k || !o.fold[k]) return;
-    if (!desk() || fold === other(k)) { halt(true); fading(); clearLive(); set(k, undefined, keep); return; }   // (the other side folded: they trade at once)
+    if (now || !desk() || fold === other(k)) { halt(true); fading(); clearLive(); set(k, undefined, keep); return; }   // (the other side folded: they trade at once)
     foldTo(k, widthA(), undefined, keep, true);
   };
   /** Opens it again the same way (`splitOf(key).unfold`); one on its way to its rail turns back where it is drawn. Under reduced motion it is there at once, and fades in. */

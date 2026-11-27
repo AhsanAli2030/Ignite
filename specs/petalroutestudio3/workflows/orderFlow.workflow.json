@@ -1,0 +1,32 @@
+{"kind": "stateMachine", "name": "orderFlow", "label": "Order lifecycle", "subject": "Order", "initial": "PLACED", "states": ["PLACED", "BUILT", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"], "final": ["DELIVERED", "CANCELLED"], "transitions": [
+  {"action": "build", "label": "Mark built", "from": ["PLACED"], "to": "BUILT", "roles": "SHOP|OWNER", "effects": [
+    {"set": {"builtAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Order {reference} is built", "kind": "orders"}}
+  ]},
+  {"action": "dispatch", "label": "Send out", "from": ["BUILT"], "to": "OUT_FOR_DELIVERY", "roles": "SHOP|OWNER", "pre": {"requireFields": ["driver"]}, "effects": [
+    {"set": {"outForDeliveryAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your bouquet is out for delivery", "kind": "orders"}}
+  ]},
+  {"action": "deliver", "label": "Delivered", "from": ["OUT_FOR_DELIVERY"], "to": "DELIVERED", "roles": "DRIVER", "pre": {"requireFields": ["deliveryPhoto"]}, "effects": [
+    {"set": {"deliveredAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER", "OWNER"]}, "title": "Your bouquet was delivered", "kind": "orders"}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["PLACED"],
+    "to": "CANCELLED",
+    "roles": "CUSTOMER|OWNER",
+    "pre": {"requireNote": true, "where": [
+      {
+        "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["OWNER"]}}]},
+        "message": "Only the customer on this order can do this."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["SHOP"]}, "title": "Order {reference} was cancelled", "kind": "orders"}}
+    ],
+    "ui": {"confirm": "Cancel this order?", "danger": true}
+  }
+]}

@@ -40,7 +40,10 @@ export const sitePageSchema = z.object({
   /** "/" for home, otherwise "/kebab-segments". */
   path: z.string().min(1),
   purpose: z.string().default(''),
-  /** Short intents, in order: "Hero with the studio's line", "Three recent projects". */
+  /**
+   * Short intents, in order, each the job the section does for a visitor, never its layout: "What we make and who for, in a line",
+   * "Three recent projects to judge the work by", "How a first visit goes". How the page opens and ends is its design's to decide.
+   */
   sections: z.array(z.string()).default([]),
 });
 

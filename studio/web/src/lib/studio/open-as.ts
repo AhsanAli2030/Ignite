@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * "Open as": a sign-in asked for somewhere else (the Build's end, views/build-end.tsx; the App view's own menu), waiting for the App view's frame to
+ * "Open as": a sign-in asked for somewhere else (the Build's demo people, views/demo-logins.tsx; the App view's own menu), waiting for the App view's frame to
  * be able to take it (views/app-view.tsx: once its app has answered, version 4). One per project, in memory only: never in the address, never in storage,
  * so a password never outlives the page. `setOpenAs` asks; the App view `takeOpenAs` (it is then signing in) and says `doneOpenAs` once the frame is
  * signed in as them, or it could not be.

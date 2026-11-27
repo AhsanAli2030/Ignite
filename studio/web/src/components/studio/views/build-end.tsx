@@ -6,9 +6,9 @@
  *   Stopped       what a stop left unmade, in one sentence, and Carry on (the thread's, thread/build.tsx `useBuild().fix`).
  *   Didn't finish what went wrong, in one sentence (build-run.ts `errorSentence`), and Fix it for me and Try again (`fix`, `retry`).
  *
- * Null while the build runs (a replay: until it reaches its end) and once the app is ready: the head says it is live, with Open the app and Watch the build
- * (build-header.tsx), and the demo people to sign in as are under the live window (demo-logins.tsx). One card that reads well in a column of ~560 px and as
- * a card floating over the stage, still under reduced motion.
+ * Nothing is drawn while the build runs, nor once it is ready: the board stays as it is (the head says the app is live, with Open the app and Watch the
+ * build, build-header.tsx; the demo sign-ins are under the live window, demo-logins.tsx). One card that reads well in a column of ~560 px and floating over
+ * the stage, still under reduced motion.
  */
 import type { ReactNode } from 'react';
 import { Icon } from '@/components/kiln/icon';

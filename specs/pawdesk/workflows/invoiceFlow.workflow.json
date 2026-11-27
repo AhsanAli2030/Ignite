@@ -1,0 +1,24 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "DRAFT", "states": ["DRAFT", "SENT", "PAID", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {"action": "send", "label": "Send invoice", "from": ["DRAFT"], "to": "SENT", "roles": "RECEPTION", "pre": {"exists": [{"entity": "InvoiceLine", "where": {"invoice": "$row.id"}, "message": "Add invoice lines first."}]}, "effects": [
+    {"set": {"sentAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your invoice {reference} is ready", "kind": "invoices"}}
+  ]},
+  {
+    "action": "recordPayment",
+    "label": "Record payment",
+    "from": ["DRAFT", "SENT"],
+    "to": "PAID",
+    "roles": "RECEPTION",
+    "input": {"paymentMethod": {
+      "type": "enum",
+      "values": ["CARD", "CASH", "BANK_TRANSFER"],
+      "required": true,
+      "label": "Paid by"
+    }},
+    "pre": {"exists": [
+      {"entity": "InvoiceLine", "where": {"invoice": "$row.id"}, "message": "Add invoice lines first."}
+    ]},
+    "effects": [{"set": {"paidAt": "$now"}}, {"set": {"paymentMethod": "$input.paymentMethod"}}]
+  },
+  {"action": "void", "label": "Void", "from": ["DRAFT", "SENT"], "to": "VOID", "roles": "RECEPTION", "pre": {"requireNote": true}, "effects": [{"set": {"voidAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+]}

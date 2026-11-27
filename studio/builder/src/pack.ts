@@ -18,6 +18,9 @@ import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { FAMILY_WIDGETS } from '../../../tools/modctl/src/app/views/widgets-families.ts';
 import { supportedFonts } from './fonts.ts';
 
+/** The repository's root, for what reads the docs without being handed it. */
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
 const read = (root: string, rel: string) => {
   const p = path.join(root, rel);
   return existsSync(p) ? readFileSync(p, 'utf8') : '';
@@ -292,7 +295,9 @@ export function screensPack(root: string, site: 'none' | 'pages' | 'site' = 'sit
     block('example → frontend.auth / surfaces / navbar / menus', pretty(neutral({ auth: { ...fe.auth, demoAccounts: undefined }, surfaces, navbar: fe.navbar, menus: fe.menus })), 'json'),
     block('example → frontend.labels', pretty(neutral(fe.labels ?? {})), 'json'),
     block('example → frontend.pages (id · surface · path)', (fe.pages ?? []).map((p: { id: string; surface: string; path: string }) => `${p.id} · ${p.surface} · ${p.path}`).join('\n')),
-  ].join('\n\n'));
+  ].join('\n\n'))
+    // the example's staff home is named for what it holds: "today" is the habit every staff home fell into
+    .replace(/\bhosting-today\b/g, 'hosting-home');
 }
 
 /** Every ```json block of a text on one line where it parses: the same facts in about 40% fewer characters. */
@@ -322,22 +327,62 @@ function sharedSectionProps(part: string): string {
   return part.replace(SECTION_ROW, '');
 }
 
+/** A record's name as words, lowercased, with the whole name too: "TrainingSession" → training, session, trainingsession. */
+function nameWords(name: string): string[] {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return [...words, words.join('')];
+}
+
+/** Records people book a time for, records of who works when, and records that are signed for once done. */
+const BOOKABLE = /^(booking|appointment|session|reservation|visit|class|lesson|consultation|slot)(e?s)?$/;
+const ROTA = /^(shift|rota|roster|availability|availabilities)s?$/;
+const SIGNED = /^(delivery|deliveries|dropoff|handover|inspection|consent|waiver|contract|timesheet)s?$/;
+const SIGNED_WHEN_DONE = /^(job|visit|workorder|callout|collection|pickup)s?$/;
+/** Records counted, shelved or shipped, and the fields that hold their code. */
+const STOCK = /^(stock|inventory|parcel|package|shipment|consignment|asset|equipment|sku|pallet)s?$/;
+const CODE_FIELD = /^(sku|barcode|serial|serialnumber|assettag|trackingnumber|ean|upc|isbn)$/i;
+
 /**
  * Which kit elements an app can use at all, from its records and areas. The rest keep their line in the catalog and lose their
  * full reference: nobody writing pages for a salon needs the map's. One rule per element that depends on something; anything
- * not named here is always there.
+ * not named here is always there. `asked` (the elements of the Brief's components, and of the frames the app is drawn in)
+ * are always usable. `stateful`: records move through states (the app has workflows), before the plan's labels say so.
  */
-export function usableElements(manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown>; chat?: unknown }; frontend?: { surfaces?: Record<string, { layout?: string }>; labels?: { states?: Record<string, unknown> } } } | null | undefined, asked: Iterable<string> = []): (el: string) => boolean {
+export function usableElements(
+  manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown>; chat?: unknown; auth?: unknown; tenancy?: unknown }; frontend?: { surfaces?: Record<string, { layout?: string; access?: string }>; labels?: { states?: Record<string, unknown> }; pages?: { id: string; surface?: string }[]; auth?: { signInPage?: string; registerPage?: string } } } | null | undefined,
+  asked: Iterable<string> = [],
+  opts: { stateful?: boolean } = {},
+): (el: string) => boolean {
   // a manifest names an entity `model`; older callers passed `name`
   const entities = ((manifest?.backend?.entities ?? []) as { name?: string; model?: string; fields?: Record<string, unknown>; attachments?: unknown }[]).map((e) => ({ ...e, name: e.model ?? e.name }));
   const fields = new Set(entities.flatMap((e) => Object.keys(e.fields ?? {}).map((f) => f.toLowerCase())));
   const types = JSON.stringify(entities.map((e) => e.fields));
   const has = (re: RegExp) => [...fields].some((f) => re.test(f));
-  const areas = Object.values(manifest?.frontend?.surfaces ?? {});
-  const outward = areas.some((s) => s.layout !== 'console');
+  // a public or customer area with pages of its own: an area holding only the sign-in and sign-up pages has no use for them
+  const fe = manifest?.frontend;
+  const pages = fe?.pages ?? [];
+  const own = (id: string) => !pages.length || pages.some((p) => p.surface === id && p.id !== fe?.auth?.signInPage && p.id !== fe?.auth?.registerPage);
+  const outward = Object.entries(fe?.surfaces ?? {}).some(([id, s]) => s.layout !== 'console' && own(id));
+  // a website: a public area with pages of its own (the motion and the effects are for its pages, not a customer's area)
+  const website = Object.entries(fe?.surfaces ?? {}).some(([id, s]) => s.access === 'public' && own(id));
   const stays = !!manifest?.backend?.capabilities?.stays || entities.some((e) => /^(stay|booking|reservation)$/i.test(e.name ?? ''));
+  const named = (e: { name?: string }, re: RegExp) => nameWords(e.name ?? '').some((w) => re.test(w));
+  const timed = (e: { fields?: Record<string, unknown> }) => Object.values(e.fields ?? {}).some((f) => (typeof f === 'string' && /^datetime\b/.test(f)) || (!!f && typeof f === 'object' && (f as { type?: unknown }).type === 'datetime'));
+  // places: one `geo` field (or a zone, `area`), or a latitude and a longitude with the same stem — lat/lng, latitude/longitude,
+  // latE6/lngE6, pickupLat/pickupLng, latitudeMicro/longitudeMicro (ints ×1,000,000, or degrees)
+  const placed = (e: { fields?: Record<string, unknown> }) => {
+    const all = Object.entries(e.fields ?? {});
+    if (all.some(([, f]) => typeof f === 'string' && /^(geo|area)\b/.test(f))) return true;
+    const nums = all.filter(([, f]) => typeof f === 'string' && /^(int|decimal|float)\b/.test(f)).map(([n]) => n);
+    return nums.some((n) => {
+      const m = /^(\w*?)(?:lat|latitude)(e6|micro)?$/i.exec(n);
+      return !!m && nums.some((x) => new RegExp(`^${m[1]}(?:lng|lon|long|longitude)${m[2] ?? ''}$`, 'i').test(x));
+    });
+  };
   const when: Record<string, boolean> = {
-    map: has(/^(lat|latitude|lng|longitude)$/),
+    map: entities.some(placed),
+    // a provider's live position (the dispatch capability) is kept on a record with a place
+    locationReporter: entities.some(placed),
     calendar: /"date|datetime/.test(types),
     searchBar: stays || outward,
     thread: entities.some((e) => /message|thread|note|conversation|comment/i.test(e.name ?? '')),
@@ -350,36 +395,259 @@ export function usableElements(manifest: { backend?: { entities?: unknown[]; cap
     chat: !!manifest?.backend?.chat,
     attachments: entities.some((e) => !!e.attachments),
     // a board needs records moving through states (a workflow's labels) or kinds (an enum)
-    board: /"values"/.test(types) || Object.keys(manifest?.frontend?.labels?.states ?? {}).length > 0,
+    board: /"values"/.test(types) || Object.keys(manifest?.frontend?.labels?.states ?? {}).length > 0 || !!opts.stateful,
     // a plan needs a record with a start and an end
     gantt: entities.some((e) => Object.values(e.fields ?? {}).filter((f) => typeof f === 'string' && /^date(time)?\b/.test(f)).length >= 2),
   };
-  for (const el of ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']) when[el] = outward;
+  for (const el of PUBLIC_PIECES) when[el] = PUBLIC_EFFECTS.includes(el) ? website : outward;
+  // the account and workspace features' own elements (FORMAT.md backend.auth, backend.tenancy)
+  for (const el of ['accountSettings', 'sessions', 'userAdmin']) when[el] = !!manifest?.backend?.auth;
+  for (const el of ['workspaceSwitcher', 'members']) when[el] = !!manifest?.backend?.tenancy;
   // the families (signature pad, player, seat plan …) are long references: a writer gets one when the person asked for
-  // what it does (`asked`, from the Brief's components), or when a field of the kind it shows is in the data model
+  // what it does (`asked`, from the Brief's components), when a field of the kind it shows is in the data model, or when the
+  // business plainly needs it: a time to book, a delivery signed for, stock with codes
   const want = new Set(asked);
   const kind = (k: string) => new RegExp(`"${k}(\\?|\\[\\]|"|!|=)`).test(types);
+  const bookable = entities.some((e) => named(e, BOOKABLE) && timed(e));
+  const rota = entities.some((e) => named(e, ROTA) && timed(e));
+  const signed = entities.some((e) => named(e, SIGNED) || (named(e, SIGNED_WHEN_DONE) && Object.keys(e.fields ?? {}).some((f) => /^(complet|finish|deliver|signed|signoff|handed)|signature/i.test(f))));
+  const stock = entities.some((e) => named(e, STOCK)) || has(CODE_FIELD);
+  const checkIn = entities.some((e) => /check-?in(?!g)|admission/i.test(e.name ?? ''));
   const byKind: Record<string, boolean> = {
-    signaturePad: kind('signature'),
+    signaturePad: kind('signature') || signed,
     mediaPlayer: kind('video') || kind('audio'),
     pdfViewer: kind('pdf'),
     codeEditor: kind('source'),
     colorPicker: kind('color'),
     formBuilder: kind('form'),
     formRenderer: kind('form'),
-    recurrence: kind('recurrence'),
+    recurrence: kind('recurrence') || bookable || rota,
+    slotPicker: bookable,
+    availabilityGrid: bookable || rota,
+    scanner: stock || checkIn,
+    barcode: stock,
+    labels: stock,
+    qrCode: checkIn,
+    // records in a hierarchy: a link to a record of the same kind (a manager, a parent folder)
+    tree: entities.some((e) => Object.values(e.fields ?? {}).some((f) => !!f && typeof f === 'object' && (f as { relation?: unknown }).relation === e.name)),
     sketch: false,
   };
-  for (const el of Object.keys(FAMILY_WIDGETS)) when[el] = want.has(el) || !!byKind[el];
-  return (el) => when[el] !== false;
+  for (const el of Object.keys(FAMILY_WIDGETS)) when[el] = !!byKind[el];
+  return (el) => want.has(el) || when[el] !== false;
 }
 
-function elementsForPages(root: string, usable: (el: string) => boolean = () => true): string {
+/** The pieces for public and customer pages (ELEMENTS.md rows 49–65): never a staff console's. */
+export const PUBLIC_PIECES: readonly string[] = ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline'];
+/** Of those, the motion and the effects: a public website's pages only. */
+const PUBLIC_EFFECTS: readonly string[] = ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'shaderField'];
+
+/* ---------- the elements by the job they do: what the people planning pages choose from ---------- */
+
+/**
+ * The blocks an area's header and footer are composed from, and the frames' own (a tab bar, two side columns, breadcrumbs, a
+ * launcher home): an area's chrome, designed in the Build, never a page section's element.
+ */
+export const CHROME_ELEMENTS: ReadonlySet<string> = new Set(['siteHeader', 'siteFooter', 'headerBar', 'sideBar', 'brand', 'navLinks', 'accountMenu', 'mobileNav', 'footerLinks', 'socialLinks', 'smallPrint', 'themeToggle', 'bell', 'tabBar', 'breadcrumbs', 'launcher', 'dualSide']);
+
+/** A view node a section may be built with besides the kit elements (FORMAT.md §4.9): a form in steps. */
+const NODE_USES: Record<string, string> = { wizard: 'a form in steps, with `steps` as its header' };
+
+/**
+ * Every other element, by the job it does, in the order someone planning a page looks for one. `names`: the parts every page
+ * is made of, said by name only. `planning`: also for the screens agent (which decides which pages are designed). Each element
+ * is chrome or in exactly one job (`bun studio/builder/src/pack.ts --digest` checks it against the kit).
+ */
+export const ELEMENT_JOBS: readonly { job: string; els: readonly string[]; names?: boolean; planning?: boolean }[] = [
+  { job: 'Booking and time', planning: true, els: ['slotPicker', 'calendar', 'schedule', 'availabilityGrid', 'recurrence', 'gantt', 'countdown', 'timer', 'timeTracker'] },
+  { job: 'Places', planning: true, els: ['map', 'locationReporter', 'plan'] },
+  { job: 'Money and documents', planning: true, els: ['priceSummary', 'document', 'pdfViewer', 'qrCode', 'barcode', 'labels'] },
+  { job: 'Work moving through states', planning: true, els: ['board', 'steps', 'activityLog', 'splitView', 'rowActions', 'sortableList', 'jobProgress'] },
+  { job: 'Conversation', planning: true, els: ['thread', 'chat', 'comments', 'reactions', 'notificationCenter'] },
+  { job: 'Files and photos', planning: true, els: ['attachments', 'upload', 'fileInput', 'gallery', 'mediaPlayer', 'sketch', 'imageCompare'] },
+  { job: 'Numbers', planning: true, els: ['figures', 'chart', 'meter', 'leaderboard', 'reviewSummary'] },
+  { job: 'Forms and input', planning: true, els: ['wizard', 'searchBar', 'filters', 'combobox', 'range', 'counter', 'toggle', 'rating', 'signaturePad', 'scanner', 'colorPicker', 'codeEditor', 'richText', 'emojiPicker', 'formBuilder', 'formRenderer', 'importWizard'] },
+  { job: 'People, feeds and structure', planning: true, els: ['feed', 'stories', 'tree', 'whiteboard', 'bracket', 'personCard', 'avatars', 'keyValue', 'prose', 'tour', 'commandPalette'] },
+  { job: 'Accounts and workspaces', els: ['accountSettings', 'sessions', 'userAdmin', 'workspaceSwitcher', 'members'] },
+  { job: 'Public and customer pages only', els: ['featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline', 'splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'shaderField'] },
+  { job: 'On every page (no need to name these)', names: true, els: ['pageHeader', 'field', 'card', 'facts', 'featureList', 'status', 'emptyState', 'dataTable', 'tabs', 'dialog', 'accordion', 'pagination', 'rail', 'band', 'drawing', 'avatar'] },
+];
+
+/** What an element does, where the catalog's plainest tier says too little about its job. */
+const JOB: Record<string, string> = {
+  calendar: 'dates: a day or a range picked, or a month of bookings',
+  map: 'places on a map, a route, a zone; in a form, a spot picked',
+  priceSummary: 'a price worked out line by line: a quote, a total, a receipt',
+  steps: 'where someone is in a task of several steps, or a checklist',
+  chart: 'a number over time, or a breakdown (donut, funnel, ring)',
+  meter: 'a value against its maximum: progress, capacity, a score',
+  gallery: 'photos as a mosaic, a carousel or a grid, opening full screen',
+  countdown: 'time left until a moment, live',
+  thread: 'messages about one record, with a box to reply',
+  figures: 'the numbers a screen leads with, live, with the change',
+  document: 'paper to print or save as a PDF',
+  commandPalette: 'a search that jumps to any page or record (⌘K)',
+  notificationCenter: 'the person\'s notifications, as a page or a panel',
+  searchBar: 'where, when and who in one bar',
+  filters: 'a filter panel: ranges, choices, chips',
+  rating: 'stars that show or take a score',
+  toggle: 'save, follow or favourite a record',
+  counter: 'counts that share a cap: guests, tickets',
+  range: 'a min and a max on one slider',
+  accordion: 'questions that open to their answers',
+  tabs: 'sections behind tabs',
+  pagination: 'pages of a list',
+  emptyState: 'what an empty list says, and what to do next',
+  avatar: 'a person\'s photo or initials',
+};
+
+/** The catalog table of ELEMENTS.md: each element's simple tier (what it is at its plainest), by name. */
+function catalogRows(root: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const line of read(root, 'docs/app-spec/ELEMENTS.md').split('\n')) {
+    const m = /^\| \d+ \| ([^|]+) \| ([^|]+) \|/.exec(line);
+    if (m) for (const n of m[1].matchAll(/`(\w+)`/g)) out.set(n[1], m[2].trim().replace(/`/g, ''));
+  }
+  return out;
+}
+
+const APP_NAME = new RegExp(APP_NAMES.source);
+/** An element's `fits`, plain, as its places: no reference app named, no note to developers. */
+function fitsOf(el: string): string[] {
+  const raw = ((WIDGETS as Record<string, { fits?: string }>)[el]?.fits ?? '')
+    .replace(/\s*\([^)]*\)/g, (p) => (APP_NAME.test(p) || /today|`/.test(p) ? '' : p))
+    .replace(new RegExp(`(?:${APP_NAMES.source})(?:\\s+and\\s+(?:${APP_NAMES.source}))?\\s+`, 'g'), '')
+    .trim();
+  // commas inside a bracket stay with their place
+  return raw.split(/,\s*(?![^(]*\))/).map((x) => x.trim()).filter(Boolean);
+}
+
+/** One line of the digest: the element, what it does, and as many of the places it fits as a short line holds. */
+function digestLine(el: string, rows: Map<string, string>): string {
+  if (NODE_USES[el]) return `- \`${el}\` ${NODE_USES[el]} — sign-ups, bookings, applications`;
+  const simple = rows.get(el) ?? '';
+  const summary = ((WIDGETS as Record<string, { summary?: string }>)[el]?.summary ?? '').split(/(?<=[a-z]): |\s\(| — |\. /)[0].replace(/\.$/, '');
+  const job = JOB[el] ?? (simple.split(/\s+/).length >= 3 && !simple.startsWith('"') ? simple : summary.charAt(0).toLowerCase() + summary.slice(1));
+  const items = fitsOf(el);
+  let fits = '';
+  for (let n = Math.min(3, items.length); n >= 1; n--) {
+    // a list the last place opens ("items of a queue: approve, …") is cut before its colon
+    const f = [...items.slice(0, n - 1), items[n - 1].replace(/:\s.*$/, '')].join(', ');
+    fits = f;
+    if (el.length + job.length + f.length <= 92) break;
+  }
+  if (el.length + job.length + fits.length > 112) fits = '';
+  return `- \`${el}\` ${job}${fits ? ` — ${fits}` : ''}`;
+}
+
+/** Every element that can go in a section's `uses`: the kit's, without the chrome, and a wizard. */
+export const SECTION_ELEMENTS: ReadonlySet<string> = new Set([...Object.keys(WIDGETS).filter((el) => !CHROME_ELEMENTS.has(el)), ...Object.keys(NODE_USES)]);
+
+/**
+ * The kit elements an app can use, by the job each does: one line each (what it is — where it fits), built from the kit's own
+ * `fits` and ELEMENTS.md's catalog, so it can't drift from them. `planning`: only the jobs a page's purpose turns on (for the
+ * screens agent, deciding which pages are designed).
+ */
+export function elementDigest(usable: (el: string) => boolean = () => true, o: { planning?: boolean; root?: string } = {}): string {
+  const rows = catalogRows(o.root ?? REPO);
+  const out: string[] = [];
+  for (const g of ELEMENT_JOBS) {
+    if (o.planning && !g.planning) continue;
+    const els = g.els.filter((el) => SECTION_ELEMENTS.has(el) && (usable(el) || !!NODE_USES[el]));
+    if (!els.length) continue;
+    out.push(g.names ? `${g.job}: ${els.join(', ')}` : [g.job, ...els.map((el) => digestLine(el, rows))].join('\n'));
+  }
+  return scrub(out.join('\n'));
+}
+
+/** Names models reach for that aren't a kit element, and the element they mean. */
+const ALIASES: Record<string, string> = {
+  kanban: 'board', pipeline: 'board', lanes: 'board', table: 'dataTable', list: 'dataTable', grid: 'dataTable', datepicker: 'calendar',
+  timeslots: 'slotPicker', slots: 'slotPicker', timeslot: 'slotPicker', timeslotpicker: 'slotPicker', booking: 'slotPicker', agenda: 'schedule',
+  calendarview: 'schedule', timetable: 'schedule', rota: 'schedule', invoice: 'document', receipt: 'document', certificate: 'document',
+  print: 'document', pdf: 'pdfViewer', messages: 'thread', conversation: 'thread', inbox: 'notificationCenter', notifications: 'notificationCenter',
+  kpi: 'figures', kpis: 'figures', stats: 'figures', metrics: 'figures', graph: 'chart', progress: 'meter', gauge: 'meter', history: 'activityLog',
+  audit: 'activityLog', trail: 'activityLog', log: 'activityLog', stepper: 'steps', checklist: 'steps', photos: 'gallery', images: 'gallery',
+  files: 'attachments', documents: 'attachments', signature: 'signaturePad', qr: 'qrCode', search: 'searchBar', filter: 'filters',
+  input: 'field', location: 'map', route: 'map', tracking: 'locationReporter', quote: 'priceSummary', total: 'priceSummary',
+  totals: 'priceSummary', comment: 'comments', discussion: 'comments', video: 'mediaPlayer', audio: 'mediaPlayer',
+};
+/** Plain markup a section is made of anyway: no element to name. */
+const PLAIN = new Set(['form', 'button', 'buttons', 'link', 'links', 'text', 'heading', 'image', 'section', 'page', 'header', 'markup']);
+
+/** On a page that is not public, a public piece's nearest element. */
+const STAFF_NEAR: Record<string, string[]> = {
+  timeline: ['activityLog', 'steps'], testimonials: ['reviewSummary'], teamGrid: ['avatars', 'personCard'], priceTable: ['priceSummary'],
+  compareTable: ['dataTable'], featureGrid: ['card'], ctaBand: ['band'], countUp: ['figures'], imageCompare: ['gallery', 'attachments'],
+};
+
+/** The job an element does (the digest's group), if any. */
+const jobOf = (el: string) => ELEMENT_JOBS.find((g) => g.els.includes(el));
+
+/** Edits between two names (insertions, deletions, substitutions), for a name that is nearly an element's. */
+function distance(a: string, b: string): number {
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0];
+    d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const was = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = was;
+    }
+  }
+  return d[b.length];
+}
+
+/**
+ * What is wrong with the elements a section names (`uses`), in the words its mapper fixes them from, each with the nearest
+ * usable elements for that job (empty: every name is an element this app can use there). `staff`: the page is in a staff
+ * console, where the public pieces don't belong. `allow`: elements the person asked for on this page, fine wherever they are.
+ */
+export function usesProblems(section: string, uses: readonly string[], usable: (el: string) => boolean, o: { staff?: boolean; allow?: readonly string[] } = {}): string[] {
+  const out: string[] = [];
+  const ok = (el: string) => !!o.allow?.includes(el) || (SECTION_ELEMENTS.has(el) && (usable(el) || !!NODE_USES[el]) && !(o.staff && PUBLIC_PIECES.includes(el)));
+  const nearest = (el: string, also: string[] = []) => {
+    const pick = [...also, ...(jobOf(el)?.els ?? [])].filter((x, i, all) => x !== el && all.indexOf(x) === i && ok(x)).slice(0, 4);
+    return pick.length ? `the nearest this app has for that job: ${pick.map((x) => `"${x}"`).join(', ')}` : 'leave it out';
+  };
+  /** Why a kit element can't be used in this section, and what can. */
+  const cannot = (el: string) => {
+    if (o.staff && PUBLIC_PIECES.includes(el) && usable(el)) return `a piece for public and customer pages, on a staff page: ${nearest(el, STAFF_NEAR[el])}`;
+    const why = PUBLIC_EFFECTS.includes(el) ? 'a piece for a public website, and this app has none'
+      : PUBLIC_PIECES.includes(el) ? 'a piece for public and customer pages, and this app has none'
+      : ['accountSettings', 'sessions', 'userAdmin', 'workspaceSwitcher', 'members'].includes(el) ? 'the app has no account or workspace features for it'
+      : el === 'map' ? 'the data model keeps no places — a geo field, or a latitude and a longitude'
+      : el in FAMILY_WIDGETS ? 'nothing in the brief or the data model asks for it'
+      : 'the data model has nothing it shows';
+    return `which this app can't use (${why}): ${nearest(el, STAFF_NEAR[el])}`;
+  };
+  if (new Set(uses).size < uses.length) out.push(`"${section}" names an element twice in "uses"`);
+  for (const el of uses) {
+    if (ok(el)) continue;
+    if (CHROME_ELEMENTS.has(el)) out.push(`"${section}" uses "${el}", a block of the area's header or footer (designed in the Build): leave it out of a section's "uses"`);
+    else if (SECTION_ELEMENTS.has(el)) out.push(`"${section}" uses "${el}", ${cannot(el)}`);
+    else if (PLAIN.has(el.toLowerCase())) out.push(`"${section}" uses "${el}", which isn't a kit element: plain markup (a form, its fields, buttons, text) needs no "uses" — leave it out`);
+    else {
+      const key = el.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const exact = [...SECTION_ELEMENTS].find((x) => x.toLowerCase() === key);
+      const alias = ALIASES[key] ?? ALIASES[key.replace(/e?s$/, '')];
+      const close = [...SECTION_ELEMENTS].map((x) => ({ x, d: distance(key, x.toLowerCase()) })).filter((c) => c.d <= Math.max(2, Math.floor(key.length / 4))).sort((a, b) => a.d - b.d)[0]?.x;
+      const meant = exact ?? alias ?? close;
+      if (!meant) out.push(`"${section}" uses "${el}", which isn't a kit element: name one from <elements>, or leave "uses" out of a plain section`);
+      else if (ok(meant)) out.push(`"${section}" uses "${el}", which isn't a kit element: did you mean "${meant}"? (${jobOf(meant)?.job ?? 'elements'}: ${[meant, ...(jobOf(meant)?.els ?? []).filter((x) => x !== meant && ok(x))].slice(0, 5).join(', ')})`);
+      else out.push(`"${section}" uses "${el}", which isn't a kit element (the one for that is "${meant}", ${cannot(meant)})`);
+    }
+  }
+  return out;
+}
+
+function elementsForPages(root: string, usable: (el: string) => boolean = () => true, referenceOnly = false): string {
   sectionPropsSaid = false;
   const text = maskDesign(read(root, 'docs/app-spec/ELEMENTS.md'))
     .split(/(?=^## )/m)
     .filter((s) => !/^## (Why elements exist|Where the elements are used|Adding an element|What every element guarantees)\b/.test(s))
-    .map((s) => (s.startsWith('## Reference') ? s.split(/(?=^### `)/m).filter((part) => { const name = /^### `(\w+)`/.exec(part)?.[1]; return !name || usable(name); }).map(sharedSectionProps).join('') : s))
+    .filter((s) => !referenceOnly || s.startsWith('## Reference'))
+    .map((s) => (s.startsWith('## Reference') ? s.split(/(?=^### `)/m).filter((part) => { const name = /^### `(\w+)`/.exec(part)?.[1]; return name ? usable(name) : !referenceOnly; }).map(sharedSectionProps).join('') : s))
     .join('');
   // the one-node default header and footer look the same in every app: a Studio app composes its own from the
   // chrome blocks, so the writers never see them offered
@@ -400,6 +668,12 @@ function elementsForPages(root: string, usable: (el: string) => boolean = () => 
     out.push(p.replace(/^Drawn by `[^`]+` \(`[^`]+`\)(?:; |\. )?/, '').replace(/^[a-z]/, (c) => c.toUpperCase()));
   }
   return out.join('\n\n');
+}
+
+/** The writers' reference of a few elements alone (props, parts, an example), as their pack gives it: for one their pack left out. */
+export function elementReference(root: string, names: readonly string[]): string {
+  if (!names.length) return '';
+  return scrub(elementsForPages(root, (el) => names.includes(el), true).trim());
 }
 
 /**
@@ -507,12 +781,81 @@ const LEAKS: [string, RegExp][] = [
 
 if (import.meta.main && process.argv.includes('--leaks')) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-  const packs: Record<string, string> = { reference: referencePack(root).text, data: dataPack(root), workflows: workflowPack(root), screens: screensPack(root), pages: pagesPack(root), design: designPack(root) };
+  const packs: Record<string, string> = { reference: referencePack(root).text, data: dataPack(root), workflows: workflowPack(root), screens: screensPack(root), pages: pagesPack(root), design: designPack(root), digest: elementDigest() };
   let bad = 0;
   for (const [name, text] of Object.entries(packs)) {
     const hits = LEAKS.map(([what, re]) => [what, [...text.matchAll(re)].map((m) => m[0])] as const).filter(([, h]) => h.length);
     bad += hits.length;
     console.log(`${hits.length ? '✗' : '✓'} ${name.padEnd(10)} ${Math.round(text.length / 4)} tokens${hits.map(([what, h]) => `\n    ${what}: ${h.length} (${[...new Set(h)].slice(0, 5).join(', ')})`).join('')}`);
   }
+  process.exit(bad ? 1 : 0);
+}
+
+/** The digest, the jobs and the `uses` check against the kit, and the rules that unlock elements: `bun studio/builder/src/pack.ts --digest`. */
+if (import.meta.main && process.argv.includes('--digest')) {
+  // the fit measure's capabilities name elements too (fit-check.ts, when it is there)
+  const APP_CAPS = ((await import('./fit-check.ts').catch(() => null)) as { APP_CAPS?: Record<string, { els: string[] }> } | null)?.APP_CAPS ?? {};
+  let bad = 0;
+  const fail = (why: string) => { bad++; console.log(`✗ ${why}`); };
+  const kit = Object.keys(WIDGETS);
+  for (const el of kit) {
+    const n = ELEMENT_JOBS.filter((g) => g.els.includes(el)).length + (CHROME_ELEMENTS.has(el) ? 1 : 0);
+    if (n !== 1) fail(`${el} is in ${n} jobs (chrome counts as one): it belongs in exactly one`);
+  }
+  for (const g of ELEMENT_JOBS) for (const el of g.els) if (!kit.includes(el) && !NODE_USES[el]) fail(`${g.job}: "${el}" is not a kit element`);
+  for (const [cap, c] of Object.entries(APP_CAPS)) for (const el of c.els) if (!kit.includes(el)) fail(`fit-check APP_CAPS.${cap}: "${el}" is not a kit element`);
+  const all = elementDigest();
+  const planning = elementDigest(() => true, { planning: true });
+  console.log(`digest: ${all.length} characters with every element (${all.split('\n').length} lines), ${planning.length} for the screens agent`);
+  if (all.length > 8192) fail(`the digest with every element is ${all.length} characters (at most 8192)`);
+  // the rules that unlock elements, on small data models
+  const m = (entities: unknown[], frontend: Record<string, unknown> = {}) => ({ backend: { entities }, frontend });
+  const unlocks: [string, ReturnType<typeof m>, string, boolean][] = [
+    ['a booking with a time', m([{ model: 'Appointment', fields: { startsAt: 'datetime', note: 'text?' } }]), 'slotPicker', true],
+    ['a class with a time', m([{ model: 'GymClass', fields: { startsAt: 'datetime' } }]), 'recurrence', true],
+    ['a booking with a date only', m([{ model: 'Booking', fields: { day: 'date' } }]), 'slotPicker', false],
+    ['latE6 / lngE6', m([{ model: 'Site', fields: { latE6: 'int?', lngE6: 'int?' } }]), 'map', true],
+    ['pickupLat / pickupLng', m([{ model: 'Ride', fields: { pickupLat: 'int', pickupLng: 'int' } }]), 'map', true],
+    ['latitudeMicro / longitudeMicro', m([{ model: 'Stop', fields: { latitudeMicro: 'int', longitudeMicro: 'int' } }]), 'map', true],
+    ['a geo field', m([{ model: 'Venue', fields: { location: 'geo?' } }]), 'map', true],
+    ['a zone', m([{ model: 'Zone', fields: { area: 'area' } }]), 'map', true],
+    ['no places', m([{ model: 'Appointment', fields: { startsAt: 'datetime' } }]), 'locationReporter', false],
+    ['a flat (no place)', m([{ model: 'Repair', fields: { flat: { relation: 'Flat' }, lat: 'string' } }]), 'map', false],
+    ['a delivery', m([{ model: 'Delivery', fields: { deliveredAt: 'datetime?' } }]), 'signaturePad', true],
+    ['a job finished on site', m([{ model: 'Job', fields: { completedAt: 'datetime?' } }]), 'signaturePad', true],
+    ['a job posting', m([{ model: 'Job', fields: { title: 'string' } }]), 'signaturePad', false],
+    ['a job with an assignee', m([{ model: 'Job', fields: { assignedTo: { relation: 'User' } } }]), 'signaturePad', false],
+    ['a checking account', m([{ model: 'CheckingAccount', fields: { balance: 'money' } }]), 'scanner', false],
+    ['stock', m([{ model: 'StockItem', fields: { name: 'string' } }]), 'scanner', true],
+    ['a product with a sku', m([{ model: 'Product', fields: { sku: 'string!unique' } }]), 'labels', true],
+    ['check-ins', m([{ model: 'CheckIn', fields: { at: 'datetime' } }]), 'qrCode', true],
+    ['a hierarchy', m([{ model: 'Folder', fields: { parent: { relation: 'Folder', optional: true } } }]), 'tree', true],
+    ['a sign-in page only', m([], { surfaces: { entry: { layout: 'storefront' }, desk: { layout: 'console' } }, pages: [{ id: 'sign-in', surface: 'entry' }, { id: 'today', surface: 'desk' }], auth: { signInPage: 'sign-in' } }), 'featureGrid', false],
+    ['a public home', m([], { surfaces: { entry: { layout: 'storefront', access: 'public' } }, pages: [{ id: 'home', surface: 'entry' }, { id: 'sign-in', surface: 'entry' }], auth: { signInPage: 'sign-in' } }), 'featureGrid', true],
+    ['a public home (motion)', m([], { surfaces: { entry: { layout: 'storefront', access: 'public' } }, pages: [{ id: 'home', surface: 'entry' }, { id: 'sign-in', surface: 'entry' }], auth: { signInPage: 'sign-in' } }), 'splitText', true],
+    ['a customer area', m([], { surfaces: { entry: { layout: 'storefront', access: 'public' }, me: { layout: 'account', access: 'MEMBER' } }, pages: [{ id: 'sign-in', surface: 'entry' }, { id: 'my-classes', surface: 'me' }], auth: { signInPage: 'sign-in' } }), 'priceTable', true],
+    ['a customer area (motion)', m([], { surfaces: { entry: { layout: 'storefront', access: 'public' }, me: { layout: 'account', access: 'MEMBER' } }, pages: [{ id: 'sign-in', surface: 'entry' }, { id: 'my-classes', surface: 'me' }], auth: { signInPage: 'sign-in' } }), 'splitText', false],
+    ['no account features', m([]), 'accountSettings', false],
+    ['no workspaces', m([]), 'members', false],
+    ['the frame drawn (asked)', m([]), 'dualSide', false],
+  ];
+  for (const [what, manifest, el, want] of unlocks) if (usableElements(manifest)(el) !== want) fail(`${what}: ${el} should ${want ? '' : 'not '}be usable`);
+  if (!usableElements(m([]), ['dualSide', 'map'])('map')) fail('an element asked for is usable whatever the data');
+  if (!usableElements({ backend: { entities: [], auth: { invite: false } } })('sessions')) fail('an app with account features has the sessions element');
+  if (!usableElements(m([{ model: 'Task', fields: { title: 'string' } }]), [], { stateful: true })('board')) fail('a board is usable when records move through states');
+  // the check on a section's `uses`
+  const usable = usableElements(m([{ model: 'Appointment', fields: { startsAt: 'datetime', kind: { values: ['CHECK', 'CLEAN'] } } }]));
+  const says = (uses: string[], o: { staff?: boolean } = {}) => usesProblems('s', uses, usable, o).join(' | ');
+  const cases: [string[], RegExp | null, { staff?: boolean }?][] = [
+    [['slotPicker', 'calendar'], null], [['wizard', 'steps'], null], [['schedule'], null],
+    [['navLinks'], /header or footer/], [['kanban'], /did you mean "board"/], [['timeSlots'], /did you mean "slotPicker"/], [['SlotPicker'], /did you mean "slotPicker"/],
+    [['map'], /no places/], [['testimonials'], /public and customer pages/], [['timeline'], /"activityLog"/, { staff: true }], [['form'], /plain markup/],
+    [['qwertyuiop'], /name one from <elements>/], [['board', 'board'], /twice/], [['route'], /the one for that is "map", which this app can't use \(the data model keeps no places/],
+  ];
+  for (const [uses, want, o] of cases) {
+    const got = says(uses, o);
+    if (want ? !want.test(got) : got) fail(`uses ${JSON.stringify(uses)}: got "${got || 'ok'}"${want ? `, want ${want}` : ''}`);
+  }
+  console.log(bad ? `${bad} failed` : `all passed: ${kit.length} elements in ${ELEMENT_JOBS.length} jobs and the chrome, ${unlocks.length} unlock rules, ${cases.length} uses checks`);
   process.exit(bad ? 1 : 0);
 }

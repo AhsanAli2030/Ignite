@@ -566,7 +566,9 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
         // an optional field nothing ever fills in (a "started at" no step stamps) stays empty: no real row could have it
         if (f.optional && !written(e.name, f.name) && !always.has(`${e.name}.${f.name}`) && f.type !== 'relation') continue;
         // optional fields: mostly filled; a field with a default is sometimes left to it
-        if (f.optional && !must.has(f.name) && !always.has(`${e.name}.${f.name}`) && !(booked && (START_MOMENT.test(f.name.toLowerCase()) || END_MOMENT.test(f.name.toLowerCase()))) && !r.chance(0.8)) continue;
+        // a picture is never left out at random: a menu, a catalogue or a sticker book with blank tiles reads as broken (2026-11-27)
+        const picture = f.kind === 'image' && (f.type === 'file' || (f.type === 'list' && f.of === 'file'));
+        if (f.optional && !picture && !must.has(f.name) && !always.has(`${e.name}.${f.name}`) && !(booked && (START_MOMENT.test(f.name.toLowerCase()) || END_MOMENT.test(f.name.toLowerCase()))) && !r.chance(0.8)) continue;
         if (f.default !== undefined && r.chance(0.5)) continue;
         let v = f === hoursField ? hoursValue : value(f, { r, i, who, person, thing, Label, model, e, offset, span, startClock, lasts, owner });
         // the business's own words for it, in order (drawn after the list's, so every other value stays the same)

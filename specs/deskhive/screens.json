@@ -1,0 +1,1500 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to DeskHive with email and password; members can reach sign-up from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to DeskHive",
+            "intent": "A member or front desk person enters email and password to sign in and land on their home."
+          },
+          {
+            "id": "new-member",
+            "title": "New to DeskHive?",
+            "intent": "A new member is pointed to sign-up to create an account.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join DeskHive",
+      "kind": "auth",
+      "about": "New members create their own account with name, email, phone and company.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Join DeskHive",
+            "intent": "A new member fills in their details and creates their own account.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone",
+                "company"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-calendar",
+      "surface": "member",
+      "path": "/member",
+      "title": "Booking calendar",
+      "roles": "MEMBER",
+      "kind": "dashboard",
+      "about": "Day and week view of bookings by desk or room using the schedule element (eventCalendar); the member sees what is free and their own bookings, with a Book button.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "space-schedule",
+            "title": "Desks and rooms today",
+            "intent": "The member sees a day or week of bookings with a row per desk or room, spots what is free and picks a free time to book.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "space.name",
+                "space.kind",
+                "startsAt",
+                "durationHours",
+                "endsAt",
+                "member.displayName"
+              ],
+              "filter": "bookings that are not cancelled, for the chosen day or week, grouped by desk or room; the member's own bookings highlighted"
+            },
+            "links": [
+              "member-book",
+              "member-booking"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          },
+          {
+            "id": "my-upcoming",
+            "title": "My next bookings",
+            "intent": "The member checks their own upcoming bookings and opens one to see details or cancel it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "space.name",
+                "startsAt",
+                "durationHours",
+                "amount"
+              ],
+              "filter": "this member's own bookings that are still booked (not checked in, cancelled or no-show), soonest first"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "member-booking",
+              "member-bookings"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "book-a-space",
+            "title": "Book a desk or room",
+            "intent": "A Book button leads the member to the booking form, and an empty day invites them to book.",
+            "shows": {
+              "entity": "Space",
+              "fields": [
+                "name",
+                "kind",
+                "capacity",
+                "hourlyRate"
+              ],
+              "filter": "all desks and rooms, to choose one to book"
+            },
+            "actions": [
+              "bookSpace"
+            ],
+            "links": [
+              "member-book",
+              "member-spaces"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-book",
+      "surface": "member",
+      "path": "/member/book",
+      "title": "Book a desk or room",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Choose a desk or room, start time and hours (1 to 12); shows the hourly rate and the amount before booking, using the bookSpace action.",
+      "lead": "Pick a desk or room, a start time and how many hours",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "choose-space",
+            "title": "Pick a desk or room",
+            "intent": "The member chooses which desk or meeting room to book, seeing its type, seats and hourly rate.",
+            "shows": {
+              "entity": "Space",
+              "fields": [
+                "name",
+                "kind",
+                "capacity",
+                "hourlyRate",
+                "photo"
+              ],
+              "filter": "all desks and rooms, by name"
+            },
+            "links": [
+              "member-spaces",
+              "member-space"
+            ],
+            "uses": [
+              "combobox"
+            ]
+          },
+          {
+            "id": "choose-time",
+            "title": "When and for how long",
+            "intent": "The member sets the start date and time and the number of hours (1 to 12) for the booking.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "durationHours"
+              ],
+              "filter": "the booking being made"
+            },
+            "uses": [
+              "slotPicker",
+              "counter"
+            ]
+          },
+          {
+            "id": "price-and-confirm",
+            "title": "Your booking",
+            "intent": "The member reviews the hourly rate times hours as the amount before booking, then confirms.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "space.name",
+                "startsAt",
+                "durationHours",
+                "hourlyRate",
+                "amount"
+              ],
+              "filter": "the booking being made"
+            },
+            "actions": [
+              "bookSpace"
+            ],
+            "links": [
+              "member-bookings",
+              "member-calendar"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-bookings",
+      "surface": "member",
+      "path": "/member/bookings",
+      "title": "My bookings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own bookings, newest first; filter by state, open one.",
+      "lead": "Everything you have booked, upcoming and past",
+      "empty": "You have no bookings yet. Book a desk or room to get started.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-filters",
+            "title": "Filter by state",
+            "intent": "The member narrows their bookings to booked, checked in, completed, cancelled or no-show.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "my-bookings",
+            "title": "My bookings",
+            "intent": "The member scans their own bookings, newest first, and opens one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "space.name",
+                "startsAt",
+                "durationHours",
+                "amount"
+              ],
+              "filter": "the signed-in member's own bookings, newest first, narrowed by the chosen state"
+            },
+            "links": [
+              "member-booking"
+            ]
+          },
+          {
+            "id": "no-bookings",
+            "title": "No bookings yet",
+            "intent": "When the member has no bookings, invite them to book a desk or room.",
+            "links": [
+              "member-book",
+              "member-spaces"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-booking",
+      "surface": "member",
+      "path": "/member/bookings/[id]",
+      "title": "Booking",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: desk or room, times, hours, amount, state, with Cancel while it is still booked.",
+      "lead": "The details of this booking",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "See which desk or room is booked, when, for how many hours, the amount and the current state.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "space.name",
+                "space.kind",
+                "startsAt",
+                "endsAt",
+                "durationHours",
+                "hourlyRate",
+                "amount",
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "the one booking being opened, belonging to this member"
+            },
+            "actions": [
+              "bookingFlow.cancel"
+            ],
+            "links": [
+              "member-bookings",
+              "member-space"
+            ]
+          },
+          {
+            "id": "booking-price",
+            "title": "What it costs",
+            "intent": "Show how the amount is worked out: hourly rate times hours booked, and a note that cancelling within 4 hours of the start is billed.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "hourlyRate",
+                "durationHours",
+                "amount"
+              ],
+              "filter": "this booking"
+            },
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "booking-history",
+            "title": "History",
+            "intent": "Follow the booking through its states: booked, checked in, completed, cancelled or no-show.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "this booking"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-spaces",
+      "surface": "member",
+      "path": "/member/spaces",
+      "title": "Desks and rooms",
+      "kind": "list",
+      "entity": "Space",
+      "about": "Browse desks and rooms with photo, type, seats and hourly rate; filter by type.",
+      "lead": "Hot desks and meeting rooms with their hourly rates",
+      "empty": "No desks or rooms are listed yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "space-filters",
+            "title": "Desks and rooms",
+            "intent": "Narrow the catalogue by type, hot desk or meeting room.",
+            "uses": [
+              "filters"
+            ]
+          },
+          {
+            "id": "space-list",
+            "title": "Available spaces",
+            "intent": "Browse desks and rooms with photo, type, seats and hourly rate, and open one to book.",
+            "shows": {
+              "entity": "Space",
+              "fields": [
+                "photo",
+                "name",
+                "kind",
+                "capacity",
+                "hourlyRate"
+              ],
+              "filter": "all desks and rooms, narrowed by the chosen type, by name"
+            },
+            "links": [
+              "member-space",
+              "member-book"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-space",
+      "surface": "member",
+      "path": "/member/spaces/[id]",
+      "title": "Desk or room",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Space",
+      "about": "One desk or room with its photo, seats and rate, and a button to book it.",
+      "lead": "Rate, seats and photo",
+      "map": {
+        "sections": [
+          {
+            "id": "space-summary",
+            "title": "About this desk or room",
+            "intent": "See the space's photo, type, seats and hourly rate, and decide whether to book it.",
+            "shows": {
+              "entity": "Space",
+              "fields": [
+                "photo",
+                "name",
+                "kind",
+                "capacity",
+                "hourlyRate"
+              ],
+              "filter": "the chosen space"
+            },
+            "actions": [
+              "bookSpace"
+            ],
+            "links": [
+              "member-book"
+            ],
+            "uses": [
+              "gallery",
+              "keyValue"
+            ]
+          },
+          {
+            "id": "space-upcoming",
+            "title": "When it is booked",
+            "intent": "Check which days and hours this space is taken before choosing a start time.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "durationHours",
+                "endsAt"
+              ],
+              "filter": "upcoming bookings of this space, by start time"
+            },
+            "links": [
+              "member-calendar",
+              "member-book"
+            ],
+            "uses": [
+              "schedule"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-invoices",
+      "surface": "member",
+      "path": "/member/invoices",
+      "title": "My invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The member's invoices by period with total and state.",
+      "lead": "Your monthly invoices for the hours you used",
+      "empty": "No invoice yet. One arrives after your first month of use.",
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-filter",
+            "title": "Filter by state",
+            "intent": "Narrow the invoices to sent or paid ones.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "invoice-list",
+            "title": "Your invoices",
+            "intent": "Read each monthly invoice with its period, total and state, and open one.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "periodStart",
+                "periodEnd",
+                "total",
+                "sentAt",
+                "paidAt"
+              ],
+              "filter": "this member's own invoices that have been sent or paid, newest period first"
+            },
+            "links": [
+              "member-invoice"
+            ]
+          },
+          {
+            "id": "invoice-empty",
+            "title": "No invoices yet",
+            "intent": "Explain that an invoice appears after the month's completed bookings, and lead to booking a space.",
+            "links": [
+              "member-book",
+              "member-spaces"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-invoice",
+      "surface": "member",
+      "path": "/member/invoices/[id]",
+      "title": "Invoice",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "A printable invoice (document element) with a line per booking charged, hours, amounts and the total.",
+      "lead": "What you were charged this month",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-document",
+            "title": "Invoice",
+            "intent": "The member reads and prints or saves their monthly usage invoice with its period, state and total.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "periodStart",
+                "periodEnd",
+                "member.displayName",
+                "member.company",
+                "sentAt",
+                "paidAt",
+                "total"
+              ],
+              "filter": "this invoice, only if it belongs to the signed-in member"
+            },
+            "links": [
+              "member-invoices"
+            ],
+            "uses": [
+              "document"
+            ]
+          },
+          {
+            "id": "invoice-lines",
+            "title": "Bookings charged",
+            "intent": "The member checks each completed or late-cancelled booking charged on the invoice, with hours and amount, and the total below.",
+            "shows": {
+              "entity": "InvoiceLine",
+              "fields": [
+                "description",
+                "booking.reference",
+                "booking.space.name",
+                "hours",
+                "amount"
+              ],
+              "filter": "lines of this invoice, in booking order"
+            },
+            "links": [
+              "member-booking"
+            ],
+            "uses": [
+              "document"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/member/profile",
+      "title": "Your details",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit name, phone and company; accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your contact details and sign-in security"
+    },
+    {
+      "id": "member-inbox",
+      "surface": "member",
+      "path": "/member/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Notifications such as a new invoice being ready, with notificationCenter."
+    },
+    {
+      "id": "today-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Today's bookings in columns by state (booked, checked in, done) as a board: check in, check out or mark no-show on each card.",
+      "lead": "Who is booked and in the space today",
+      "empty": "Nobody is booked today.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-board",
+            "title": "Today's bookings",
+            "intent": "Front desk sees who is in today in columns by state and moves each booking along: check in, complete (check out), or mark no-show.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "member.displayName",
+                "member.company",
+                "space.name",
+                "startsAt",
+                "durationHours",
+                "endsAt",
+                "checkedInAt"
+              ],
+              "filter": "bookings starting today, in columns booked, checked in and completed, by start time"
+            },
+            "actions": [
+              "bookingFlow.checkIn",
+              "bookingFlow.complete",
+              "bookingFlow.noShow"
+            ],
+            "links": [
+              "desk-booking",
+              "desk-booking-new"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-calendar",
+      "surface": "desk",
+      "path": "/desk/calendar",
+      "title": "Booking calendar",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Schedule of all bookings by desk or room for a day or week (eventCalendar); open a booking from it.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "day-schedule",
+            "title": "Bookings by desk and room",
+            "intent": "Front desk sees every desk and room as a row with its bookings across the day or week, switches between day and week, and opens a booking from it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "member.displayName",
+                "space.name",
+                "startsAt",
+                "durationHours",
+                "endsAt"
+              ],
+              "filter": "all bookings that are not cancelled, for the chosen day or week, one row per desk or room by start time"
+            },
+            "links": [
+              "desk-booking"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          },
+          {
+            "id": "book-for-member",
+            "title": "Add a booking",
+            "intent": "Front desk starts a new booking on behalf of a member when a gap in the schedule needs filling.",
+            "links": [
+              "desk-booking-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "Bookings",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings, newest first; filter by state, desk or room, search by reference or member.",
+      "lead": "Every booking in the space",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "desk-booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking details with check in, check out, cancel and no-show moves and history.",
+      "lead": "One booking and its moves"
+    },
+    {
+      "id": "desk-booking-new",
+      "surface": "desk",
+      "path": "/desk/bookings/new",
+      "title": "New booking",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Choose member, desk or room, start and hours.",
+      "lead": "Book a desk or room for a member"
+    },
+    {
+      "id": "desk-spaces",
+      "surface": "desk",
+      "path": "/desk/spaces",
+      "title": "Desks and rooms",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Space",
+      "about": "All desks and rooms with type, seats and rate; add and edit.",
+      "lead": "Everything that can be booked",
+      "empty": "Add your first desk or room."
+    },
+    {
+      "id": "desk-space",
+      "surface": "desk",
+      "path": "/desk/spaces/[id]",
+      "title": "Desk or room",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Space",
+      "about": "One desk or room with photo, rate, last booking and its bookings; edit or delete.",
+      "lead": "Details, rate and recent bookings"
+    },
+    {
+      "id": "desk-space-new",
+      "surface": "desk",
+      "path": "/desk/spaces/new",
+      "title": "Add a desk or room",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Space",
+      "about": "Create a desk or room.",
+      "lead": "Name, type, seats, hourly rate and photo"
+    },
+    {
+      "id": "desk-members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members with company and contact details; search by name or email.",
+      "lead": "Everyone who has joined the space",
+      "empty": "No members yet."
+    },
+    {
+      "id": "desk-member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member with their bookings and invoices.",
+      "lead": "Contact details, bookings and invoices"
+    },
+    {
+      "id": "desk-invoices",
+      "surface": "desk",
+      "path": "/desk/invoices",
+      "title": "Invoices",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "All invoices by period, total and state; filter draft, sent, paid.",
+      "lead": "Monthly invoices by member",
+      "empty": "No invoices yet. Start one for a member."
+    },
+    {
+      "id": "desk-invoice",
+      "surface": "desk",
+      "path": "/desk/invoices/[id]",
+      "title": "Invoice",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "Printable invoice (document element) with its lines and total, with Send to member and Mark paid.",
+      "lead": "Lines, total and sending",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-summary",
+            "title": "Invoice",
+            "intent": "Front desk reads who the invoice is for, the period and its state, and sends it or marks it paid.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "member.displayName",
+                "member.company",
+                "periodStart",
+                "periodEnd",
+                "total",
+                "sentAt",
+                "paidAt"
+              ],
+              "filter": "this invoice"
+            },
+            "actions": [
+              "invoiceFlow.send",
+              "invoiceFlow.markPaid"
+            ],
+            "links": [
+              "desk-invoices",
+              "desk-member"
+            ]
+          },
+          {
+            "id": "invoice-document",
+            "title": "Printable invoice",
+            "intent": "The invoice as paper to print or save as PDF, with a line per charged booking and the total.",
+            "shows": {
+              "entity": "InvoiceLine",
+              "fields": [
+                "description",
+                "booking.reference",
+                "hours",
+                "amount"
+              ],
+              "filter": "lines of this invoice"
+            },
+            "links": [
+              "desk-invoice-line",
+              "desk-booking"
+            ],
+            "uses": [
+              "document"
+            ]
+          },
+          {
+            "id": "invoice-history",
+            "title": "History",
+            "intent": "Shows when the invoice was created, sent and paid.",
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-invoice-new",
+      "surface": "desk",
+      "path": "/desk/invoices/new",
+      "title": "New invoice",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Pick member and period.",
+      "lead": "Start a monthly invoice for a member"
+    },
+    {
+      "id": "desk-invoice-lines",
+      "surface": "desk",
+      "path": "/desk/invoice-lines",
+      "title": "Invoice lines",
+      "roles": "FRONT_DESK",
+      "kind": "list",
+      "entity": "InvoiceLine",
+      "about": "All invoice lines with invoice, description, hours and amount.",
+      "lead": "Every booking charged on an invoice",
+      "empty": "No lines charged yet."
+    },
+    {
+      "id": "desk-invoice-line",
+      "surface": "desk",
+      "path": "/desk/invoice-lines/[id]",
+      "title": "Invoice line",
+      "roles": "FRONT_DESK",
+      "kind": "record",
+      "entity": "InvoiceLine",
+      "about": "A line with its invoice and booking; edit it.",
+      "lead": "One charge"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Hours and revenue",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Hours booked and revenue per desk or room each month, with figures and a chart.",
+      "map": {
+        "sections": [
+          {
+            "id": "key-figures",
+            "title": "This month at a glance",
+            "intent": "Front desk reads the month's headline numbers: hours booked, revenue and bookings completed.",
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "monthly-trend",
+            "title": "Hours and revenue by month",
+            "intent": "Front desk sees how hours booked and revenue change month by month.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "durationHours",
+                "amount"
+              ],
+              "filter": "completed and late-cancelled bookings, grouped by month"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "by-space",
+            "title": "Hours and revenue per desk or room",
+            "intent": "Front desk compares each desk or room's hours booked and revenue for the chosen month, and opens a space to look closer.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "space.name",
+                "space.kind",
+                "durationHours",
+                "amount"
+              ],
+              "filter": "chosen month, totalled per desk or room, highest revenue first"
+            },
+            "links": [
+              "desk-space"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations for front desk and members.",
+      "lead": "Accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Search the front desk and member accounts, and open one to change it or invite someone new.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone",
+                "company"
+              ],
+              "filter": "all member accounts, searchable by name or email"
+            },
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "FRONT_DESK",
+      "kind": "inbox",
+      "about": "Notifications such as cancelled bookings, with notificationCenter."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your password and email, set up two-step sign-in, or close your account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out other devices.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/member",
+      "home": "member-calendar",
+      "menu": "member"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK",
+      "basePath": "/desk",
+      "home": "today-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "member-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "member-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© DeskHive"
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Space",
+        "items": [
+          {
+            "label": "Calendar",
+            "page": "member-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book",
+            "page": "member-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "member-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Desks and rooms",
+            "page": "member-spaces",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Invoices",
+            "page": "member-invoices",
+            "icon": "Receipt"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Front desk",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-board",
+            "icon": "DoorOpen",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Calendar",
+            "page": "desk-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings",
+            "page": "desk-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Members",
+            "page": "desk-members",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Space and money",
+        "items": [
+          {
+            "label": "Desks and rooms",
+            "page": "desk-spaces",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Invoices",
+            "page": "desk-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Invoice lines",
+            "page": "desk-invoice-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Hours and revenue",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "Space": {
+        "name": "Desk or room",
+        "plural": "Desks and rooms",
+        "icon": "Armchair"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      },
+      "InvoiceLine": {
+        "name": "Invoice line",
+        "plural": "Invoice lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "In the space",
+          "tone": "success",
+          "icon": "LogIn"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "invoiceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "SENT": {
+          "text": "Sent",
+          "tone": "warning",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "enums": {
+      "Space.kind": {
+        "HOT_DESK": {
+          "text": "Hot desk",
+          "icon": "Armchair"
+        },
+        "MEETING_ROOM": {
+          "text": "Meeting room",
+          "icon": "Presentation"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MEMBER": "member-calendar",
+      "FRONT_DESK": "today-board"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "FRONT_DESK|MEMBER",
+        "detail": "FRONT_DESK|MEMBER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK|MEMBER",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "company",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone",
+          "company",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email",
+          "company"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "space",
+            "startsAt",
+            "durationHours",
+            "state"
+          ],
+          "invoices": [
+            "reference",
+            "periodStart",
+            "periodEnd",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Space": {
+      "api": {
+        "list": "MEMBER|FRONT_DESK",
+        "detail": "MEMBER|FRONT_DESK",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "kind",
+          "capacity",
+          "hourlyRate"
+        ],
+        "form": [
+          "name",
+          "kind",
+          "capacity",
+          "hourlyRate",
+          "photo"
+        ],
+        "search": [
+          "name"
+        ],
+        "filters": {
+          "kindFilter": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "member",
+            "startsAt",
+            "durationHours",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "FRONT_DESK|MEMBER",
+        "detail": "FRONT_DESK|MEMBER",
+        "create": "MEMBER|FRONT_DESK",
+        "update": "MEMBER|FRONT_DESK",
+        "delete": "MEMBER|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "space",
+          "startsAt",
+          "durationHours",
+          "amount",
+          "state"
+        ],
+        "form": [
+          "member",
+          "space",
+          "startsAt",
+          "durationHours"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt",
+        "filters": {}
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "FRONT_DESK|MEMBER",
+        "detail": "FRONT_DESK|MEMBER",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "periodStart",
+          "periodEnd",
+          "total",
+          "state"
+        ],
+        "form": [
+          "member",
+          "periodStart",
+          "periodEnd"
+        ],
+        "search": [
+          "reference"
+        ],
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "description",
+            "hours",
+            "amount"
+          ]
+        }
+      }
+    },
+    "InvoiceLine": {
+      "api": {
+        "list": "FRONT_DESK",
+        "detail": "FRONT_DESK",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "invoice",
+          "description",
+          "hours",
+          "amount"
+        ],
+        "form": [
+          "invoice",
+          "booking",
+          "description",
+          "hours",
+          "amount"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "member-calendar",
+    "because": "because members open the calendar first to book a desk or room"
+  }
+}

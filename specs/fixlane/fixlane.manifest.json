@@ -1,0 +1,1604 @@
+{
+  "version": 2,
+  "app": {"name": "fixlane", "title": "Fixlane", "description": "Tenants report maintenance problems with photos, a coordinator assigns a contractor and books a visit, and both message until it is fixed.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5942, "apiPort": 5943}},
+  "backend": {
+    "roles": [
+      {"name": "TENANT", "label": "Tenant", "staff": false, "description": "Reports problems in their flat and follows the repair."},
+      {"name": "COORDINATOR", "label": "Coordinator", "staff": true, "description": "Assigns contractors, schedules visits and keeps every request moving."},
+      {"name": "CONTRACTOR", "label": "Contractor", "staff": false, "description": "Does the repair visits assigned to them and messages the tenant."}
+    ],
+    "scopes": [
+      {"role": "TENANT", "principal": "TenantProfile", "userField": "user", "entities": [
+        {"entity": "Request", "via": "tenant"},
+        {"entity": "RequestPhoto", "through": "request"},
+        {"entity": "Visit", "through": "request"},
+        {"entity": "Quote", "through": "request"}
+      ]},
+      {"role": "CONTRACTOR", "principal": "User", "entities": [
+        {"entity": "TenantProfile", "via": "user"},
+        {"entity": "Request", "through": "tenant"},
+        {"entity": "RequestPhoto", "through": "request"},
+        {"entity": "Visit", "through": "request"},
+        {"entity": "Quote", "through": "request"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Building",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "address": "address", "location": "geo?", "caretakerPhone": "phone?", "openRequests": {"count": "requests"}, "spend": {"sum": "requests.finalCost"}},
+        "api": {"list": "COORDINATOR", "detail": "COORDINATOR", "create": "COORDINATOR", "update": "COORDINATOR", "delete": "COORDINATOR"},
+        "ui": {"list": ["name", "address", "caretakerPhone"], "form": ["name", "address", "location", "caretakerPhone"], "search": ["name"]},
+        "detail": {"include": {
+          "units": ["number", "floor", "bedrooms"],
+          "requests": ["reference", "title", "urgency", "state"]
+        }}
+      },
+      {
+        "model": "Unit",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "building": {"relation": "Building", "onDelete": "Cascade", "inverse": "units"}, "number": "string", "floor": "int?", "bedrooms": "int?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "UNIT-", "pad": 5, "start": 1},
+        "unique": [["building", "number"]],
+        "api": {"list": "COORDINATOR", "detail": "COORDINATOR", "create": "COORDINATOR", "update": "COORDINATOR", "delete": "COORDINATOR"},
+        "ui": {"list": ["reference", "building", "number", "floor", "bedrooms"], "form": ["building", "number", "floor", "bedrooms"], "search": ["number"]},
+        "detail": {"include": {"tenants": ["fullName", "email", "phone"], "requests": ["reference", "title", "state"]}}
+      },
+      {
+        "model": "TenantProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "unit": {
+          "relation": "Unit",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "tenants"
+        }},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "TEN-", "pad": 5, "start": 1},
+        "api": {"list": "COORDINATOR|TENANT", "detail": "COORDINATOR|TENANT", "create": "COORDINATOR", "update": "COORDINATOR|TENANT", "delete": "COORDINATOR"},
+        "ui": {"list": ["reference", "fullName", "email", "phone", "unit"], "form": ["fullName", "email", "phone", "unit"], "search": ["fullName", "email"]},
+        "detail": {"include": {"requests": ["reference", "title", "urgency", "state"]}}
+      },
+      {
+        "model": "ContractorProfile",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "companyName": "string",
+          "contactName": "string?",
+          "email": "email!unique",
+          "phone": "phone?",
+          "trade": {"values": ["PLUMBING", "ELECTRICAL", "HEATING", "CARPENTRY", "APPLIANCES", "GENERAL"]},
+          "lastVisitAt": "datetime?"
+        },
+        "system": ["reference", "lastVisitAt"],
+        "numbering": {"field": "reference", "prefix": "CON-", "pad": 5, "start": 1},
+        "api": {"list": "COORDINATOR|CONTRACTOR", "detail": "COORDINATOR|CONTRACTOR", "create": "COORDINATOR", "update": "COORDINATOR", "delete": "COORDINATOR"},
+        "ui": {"list": ["reference", "companyName", "contactName", "trade", "phone", "lastVisitAt"], "form": ["companyName", "contactName", "email", "phone", "trade"], "search": ["companyName", "contactName"], "filters": {"tradeFilter": {"field": "trade", "op": "in"}}},
+        "detail": {"include": {
+          "requests": ["reference", "title", "state"],
+          "visits": ["reference", "startsAt"],
+          "quotes": ["reference", "amount", "state"]
+        }}
+      },
+      {
+        "model": "Request",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "tenant": {"relation": "TenantProfile", "onDelete": "Restrict", "inverse": "requests"},
+          "building": {"relation": "Building", "onDelete": "Restrict", "inverse": "requests"},
+          "unit": {"relation": "Unit", "onDelete": "SetNull", "optional": true, "inverse": "requests"},
+          "title": "string",
+          "description": "text",
+          "category": {"values": ["PLUMBING", "ELECTRICAL", "HEATING", "CARPENTRY", "APPLIANCES", "GENERAL"]},
+          "urgency": {"values": ["LOW", "NORMAL", "URGENT"], "default": "NORMAL"},
+          "contractor": {"relation": "ContractorProfile", "onDelete": "SetNull", "optional": true, "inverse": "requests"},
+          "finalCost": {"sum": "quotes.approvedAmount"},
+          "assignedAt": "datetime?",
+          "scheduledAt": "datetime?",
+          "startedAt": "datetime?",
+          "doneAt": "datetime?",
+          "closedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "assignedAt", "scheduledAt", "startedAt", "doneAt", "closedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "REQ-", "pad": 5, "start": 1},
+        "api": {"list": "COORDINATOR|CONTRACTOR|TENANT", "detail": "COORDINATOR|CONTRACTOR|TENANT", "create": "TENANT", "update": "COORDINATOR|TENANT", "delete": "TENANT"},
+        "attachments": true,
+        "ui": {"list": ["reference", "title", "building", "category", "urgency", "contractor", "state"], "form": ["building", "unit", "title", "description", "category", "urgency", "contractor"], "search": ["title", "reference"], "filters": {
+          "urgencyFilter": {"field": "urgency", "op": "in"},
+          "categoryFilter": {"field": "category", "op": "in"}
+        }},
+        "detail": {"include": {
+          "photos": ["photo", "caption"],
+          "visits": ["reference", "startsAt", "durationMinutes", "accessNote"],
+          "quotes": ["reference", "amount", "approvedAmount", "state"]
+        }}
+      },
+      {
+        "model": "RequestPhoto",
+        "fields": {"request": {"relation": "Request", "onDelete": "Cascade", "inverse": "photos"}, "photo": "image", "caption": "string?"},
+        "api": {"list": "COORDINATOR|CONTRACTOR|TENANT", "detail": "COORDINATOR|CONTRACTOR|TENANT", "create": "COORDINATOR|TENANT", "update": "COORDINATOR|TENANT", "delete": "COORDINATOR|TENANT"},
+        "ui": {"list": ["photo", "caption", "request"], "form": ["request", "photo", "caption"], "search": ["caption"]}
+      },
+      {
+        "model": "Visit",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "request": {"relation": "Request", "onDelete": "Cascade", "inverse": "visits"},
+          "contractor": {"relation": "ContractorProfile", "onDelete": "Restrict", "inverse": "visits"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=60",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "accessNote": "string?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "VIS-", "pad": 5, "start": 1},
+        "api": {"list": "COORDINATOR|CONTRACTOR", "detail": "COORDINATOR|CONTRACTOR", "create": "COORDINATOR", "update": "COORDINATOR", "delete": "COORDINATOR"},
+        "hooks": {
+          "onCreate": [
+            {"update": "ContractorProfile", "where": {"id": "$row.contractor"}, "set": {"lastVisitAt": "$now"}, "require": true, "message": "That no longer exists."},
+            {
+              "find": "Visit",
+              "where": {"contractor": "$row.contractor", "id": {"ne": "$row.id"}, "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+              "as": "clash",
+              "require": false
+            },
+            {"assert": {"$clash": {"isNull": true}}, "message": "That contractor already has a visit then.", "status": 409}
+          ],
+          "onUpdate": [
+            {"update": "ContractorProfile", "where": {"id": "$row.contractor"}, "set": {"lastVisitAt": "$now"}, "require": true, "message": "That no longer exists."},
+            {
+              "find": "Visit",
+              "where": {"contractor": "$row.contractor", "id": {"ne": "$row.id"}, "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+              "as": "clash",
+              "require": false
+            },
+            {"assert": {"$clash": {"isNull": true}}, "message": "That contractor already has a visit then.", "status": 409}
+          ]
+        },
+        "ui": {"list": ["reference", "request", "contractor", "startsAt", "durationMinutes"], "form": ["request", "contractor", "startsAt", "durationMinutes", "accessNote"], "search": ["reference"], "dateField": "startsAt"}
+      },
+      {
+        "model": "Quote",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "request": {"relation": "Request", "onDelete": "Cascade", "inverse": "quotes"}, "contractor": {"relation": "ContractorProfile", "onDelete": "Restrict", "inverse": "quotes"}, "amount": "money", "details": "text?", "invoice": "pdf?", "approvedAmount": "money?", "approvedAt": "datetime?", "rejectedAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "approvedAmount", "approvedAt", "rejectedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "QUO-", "pad": 5, "start": 1},
+        "api": {"list": "COORDINATOR|CONTRACTOR", "detail": "COORDINATOR|CONTRACTOR", "create": "COORDINATOR|CONTRACTOR", "update": "COORDINATOR", "delete": "COORDINATOR"},
+        "invariants": [{"test": {"$row.amount": {"gte": 0}}, "message": "The amount cannot be negative."}],
+        "ui": {"list": ["reference", "request", "contractor", "amount", "approvedAmount", "state"], "form": ["request", "contractor", "amount", "details", "invoice"], "search": ["reference"]}
+      }
+    ],
+    "chat": {"records": [{"entity": "Request", "members": ["$row.tenant.user"]}]},
+    "auth": {"reset": true, "verify": "TENANT", "invite": {"by": "COORDINATOR", "roles": "CONTRACTOR|COORDINATOR"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "COORDINATOR"}
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "geist", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Fixlane", "tagline": "Every repair, one lane from report to fixed", "logoIcon": "Wrench"},
+    "design": {
+      "colors": {"background": "#EFF1FB", "foreground": "#0A1238", "primary": "#0E2380", "primaryForeground": "#FFFFFF", "card": "#FBFBFF", "muted": "#DFE4F6", "mutedForeground": "#45507F", "accent": "#2C4FD8", "border": "#C6CEEA", "dark": {
+        "background": "#0A0F2B",
+        "foreground": "#E6E9FB",
+        "primary": "#8EA3FF",
+        "primaryForeground": "#070B22",
+        "card": "#10173F",
+        "muted": "#182058",
+        "mutedForeground": "#A4AEDF",
+        "accent": "#86A0FF",
+        "border": "#252F73"
+      }},
+      "typography": {"heading": "young-serif", "body": "geist", "headingWeight": 400, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "none"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"requestLedger": "border-t border-foreground divide-y divide-border", "jobRow": "grid grid-cols-[5rem_1fr] gap-6 py-4 border-border", "visitTime": "font-mono tabular-nums text-sm text-muted-foreground", "urgentTab": "border-l-4 border-accent pl-4 bg-primary/10 text-primary", "workOrderSlip": "bg-card border border-foreground p-8 md:p-10 relative", "slipStub": "border-t border-dashed border-border pt-6 mt-6 flex flex-wrap gap-3", "reqNumber": "font-heading text-display leading-none tabular-nums text-foreground", "flatTag": "inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-muted-foreground border border-border px-2 py-1", "morningBrief": "font-heading text-title leading-snug max-w-4xl text-foreground", "briefFigure": "text-accent tabular-nums", "buildingSection": "border-t border-border pt-8 mt-12", "stageLabel": "text-xs uppercase tracking-[0.2em] text-muted-foreground mb-4", "reportSection": "grid md:grid-cols-[16rem_1fr] gap-8 md:gap-16 py-10 border-t border-border", "reportAside": "text-sm text-muted-foreground space-y-2", "reportTitle": "font-heading text-xl text-foreground", "contractorDock": "bg-card text-foreground border border-foreground", "handoverBand": "bg-primary text-primary-foreground py-20 md:py-28", "repairStatusStrip": "text-xs text-muted-foreground border-t border-border py-2 tabular-nums", "keyRackPanel": "bg-primary text-primary-foreground grid grid-cols-3 gap-4 p-10", "keyTagBlock": "border border-primary-foreground/40 aspect-square flex items-center justify-center", "keyTagShift": "translate-y-6 md:translate-y-10", "buildingMapLegend": "text-xs uppercase tracking-[0.16em] text-muted-foreground flex gap-6 border-t border-border pt-3"},
+      "elements": {
+        "pageHeader": {
+          "variant": "centered",
+          "parts": {"title": "font-heading text-title leading-[1] text-foreground", "eyebrow": "text-accent tracking-[0.2em]", "lead": "text-lede text-muted-foreground max-w-2xl mx-auto"},
+          "size": "md"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-xs uppercase tracking-[0.16em] text-foreground",
+          "hint": "text-muted-foreground",
+          "control": "border-border bg-card"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "border border-border bg-card",
+          "title": "font-heading text-foreground",
+          "meta": "text-muted-foreground text-xs uppercase tracking-[0.14em]"
+        }},
+        "status": {"variant": "text", "parts": {"text": "uppercase tracking-[0.14em] text-xs"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "title": "font-heading text-foreground",
+          "text": "text-muted-foreground",
+          "icon": "text-accent"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-[0.16em] text-muted-foreground border-b border-foreground",
+          "row": "border-border hover:bg-muted",
+          "cell": "tabular-nums"
+        }},
+        "tabs": {"variant": "vertical", "parts": {
+          "tab": "text-muted-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary",
+          "list": "border-r border-border"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "day": "data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground",
+          "header": "font-heading text-foreground"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "tile": "border border-border",
+          "counter": "bg-primary text-primary-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "bg-card border-l-4 border-l-primary text-foreground",
+          "now": "bg-accent",
+          "hours": "tabular-nums text-muted-foreground",
+          "empty": "bg-muted"
+        }},
+        "map": {"variant": "frame", "parts": {"pin": "text-primary", "card": "bg-card border border-foreground"}},
+        "filters": {"variant": "rail", "parts": {
+          "title": "text-xs uppercase tracking-[0.16em] text-foreground",
+          "chip": "border-border data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
+        }},
+        "thread": {"variant": "cards", "parts": {
+          "bubble": "border border-border bg-card",
+          "time": "text-muted-foreground tabular-nums"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-xs uppercase tracking-[0.16em] text-muted-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "value": "font-heading text-primary tabular-nums",
+          "label": "text-muted-foreground uppercase tracking-[0.14em] text-xs"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-heading text-foreground", "mark": "text-primary"}},
+        "navLinks": {"variant": "pill", "parts": {
+          "link": "text-muted-foreground hover:text-foreground",
+          "badge": "bg-accent text-primary-foreground"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"label": "text-foreground", "chevron": "text-muted-foreground", "face": "font-heading bg-primary text-primary-foreground", "link": "font-heading text-foreground text-2xl"},
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-background text-foreground",
+          "link": "font-heading text-foreground"
+        }},
+        "chat": {"variant": "dock", "parts": {
+          "launcher": "bg-primary text-primary-foreground",
+          "unread": "bg-accent text-primary-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "columnTitle": "font-heading text-foreground",
+          "card": "border border-border bg-card",
+          "count": "bg-primary/10 text-primary"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "milestone": "fill-accent", "today": "bg-accent"}},
+        "attachments": {"variant": "inline", "parts": {
+          "zone": "border border-dashed border-foreground bg-card",
+          "chip": "border border-border bg-card"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "unreadDot": "bg-accent",
+          "groupLabel": "text-xs uppercase tracking-[0.16em] text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-card text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "text-foreground"}}
+      },
+      "page": {"wide": "max-w-[88rem] px-6 md:px-10 py-10", "narrow": "max-w-3xl px-6 py-10"},
+      "customCss": "[data-el=\"schedule\"] [data-part=\"cell\"]{border-color:var(--border)}",
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"TENANT": "tenant-home", "COORDINATOR": "coordinator-board", "CONTRACTOR": "contractor-jobs"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-primary text-primary-foreground", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-[88rem] grid-cols-[auto_1fr_auto] items-center gap-6 px-6 md:px-10 py-2", "children": [
+              {"el": "brand", "variant": "mark"},
+              {"el": "p", "class": "text-xs uppercase tracking-[0.2em] truncate", "text": "Every repair, one lane from report to fixed"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-4 border-foreground mt-16 px-6 md:px-10 py-8", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-[88rem] gap-8 md:grid-cols-3 md:items-start", "children": [
+              {"el": "p", "class": "font-heading text-title leading-tight text-foreground", "text": "Report it. Book it. Fixed."},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "Get in", "lines": [
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Tenant sign-up", "to": "sign-up", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "brand", "variant": "stacked", "tagline": true}
+            ]}
+          ]}
+        ]
+      }},
+      "tenant": {"layout": "account", "access": "TENANT", "basePath": "/my", "home": "tenant-home", "menu": "tenant", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground",
+        "main": "max-w-2xl mx-auto px-6 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-6 pt-6 pb-4 flex flex-col items-center gap-4 border-b border-foreground", "children": [
+              {"el": "div", "class": "flex w-full items-center justify-between", "children": [
+                {"el": "span", "class": "w-9"},
+                {"el": "brand", "variant": "name"},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+                ]}
+              ]},
+              {"el": "navLinks", "variant": "pill", "menu": "tenant", "phone": "scroll", "overflow": "none", "label": "Tenant pages", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto px-6 py-4 border-t border-border text-xs uppercase tracking-[0.18em] text-muted-foreground text-center", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Report it once. Follow it until it is fixed."}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "COORDINATOR", "basePath": "/desk", "home": "coordinator-board", "menu": "desk", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-foreground bg-background", "children": [
+            {"el": "div", "class": "flex items-center gap-4 px-4 md:px-8 h-12", "children": [
+              {"el": "mobileNav", "show": "always", "side": "left", "menu": "desk", "label": "Menu", "account": false, "theme": true, "notes": [{"label": "Fixlane desk · 12 buildings"}]},
+              {"el": "brand", "variant": "inline", "label": "Desk"},
+              {"el": "div", "class": "flex-1"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t border-border px-4 md:px-8 py-2 flex items-center justify-between text-xs uppercase tracking-[0.18em] text-muted-foreground", "children": [
+            {"el": "span", "text": "Every repair, one lane from report to fixed"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "jobs": {"layout": "console", "access": "CONTRACTOR", "basePath": "/jobs", "home": "contractor-jobs", "menu": "jobs", "chrome": {
+        "frame": "drawer",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-foreground bg-background", "children": [
+            {"el": "div", "class": "flex items-center gap-4 px-4 md:px-8 h-12", "children": [
+              {"el": "mobileNav", "show": "always", "side": "left", "menu": "jobs", "label": "Menu", "theme": true, "account": false},
+              {"el": "brand", "variant": "inline", "label": "Jobs", "home": "contractor-jobs"},
+              {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-4 md:px-8 py-2", "children": [
+            {"el": "smallPrint", "variant": "inline", "class": "text-xs uppercase tracking-[0.16em] text-muted-foreground"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"TENANT": [{"label": "Your details", "page": "tenant-profile", "icon": "Contact"}], "COORDINATOR": [{"label": "Your settings", "page": "desk-profile", "icon": "ShieldCheck"}], "CONTRACTOR": [{"label": "Your settings", "page": "jobs-profile", "icon": "ShieldCheck"}]}
+    }},
+    "footer": {"note": "© Fixlane"},
+    "menus": {
+      "tenant": [
+        {"label": "Repairs", "items": [
+          {"label": "My requests", "page": "tenant-home", "icon": "Wrench"},
+          {"label": "Report a problem", "page": "tenant-report", "icon": "CirclePlus"},
+          {"label": "All requests", "page": "tenant-requests", "icon": "ListChecks"}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Conversations", "page": "tenant-messages", "icon": "MessagesSquare"},
+          {"label": "Updates", "page": "tenant-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Work", "items": [
+          {"label": "Request board", "page": "coordinator-board", "icon": "KanbanSquare", "badge": {"entity": "Request", "states": ["NEW"]}},
+          {"label": "All requests", "page": "desk-requests", "icon": "ClipboardList"},
+          {"label": "Visits", "page": "desk-visits", "icon": "CalendarClock"},
+          {"label": "Quotes", "page": "desk-quotes", "icon": "ReceiptText", "badge": {"entity": "Quote", "states": ["SUBMITTED"]}}
+        ]},
+        {"label": "Property", "items": [
+          {"label": "Buildings", "page": "desk-buildings", "icon": "Building2"},
+          {"label": "Flats", "page": "desk-units", "icon": "DoorOpen"},
+          {"label": "Tenants", "page": "desk-tenants", "icon": "Users"},
+          {"label": "Contractors", "page": "desk-contractors", "icon": "HardHat"}
+        ]},
+        {"label": "Insight", "items": [{"label": "Spend and ageing", "page": "desk-reports", "icon": "ChartColumn"}]},
+        {"label": "Talk", "items": [
+          {"label": "Conversations", "page": "desk-messages", "icon": "MessagesSquare"},
+          {"label": "Updates", "page": "desk-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "People", "page": "desk-people", "icon": "UserCog"}
+        ]}
+      ],
+      "jobs": [
+        {"label": "Work", "items": [
+          {"label": "My jobs", "page": "contractor-jobs", "icon": "CalendarDays"},
+          {"label": "Assigned jobs", "page": "jobs-requests", "icon": "Hammer"},
+          {"label": "My visits", "page": "jobs-visits", "icon": "MapPinned"},
+          {"label": "My quotes", "page": "jobs-quotes", "icon": "ReceiptText"},
+          {"label": "Send a quote", "page": "jobs-quote-new", "icon": "FilePlus2"}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Conversations", "page": "jobs-messages", "icon": "MessagesSquare"},
+          {"label": "Updates", "page": "jobs-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Building": {"name": "Building", "plural": "Buildings", "icon": "Building2"}, "Unit": {"name": "Flat", "plural": "Flats", "icon": "DoorOpen"}, "TenantProfile": {"name": "Tenant", "plural": "Tenants", "icon": "Users"}, "ContractorProfile": {"name": "Contractor", "plural": "Contractors", "icon": "HardHat"}, "Request": {"name": "Repair request", "plural": "Repair requests", "icon": "Wrench"}, "RequestPhoto": {"name": "Photo", "plural": "Photos", "icon": "Image"}, "Visit": {"name": "Visit", "plural": "Visits", "icon": "CalendarClock"}, "Quote": {"name": "Quote", "plural": "Quotes", "icon": "ReceiptText"}},
+      "states": {
+        "requestFlow": {"NEW": {"text": "New", "tone": "info", "icon": "Sparkles"}, "ASSIGNED": {"text": "Assigned", "tone": "primary", "icon": "UserCheck"}, "SCHEDULED": {"text": "Visit booked", "tone": "primary", "icon": "CalendarCheck"}, "IN_PROGRESS": {"text": "In progress", "tone": "warning", "icon": "Hammer"}, "DONE": {"text": "Awaiting confirmation", "tone": "warning", "icon": "Hourglass"}, "CLOSED": {"text": "Closed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}},
+        "quoteFlow": {"SUBMITTED": {"text": "Awaiting approval", "tone": "warning", "icon": "Hourglass"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "CircleCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CircleX"}}
+      },
+      "enums": {"Request.urgency": {
+        "LOW": {"text": "Low", "tone": "muted"},
+        "NORMAL": {"text": "Normal", "tone": "info"},
+        "URGENT": {"text": "Urgent", "tone": "danger", "icon": "Siren"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "grid min-h-screen md:grid-cols-[1.1fr_1fr] bg-background", "children": [
+          {"el": "section", "class": "bg-primary text-primary-foreground p-8 md:p-14 flex flex-col justify-between gap-12", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "Wrench"},
+              {"el": "span", "class": "font-heading text-xl", "text": "Fixlane"}
+            ]},
+            {"el": "div", "class": "space-y-8", "children": [
+              {"el": "drawing", "viewBox": "0 0 120 120", "label": "A key tag with a punched hole", "height": 120, "shapes": [
+                {"kind": "rect", "x": 8, "y": 8, "width": 104, "height": 104, "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2},
+                {"kind": "circle", "cx": 60, "cy": 28, "r": 9, "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2},
+                {"kind": "rect", "x": 8, "y": 82, "width": 104, "height": 30, "fill": "primary-foreground"},
+                {"kind": "text", "x": 60, "y": 103, "text": "REQ", "size": 16, "anchor": "middle", "weight": 700, "fill": "primary"}
+              ]},
+              {"el": "h2", "class": "font-heading text-display leading-none", "text": "Every repair, one lane."},
+              {"el": "p", "class": "text-lede max-w-md opacity-90", "text": "From the first report to the tenant saying it is fixed."}
+            ]},
+            {"el": "p", "class": "text-xs uppercase tracking-[0.2em] opacity-80", "text": "12 buildings · one coordinator · every contractor"}
+          ]},
+          {"el": "section", "class": "flex items-center p-8 md:p-14", "children": [
+            {"el": "div", "class": "w-full max-w-md mx-auto space-y-8", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "p", "class": "text-xs uppercase tracking-[0.2em] text-primary", "text": "Tenants, desk and contractors"},
+                {"el": "h1", "class": "font-heading text-title leading-tight", "text": "Sign in to Fixlane"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Enter your email and password to reach your repairs, desk or jobs."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground border-t border-border pt-6", "children": [
+                "Live in a Fixlane building and have no account yet? ",
+                {"el": "a", "to": "sign-up", "class": "text-primary underline underline-offset-4", "text": "Create a tenant account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your tenant account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-[5fr_6fr]", "children": [
+          {"el": "div", "class": "bg-primary text-primary-foreground p-10 md:p-16 flex flex-col justify-between gap-16", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "p", "class": "text-xs uppercase tracking-[0.2em] opacity-80", "text": "Tenants of managed buildings"},
+              {"el": "h1", "class": "font-heading text-display leading-none", "text": "Hang your first tag."},
+              {"el": "p", "class": "text-lede max-w-md opacity-90", "text": "Report a problem with photos, see the visit once it is booked, and tell us when it is fixed."}
+            ]},
+            {"el": "p", "class": "text-sm opacity-80 border-t border-primary-foreground/40 pt-4", "text": "Your flat is picked in the form, so every request knows where to go."}
+          ]},
+          {"el": "main", "class": "p-8 md:p-16 flex flex-col justify-center max-w-xl w-full", "children": [
+            {"el": "h2", "class": "font-heading text-title mb-2", "text": "Create your tenant account"},
+            {"el": "p", "class": "text-muted-foreground mb-8", "text": "Your name, email, a password and the flat you live in."},
+            {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "tenant-home", "toast": "Welcome to Fixlane."}},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-8 border-t border-border pt-4", "children": [
+              "Already registered? ",
+              {"el": "a", "to": "sign-in", "class": "text-primary underline", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "tenant-home", "surface": "tenant", "path": "/my", "title": "My requests", "layout": "wide", "view": [
+        {"el": "div", "class": "flex justify-center mb-2", "children": [{"el": "use", "view": "keyTag"}]},
+        {"el": "pageHeader", "eyebrow": "Your flat, your repairs", "title": "Where your repairs hang", "lead": "Every problem you have reported sits in the lane of its stage until you say it is fixed.", "actions": [
+          {"label": "Report a problem", "to": "tenant-report", "icon": "CirclePlus"},
+          {"label": "All requests", "to": "tenant-requests", "icon": "ListChecks", "variant": "outline"}
+        ]},
+        {"el": "form", "action": {"query": "tenant-requests"}, "class": "max-w-2xl mx-auto mt-6", "children": [
+          {"el": "searchBar", "page": "tenant-requests", "where": {"param": "q", "placeholder": "Search your requests by problem or REQ number"}, "button": "Search", "variant": "compact"}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-foreground pt-6", "children": [
+          {"el": "h2", "class": "@stageLabel", "text": "Is it fixed?"},
+          {
+            "el": "each",
+            "source": {"entity": "Request", "filter": {"state": ["DONE"]}, "sort": "doneAt:desc", "limit": 20},
+            "as": "r",
+            "class": "@requestLedger",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground py-4", "text": "Nothing is waiting on you. When a contractor marks a job done, it appears here for you to confirm."}
+            ],
+            "children": [
+              {"el": "div", "class": "py-5 grid md:grid-cols-[8rem_1fr_auto] gap-4 items-center", "children": [
+                {"el": "span", "class": "font-heading tabular-nums text-xl", "text": "{$r.reference}"},
+                {"el": "a", "to": {"page": "tenant-request", "params": {"id": "$r.id"}}, "class": "block", "children": [
+                  {"el": "strong", "class": "block text-lg", "text": "{$r.title}"},
+                  {"el": "span", "class": "@visitTime", "text": "{$r.contractor.reference} · marked done {date:$r.doneAt}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                  {"el": "button", "action": {"transition": "requestFlow.confirm", "record": "$r"}, "text": "It's fixed", "pendingText": "Closing…", "class": "bg-primary text-primary-foreground px-4 py-2"},
+                  {"el": "button", "action": {"transition": "requestFlow.reopen", "record": "$r"}, "text": "Not fixed", "pendingText": "Reopening…", "class": "border border-foreground px-4 py-2"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-6", "children": [
+          {"el": "div", "class": "flex items-end justify-between mb-4", "children": [
+            {"el": "h2", "class": "@stageLabel", "text": "My repairs"},
+            {"el": "a", "to": "tenant-requests", "class": "text-xs uppercase tracking-[0.18em] text-primary", "text": "See every request"}
+          ]},
+          {
+            "el": "board",
+            "variant": "columns",
+            "source": {"entity": "Request", "filter": {"state": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"]}, "sort": "createdAt:desc", "limit": 30},
+            "as": "r",
+            "columns": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"],
+            "title": "{$r.reference} · {$r.title}",
+            "subtitle": "{$r.contractor.reference}",
+            "meta": "Visit {date:$r.scheduledAt}",
+            "tag": "urgency",
+            "to": {"page": "tenant-request", "params": {"id": "$r.id"}},
+            "live": 30,
+            "add": "tenant-report"
+          },
+          {"el": "div", "class": "mt-10 flex justify-center", "children": [
+            {"el": "emptyState", "icon": "Wrench", "title": "Something else broken?", "text": "Tell us and the right contractor is sent.", "action": {"label": "Report a problem", "to": "tenant-report"}, "variant": "plain"}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "tenant-requests",
+        "surface": "tenant",
+        "path": "/my/requests",
+        "title": "All my requests",
+        "layout": "wide",
+        "query": {"q": "string", "urgency": {"of": "Request.urgency", "multiple": true}, "category": {"of": "Request.category", "multiple": true}},
+        "view": [
+          {"el": "pageHeader", "eyebrow": "Everything you have reported", "title": "All my requests", "lead": "Newest first. Open a request to follow the repair, see the visit and message the contractor.", "actions": [{"label": "Report a problem", "to": "tenant-report", "icon": "CirclePlus"}]},
+          {"el": "div", "class": "grid lg:grid-cols-[16rem_1fr] gap-8 lg:gap-12 mt-8", "children": [
+            {"el": "aside", "class": "space-y-6", "children": [
+              {"el": "form", "action": {"query": "tenant-requests"}, "class": "space-y-4", "children": [
+                {"el": "searchBar", "page": "tenant-requests", "where": {"param": "q", "placeholder": "Title or REQ number"}, "button": "Search", "variant": "compact"}
+              ]},
+              {"el": "filters", "variant": "rail", "page": "tenant-requests", "count": {"entity": "Request"}, "sections": [
+                {"kind": "choice", "title": "Urgency", "param": "urgency", "of": "Request.urgency", "multiple": true},
+                {"kind": "choice", "title": "Category", "param": "category", "of": "Request.category", "multiple": true}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Request", "sort": "createdAt:desc", "limit": 50, "query": {
+                  "q": "$query.q",
+                  "urgencyFilter": "$query.urgency",
+                  "categoryFilter": "$query.category"
+                }},
+                "as": "r",
+                "caption": "My requests",
+                "filters": ["state"],
+                "columns": [
+                  {"label": "Ref", "value": "{$r.reference}", "sort": "reference"},
+                  {"label": "Problem", "value": "{$r.title}"},
+                  {"label": "Building", "value": "{$r.building.name} · {$r.unit.reference}", "hide": "md"},
+                  {"label": "Category", "value": "{$r.category}", "hide": "lg"},
+                  {"label": "Urgency", "value": "{$r.urgency}"},
+                  {"label": "Contractor", "value": "{$r.contractor.reference}", "hide": "lg"},
+                  {"label": "Visit", "value": "{date:$r.scheduledAt}", "hide": "md"},
+                  {"label": "Reported", "value": "{date:$r.createdAt}", "hide": "md", "sort": "createdAt"},
+                  {"label": "Stage", "status": "$r.state"}
+                ],
+                "to": {"page": "tenant-request", "params": {"id": "$r.id"}},
+                "empty": "No request matches."
+              },
+              {"el": "emptyState", "icon": "Wrench", "title": "Nothing reported yet", "text": "If something in your flat is broken, tell us and we will send the right contractor.", "action": {"label": "Report a problem", "to": "tenant-report"}, "variant": "dashed", "class": "mt-8"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "tenant-request", "surface": "tenant", "path": "/my/requests/[id]", "title": "{$page.req.title}", "load": {"req": {"entity": "Request", "by": {"id": "$params.id"}}}, "layout": "default", "view": [
+        {"el": "a", "to": "tenant-requests", "class": "@stageLabel inline-block", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my requests"]},
+        {"el": "div", "class": "flex flex-col items-center text-center gap-4 py-6", "children": [
+          {"el": "use", "view": "keyTag"},
+          {"el": "p", "class": "@reqNumber", "text": "{$page.req.reference}"},
+          {"el": "p", "class": "@flatTag", "text": "{$page.req.building.name} · Flat {$page.req.unit.reference}"},
+          {"el": "h1", "class": "font-heading text-title text-foreground", "text": "{$page.req.title}"},
+          {"el": "status", "value": "$page.req.state", "audience": "customer"}
+        ]},
+        {"el": "section", "class": "border-t border-foreground pt-8 mt-4 grid gap-6", "children": [
+          {"el": "p", "class": "@stageLabel", "text": "Repair details"},
+          {"el": "p", "class": "text-lg text-foreground", "text": "{$page.req.description}"},
+          {"el": "facts", "variant": "inline", "items": [
+            {"label": "Category", "value": "{$page.req.category}"},
+            {"label": "Urgency", "value": "{$page.req.urgency}"},
+            {"label": "Contractor", "value": "{$page.req.contractor.reference}", "icon": "HardHat"}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.req.stateNote": {"isNull": false}}, "text": "Note: {$page.req.stateNote}"},
+          {"el": "div", "class": "@workOrderSlip", "when": {"$page.req.state": "DONE"}, "children": [
+            {"el": "p", "class": "font-heading text-xl", "text": "The contractor says this is done. Is it fixed?"},
+            {"el": "div", "class": "@slipStub", "children": [
+              {"el": "button", "action": {"transition": "requestFlow.confirm", "record": "$page.req"}, "text": "It's fixed", "class": "bg-primary text-primary-foreground px-4 py-2"},
+              {"el": "button", "action": {"transition": "requestFlow.reopen", "record": "$page.req"}, "text": "Not fixed: reopen"}
+            ]}
+          ]},
+          {"el": "div", "when": {"$page.req.state": ["NEW", "ASSIGNED", "SCHEDULED"]}, "children": [
+            {"el": "button", "action": {"transition": "requestFlow.cancel", "record": "$page.req"}, "text": "Cancel request"}
+          ]}
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-4", "children": [
+            {"el": "p", "class": "@stageLabel mb-0", "text": "Photos"},
+            {"el": "a", "to": {"page": "tenant-photo-add", "params": {"id": "$page.req.id"}}, "class": "text-sm text-primary underline", "children": ["Add a photo"]}
+          ]},
+          {"el": "gallery", "photos": "$page.req.photos", "src": "photo", "caption": "caption", "alt": "{$page.req.title}"}
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "p", "class": "@stageLabel", "text": "Booked visits"},
+          {
+            "el": "each",
+            "source": "$page.req.visits",
+            "as": "v",
+            "tag": "div",
+            "class": "@requestLedger",
+            "empty": [
+              {"el": "emptyState", "title": "No visit booked yet", "text": "The coordinator will book one once a contractor is assigned."}
+            ],
+            "children": [
+              {"el": "div", "class": "@jobRow", "children": [
+                {"el": "time", "class": "@visitTime", "text": "{datetime:$v.startsAt}"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-foreground", "text": "{$page.req.contractor.reference} · {$v.durationMinutes} min"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$v.accessNote": {"isNull": false}}, "text": "Access: {$v.accessNote}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "p", "class": "@stageLabel", "text": "Progress"},
+          {"el": "activityLog", "record": "$page.req", "title": "From reported to fixed", "comments": false}
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "p", "class": "@stageLabel", "text": "Chat"},
+          {"el": "chat", "record": "$page.req", "place": "inline", "title": "Messages on {$page.req.reference}"}
+        ]}
+      ]},
+      {"id": "tenant-report", "surface": "tenant", "path": "/my/report", "title": "Report a problem", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "New repair request", "title": "Report a problem", "lead": "Tell us what is wrong and where. The coordinator picks the contractor."},
+        {"el": "form", "create": "Request", "class": "mt-10 max-w-4xl mx-auto", "onDone": {"to": "tenant-requests", "toast": "Report sent. We will assign a contractor."}, "children": [
+          {"el": "section", "class": "@reportSection", "children": [
+            {"el": "div", "class": "@reportAside", "children": [
+              {"el": "h2", "class": "@reportTitle", "text": "What's wrong"},
+              {"el": "p", "text": "A short name and the details a contractor needs."}
+            ]},
+            {"el": "div", "class": "space-y-5", "children": [
+              {"el": "field", "name": "title", "label": "Problem", "placeholder": "Leaking kitchen tap"},
+              {"el": "field", "name": "description", "label": "Details", "rows": 5},
+              {"el": "field", "name": "category", "label": "Category", "type": "pills"},
+              {"el": "field", "name": "urgency", "label": "How urgent is it?", "type": "pills"}
+            ]}
+          ]},
+          {"el": "section", "class": "@reportSection", "children": [
+            {"el": "div", "class": "@reportAside", "children": [
+              {"el": "h2", "class": "@reportTitle", "text": "Where it is"},
+              {"el": "p", "text": "Your building and flat."}
+            ]},
+            {"el": "div", "class": "space-y-5", "children": [
+              {"el": "field", "name": "building", "label": "Building"},
+              {"el": "field", "name": "unit", "label": "Flat"}
+            ]}
+          ]},
+          {"el": "section", "class": "@reportSection", "children": [
+            {"el": "div", "class": "@reportAside", "children": [
+              {"el": "h2", "class": "@reportTitle", "text": "Add photos"},
+              {"el": "p", "text": "Photos help the contractor arrive with the right parts."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "attachments", "name": "title", "entity": "Request", "accept": ["image"]}
+            ]}
+          ]},
+          {"el": "section", "class": "@reportSection", "children": [
+            {"el": "div", "class": "@reportAside", "children": [
+              {"el": "h2", "class": "@reportTitle", "text": "Send report"},
+              {"el": "p", "text": "You can follow it from your requests."}
+            ]},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "error"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                {"el": "button", "action": "submit", "text": "Send report", "pendingText": "Sending…", "class": "bg-primary text-primary-foreground px-6 py-3"},
+                {"el": "a", "to": "tenant-requests", "text": "Back to my requests"},
+                {"el": "a", "to": "tenant-home", "text": "Home"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "tenant-photo-add", "surface": "tenant", "path": "/my/requests/[id]/photos/new", "title": "Add a photo", "layout": "narrow", "load": {"req": {"entity": "Request", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.req.reference}", "title": "Add a photo", "lead": "Show the problem as it looks today. The photo is added to this request.", "back": {
+          "to": {"page": "tenant-request", "params": {"id": "$page.req.id"}},
+          "label": "Back to the request"
+        }},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Your request"},
+            {"el": "p", "text": "Check this is the repair you mean."}
+          ]},
+          {"el": "div", "class": "@requestLedger", "children": [
+            {"el": "div", "class": "@jobRow", "children": [
+              {"el": "a", "to": {"page": "tenant-request", "params": {"id": "$page.req.id"}}, "class": "@visitTime", "text": "{$page.req.reference}"},
+              {"el": "div", "children": [
+                {"el": "strong", "text": "{$page.req.title}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.req.state"}]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Upload a photo"},
+            {"el": "p", "text": "A clear, well-lit shot helps the contractor prepare. Add a few words to say what it shows."}
+          ]},
+          {
+            "el": "form",
+            "create": "RequestPhoto",
+            "initial": {"request": "$params.id"},
+            "onDone": {"to": {"page": "tenant-request", "params": {"id": "$page.req.id"}}, "toast": "Photo added to {$page.req.reference}"},
+            "class": "space-y-6",
+            "children": [
+              {"el": "upload", "name": "photo", "accept": "image", "label": "Photo", "hint": "JPG or PNG from your phone or computer"},
+              {"el": "field", "name": "caption", "label": "Caption", "hint": "For example: under the sink, left side"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "pendingText": "Saving…", "text": "Add photo to request"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "tenant-messages", "surface": "tenant", "path": "/my/messages", "title": "Conversations", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "tenant-inbox", "surface": "tenant", "path": "/my/notifications", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "tenant-profile", "surface": "tenant", "path": "/my/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "TenantProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and sign-in settings"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "TenantProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone"]
+        }}
+      ]},
+      {"id": "coordinator-board", "surface": "desk", "path": "/desk", "title": "Request board", "layout": "wide", "view": [
+        {"el": "use", "view": "keyTag"},
+        {"el": "pageHeader", "eyebrow": "Twelve buildings, one lane", "title": "Where every repair stands", "lead": "Search a request, flat or building, then work the lanes below."},
+        {"el": "div", "class": "max-w-3xl mx-auto w-full mt-6", "children": [
+          {"el": "commandPalette", "variant": "spotlight", "placeholder": "Search requests, flats and buildings", "class": "w-full text-lg"}
+        ]},
+        {"el": "section", "class": "max-w-3xl mx-auto w-full mt-8", "children": [
+          {"el": "h2", "class": "@stageLabel", "text": "Recently reported"},
+          {"el": "each", "tag": "div", "class": "@requestLedger", "source": {"entity": "Request", "sort": "createdAt:desc", "limit": 6}, "as": "r", "empty": [{"el": "emptyState", "title": "No requests yet", "text": "New reports from tenants will show up here."}], "children": [
+            {"el": "a", "to": {"page": "desk-request", "params": {"id": "$r.id"}}, "class": "grid grid-cols-[6rem_1fr_auto] gap-4 py-2 items-baseline hover:bg-primary/10", "children": [
+              {"el": "span", "class": "font-mono tabular-nums text-foreground", "text": "{$r.reference}"},
+              {"el": "span", "class": "text-foreground", "text": "{$r.title} · {$r.building.name}"},
+              {"el": "span", "class": "text-xs uppercase tracking-[0.18em] text-muted-foreground", "text": "{$r.state}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@stageLabel", "text": "Requests by stage"},
+          {
+            "el": "board",
+            "source": {"entity": "Request", "filter": {"state": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"]}, "sort": "createdAt:desc"},
+            "as": "t",
+            "columns": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"],
+            "title": "{$t.reference} · {$t.title}",
+            "subtitle": "{$t.building.name}",
+            "meta": "{$t.contractor.reference}",
+            "person": "$t.contractor.reference",
+            "due": "$t.scheduledAt",
+            "tag": "urgency",
+            "to": {"page": "desk-request", "params": {"id": "$t.id"}},
+            "live": 20
+          }
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "h2", "class": "@stageLabel", "text": "Needs attention"},
+          {"el": "figures", "items": [
+            {"label": "New requests with no contractor", "entity": "Request", "state": ["NEW"], "to": {"page": "desk-requests"}},
+            {"label": "Urgent and still open", "entity": "Request", "metric": "by.urgency.URGENT", "state": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS"], "to": {"page": "desk-requests"}},
+            {"label": "Awaiting tenant confirmation", "entity": "Request", "state": ["DONE"], "to": {"page": "desk-reports"}}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-requests", "surface": "desk", "path": "/desk/requests", "title": "All requests", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every repair across the 12 buildings"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Request",
+          "search": true,
+          "rowLink": {"page": "desk-request"},
+          "empty": "No requests yet. They appear when tenants report problems.",
+          "facets": ["category", "urgency"]
+        }}
+      ]},
+      {"id": "desk-request", "surface": "desk", "path": "/desk/requests/[id]", "title": "Request {$page.r.reference}", "roles": "COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Request", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "div", "class": "flex flex-col items-center gap-2", "children": [
+          {"el": "use", "view": "keyTag"},
+          {"el": "pageHeader", "eyebrow": "{$page.r.building.name} · Flat {$page.r.unit.reference}", "title": "{$page.r.reference} · {$page.r.title}", "lead": "Reported by {$page.r.tenant.fullName}"},
+          {"el": "status", "value": "$page.r.state"}
+        ]},
+        {"el": "div", "class": "grid lg:grid-cols-2 gap-10 lg:gap-16 mt-10", "children": [
+          {"el": "div", "class": "space-y-12", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@stageLabel", "text": "Request"},
+              {"el": "p", "class": "text-lg mb-6", "text": "{$page.r.description}"},
+              {"el": "facts", "record": "$page.r", "fields": ["category", "urgency", "assignedAt", "scheduledAt", "stateNote"]},
+              {"el": "div", "class": "flex flex-wrap gap-6 mt-6 text-sm", "children": [
+                {"el": "a", "to": {"page": "desk-tenant", "params": {"id": "$page.r.tenant.id"}}, "text": "Tenant: {$page.r.tenant.fullName}"},
+                {"el": "a", "to": {"page": "desk-building", "params": {"id": "$page.r.building.id"}}, "text": "Building: {$page.r.building.name}"},
+                {"el": "a", "when": {"$page.r.contractor": {"isNull": false}}, "to": {"page": "desk-contractor", "params": {"id": "$page.r.contractor.id"}}, "text": "Contractor: {$page.r.contractor.reference}"}
+              ]},
+              {"el": "div", "class": "@workOrderSlip mt-8", "children": [
+                {"el": "h3", "class": "@stageLabel", "text": "Contractor"},
+                {"el": "form", "edit": "$page.r", "fields": ["contractor"], "submit": "Save contractor"},
+                {"el": "div", "class": "@slipStub", "children": [
+                  {"el": "button", "when": {"$page.r.state": "NEW"}, "action": {"transition": "requestFlow.assign", "record": "$page.r"}, "unavailable": "disable", "text": "Assign contractor", "pendingText": "Assigning…"},
+                  {"el": "button", "when": {"$page.r.state": ["NEW", "ASSIGNED", "SCHEDULED"]}, "action": {"transition": "requestFlow.cancel", "record": "$page.r"}, "text": "Cancel request"}
+                ]},
+                {"el": "div", "when": {"$page.r.state": "ASSIGNED"}, "class": "mt-6", "children": [
+                  {"el": "h3", "class": "@stageLabel", "text": "Book the visit"},
+                  {"el": "form", "action": {"transition": "requestFlow.schedule", "record": "$page.r"}, "submit": "Book visit"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@stageLabel", "text": "Photos"},
+              {"el": "gallery", "photos": "$page.r.photos", "src": "photo", "caption": "caption", "alt": "{$page.r.title}"}
+            ]}
+          ]},
+          {"el": "div", "class": "space-y-12", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@stageLabel", "text": "Progress"},
+              {"el": "activityLog", "record": "$page.r", "variant": "feed", "title": "History"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@stageLabel", "text": "Visits"},
+              {
+                "el": "each",
+                "class": "@requestLedger",
+                "source": {"entity": "Visit", "filter": {"where": {"request": "$page.r"}}, "sort": "startsAt:asc", "limit": 20},
+                "as": "v",
+                "empty": [
+                  {"el": "emptyState", "title": "No visit booked yet", "text": "Assign a contractor, then book a visit from the slip above."}
+                ],
+                "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-4 py-3", "children": [
+                    {"el": "a", "to": {"page": "desk-visit", "params": {"id": "$v.id"}}, "children": [
+                      {"el": "strong", "text": "{$v.reference} · {$v.contractor.reference}"},
+                      {"el": "span", "class": "@visitTime block", "text": "{datetime:$v.startsAt} · {$v.durationMinutes} min"}
+                    ]},
+                    {"el": "a", "class": "text-sm", "to": {"page": "desk-visit-edit", "params": {"id": "$v.id"}}, "text": "Edit"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@stageLabel", "text": "Quotes"},
+              {
+                "el": "each",
+                "class": "@requestLedger",
+                "source": {"entity": "Quote", "filter": {"where": {"request": "$page.r"}}, "sort": "createdAt:asc", "limit": 20},
+                "as": "q",
+                "empty": [
+                  {"el": "emptyState", "title": "No quotes yet", "text": "Quotes from the contractor appear here for approval."}
+                ],
+                "children": [
+                  {"el": "div", "class": "py-3 space-y-2", "children": [
+                    {"el": "a", "to": {"page": "desk-quote", "params": {"id": "$q.id"}}, "children": [
+                      {"el": "strong", "text": "{$q.reference} · {$q.contractor.reference}"},
+                      {"el": "span", "class": "@visitTime block", "text": "Quoted {money:$q.amount}"}
+                    ]},
+                    {"el": "status", "value": "$q.state"},
+                    {"el": "div", "class": "flex gap-3", "children": [
+                      {"el": "button", "action": {"transition": "quoteFlow.approve", "record": "$q"}, "text": "Approve quote"},
+                      {"el": "button", "action": {"transition": "quoteFlow.reject", "record": "$q"}, "text": "Reject quote"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "h2", "class": "@stageLabel", "text": "Conversation"},
+          {"el": "chat", "record": "$page.r", "title": "{$page.r.reference} messages"}
+        ]}
+      ]},
+      {"id": "desk-visits", "surface": "desk", "path": "/desk/visits", "title": "Visits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Contractor visits booked to flats"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Visit",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "desk-visit"},
+          "empty": "No visits booked. Book one from an assigned request."
+        }}
+      ]},
+      {"id": "desk-visit", "surface": "desk", "path": "/desk/visits/[id]", "title": "Visit", "layout": "wide", "load": {"r": {"entity": "Visit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-visits", "label": "Visits"}, "title": "{$page.r.reference}", "lead": "When and who is going in", "actions": [
+          {"label": "Edit", "to": {"page": "desk-visit-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "desk-visit-edit", "surface": "desk", "path": "/desk/visits/[id]/edit", "title": "Change a visit", "layout": "wide", "load": {"r": {"entity": "Visit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-visits", "label": "Visits"}, "lead": "Move the time or update access notes"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Move the time or update access notes"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Visit",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["request", "contractor", "startsAt", "durationMinutes", "accessNote"],
+              "onSuccess": {"page": "desk-visits"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-quotes", "surface": "desk", "path": "/desk/quotes", "title": "Quotes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Contractor prices to approve"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Quote",
+          "search": true,
+          "rowLink": {"page": "desk-quote"},
+          "empty": "No quotes yet. Contractors send them from their jobs.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Awaiting approval", "state": ["SUBMITTED"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Rejected", "state": ["REJECTED"]}
+          ]
+        }}
+      ]},
+      {"id": "desk-quote", "surface": "desk", "path": "/desk/quotes/[id]", "title": "Quote", "layout": "wide", "load": {"r": {"entity": "Quote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-quotes", "label": "Quotes"}, "title": "{$page.r.reference}", "lead": "Review the price and decide", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "quoteFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "quoteFlow", "title": "History"}}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-buildings", "surface": "desk", "path": "/desk/buildings", "title": "Buildings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your managed apartment buildings", "actions": [{"label": "New building", "to": "desk-building-form", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Building",
+          "search": true,
+          "rowLink": {"page": "desk-building"},
+          "empty": "No buildings yet. Add the first one."
+        }}
+      ]},
+      {"id": "desk-building", "surface": "desk", "path": "/desk/buildings/[id]", "title": "Building", "layout": "wide", "load": {"r": {"entity": "Building", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-buildings", "label": "Buildings"}, "title": "{$page.r.name}", "lead": "Flats, tenants and repairs here"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "units",
+            "columns": ["number", "floor", "bedrooms"],
+            "title": "Units"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "requests",
+            "columns": ["reference", "title", "urgency", "state"],
+            "title": "Requests"
+          }}
+        ]}
+      ]},
+      {"id": "desk-building-form", "surface": "desk", "path": "/desk/buildings/new", "title": "New building", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-buildings", "label": "Buildings"}, "lead": "Add a building to manage"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a building to manage"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Building",
+              "mode": "create",
+              "fields": ["name", "address", "location", "caretakerPhone"],
+              "onSuccess": {"page": "desk-buildings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-units", "surface": "desk", "path": "/desk/units", "title": "Flats", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every flat in every building", "actions": [{"label": "New unit", "to": "desk-unit-form", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Unit",
+          "search": true,
+          "rowLink": {"page": "desk-unit"},
+          "empty": "No flats yet. Add flats to a building."
+        }}
+      ]},
+      {"id": "desk-unit", "surface": "desk", "path": "/desk/units/[id]", "title": "Flat", "layout": "wide", "load": {"r": {"entity": "Unit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-units", "label": "Flats"}, "title": "{$page.r.reference}", "lead": "Who lives here and what was fixed"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "tenants",
+            "columns": ["fullName", "email", "phone"],
+            "title": "Tenants"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "requests",
+            "columns": ["reference", "title", "state"],
+            "title": "Requests"
+          }}
+        ]}
+      ]},
+      {"id": "desk-unit-form", "surface": "desk", "path": "/desk/units/new", "title": "New flat", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-units", "label": "Flats"}, "lead": "Add a flat to a building"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a flat to a building"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Unit",
+              "mode": "create",
+              "fields": ["building", "number", "floor", "bedrooms"],
+              "onSuccess": {"page": "desk-units"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-tenants", "surface": "desk", "path": "/desk/tenants", "title": "Tenants", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone living in your buildings", "actions": [{"label": "New tenant profile", "to": "desk-tenant-form", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TenantProfile",
+          "search": true,
+          "rowLink": {"page": "desk-tenant"},
+          "empty": "No tenants yet. They appear when they sign up or you add them."
+        }}
+      ]},
+      {"id": "desk-tenant", "surface": "desk", "path": "/desk/tenants/[id]", "title": "Tenant", "layout": "wide", "load": {"r": {"entity": "TenantProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-tenants", "label": "Tenants"}, "title": "{$page.r.fullName}", "lead": "Contact details and repair history"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "requests",
+            "columns": ["reference", "title", "urgency", "state"],
+            "title": "Requests"
+          }}
+        ]}
+      ]},
+      {"id": "desk-tenant-form", "surface": "desk", "path": "/desk/tenants/new", "title": "New tenant", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-tenants", "label": "Tenants"}, "lead": "Record a tenant and their flat"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record a tenant and their flat"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TenantProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "phone", "unit"],
+              "onSuccess": {"page": "desk-tenants"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-contractors", "surface": "desk", "path": "/desk/contractors", "title": "Contractors", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The outside firms you send to repairs", "actions": [
+          {"label": "New contractor profile", "to": "desk-contractor-form", "icon": "Plus"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ContractorProfile",
+          "search": true,
+          "rowLink": {"page": "desk-contractor"},
+          "empty": "No contractors yet. Add one and invite them.",
+          "facets": ["trade"]
+        }}
+      ]},
+      {"id": "desk-contractor", "surface": "desk", "path": "/desk/contractors/[id]", "title": "Contractor", "layout": "wide", "load": {"r": {"entity": "ContractorProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-contractors", "label": "Contractors"}, "title": "{$page.r.reference}", "lead": "Jobs, visits and prices from this firm"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "requests",
+            "columns": ["reference", "title", "state"],
+            "title": "Requests"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "visits",
+            "columns": ["reference", "startsAt"],
+            "title": "Visits"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "quotes",
+            "columns": ["reference", "amount", "state"],
+            "title": "Quotes"
+          }}
+        ]}
+      ]},
+      {"id": "desk-contractor-form", "surface": "desk", "path": "/desk/contractors/new", "title": "New contractor", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desk-contractors", "label": "Contractors"}, "lead": "Add a contractor you work with"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a contractor you work with"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ContractorProfile",
+              "mode": "create",
+              "fields": ["companyName", "contactName", "email", "phone", "trade"],
+              "onSuccess": {"page": "desk-contractors"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-photos", "surface": "desk", "path": "/desk/photos", "title": "Problem photos", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Photos tenants attached to their requests"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "RequestPhoto",
+          "search": true,
+          "rowLink": {"page": "desk-photo"},
+          "empty": "No photos yet."
+        }}
+      ]},
+      {"id": "desk-photo", "surface": "desk", "path": "/desk/photos/[id]", "title": "Photo", "layout": "wide", "load": {"r": {"entity": "RequestPhoto", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-photos", "label": "Problem photos"}, "title": "{$page.r.id}", "lead": "Photo of the problem"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "desk-reports", "surface": "desk", "path": "/desk/reports", "title": "Spend and ageing", "layout": "wide", "roles": "COORDINATOR", "view": [
+        {"el": "pageHeader", "eyebrow": "Portfolio · 12 buildings", "title": "Spend and ageing", "lead": "What the repairs have cost, and which tags have hung in their lane the longest."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Approved repair spend", "entity": "Quote", "metric": "sum.approvedAmount", "format": "money", "state": ["APPROVED"]},
+          {"label": "Requests still open", "entity": "Request", "state": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"], "to": {"page": "desk-requests"}},
+          {"label": "Quotes awaiting approval", "entity": "Quote", "state": ["SUBMITTED"], "to": {"page": "desk-quotes"}}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Approved spend by month"},
+            {"el": "p", "text": "Approved quote amounts, month by month."}
+          ]},
+          {"el": "chart", "source": {"entity": "Quote", "filter": {"state": ["APPROVED"]}, "limit": 100}, "field": "approvedAmount", "date": "approvedAt", "by": "month", "periods": 12, "format": "money", "mark": "column", "title": "Approved spend"}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Open requests by stage"},
+            {"el": "p", "text": "A tall lane means work is stuck there."},
+            {"el": "a", "to": "desk-requests", "class": "text-sm text-primary underline", "text": "Open all requests"}
+          ]},
+          {
+            "el": "chart",
+            "type": "bars",
+            "source": {"entity": "Request", "filter": {"state": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"]}, "limit": 100},
+            "group": "state",
+            "field": "count",
+            "title": "Open requests by stage"
+          }
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Open requests by building"},
+            {"el": "p", "text": "Which buildings carry the most open work. Open one below."}
+          ]},
+          {"el": "div", "class": "space-y-6", "children": [
+            {
+              "el": "chart",
+              "type": "bars",
+              "source": {"entity": "Request", "filter": {"state": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"]}, "limit": 100},
+              "group": "building",
+              "field": "count",
+              "title": "Open requests by building"
+            },
+            {"el": "each", "source": {"entity": "Building", "sort": "name:asc", "limit": 12}, "as": "b", "tag": "div", "class": "@requestLedger", "empty": [{"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "No buildings yet."}], "children": [
+              {"el": "a", "class": "flex justify-between py-2 text-sm hover:text-primary", "to": {"page": "desk-building", "params": {"id": "$b.id"}}, "children": [
+                {"el": "span", "text": "{$b.name}"},
+                {"el": "span", "class": "@flatTag", "text": "Open building"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Longest open requests"},
+            {"el": "p", "text": "Oldest unresolved first. Chase these."}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Request", "filter": {"state": ["NEW", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "DONE"]}, "sort": "createdAt:asc", "limit": 10},
+            "as": "r",
+            "tag": "div",
+            "class": "@requestLedger",
+            "empty": [{"el": "emptyState", "title": "Nothing open", "text": "Every request is closed or cancelled."}],
+            "children": [
+              {"el": "a", "class": "grid grid-cols-[6rem_1fr_auto] gap-4 py-3 text-sm items-baseline hover:bg-primary/10", "to": {"page": "desk-request", "params": {"id": "$r.id"}}, "children": [
+                {"el": "span", "class": "@visitTime text-foreground", "text": "{$r.reference}"},
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$r.title}"},
+                  {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{$r.building.name} · {$r.contractor.reference} · {$r.urgency}"}
+                ]},
+                {"el": "span", "class": "@visitTime", "text": "{relative:$r.createdAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "desk-messages", "surface": "desk", "path": "/desk/messages", "title": "Conversations", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Accounts and access", "title": "Who can sign in to Fixlane", "lead": "Tenants, coordinators and contractors in one place: invite, pause or reset anyone.", "actions": [
+          {"label": "Add a contractor", "to": "desk-contractor-form", "icon": "HardHat"},
+          {"label": "All tenants", "to": "desk-tenants", "variant": "outline", "icon": "Users"}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Accounts"},
+            {"el": "p", "text": "Search every account. Create coordinator accounts, invite people, change a role or pause access."},
+            {"el": "a", "to": "desk-tenants", "class": "underline", "text": "Open the tenant list"}
+          ]},
+          {"el": "div", "children": [{"el": "userAdmin", "variant": "table"}]}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Contractors"},
+            {"el": "p", "text": "Companies already on Fixlane. To bring a new one in, add them and send their invitation from Accounts."},
+            {"el": "a", "to": "desk-contractor-form", "class": "underline", "text": "Add a contractor company"}
+          ]},
+          {"el": "div", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "ContractorProfile", "sort": "companyName:asc", "limit": 100},
+              "as": "c",
+              "caption": "Contractors",
+              "columns": [
+                {"label": "Company", "value": "{$c.companyName}"},
+                {"label": "Contact", "value": "{$c.contactName}", "hide": "sm"},
+                {"label": "Email", "value": "{$c.email}", "hide": "md"},
+                {"label": "Trade", "value": "{$c.trade}"},
+                {"label": "Last visit", "value": "{date:$c.lastVisitAt}", "hide": "sm"}
+              ],
+              "to": {"page": "desk-contractor", "params": {"id": "$c.id"}},
+              "empty": "No contractors yet. Add the first company to start assigning jobs."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Coordinator account", "title": "Your settings", "lead": "Your name, password and sign-in security for Fixlane."},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Account"},
+            {"el": "p", "text": "Change your name, password and email, turn on two-step sign-in, or close your account."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Signed-in devices"},
+            {"el": "p", "text": "Sign out any device you don't recognise."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "contractor-jobs", "surface": "jobs", "path": "/jobs", "title": "Jobs on your rack", "roles": "CONTRACTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Assigned to your firm", "lead": "Find a repair, check the next visit, take the next step.", "actions": [{"label": "Send a quote", "to": "jobs-quote-new", "icon": "FilePlus2"}], "children": [{"el": "use", "view": "keyTag"}]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "label": "Search your jobs", "children": [
+          {"el": "p", "class": "@stageLabel", "text": "Search your jobs"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Request", "sort": "createdAt:desc"},
+            "as": "r",
+            "search": true,
+            "pageSize": 4,
+            "variant": "rows",
+            "caption": "Recent jobs",
+            "columns": [
+              {"label": "Ref", "value": "{$r.reference}"},
+              {"label": "Problem", "value": "{$r.title}"},
+              {"label": "Building", "value": "{$r.building}", "hide": "sm"},
+              {"label": "Stage", "status": "$r.state"}
+            ],
+            "to": {"page": "jobs-request", "params": {"id": "$r.id"}},
+            "empty": "No jobs match. Try a reference or part of the problem."
+          }
+        ]},
+        {"el": "div", "class": "grid lg:grid-cols-[1.4fr_1fr] gap-10 mt-12", "children": [
+          {"el": "section", "children": [
+            {"el": "p", "class": "@stageLabel", "text": "My visits by day"},
+            {"el": "schedule", "source": {"entity": "Visit", "limit": 100}, "start": "startsAt", "end": "endsAt", "as": "v", "title": "{$v.request.title}", "subtitle": "{$v.accessNote}", "to": {"page": "jobs-visit", "params": {"id": "$v.id"}}, "live": 60, "view": "week"},
+            {"el": "a", "to": "jobs-visits", "class": "text-sm underline", "text": "See all my visits"}
+          ]},
+          {"el": "section", "children": [
+            {"el": "p", "class": "@stageLabel", "text": "My assigned jobs"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@requestLedger",
+              "source": {"entity": "Request", "filter": {"state": ["SCHEDULED", "IN_PROGRESS"]}, "sort": "scheduledAt:asc", "limit": 30},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarClock", "title": "Nothing booked yet", "text": "When the coordinator books a visit, the job shows up here.", "action": {"label": "All assigned jobs", "to": "jobs-requests"}}
+              ],
+              "children": [
+                {"el": "div", "class": "py-4 space-y-3", "children": [
+                  {"el": "a", "to": {"page": "jobs-request", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "span", "class": "@visitTime block", "text": "{$r.reference}"},
+                    {"el": "strong", "text": "{$r.title}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$r.building} · {$r.urgency} · visit {datetime:$r.scheduledAt}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "status", "value": "$r.state"},
+                    {"el": "a", "to": "jobs-quote-new", "class": "text-sm underline", "text": "Send quote"},
+                    {"el": "rowActions", "record": "$r", "variant": "inline", "shown": 2}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "jobs-requests", "class": "text-sm underline", "text": "See all assigned jobs"}
+          ]}
+        ]}
+      ]},
+      {"id": "jobs-requests", "surface": "jobs", "path": "/jobs/requests", "title": "Assigned jobs", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Repairs assigned to your firm"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Request",
+          "search": true,
+          "rowLink": {"page": "jobs-request"},
+          "empty": "No jobs assigned right now.",
+          "facets": ["category", "urgency"]
+        }}
+      ]},
+      {"id": "jobs-request", "surface": "jobs", "path": "/jobs/requests/[id]", "title": "Job {$page.r.reference}", "layout": "wide", "load": {"r": {"entity": "Request", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "jobs-requests", "class": "text-xs uppercase tracking-[0.18em] text-muted-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All assigned jobs"]},
+        {"el": "section", "class": "grid md:grid-cols-[1fr_20rem] gap-10 py-8", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "div", "class": "flex items-center gap-6", "children": [
+              {"el": "use", "view": "keyTag"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@flatTag", "text": "{$page.r.building.name} · Flat {$page.r.unit.reference}"},
+                {"el": "h1", "class": "@reqNumber mt-3", "text": "{$page.r.reference}"}
+              ]}
+            ]},
+            {"el": "h2", "class": "@morningBrief", "text": "{$page.r.title}"},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4 text-xs uppercase tracking-[0.18em] text-muted-foreground", "children": [
+              {"el": "status", "value": "$page.r.state"},
+              {"el": "span", "text": "{$page.r.category}"},
+              {"el": "span", "class": "text-accent", "text": "{$page.r.urgency}"}
+            ]},
+            {"el": "p", "class": "max-w-2xl", "text": "{$page.r.description}"},
+            {"el": "p", "class": "border-l-4 border-accent pl-4 text-sm", "when": {"$page.r.stateNote": {"isNull": false}}, "text": "Note: {$page.r.stateNote}"},
+            {
+              "el": "facts",
+              "record": "$page.r",
+              "fields": ["tenant", "building", "unit", "assignedAt", "scheduledAt", "startedAt", "doneAt"],
+              "variant": "inline"
+            },
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "button", "action": {"transition": "requestFlow.start", "record": "$page.r"}, "text": "Start work", "pendingText": "Starting…"},
+              {"el": "button", "action": {"transition": "requestFlow.markDone", "record": "$page.r"}, "text": "Mark done", "pendingText": "Saving…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "border-t border-foreground pt-4", "children": [
+            {"el": "h2", "class": "@stageLabel", "text": "History"},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "requestFlow"}}
+          ]}
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "h2", "class": "@reportTitle", "text": "Photos of the problem"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Open a photo full screen before the visit."},
+          {"el": "gallery", "photos": "$page.r.photos", "src": "photo", "caption": "caption", "alt": "{$page.r.title}"}
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "h2", "class": "@reportTitle", "text": "Visit and access"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@requestLedger mt-4",
+            "source": {"entity": "Visit", "filter": {"where": {"request": "$page.r"}}, "sort": "startsAt:asc", "limit": 20},
+            "as": "v",
+            "empty": [
+              {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No visit is booked yet. The coordinator books one once the job is scheduled."}
+            ],
+            "children": [
+              {"el": "a", "class": "@jobRow", "to": {"page": "jobs-visit", "params": {"id": "$v.id"}}, "children": [
+                {"el": "span", "class": "@visitTime", "text": "{time:$v.startsAt}"},
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{datetime:$v.startsAt} · {duration:$v.durationMinutes}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Ends {time:$v.endsAt} · Access: {$v.accessNote}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "My quotes"},
+            {"el": "a", "to": "jobs-quote-new", "class": "bg-primary text-primary-foreground px-4 py-2 text-sm", "text": "Send a quote"}
+          ]},
+          {"el": "each", "tag": "div", "class": "@requestLedger mt-4", "source": {"entity": "Quote", "filter": {"where": {"request": "$page.r"}}, "sort": "createdAt:desc", "limit": 20}, "as": "q", "empty": [{"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "You haven't quoted this job yet."}], "children": [
+            {"el": "a", "class": "@jobRow", "to": {"page": "jobs-quote", "params": {"id": "$q.id"}}, "children": [
+              {"el": "span", "class": "@visitTime", "text": "{$q.reference}"},
+              {"el": "span", "children": [
+                {"el": "strong", "class": "tabular-nums", "text": "{money:$q.amount}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$q.details}"},
+                {"el": "span", "class": "block text-xs uppercase tracking-[0.16em] text-muted-foreground", "text": "{$q.state}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@buildingSection", "children": [
+          {"el": "h2", "class": "@reportTitle", "text": "Chat with the tenant"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Agree access and keep the tenant posted."},
+          {"el": "chat", "record": "$page.r", "place": "inline", "title": "Chat on {$page.r.reference}"}
+        ]}
+      ]},
+      {"id": "jobs-visits", "surface": "jobs", "path": "/jobs/visits", "title": "My visits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Upcoming and past visits"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Visit",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "jobs-visit"},
+          "empty": "No visits booked for you yet."
+        }}
+      ]},
+      {"id": "jobs-visit", "surface": "jobs", "path": "/jobs/visits/[id]", "title": "Visit", "layout": "wide", "load": {"r": {"entity": "Visit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "jobs-visits", "label": "My visits"}, "title": "{$page.r.reference}", "lead": "Time and access for this visit"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "jobs-quotes", "surface": "jobs", "path": "/jobs/quotes", "title": "My quotes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Prices you have sent and their outcome", "actions": [{"label": "New quote", "to": "jobs-quote-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Quote",
+          "search": true,
+          "rowLink": {"page": "jobs-quote"},
+          "empty": "No quotes yet. Send one from a job.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Awaiting approval", "state": ["SUBMITTED"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Rejected", "state": ["REJECTED"]}
+          ]
+        }}
+      ]},
+      {"id": "jobs-quote", "surface": "jobs", "path": "/jobs/quotes/[id]", "title": "Quote", "layout": "wide", "load": {"r": {"entity": "Quote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "jobs-quotes", "label": "My quotes"}, "title": "{$page.r.reference}", "lead": "Where this quote stands", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "quoteFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "quoteFlow", "title": "History"}}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "jobs-quote-new", "surface": "jobs", "path": "/jobs/quotes/new", "title": "Send a quote", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "jobs-quotes", "label": "My quotes"}, "lead": "Price the repair for approval"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Price the repair for approval"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Quote",
+              "mode": "create",
+              "fields": ["request", "contractor", "amount", "details", "invoice"],
+              "onSuccess": {"page": "jobs-quotes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "jobs-messages", "surface": "jobs", "path": "/jobs/messages", "title": "Conversations", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "jobs-inbox", "surface": "jobs", "path": "/jobs/notifications", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "jobs-profile", "surface": "jobs", "path": "/jobs/profile", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Contractor account", "title": "Your settings", "lead": "Your sign-in details and the devices that can reach your jobs."},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Your account"},
+            {"el": "p", "text": "Change your name, email or password, turn on two-step sign-in, or close your account."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "@reportSection", "children": [
+          {"el": "div", "class": "@reportAside", "children": [
+            {"el": "h2", "class": "@reportTitle", "text": "Where you're signed in"},
+            {"el": "p", "text": "Sign out any device you don't recognise."}
+          ]},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "keyTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M48 8 L48 20", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 22, "y": 20, "width": 52, "height": 64, "fill": "card", "stroke": "foreground", "strokeWidth": 2.5},
+          {"kind": "circle", "cx": 48, "cy": 32, "r": 5, "fill": "background", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 32, "y1": 50, "x2": 64, "y2": 50, "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 32, "y1": 60, "x2": 54, "y2": 60, "stroke": "muted", "strokeWidth": 3},
+          {"kind": "rect", "x": 32, "y": 68, "width": 32, "height": 8, "fill": "mark"}
+        ]}
+      ],
+      "visitSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 20, "width": 76, "height": 56, "fill": "card", "stroke": "foreground", "strokeWidth": 2.5},
+          {"kind": "line", "x1": 22, "y1": 34, "x2": 74, "y2": 34, "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 22, "y1": 44, "x2": 58, "y2": 44, "stroke": "muted", "strokeWidth": 3},
+          {"kind": "line", "x1": 10, "y1": 56, "x2": 86, "y2": 56, "stroke": "foreground", "strokeWidth": 1.5, "strokeDasharray": "4 3"},
+          {"kind": "rect", "x": 22, "y": 62, "width": 24, "height": 8, "fill": "mark"},
+          {"kind": "circle", "cx": 74, "cy": 66, "r": 4, "fill": "foreground"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-3xl px-6 py-24 text-center", "children": [
+        {"el": "use", "view": "keyTag"},
+        {"el": "p", "class": "@stageLabel mt-8", "text": "Error 404"},
+        {"el": "h1", "class": "font-heading text-display leading-none text-foreground", "text": "This tag isn't on the rack"},
+        {"el": "p", "class": "mt-4 text-muted-foreground", "text": "The page you asked for doesn't exist or has moved. Head back to sign in and pick up from there."},
+        {"el": "a", "to": "sign-in", "class": "mt-8 inline-block bg-primary px-6 py-3 text-primary-foreground", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

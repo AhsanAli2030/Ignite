@@ -20,6 +20,7 @@ import { mixHex, placeBits, placeFrost, tintBits } from '@/creature/frost';
 import { BODY_PX } from '@/creature/place';
 import { peak } from '@/lib/studio/touch';
 import { bodyOf } from './body-of';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** How far a body hovers over its shadow, in body heights; how far the eye is above the line it looks along, in radians (creature/stage.ts). */
 const GAP = .2, TILT = .098;
@@ -51,7 +52,7 @@ const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 
 export interface LineupState { /** Its middle, px from the canvas's top-left. */ x: number; y: number; /** How tall it is drawn, px. */ h: number; mood: DriveMood; carried: boolean; heat: number; front: boolean; /** Where it is on the ladder, and the emote it is playing. */ rest: Rest; emote: string | null }
 export type Lineup = ReturnType<typeof createLineup>;

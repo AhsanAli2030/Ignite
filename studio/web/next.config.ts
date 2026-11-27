@@ -23,6 +23,10 @@ const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
 const workspaceRoot = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 
 const nextConfig: NextConfig = {
+  // Where Next builds (default `.next`). A mock Studio beside the real one (:3200) needs its own: `next dev` locks `<distDir>/dev/lock`, so a second server on
+  // the same folder refuses to start. The mock's live under `.next/` (git- and eslint-ignored already) with names that start `dev`, which a `next build` of
+  // the default folder keeps: `.next/dev-mock` (the e2e and the motion audit's dev server), `.next/dev-mockprod` (its production build, for timing).
+  distDir: process.env.STUDIO_DIST_DIR || '.next',
   // The Brief schema, coverage, lint and event types are shared TypeScript source (studio/shared).
   transpilePackages: ['studio-shared'],
   // The dev badge sits on the workspace composer (bottom left), where every screen is compared with the approved artifact: off in mock

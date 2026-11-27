@@ -58,12 +58,24 @@
   --text-display--line-height: 2.875rem;
   --text-display-lg: 3.5rem;
   --text-display-lg--line-height: 3.75rem;
-  --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
+  /* the film's entrances (2026-11-27 motion contract): a smooth ease-out that leaves at once and lands softly (the old (.2,0,0,1) started from rest: an ease-in at the start) */
+  --ease-quiet: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root,
 [data-theme] {
   --radius: var(--radius-lg);
+  /* The film's motion (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.1): the canvas, the build board and the chat's words.
+     UI chrome keeps Kiln's --dur-* and --ease-*. Entrances ease out, moves ease in and out, colour cools; nothing eases in. */
+  --ease-film: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --film-enter: 560ms;     /* a film piece arriving: a card rises and fades in */
+  --film-enter-sm: 380ms;  /* a small part arriving: a chip, a fact, a badge */
+  --film-move: 640ms;      /* something moving on screen */
+  --film-wash: 1200ms;     /* a colour wash: a look landing, an accent */
+  --film-draw: 760ms;      /* a line drawing itself */
+  --film-stagger: 70ms;    /* between siblings arriving together */
+  --film-word: 32ms;       /* between the words of a line being written (chat and canvas alike) */
+  --film-ink: 360ms;       /* one word rising in */
   --background: var(--canvas);
   --foreground: var(--text);
   --card: var(--surface);
@@ -227,8 +239,18 @@
 .theater .react-flow__pane { cursor: grab; }
 .theater .react-flow__pane.dragging { cursor: grabbing; }
 .theater .react-flow__viewport { will-change: transform; }   /* (always its own layer: a flight that begins, as the pane changes in a crossfade, does not first paint the whole world into one) */
-/* the world laid out again (a state added while the person answers): what moves glides to its new place */
-.theater .react-flow__node { transition: transform 600ms var(--ease-out), width 600ms var(--ease-out), height 600ms var(--ease-out); }
+/* the canvas's ground: one colour from its first frame (the Brief view's empty ground, the canvas before React Flow has drawn, React Flow's pane) to the world
+   drawn on it, so nothing changes colour as the world mounts; Kiln's surface in the dark (where React Flow's own #141414 was), its canvas in the light */
+:root, [data-theme] { --film-ground: var(--surface); }
+[data-theme="light"] { --film-ground: var(--canvas); }
+.theater { background-color: var(--film-ground); }
+.theater .react-flow { --xy-background-color: var(--film-ground); }
+.world-ground { background-color: var(--film-ground); background-image: radial-gradient(circle at 1px 1px, var(--line-strong) 0.6px, transparent 0.9px); background-size: 26px 26px; }
+/* the world fades in once the camera has framed it (laid out at its own size until then, `data-fitted`, below) */
+.theater .react-flow__viewport { transition: opacity 240ms var(--ease-film); }
+/* the world laid out again (a state added while the person answers): what moves glides to its new place (a move: in and out); its size is never animated
+   (no layout per frame: a card as tall as its words keeps its own height, a lane opens with a clip, film-nodes.tsx `LaneNode`) */
+.theater .react-flow__node { transition: transform var(--film-move) var(--ease-in-out); }
 .world-change { animation: world-change 1100ms var(--ease-quiet) both; }
 .world-leave { animation: world-leave 680ms var(--ease-quiet) forwards; pointer-events: none; }
 .world-undraw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: world-undraw 620ms var(--ease-quiet) forwards; }
@@ -237,42 +259,59 @@
 .world-draw-slow { stroke-dasharray: 1; stroke-dashoffset: 1; animation: world-draw 1100ms var(--ease-quiet) forwards; }
 .world-fill { animation: world-fill 460ms var(--ease-quiet) 240ms both; }
 .world-type { animation: world-type 720ms steps(22, end) both; }
-.world-pop { animation: world-pop 420ms cubic-bezier(0.2, 1.25, 0.4, 1) both; }
-.world-rise { animation: spec-node-in 520ms var(--ease-quiet) both; }
+.world-pop { animation: world-pop var(--film-enter-sm) var(--ease-film) both; }   /* (no overshoot: nothing on the film bounces) */
+.world-rise { animation: spec-node-in var(--film-enter) var(--ease-film) both; }
 .world-wash { animation: world-wash 1300ms cubic-bezier(0.65, 0, 0.35, 1) both; }
 .world-grow { animation: world-grow 700ms var(--ease-quiet) both; }
-.world-fade { animation: studio-rise 600ms var(--ease-quiet) both; }
+.world-fade { animation: studio-rise var(--film-enter) var(--ease-film) both; }
 /* the film's words arriving on a card (theater/film-nodes.tsx): a line fading up into its place, after the card's title has typed in */
-.world-fade-up { animation: world-fade-up 560ms var(--ease-quiet) both; }
+.world-fade-up { animation: world-fade-up var(--film-enter) var(--ease-film) both; }
 .world-show { animation: world-show 320ms ease 560ms both; }
-.world-bar { transform-origin: left center; animation: world-bar 900ms var(--ease-quiet) both; }
+.world-bar { transform-origin: left center; animation: world-bar var(--film-draw) var(--ease-film) both; }
 /* a word of a line streaming in (the film's app: its words one after another, each a little after the last) */
-.world-word { display: inline-block; animation: world-word 460ms var(--ease-quiet) both; }
+.world-word { display: inline-block; animation: world-word var(--film-ink) var(--ease-film) both, world-ink var(--dur-cool) var(--ease-cool) both; }   /* fresh ink, as the chat's words (kiln.css k-msg-word): rises in, arrives warm, cools */
 /* a module's card opening from its head down (its head `--fold` tall, read first) */
-.world-unfold { animation: world-unfold 900ms var(--ease-quiet) both; }
-/* the app's card (theater/film-nodes.tsx `Idea`): the person's idea shrinking to a small quote as what Studio understood comes in under it (from the size
-   it was quoted at, `--idea-from`); while Studio reads the idea (the Brief view's canvas: `data-reading`), a soft line under it says so, a light passing
-   over its words and its dot breathing. Elsewhere (a page at rest, the Build view's world) the line is not drawn */
-.world-idea-shrink { animation: world-idea-shrink 700ms var(--ease-quiet) both; }
-/* the app's poster (theater/film-nodes.tsx IntroNode) as its look lands: its name turns into the app's face out of a soft blur (never gone), its swatch rule
-   wipes in a swatch after another (`world-rule`) */
-.world-brand-in { animation: world-brand-in 760ms var(--ease-quiet) both; }
-.world-rule { animation: world-wash 560ms cubic-bezier(0.65, 0, 0.35, 1) both; }
-.s-intro-reading { display: none; color: var(--text-muted); }
-.s-brief-canvas[data-reading] .s-intro-reading { display: flex; animation: world-show 600ms ease both; }
-.s-intro-reading__words {
-  background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 35%, var(--text) 50%, var(--text-muted) 65%, var(--text-muted) 100%);
-  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: world-shimmer 2.4s linear infinite;
+.world-unfold { animation: world-unfold var(--film-draw) var(--ease-film) both; }
+/* the poster (theater/poster.tsx `Idea`): the person's idea settling into a small quote as what Studio understood comes in under it (a scale from the size
+   it was quoted at, `--idea-scale`, its words already wrapped as they end: no font size animates) */
+.world-idea-shrink { transform-origin: left top; animation: world-idea-shrink var(--film-move) var(--ease-film) both; }
+/* the poster's name turning into the project's own face out of a short blur (a face cannot animate: it is swapped under this), on the same element */
+.world-face-in { animation: world-face-in 600ms var(--ease-film) both; }
+/* the poster's swatch rule drawing itself, a swatch after another */
+.world-rule { animation: world-bar var(--film-enter-sm) var(--ease-film) both; }
+/* what Studio understood arriving on the poster when no skeleton stood in its place (a replay, a read that is over): it rises in; where the skeleton stood
+   (the canvas reads), the panel is already there and only its words come in */
+.world-said-in { animation: world-fade-up var(--film-enter) var(--ease-film) both; }
+.s-brief-canvas[data-reading] .world-said-in { animation: none; }
+/* "Being written" (motion contract §3.4): a part Studio is still writing shows skeleton lines under a slow sheen (1.6 s, linear) that give way to its words;
+   the piece being written carries a 1 px heat line scanning along its top edge (2.4 s), only while the canvas reads (Studio writes: brief-canvas.tsx
+   `data-reading`). Calm: no glow, no pulse. Reduced motion: the lines still, no scan */
+.theater {
+  --skel: color-mix(in oklab, var(--ink) 8%, transparent);
+  --skel-sheen: color-mix(in oklab, var(--ink) 16%, transparent);
 }
-.s-intro-reading__dot { animation: studio-dot 1.6s ease-in-out infinite both; }
+[data-theme="light"] .theater { --skel: color-mix(in oklab, var(--ink) 7%, transparent); --skel-sheen: color-mix(in oklab, var(--ink) 2%, transparent); }
+.world-skel { display: block; position: relative; }
+.world-skel::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 24%; bottom: 24%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--skel) 0%, var(--skel) 38%, var(--skel-sheen) 50%, var(--skel) 62%, var(--skel) 100%);
+  background-size: 250% 100%; animation: world-shimmer 1.6s linear infinite;
+}
+.world-writing::after { content: none; }
+.s-brief-canvas[data-reading] .world-writing::after {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; pointer-events: none; z-index: 2;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--ember) 85%, transparent) 50%, transparent 100%) no-repeat;
+  background-size: 32% 100%; animation: world-scan 2.4s linear infinite;
+}
 /* the film's glass (theater/film-nodes.tsx, nodes.tsx's film cards): the Home piece's plate (home/glass.ts, forming.css) in CSS, in Kiln's tokens, light and
    dark. A card is a translucent layered surface over a blur of what is behind it (the canvas, the scene's glow), a soft gradient fill, a light along its top
    edge, a hairline of light round it and a deep soft shadow; a pane on a card (`--inset`: a fact, a part of the story) and a card inside a card (`--flat`: a
    workflow, the quick actions) are the same glass with no blur of their own. A piece that lands blooms warm inside its glass and cools (`world-land`), as a
    part landing on the plate does. Behind the scene the camera is on, a slow glow (`world-aura`, the Brief canvas's `data-there`), brighter while it plays */
 .theater {
-  --glass-fill: color-mix(in oklab, var(--surface-raised) 66%, transparent);
+  /* (the glass's fill is its old translucent surface over the canvas's ground, made all but solid: no backdrop blur to repaint each frame a flight moves it,
+     and the ground's dots stay out of the card) */
+  --glass-fill: color-mix(in oklab, color-mix(in oklab, var(--surface-raised) 66%, var(--film-ground)) 92%, transparent);
   --glass-fill-2: color-mix(in oklab, var(--surface-sunken) 52%, transparent);
   --glass-sheen: color-mix(in oklab, var(--ink) 7%, transparent);
   --glass-edge: color-mix(in oklab, var(--ink) 14%, transparent);
@@ -285,7 +324,7 @@
   --glass-bloom-2: color-mix(in oklab, var(--amber) 16%, transparent);
 }
 [data-theme="light"] .theater {
-  --glass-fill: color-mix(in oklab, var(--surface) 64%, transparent);
+  --glass-fill: color-mix(in oklab, color-mix(in oklab, var(--surface) 64%, var(--film-ground)) 92%, transparent);
   --glass-fill-2: color-mix(in oklab, var(--surface-sunken) 60%, transparent);
   --glass-sheen: rgba(255, 255, 255, .7);
   --glass-edge: color-mix(in oklab, var(--ink) 10%, transparent);
@@ -303,9 +342,7 @@
   background-color: var(--glass-fill);
   background-image: linear-gradient(180deg, var(--glass-sheen) 0%, transparent 38%), linear-gradient(160deg, transparent 35%, var(--glass-fill-2) 100%);
   box-shadow: inset 0 1px 0 0 var(--glass-shine), var(--glass-shadow);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
 }
-.theater .world-glass:is(.world-glass--flat, .world-glass--inset, .world-glass--said) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .theater .world-glass--inset { background-color: var(--glass-pane); background-image: linear-gradient(180deg, var(--glass-sheen) 0%, transparent 55%); box-shadow: inset 0 1px 0 0 var(--glass-shine), var(--glass-shadow-sm); }
 .theater .world-glass--ember { background-color: color-mix(in oklab, var(--ember) 8%, var(--glass-pane)); border-color: color-mix(in oklab, var(--ember) 32%, transparent); }
 /* Studio's line: an ember pane, its hairline drawn inside (it is laid out with none, theater/film-world.ts `SAID_PANEL`) */
@@ -326,16 +363,23 @@
 .theater .world-land::before { animation: world-land 1500ms var(--ease-out) both; }
 /* the scene's glow: lit behind the scene the camera is on, breathing slowly; brighter while it plays */
 .theater .world-aura {
-  position: absolute; inset: -14% -10%; z-index: -1; pointer-events: none; opacity: 0; border-radius: 50%;
+  /* (its top edge a fixed way above the scene's: a scene that grows taller as it is written moves none of it, so the glow is no layout shift) */
+  position: absolute; top: -110px; bottom: -110px; left: -10%; right: -10%; z-index: -1; pointer-events: none; opacity: 0; border-radius: 50%;
   background: radial-gradient(50% 50% at 50% 42%, var(--glass-glow), transparent 72%);
   transition: opacity 1400ms var(--ease-quiet);
 }
 .s-brief-canvas:is([data-there="intro"], [data-scene="intro"]) [data-key="region:intro"] > .world-aura,
 .s-brief-canvas:is([data-there="roles"], [data-scene="roles"]) [data-key="region:roles"] > .world-aura,
-.s-brief-canvas:is([data-there="workflows"], [data-scene="workflows"]) [data-key="region:workflows"] > .world-aura { opacity: .8; animation: world-breathe 9s ease-in-out infinite alternate; }
+.s-brief-canvas:is([data-there="workflows"], [data-scene="workflows"]) [data-key="region:workflows"] > .world-aura,
+.s-brief-canvas:is([data-there="sitepages"], [data-scene="sitepages"]) [data-key="region:sitepages"] > .world-aura,
+.s-brief-canvas:is([data-there="visitors"], [data-scene="visitors"]) [data-key="region:visitors"] > .world-aura,
+.s-brief-canvas:is([data-there="feel"], [data-scene="feel"]) [data-key="region:feel"] > .world-aura { opacity: .8; animation: world-breathe 9s ease-in-out infinite alternate; }
 .s-brief-canvas[data-scene="intro"] [data-key="region:intro"] > .world-aura,
 .s-brief-canvas[data-scene="roles"] [data-key="region:roles"] > .world-aura,
-.s-brief-canvas[data-scene="workflows"] [data-key="region:workflows"] > .world-aura { opacity: 1; }
+.s-brief-canvas[data-scene="workflows"] [data-key="region:workflows"] > .world-aura,
+.s-brief-canvas[data-scene="sitepages"] [data-key="region:sitepages"] > .world-aura,
+.s-brief-canvas[data-scene="visitors"] [data-key="region:visitors"] > .world-aura,
+.s-brief-canvas[data-scene="feel"] [data-key="region:feel"] > .world-aura { opacity: 1; }
 @keyframes world-land { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes world-breathe { from { transform: scale(.96); } to { transform: scale(1.05); } }
 /* a workflow's state (theater/nodes.tsx StateNode): a box on the card's raised surface, a hairline of ink round it; a good end an ink edge inside its
@@ -351,7 +395,7 @@
 .theater g[data-move][data-lit] > path[data-line] { stroke-width: 3px !important; }
 /* The Build's technical film (theater/build-nodes.tsx), in the same glass. The database's card: its cylinder drawn on, its discs lit one after another
    as its steps are done (`--lit`, `data-on`) in the canvas's accent, a glow breathing under it while it works; its steps, each a mark and its words. The
-   schema's tables stroke on and rise. A table's demo rows: its card grows into the room kept under its fields (`.s-seed-card`, its height easing out), the
+   schema's tables stroke on and rise. A table's demo rows: its card opens into the room kept under its fields (`.s-seed-card`: its height is not animated), the
    panel's words rising in it; each row waits as a faint line breathing while the rows load (`.s-seed-ghost`), then types in, lit a moment in the accent;
    "+N more rows" shows once the last is in. A swatch washes in from below. */
 .theater .s-db-cyl { position: relative; display: grid; place-items: center; width: 112px; height: 124px; flex-shrink: 0; }
@@ -378,13 +422,13 @@
 .theater .s-db-mark { display: grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); transition: background-color 500ms var(--ease-quiet), box-shadow 500ms var(--ease-quiet); }
 .theater .s-db-mark--doing { box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--theater-accent) 30%, transparent); position: relative; }
 .theater .s-db-mark--doing::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--theater-accent); animation: world-spin 900ms linear infinite; }
-.theater .s-db-mark--done { background: var(--success); color: var(--surface); box-shadow: none; animation: world-pop 420ms cubic-bezier(0.2, 1.25, 0.4, 1) both; }
+.theater .s-db-mark--done { background: var(--success); color: var(--surface); box-shadow: none; animation: world-pop var(--film-enter-sm) var(--ease-film) both; }
 .theater .s-db-mark--failed { color: var(--danger); box-shadow: none; }
 .theater .s-table--base { background-color: var(--glass-pane); }
 .theater .world-table-in { animation: world-table-in 640ms var(--ease-out) both; }
 .theater .s-demo-ghost { display: block; height: 10px; width: 70%; border-radius: 999px; background: linear-gradient(90deg, var(--glass-edge), transparent); opacity: .7; }
 .theater .s-demo-row-in { animation: world-row-in 520ms var(--ease-out) both; }
-.theater .s-seed-card { transition: height 640ms var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
+.theater .s-seed-card { transition: background-color var(--dur-hover) var(--ease-out); }   /* (its height is never animated: the rows' room opens with them, build-view.css) */
 .theater .s-seed { border-top: 1px solid var(--glass-edge); }
 .theater .s-seed-in > * { animation: world-fade-up 560ms var(--ease-out) 160ms both; }
 .theater .s-seed-ghost { display: block; height: 10px; margin: 5px 0; border-radius: 999px; background: linear-gradient(90deg, var(--glass-edge), color-mix(in oklab, var(--glass-edge) 35%, transparent)); animation: world-seed-wait 1.6s ease-in-out infinite alternate both; }
@@ -405,14 +449,16 @@
 @keyframes world-show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes world-fill { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes world-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes world-pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes world-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes world-wash { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes world-grow { from { opacity: 0.2; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes world-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes world-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes world-word { from { opacity: 0; transform: translateY(0.3em); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes world-idea-shrink { from { font-size: var(--idea-from); line-height: var(--idea-from-lh); color: var(--text); } }
-@keyframes world-brand-in { from { opacity: 0.45; filter: blur(6px); transform: translateY(3px); } to { opacity: 1; filter: none; transform: none; } }
+@keyframes world-word { from { opacity: 0; transform: translateY(0.3em); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes world-ink { from { color: var(--ember-text); } }
+@keyframes world-idea-shrink { from { opacity: 0.5; transform: scale(var(--idea-scale, 1.15)); color: var(--text); } }
+@keyframes world-face-in { from { opacity: 0.4; filter: blur(5px); } to { opacity: 1; filter: none; } }
+@keyframes world-scan { from { background-position: -50% 0; } to { background-position: 150% 0; } }
 @keyframes world-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 @keyframes world-unfold { from { clip-path: inset(0 0 calc(100% - var(--fold, 0px)) 0 round 24px); } to { clip-path: inset(0 0 0 0 round 24px); } }
 /* a change: a short step of the neutral surface on the piece, fading back (never a coloured ring: the token walking the line is the change's mark) */
@@ -423,17 +469,23 @@
 @keyframes world-leave { to { opacity: 0; transform: scale(0.96); } }
 @keyframes world-undraw { to { stroke-dashoffset: 1; } }
 @keyframes world-cut { from { opacity: 0.55; } to { opacity: 1; } }
-.theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .world-brand-in, .world-rule, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
+.theater[data-motion='reduce'] :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .world-face-in, .world-rule, .world-said-in, .s-poster__dot, .s-poster__sheen, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
 .theater[data-motion='reduce'] :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
 .theater[data-motion='reduce'] :is(.react-flow__node, .s-seed-card) { transition: none; }
 .theater[data-motion='reduce'] .world-land::before { animation: none; }
+.theater[data-motion='reduce'] .world-skel::before { animation: none; }
+.theater[data-motion='reduce'] { --film-wash: 0ms; }   /* a look washing in (the poster, a website's cards) lands at once */
+.theater[data-motion='reduce'] .world-writing::after { content: none !important; }
 .theater[data-motion='reduce'] :is(.s-db-mark--doing, .s-db-cyl)::before, .theater[data-motion='reduce'] .s-db-mark--doing::after { animation: none; }
 .theater.world-still .react-flow__node { transition: none; }   /* a preview: the world changes without gliding */
 .theater:not([data-fitted]) .react-flow__viewport { opacity: 0; }   /* laid out at its own size until the camera has framed it */
 @media (prefers-reduced-motion: reduce) {
-  .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .world-brand-in, .world-rule, .s-intro-reading, .s-intro-reading__words, .s-intro-reading__dot, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
+  .theater :is(.world-draw, .world-draw-slow, .world-fill, .world-type, .world-pop, .world-rise, .world-wash, .world-grow, .world-fade, .world-fade-up, .world-show, .world-bar, .world-token, .world-change, .world-word, .world-unfold, .world-idea-shrink, .world-face-in, .world-rule, .world-said-in, .s-poster__dot, .s-poster__sheen, .world-aura, .world-table-in, .world-swatch, .s-demo-row-in, .s-db-mark--done, .s-seed-ghost, .s-seed-more, .s-seed-in > *) { animation: none; stroke-dashoffset: 0; }
   .theater :is(.world-leave, .world-undraw) { animation: world-leave 150ms ease forwards; }
   .theater :is(.react-flow__node, .s-seed-card) { transition: none; }
   .theater .world-land::before { animation: none; }
+  .theater .world-skel::before { animation: none; }
+  .theater { --film-wash: 0ms; }
+  .theater .world-writing::after { content: none !important; }
   .theater .s-db-cyl::before, .theater .s-db-mark--doing::after { animation: none; }
 }

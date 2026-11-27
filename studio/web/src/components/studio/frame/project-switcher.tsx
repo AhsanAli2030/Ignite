@@ -19,11 +19,12 @@ const DOT = { heat: 'k-switcher__dot--live', ok: '', danger: 'k-switcher__dot--d
  */
 export function ProjectSwitcher({ slug }: { slug: string }) {
   const { project, setSheet } = useWorkspace();
-  const { data } = useProjects();
+  const [open, setOpen] = useState(false);
+  // (the list is read again only while the switcher is open: it is mounted on every project page)
+  const { data } = useProjects({ live: open });
   const [detail] = useDetail();
   const router = useRouter();
   const archive = useArchiveProject(slug);
-  const [open, setOpen] = useState(false);
   const [instant, setInstant] = useState(false);
   const [q, setQ] = useState('');
   const [cur, setCur] = useState(0);

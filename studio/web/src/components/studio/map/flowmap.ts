@@ -47,6 +47,7 @@
 
 import { journeyCells, noteCells } from 'studio-shared';
 import type { MapData, MapLook, MapNode, MapNote, MapRecord, MapSection, MapStage, Pair, PieceState, StateInit } from 'studio-shared';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 export type FlowMapOptions = {
   data: MapData;
@@ -173,7 +174,7 @@ export class FlowMapEngine {
   private dir: 'v' | 'h' = 'v';
   private R: Record<string, Box | null> = {};
   private z = 1;
-  private RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private RM = reducedMotion();
   private unlitT = 0;   // passing over the ground between pieces keeps the lighting a beat, so it never flickers
   private cools = new Map<Element, number>();
   private pts = new WeakMap<Element, Pt[]>();

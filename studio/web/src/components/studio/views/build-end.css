@@ -17,7 +17,7 @@
   box-shadow: inset 0 1px 0 0 var(--be-shine), var(--be-shadow);
   -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
   color: var(--text); font: 400 13px/18px var(--font-sans);
-  animation: s-be-in 520ms var(--ease-out) both;
+  animation: s-be-in var(--film-enter) var(--ease-film) both;
 }
 [data-theme="light"] .s-be {
   --be-fill: color-mix(in oklab, var(--surface) 88%, transparent);
@@ -29,6 +29,7 @@
   --be-pill: color-mix(in oklab, var(--ink) 4%, transparent);
 }
 @keyframes s-be-in { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+
 .s-be__head { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
 .s-be__words { display: grid; gap: 2px; min-width: 0; padding-top: 2px; }
 .s-be__title { margin: 0; font: 650 18px/24px var(--font-sans); letter-spacing: -.015em; color: var(--ink); text-wrap: balance; }
@@ -47,3 +48,5 @@
 @media (prefers-reduced-motion: reduce) {
   .s-be { animation: none; }
 }
+[data-motion="reduce"] .s-be { animation-name: s-be-fade !important; animation-delay: 0s !important; }
+@keyframes s-be-fade { from { opacity: 0; } }

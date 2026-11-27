@@ -158,6 +158,13 @@
 .s-bh__caption { grid-area: caption; display: flex; align-items: baseline; gap: 8px; min-width: 0; min-height: 18px; margin: 0; font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
 .s-bh__title { flex: none; font-weight: 600; color: var(--text); animation: s-bh-in 440ms var(--ease-out) both; }
 .s-bh__line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: s-bh-in 440ms var(--ease-out) 60ms both; }
+/* words that change in place (cross-text.tsx): the old ones fade out at their own place (out of the flow), the new ones fade in as they go, a beat after
+   (two lines of words never read over each other). The caption's own entrance above plays once, when the head is first drawn */
+.s-xt { position: relative; }
+.s-xt__out { position: absolute; white-space: nowrap; pointer-events: none; animation: s-xt-out 140ms var(--ease-out) both; }
+.s-xt__in[data-fresh] { animation: s-xt-in 260ms var(--ease-film) 110ms both; }
+@keyframes s-xt-out { to { opacity: 0; } }
+@keyframes s-xt-in { from { opacity: 0; } }
 .s-bh__title + .s-bh__line::before { content: "—"; margin-right: 8px; color: var(--text-subtle); }
 .s-bh__caption:empty { display: none; }
 @keyframes s-bh-in { from { opacity: 0; transform: translateY(3px); filter: blur(2px); } }
@@ -172,6 +179,7 @@
 @container (max-width: 980px) { .s-bh__link { min-width: 10px; margin-inline: 8px 6px; } }
 /* narrower still: the steps are marks, and the one at work (else the last done) keeps its name and count (the others are named to a screen reader) */
 @container (max-width: 760px) {
+  .s-bh__steps { min-height: 32px; }   /* (the step at work keeps its name and count: the row is that tall whichever step it is, so the stage never moves) */
   .s-bh__link { min-width: 8px; margin-inline: 7px; }
   .s-bh__step:not([data-now]) .s-bh__words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .s-bh__step:not([data-now]) .s-bh__btn { margin-inline: -4px; padding-inline: 4px; }
@@ -183,10 +191,9 @@
   .s-bh__btn-words { display: none; }
   .s-bh__line { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .s-bh__title + .s-bh__line::before { content: none; }
-  .s-bh__caption { display: block; }
+  .s-bh__caption, .s-bh__caption:empty { display: block; min-height: 36px; }   /* (its two lines' room from the first frame: the stage under the head never moves when the caption comes) */
   .s-bh__title { margin-right: 6px; }
 }
-@media (max-width: 760px) { .s-bh__chat { display: none; } }   /* the conversation is the phone's other tab */
 @media (prefers-reduced-motion: reduce) {
   .s-bh .s-build-state__live, .s-bh__node, .s-bh__node::before { animation: none !important; }
   .s-bh__link::before { animation: none; opacity: 0; }
@@ -208,6 +215,17 @@
 .s-bc { --s-ground: var(--canvas); }
 .s-bc:has(.react-flow.dark) { --s-ground: #141414; }
 .s-bc .react-flow { --xy-background-color: var(--s-ground); }
+/* a stage still waiting for what it shows (build-canvas.tsx, site-stage.tsx): nothing for a moment (the usual wait, Approve's, passes unseen), then said */
+.s-wait { animation: s-wait-in 400ms var(--ease-out) 900ms backwards; }
+@keyframes s-wait-in { from { opacity: 0; } }
+/* the world fades in where the camera first frames it (the canvas keeps it unseen until then: globals.css `.theater:not([data-fitted])`), never popping in */
+.s-bc .react-flow__viewport { transition: opacity 240ms var(--ease-out); }
+/* a table's demo rows (theater/build-nodes.tsx): its card takes their room at once and is uncovered from its fields down (a clip, never an animated height;
+   its sides and top keep their shadow while it does) */
+.s-bc .theater .s-seed-card { transition: background-color var(--dur-hover) var(--ease-out); }
+.s-bc .theater .s-seed-card[data-seed="open"] { animation: s-seed-open var(--film-move) var(--ease-film) backwards; }
+@keyframes s-seed-open { from { clip-path: inset(-48px -48px var(--seed-cut, 0px) -48px); } to { clip-path: inset(-48px); } }
+.s-bc .theater[data-motion="reduce"] .s-seed-card[data-seed="open"] { animation: none; }
 .s-bc__foot::before {
   content: ""; position: absolute; z-index: -1; left: -12px; right: -12px; bottom: -12px; height: 88px; pointer-events: none;
   background: linear-gradient(to top, var(--s-ground) 0%, color-mix(in oklab, var(--s-ground) 94%, transparent) 40%, color-mix(in oklab, var(--s-ground) 58%, transparent) 64%, color-mix(in oklab, var(--s-ground) 18%, transparent) 85%, transparent 100%);
@@ -222,6 +240,17 @@
 .s-bc__hud, .s-bc__agents { transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear 0s; }
 .s-build-map--zoom .s-bc__hud, .s-build-map--zoom .s-bc__agents { opacity: 0; visibility: hidden; transition-delay: 0s, var(--dur-base); }
 .s-build-open { flex: none; }
+/* `?theater=debug`: the film's readout over the stage, at its foot (theater/debug-panel.tsx) */
+.s-build-debug {
+  position: absolute; left: 12px; bottom: 64px; z-index: 20; display: grid; gap: 4px; max-width: min(760px, calc(100% - 24px)); max-height: 46%; overflow: auto;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-strong); background: color-mix(in oklab, var(--surface) 94%, transparent);
+  font: 400 11.5px/16px var(--font-mono); color: var(--text-secondary); box-shadow: var(--shadow-overlay, 0 12px 32px -12px rgba(0, 0, 0, .5));
+}
+.s-build-debug__big { font-size: 13px; line-height: 18px; color: var(--text); }
+.s-build-debug__row { display: flex; flex-wrap: wrap; gap: 6px; }
+.s-build-debug__row > * { padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; }
+.s-build-debug button { cursor: pointer; }
+.s-build-debug button[aria-pressed="true"] { border-color: var(--ember); color: var(--ember-text); }
 @container (max-width: 640px) { .s-build-c-more { display: none; } }   /* a narrow panel keeps the pages and the time */
 @container (max-width: 480px) { .s-build-c-in { display: none; } }
 @container (max-width: 400px) {   /* a phone: the pages are what is left of the counts, and the switch is named by its tooltip, as the App bar's is */

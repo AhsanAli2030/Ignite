@@ -1,0 +1,2109 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to PawDesk with email and password; pet owners can jump to sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawDesk",
+            "intent": "Anyone with an account enters their email and password to reach their own area (owners, vets or reception).",
+            "links": []
+          },
+          {
+            "id": "new-owner",
+            "title": "New to PawDesk?",
+            "intent": "Pet owners without an account jump to sign-up to create one and start booking visits.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Register as a pet owner",
+      "kind": "auth",
+      "about": "A pet owner creates their account with name, email, phone and password.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your PawDesk account",
+            "intent": "A new pet owner fills in their name, email, phone and a password to register an owner account.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "owner",
+      "path": "/my/appointments",
+      "title": "My appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The owner's appointments newest first with state badges, filter by state, open one, and a Book a visit button.",
+      "lead": "Every visit you have booked for your pets, newest first",
+      "empty": "No visits yet. Book one for your pet to get started.",
+      "map": {
+        "sections": [
+          {
+            "id": "state-filter",
+            "title": "Show appointments",
+            "intent": "Narrow the list by state: requested, confirmed, completed, declined, cancelled or no-show.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "appointment-list",
+            "title": "Your appointments",
+            "intent": "Browse your appointments newest first with a state badge and open one to see details.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "pet.name",
+                "startsAt",
+                "reason",
+                "vetName",
+                "confirmedAt",
+                "declinedAt",
+                "cancelledAt",
+                "completedAt",
+                "noShowAt"
+              ],
+              "filter": "this owner's appointments, newest start time first, narrowed by the chosen state"
+            },
+            "links": [
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "book-cta",
+            "title": "Book a visit",
+            "intent": "Start a new booking request; also shown as the call to action when the list is empty.",
+            "links": [
+              "book-visit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-visit",
+      "surface": "owner",
+      "path": "/my/book",
+      "title": "Book a visit",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Owner chooses a pet, picks a free time with the slotPicker (timeSlotPicker), a reason and notes, and sends the request via the Book a visit action; reception confirms it.",
+      "lead": "Pick your pet, a free time and a reason",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "choose-pet",
+            "title": "Which pet is it for?",
+            "intent": "Pick one of your pets, or go add a pet if none is registered.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "species",
+                "breed"
+              ],
+              "filter": "this owner's pets"
+            },
+            "links": [
+              "my-pet-new"
+            ],
+            "uses": [
+              "combobox"
+            ]
+          },
+          {
+            "id": "pick-time",
+            "title": "Pick a time",
+            "intent": "Choose a free time for the visit from the available slots.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes"
+              ],
+              "filter": "free slots for upcoming days"
+            },
+            "uses": [
+              "slotPicker"
+            ]
+          },
+          {
+            "id": "reason",
+            "title": "Reason for the visit",
+            "intent": "Choose the reason and add notes for the vet, then send the request; reception confirms it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reason",
+                "reasonNotes"
+              ]
+            },
+            "actions": [
+              "requestAppointment"
+            ],
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "owner",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with pet, time, reason, vet and state history; owner can cancel while requested or confirmed.",
+      "lead": "When, who with and where this visit stands",
+      "map": {
+        "sections": [
+          {
+            "id": "appointment-summary",
+            "title": "Your visit",
+            "intent": "See the state, time, pet, reason and vet of this appointment at a glance, and cancel it while it is requested or confirmed.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "pet.name",
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "reason",
+                "reasonNotes",
+                "vetName"
+              ]
+            },
+            "actions": [
+              "appointmentFlow.cancel"
+            ],
+            "links": [
+              "my-appointments",
+              "my-pet"
+            ]
+          },
+          {
+            "id": "appointment-history",
+            "title": "What has happened",
+            "intent": "Follow the request through confirmation, decline, cancellation, completion or no-show with the dates and any note.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "confirmedAt",
+                "declinedAt",
+                "cancelledAt",
+                "completedAt",
+                "noShowAt",
+                "stateNote"
+              ],
+              "filter": "this appointment only"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pets",
+      "surface": "owner",
+      "path": "/my/pets",
+      "title": "My pets",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "The owner's pets with species and breed; open one or add a pet.",
+      "lead": "The animals registered with the clinic under your name",
+      "empty": "No pets registered yet. Add your first pet.",
+      "map": {
+        "sections": [
+          {
+            "id": "pets-list",
+            "title": "My pets",
+            "intent": "See all of the owner's pets at a glance and open one.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "species",
+                "breed",
+                "birthDate",
+                "weightKg"
+              ],
+              "filter": "the signed-in owner's pets, by name"
+            },
+            "links": [
+              "my-pet",
+              "my-pet-new"
+            ]
+          },
+          {
+            "id": "no-pets",
+            "title": "No pets yet",
+            "intent": "When the owner has no pets, invite them to register their first pet so they can book a visit.",
+            "links": [
+              "my-pet-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pet-new",
+      "surface": "owner",
+      "path": "/my/pets/new",
+      "title": "Add a pet",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Form to register a pet: name, species, breed, birth date, weight, microchip, allergies.",
+      "lead": "Tell us about your pet so the vet has the details",
+      "map": {
+        "sections": [
+          {
+            "id": "pet-basics",
+            "title": "About your pet",
+            "intent": "Enter the pet's name, species and breed.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "species",
+                "breed",
+                "birthDate"
+              ]
+            }
+          },
+          {
+            "id": "pet-health",
+            "title": "Health details",
+            "intent": "Add weight, microchip number and any allergies the vet should know about.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "weightKg",
+                "microchip",
+                "allergies"
+              ]
+            },
+            "links": [
+              "my-pets"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pet",
+      "surface": "owner",
+      "path": "/my/pets/[id]",
+      "title": "Pet history",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One pet with details, files, and lists of its visit notes, vaccinations and appointments; edit details.",
+      "lead": "Visit notes, vaccinations and appointments for this pet",
+      "map": {
+        "sections": [
+          {
+            "id": "pet-summary",
+            "title": "Pet details",
+            "intent": "Read the pet's details and edit them.",
+            "shows": {
+              "entity": "Pet",
+              "fields": [
+                "name",
+                "species",
+                "breed",
+                "birthDate",
+                "weightKg",
+                "microchip",
+                "allergies"
+              ]
+            },
+            "links": [
+              "my-pets",
+              "book-visit"
+            ]
+          },
+          {
+            "id": "pet-files",
+            "title": "Files",
+            "intent": "View the files and photos kept on this pet's record.",
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "pet-notes",
+            "title": "Visit notes",
+            "intent": "Read the vet's notes on this pet.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "appointment.startsAt",
+                "diagnosis",
+                "treatment",
+                "followUpOn"
+              ],
+              "filter": "this pet's notes, newest first"
+            },
+            "links": [
+              "my-notes"
+            ]
+          },
+          {
+            "id": "pet-vaccinations",
+            "title": "Vaccinations",
+            "intent": "See vaccines given and when the next is due.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "vaccine",
+                "givenOn",
+                "nextDueOn",
+                "batchNumber"
+              ],
+              "filter": "this pet's vaccinations, newest first"
+            },
+            "links": [
+              "my-vaccinations"
+            ]
+          },
+          {
+            "id": "pet-appointments",
+            "title": "Appointments",
+            "intent": "See this pet's visits and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "reason",
+                "vetName"
+              ],
+              "filter": "this pet's appointments, newest first"
+            },
+            "links": [
+              "my-appointment",
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-notes",
+      "surface": "owner",
+      "path": "/my/notes",
+      "title": "Visit notes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "Read-only list of the vet's notes on the owner's pets, filter by pet.",
+      "lead": "What the vet found and did at each visit",
+      "empty": "No visit notes yet. They appear after a vet sees your pet.",
+      "map": {
+        "sections": [
+          {
+            "id": "pet-filter",
+            "title": "Show notes for",
+            "intent": "Narrow the notes to one of the owner's pets, or see all.",
+            "uses": [
+              "filters"
+            ]
+          },
+          {
+            "id": "notes-list",
+            "title": "Vet notes on your pets",
+            "intent": "Read what the vet recorded after each visit, newest first; nothing is editable here.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "pet.name",
+                "appointment.startsAt",
+                "diagnosis",
+                "treatment",
+                "followUpOn",
+                "weightKg"
+              ],
+              "filter": "visit notes on this owner's pets, newest first, narrowed by the chosen pet"
+            },
+            "links": [
+              "my-pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-vaccinations",
+      "surface": "owner",
+      "path": "/my/vaccinations",
+      "title": "Vaccinations",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "Read-only vaccinations of the owner's pets with next due dates.",
+      "lead": "Vaccines given and when the next is due",
+      "empty": "No vaccinations recorded yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "vaccinations-list",
+            "title": "Your pets' vaccinations",
+            "intent": "See which vaccines each pet has had and when the next one is due; read only.",
+            "shows": {
+              "entity": "Vaccination",
+              "fields": [
+                "pet.name",
+                "vaccine",
+                "givenOn",
+                "nextDueOn",
+                "batchNumber"
+              ],
+              "filter": "vaccinations of this owner's pets, soonest next due date first"
+            },
+            "links": [
+              "my-pet",
+              "book-visit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-invoices",
+      "surface": "owner",
+      "path": "/my/invoices",
+      "title": "Invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The owner's invoices with state and total; open one.",
+      "lead": "Bills for your visits",
+      "empty": "No invoices yet. One appears after a visit is finished.",
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-state-tabs",
+            "title": "Invoices",
+            "intent": "Switch between all, sent (to pay) and paid invoices.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "invoices-list",
+            "title": "Your invoices",
+            "intent": "See each invoice with its state and total, and open one to read or print it.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "appointment.startsAt",
+                "total",
+                "sentAt",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "this owner's invoices that have been sent, paid or voided (not drafts), newest first, narrowed by the chosen tab"
+            },
+            "links": [
+              "my-invoice"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-invoice",
+      "surface": "owner",
+      "path": "/my/invoices/[id]",
+      "title": "Invoice",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice with its lines and total, shown as a printable document (printable) that can be printed or saved as PDF.",
+      "lead": "What you were charged for this visit",
+      "custom": true,
+      "components": [
+        "printable"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-summary",
+            "title": "Invoice",
+            "intent": "See the invoice's reference, state, visit and dates at a glance.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "appointment.startsAt",
+                "appointment.pet.name",
+                "sentAt",
+                "paidAt",
+                "voidAt",
+                "paymentMethod"
+              ]
+            },
+            "links": [
+              "my-invoices",
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "invoice-document",
+            "title": "Invoice document",
+            "intent": "Read the invoice as a printable document with its lines and total; print it or save it as a PDF.",
+            "shows": {
+              "entity": "InvoiceLine",
+              "fields": [
+                "description",
+                "quantity",
+                "unitPrice",
+                "amount"
+              ],
+              "filter": "lines of this invoice"
+            },
+            "uses": [
+              "document",
+              "priceSummary"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "owner",
+      "path": "/my/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "OwnerProfile",
+      "about": "Owner edits contact details and emergency contact, plus accountSettings and sessions.",
+      "lead": "Contact details, emergency contact and sign-in settings",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "contact-details",
+            "title": "Your contact details",
+            "intent": "Owner edits their name, phone, email, address and emergency contact and saves.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "address",
+                "emergencyContact"
+              ],
+              "filter": "the signed-in owner's own profile"
+            }
+          },
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Owner changes their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Where you're signed in",
+            "intent": "Owner reviews signed-in devices and signs out the ones they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inbox",
+      "surface": "owner",
+      "path": "/my/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications: appointment confirmed or declined, invoice sent."
+    },
+    {
+      "id": "todays-visits",
+      "surface": "vet",
+      "path": "/vet",
+      "title": "Today's visits",
+      "kind": "dashboard",
+      "about": "The day's confirmed visits on a schedule (eventCalendar), open one to see the pet and finish the visit.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-schedule",
+            "title": "Today's visits",
+            "intent": "Vet sees the day's confirmed visits laid out by time and opens one to see the pet and finish the visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "pet.name",
+                "pet.species",
+                "reason",
+                "owner.fullName",
+                "vetName"
+              ],
+              "filter": "today's confirmed appointments, by start time"
+            },
+            "actions": [
+              "complete"
+            ],
+            "links": [
+              "vet-appointment"
+            ],
+            "uses": [
+              "calendar",
+              "schedule"
+            ]
+          },
+          {
+            "id": "next-up",
+            "title": "Up next",
+            "intent": "Vet sees the next few confirmed visits with the reason and any notes, and opens one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "pet.name",
+                "reason",
+                "reasonNotes",
+                "owner.fullName"
+              ],
+              "filter": "confirmed appointments from now onward today, by start time"
+            },
+            "links": [
+              "vet-appointment",
+              "vet-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-appointments",
+      "surface": "vet",
+      "path": "/vet/appointments",
+      "title": "All visits",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Appointments sorted by start time, filter by state and reason, search by pet.",
+      "lead": "Every booked visit, by day and state",
+      "empty": "No visits booked yet."
+    },
+    {
+      "id": "vet-appointment",
+      "surface": "vet",
+      "path": "/vet/appointments/[id]",
+      "title": "Visit",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with pet history links, a Finish visit button, and shortcuts to write a note or record a vaccination.",
+      "lead": "The pet, the reason and what to do next"
+    },
+    {
+      "id": "vet-pets",
+      "surface": "vet",
+      "path": "/vet/pets",
+      "title": "Patients",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "Pets with owner and species; search by name or microchip.",
+      "lead": "Every pet registered at the clinic",
+      "empty": "No pets registered yet."
+    },
+    {
+      "id": "vet-pet",
+      "surface": "vet",
+      "path": "/vet/pets/[id]",
+      "title": "Pet history",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One pet with allergies, files, visit notes, vaccinations and appointments.",
+      "lead": "Full medical history for this pet"
+    },
+    {
+      "id": "vet-owners",
+      "surface": "vet",
+      "path": "/vet/owners",
+      "title": "Owners",
+      "kind": "list",
+      "entity": "OwnerProfile",
+      "about": "Directory of pet owners; search by name or phone.",
+      "lead": "Owners and their contact details",
+      "empty": "No owners yet."
+    },
+    {
+      "id": "vet-notes",
+      "surface": "vet",
+      "path": "/vet/notes",
+      "title": "Visit notes",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "Visit notes with pet, diagnosis and follow-up date; New note button.",
+      "lead": "Notes written at each visit",
+      "empty": "No notes yet. Write one after a visit."
+    },
+    {
+      "id": "vet-note-new",
+      "surface": "vet",
+      "path": "/vet/notes/new",
+      "title": "Write a visit note",
+      "kind": "form",
+      "entity": "VisitNote",
+      "about": "Form for a vet to write a note: pet, appointment, weight, diagnosis, treatment, follow-up date, files.",
+      "lead": "Record what you found and did"
+    },
+    {
+      "id": "vet-note",
+      "surface": "vet",
+      "path": "/vet/notes/[id]",
+      "title": "Visit note",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "A note in full with attached files; the vet can edit it.",
+      "lead": "One visit's findings and treatment"
+    },
+    {
+      "id": "vet-vaccinations",
+      "surface": "vet",
+      "path": "/vet/vaccinations",
+      "title": "Vaccinations",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "Vaccinations with next due date, filter by due soon; Record vaccination button.",
+      "lead": "Vaccines given and what is due next",
+      "empty": "No vaccinations recorded yet."
+    },
+    {
+      "id": "vet-vaccination-new",
+      "surface": "vet",
+      "path": "/vet/vaccinations/new",
+      "title": "Record a vaccination",
+      "kind": "form",
+      "entity": "Vaccination",
+      "about": "Form: pet, vaccine, given on, next due, batch number.",
+      "lead": "Log the vaccine given and when the next is due"
+    },
+    {
+      "id": "vet-services",
+      "surface": "vet",
+      "path": "/vet/services",
+      "title": "Price list",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Services with category and price, searchable.",
+      "lead": "What the clinic charges for",
+      "empty": "No services listed yet."
+    },
+    {
+      "id": "vet-profile",
+      "surface": "vet",
+      "path": "/vet/profile",
+      "title": "Your account",
+      "roles": "VET",
+      "kind": "settings",
+      "about": "accountSettings and sessions for the vet.",
+      "lead": "Sign-in and security settings",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Vet changes their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Where you're signed in",
+            "intent": "Vet reviews signed-in devices and signs out the ones they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-inbox",
+      "surface": "vet",
+      "path": "/vet/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "The vet's notifications."
+    },
+    {
+      "id": "booking-desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "What's waiting at the desk",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "The board element: appointment cards in columns Requested, Confirmed and finished; confirm (asking for the vet) or decline requests from a card.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "appointment-board",
+            "title": "Booking board",
+            "intent": "Reception sees every appointment as a card in columns by state and confirms or declines requests straight from a card.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "pet.name",
+                "owner.fullName",
+                "startsAt",
+                "reason",
+                "vetName"
+              ],
+              "filter": "all appointments grouped in columns Requested, Confirmed and finished (completed, declined, cancelled, no-show), soonest first"
+            },
+            "actions": [
+              "appointmentFlow.confirm",
+              "appointmentFlow.decline"
+            ],
+            "links": [
+              "desk-appointment"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-schedule",
+      "surface": "desk",
+      "path": "/desk/schedule",
+      "title": "Day schedule",
+      "kind": "dashboard",
+      "about": "The schedule element: the day's confirmed visits per vet, open one, mark no-show or finish.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "days-visits",
+            "title": "Today's visits by vet",
+            "intent": "Reception sees the day's confirmed visits with a row per vet, opens one, and marks it finished or no-show.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "pet.name",
+                "owner.fullName",
+                "reason",
+                "vetName"
+              ],
+              "filter": "confirmed appointments for the chosen day, one row per vet, by start time"
+            },
+            "actions": [
+              "appointmentFlow.complete",
+              "appointmentFlow.noShow"
+            ],
+            "links": [
+              "desk-appointment"
+            ],
+            "uses": [
+              "schedule",
+              "calendar",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments, filter by state and reason, search by pet or reference.",
+      "lead": "Every booking in the clinic",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "desk-appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment with confirm, decline, cancel, finish and no-show buttons, and its invoice.",
+      "lead": "One booking and its moves"
+    },
+    {
+      "id": "desk-owners",
+      "surface": "desk",
+      "path": "/desk/owners",
+      "title": "Owners",
+      "kind": "list",
+      "entity": "OwnerProfile",
+      "about": "Owner directory with search; New owner button.",
+      "lead": "Pet owners and their contact details",
+      "empty": "No owners yet. Add one."
+    },
+    {
+      "id": "desk-owner-new",
+      "surface": "desk",
+      "path": "/desk/owners/new",
+      "title": "Add an owner",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Form: name, email, phone, address, emergency contact.",
+      "lead": "Create an owner's contact record"
+    },
+    {
+      "id": "desk-owner",
+      "surface": "desk",
+      "path": "/desk/owners/[id]",
+      "title": "Owner",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "One owner with their pets, appointments and invoices.",
+      "lead": "Contact details, pets, visits and invoices"
+    },
+    {
+      "id": "desk-pets",
+      "surface": "desk",
+      "path": "/desk/pets",
+      "title": "Pets",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "Pets with owner and species; search by name or microchip.",
+      "lead": "Every pet registered at the clinic",
+      "empty": "No pets registered yet."
+    },
+    {
+      "id": "desk-pet",
+      "surface": "desk",
+      "path": "/desk/pets/[id]",
+      "title": "Pet history",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "Pet with notes, vaccinations and appointments.",
+      "lead": "One pet's history"
+    },
+    {
+      "id": "desk-notes",
+      "surface": "desk",
+      "path": "/desk/notes",
+      "title": "Visit notes",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "Visit notes by pet and date, read only.",
+      "lead": "Read-only notes from vets",
+      "empty": "No notes yet."
+    },
+    {
+      "id": "desk-vaccinations",
+      "surface": "desk",
+      "path": "/desk/vaccinations",
+      "title": "Vaccinations",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "Vaccinations with next due date, read only.",
+      "lead": "Vaccines given and next due dates, to remind owners",
+      "empty": "No vaccinations recorded yet."
+    },
+    {
+      "id": "desk-invoices",
+      "surface": "desk",
+      "path": "/desk/invoices",
+      "title": "Invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices filtered by state with owner and total.",
+      "lead": "Bills by state: draft, sent, paid",
+      "empty": "No invoices yet. Finishing a visit creates a draft."
+    },
+    {
+      "id": "desk-invoice-new",
+      "surface": "desk",
+      "path": "/desk/invoices/new",
+      "title": "New invoice",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Form: owner, appointment, notes.",
+      "lead": "Bill a visit by hand"
+    },
+    {
+      "id": "desk-invoice",
+      "surface": "desk",
+      "path": "/desk/invoices/[id]",
+      "title": "Invoice",
+      "roles": "RECEPTION",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "Invoice with editable lines, total, Send invoice, Record payment and Void buttons, shown as a printable document (printable).",
+      "lead": "Lines, total and payment",
+      "custom": true,
+      "components": [
+        "printable"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-summary",
+            "title": "Invoice",
+            "intent": "Reception reads the invoice's owner, visit and state, and sends it, records payment or voids it.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "owner.fullName",
+                "appointment.reference",
+                "total",
+                "paymentMethod",
+                "notes",
+                "sentAt",
+                "paidAt",
+                "voidAt",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "invoiceFlow.send",
+              "invoiceFlow.recordPayment",
+              "invoiceFlow.void"
+            ],
+            "links": [
+              "desk-owner",
+              "desk-appointment",
+              "desk-invoices"
+            ]
+          },
+          {
+            "id": "invoice-lines",
+            "title": "Invoice lines",
+            "intent": "Reception adds, edits or removes the lines that make up the total.",
+            "shows": {
+              "entity": "InvoiceLine",
+              "fields": [
+                "description",
+                "quantity",
+                "unitPrice",
+                "amount"
+              ],
+              "filter": "lines of this invoice"
+            },
+            "links": [
+              "desk-invoice-line-new"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "invoice-document",
+            "title": "Printable invoice",
+            "intent": "The invoice as paper to print or save as a PDF.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "owner.fullName",
+                "total"
+              ]
+            },
+            "uses": [
+              "document"
+            ]
+          },
+          {
+            "id": "invoice-history",
+            "title": "History",
+            "intent": "The invoice's trail of sending, payment and voiding.",
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-invoice-lines",
+      "surface": "desk",
+      "path": "/desk/invoice-lines",
+      "title": "Invoice lines",
+      "kind": "list",
+      "entity": "InvoiceLine",
+      "about": "Invoice lines with description, quantity, unit price and amount.",
+      "lead": "Every charge on every invoice",
+      "empty": "No charges yet."
+    },
+    {
+      "id": "desk-invoice-line-new",
+      "surface": "desk",
+      "path": "/desk/invoice-lines/new",
+      "title": "Add a charge",
+      "kind": "form",
+      "entity": "InvoiceLine",
+      "about": "Form: invoice, description, quantity, unit price.",
+      "lead": "Add a charge to an invoice"
+    },
+    {
+      "id": "desk-services",
+      "surface": "desk",
+      "path": "/desk/services",
+      "title": "Price list",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Services with category and price; New service button.",
+      "lead": "Services and what the clinic charges",
+      "empty": "No services yet. Add the first."
+    },
+    {
+      "id": "desk-service-new",
+      "surface": "desk",
+      "path": "/desk/services/new",
+      "title": "Add a service",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Form: name, category, price.",
+      "lead": "Add or change a price-list item"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Visits and takings",
+      "kind": "dashboard",
+      "about": "figures and chart: appointments per week by reason, invoices paid per week with total taken.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "key-numbers",
+            "title": "This month at a glance",
+            "intent": "Reception sees the headline numbers first: bookings, requests waiting, and money taken.",
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "appointments-per-week",
+            "title": "Appointments per week by reason",
+            "intent": "Reception sees how visit demand splits by reason week by week, to plan vet time.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "reason"
+              ],
+              "filter": "appointments grouped by week of start time and by reason, recent weeks"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "paid-per-week",
+            "title": "Invoices paid per week",
+            "intent": "Reception sees how many invoices were paid each week and the total taken.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "paidAt",
+                "total",
+                "paymentMethod"
+              ],
+              "filter": "paid invoices grouped by week of payment, with the total taken per week"
+            },
+            "links": [
+              "desk-invoices"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "RECEPTION",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations for vets and reception.",
+      "lead": "Staff accounts and vet invitations",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Vet and reception accounts",
+            "intent": "Reception searches the staff accounts, and invites new vets or reception staff.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your account",
+      "roles": "RECEPTION",
+      "kind": "settings",
+      "about": "accountSettings and sessions for reception.",
+      "lead": "Sign-in and security settings",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Reception changes their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Reception reviews where they are signed in and signs out other devices.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "New booking requests and finished visits ready to invoice."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "owner": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/my",
+      "home": "my-appointments",
+      "menu": "owner"
+    },
+    "vet": {
+      "layout": "console",
+      "access": "VET",
+      "basePath": "/vet",
+      "home": "todays-visits",
+      "menu": "vet"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "RECEPTION",
+      "basePath": "/desk",
+      "home": "booking-desk",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER|VET|RECEPTION",
+      "page": "my-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        },
+        {
+          "label": "Register your pet",
+          "page": "sign-up",
+          "icon": "HeartHandshake"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "ContactRound"
+          },
+          {
+            "label": "Updates",
+            "page": "my-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "VET": [
+          {
+            "label": "Your account",
+            "page": "vet-profile",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Updates",
+            "page": "vet-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "RECEPTION": [
+          {
+            "label": "Your account",
+            "page": "desk-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawDesk veterinary clinic"
+  },
+  "menus": {
+    "owner": [
+      {
+        "label": "Visits",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book-visit",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "My pets",
+        "items": [
+          {
+            "label": "My pets",
+            "page": "my-pets",
+            "icon": "Dog"
+          },
+          {
+            "label": "Visit notes",
+            "page": "my-notes",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Vaccinations",
+            "page": "my-vaccinations",
+            "icon": "Syringe"
+          }
+        ]
+      },
+      {
+        "label": "Bills",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "my-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "SENT"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "vet": [
+      {
+        "label": "My day",
+        "items": [
+          {
+            "label": "Today's visits",
+            "page": "todays-visits",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "All visits",
+            "page": "vet-appointments",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Patients",
+            "page": "vet-pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Owners",
+            "page": "vet-owners",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Visit notes",
+            "page": "vet-notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Vaccinations",
+            "page": "vet-vaccinations",
+            "icon": "Syringe"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Price list",
+            "page": "vet-services",
+            "icon": "Tags"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Front desk",
+        "items": [
+          {
+            "label": "Booking desk",
+            "page": "booking-desk",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Day schedule",
+            "page": "desk-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Appointments",
+            "page": "desk-appointments",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Clients",
+        "items": [
+          {
+            "label": "Owners",
+            "page": "desk-owners",
+            "icon": "Users"
+          },
+          {
+            "label": "Pets",
+            "page": "desk-pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Visit notes",
+            "page": "desk-notes",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Vaccinations",
+            "page": "desk-vaccinations",
+            "icon": "Syringe"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "desk-invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Price list",
+            "page": "desk-services",
+            "icon": "Tags"
+          },
+          {
+            "label": "Visits and takings",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "OwnerProfile": {
+        "name": "Owner",
+        "plural": "Owners",
+        "icon": "Users"
+      },
+      "Pet": {
+        "name": "Pet",
+        "plural": "Pets",
+        "icon": "PawPrint"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarHeart"
+      },
+      "VisitNote": {
+        "name": "Visit note",
+        "plural": "Visit notes",
+        "icon": "ClipboardList"
+      },
+      "Vaccination": {
+        "name": "Vaccination",
+        "plural": "Vaccinations",
+        "icon": "Syringe"
+      },
+      "Service": {
+        "name": "Service",
+        "plural": "Price list",
+        "icon": "Tags"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      },
+      "InvoiceLine": {
+        "name": "Invoice line",
+        "plural": "Invoice lines",
+        "icon": "ListPlus"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for the clinic",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "customerText": "See you then",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "icon": "CheckCheck"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "icon": "CalendarX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "invoiceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "neutral",
+          "icon": "FilePen"
+        },
+        "SENT": {
+          "text": "Sent",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "muted",
+          "icon": "CircleSlash"
+        }
+      }
+    },
+    "enums": {
+      "Pet.species": {
+        "DOG": {
+          "text": "Dog",
+          "icon": "Dog"
+        },
+        "CAT": {
+          "text": "Cat",
+          "icon": "Cat"
+        },
+        "RABBIT": {
+          "text": "Rabbit",
+          "icon": "Rabbit"
+        },
+        "BIRD": {
+          "text": "Bird",
+          "icon": "Bird"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "PawPrint"
+        }
+      },
+      "Appointment.reason": {
+        "CHECK_UP": {
+          "text": "Check-up"
+        },
+        "VACCINATION": {
+          "text": "Vaccination"
+        },
+        "ILLNESS_OR_INJURY": {
+          "text": "Illness or injury"
+        },
+        "DENTAL": {
+          "text": "Dental"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up"
+        }
+      },
+      "Invoice.paymentMethod": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "my-appointments",
+      "VET": "todays-visits",
+      "RECEPTION": "booking-desk"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "OwnerProfile": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "VET|RECEPTION",
+        "update": "VET|RECEPTION|OWNER",
+        "delete": "VET|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "address",
+          "emergencyContact",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "pets": [
+            "name",
+            "species",
+            "breed"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "reason",
+            "state"
+          ],
+          "invoices": [
+            "reference",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Pet": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "species",
+          "breed",
+          "owner"
+        ],
+        "form": [
+          "name",
+          "species",
+          "breed",
+          "birthDate",
+          "weightKg",
+          "microchip",
+          "allergies"
+        ],
+        "search": [
+          "name",
+          "microchip",
+          "breed"
+        ],
+        "filters": {
+          "speciesFilter": {
+            "field": "species",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "visitNotes": [
+            "reference",
+            "diagnosis",
+            "followUpOn"
+          ],
+          "vaccinations": [
+            "vaccine",
+            "givenOn",
+            "nextDueOn"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "reason",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "pet",
+          "startsAt",
+          "reason",
+          "vetName",
+          "state"
+        ],
+        "form": [
+          "pet",
+          "startsAt",
+          "reason",
+          "reasonNotes"
+        ],
+        "search": [
+          "reference",
+          "reasonNotes"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "reasonFilter": {
+            "field": "reason",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "visitNotes": [
+            "reference",
+            "diagnosis"
+          ],
+          "invoices": [
+            "reference",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "VisitNote": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "VET",
+        "update": "VET"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "pet",
+          "diagnosis",
+          "followUpOn"
+        ],
+        "form": [
+          "pet",
+          "owner",
+          "appointment",
+          "weightKg",
+          "diagnosis",
+          "treatment",
+          "followUpOn"
+        ],
+        "search": [
+          "diagnosis",
+          "treatment"
+        ]
+      }
+    },
+    "Vaccination": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "VET",
+        "update": "VET"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "pet",
+          "vaccine",
+          "givenOn",
+          "nextDueOn"
+        ],
+        "form": [
+          "pet",
+          "owner",
+          "vaccine",
+          "givenOn",
+          "nextDueOn",
+          "batchNumber"
+        ],
+        "search": [
+          "vaccine",
+          "batchNumber"
+        ],
+        "dateField": "givenOn"
+      }
+    },
+    "Service": {
+      "api": {
+        "list": "VET|RECEPTION",
+        "detail": "VET|RECEPTION",
+        "create": "VET|RECEPTION",
+        "update": "VET|RECEPTION",
+        "delete": "VET|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "price"
+        ],
+        "form": [
+          "name",
+          "category",
+          "price"
+        ],
+        "search": [
+          "name"
+        ],
+        "filters": {
+          "categoryFilter": {
+            "field": "category",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "RECEPTION|OWNER",
+        "detail": "RECEPTION|OWNER",
+        "create": "RECEPTION",
+        "update": "RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "owner",
+          "appointment",
+          "total",
+          "paymentMethod",
+          "state"
+        ],
+        "form": [
+          "owner",
+          "appointment",
+          "notes"
+        ],
+        "search": [
+          "reference"
+        ],
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "description",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ]
+        }
+      }
+    },
+    "InvoiceLine": {
+      "api": {
+        "list": "VET|RECEPTION",
+        "detail": "VET|RECEPTION",
+        "create": "VET|RECEPTION",
+        "update": "VET|RECEPTION",
+        "delete": "VET|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "invoice",
+          "description",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "form": [
+          "invoice",
+          "description",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "booking-desk",
+    "because": "because reception starts every day confirming new booking requests there"
+  }
+}

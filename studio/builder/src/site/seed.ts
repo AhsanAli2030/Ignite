@@ -8,11 +8,11 @@ import { randomInt } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { siteLookSchema, type SiteBrief, type SiteLook } from 'studio-shared';
-import { hexLab } from '../design-seed.ts';
+import { hexLab, lchOf } from '../design-seed.ts';
 import { supportedFonts } from '../fonts.ts';
 import { ROOT, allSpecRoots, ownSpecDir, specDir, writeAtomic } from './common.ts';
 import type { DesignRule } from './checker.ts';
-import { HOUSE_FINGERPRINT, KNOWN, fingerprintText, isFingerprint, type Fingerprint } from './axes.ts';
+import { AXES, HOUSE_FINGERPRINT, KNOWN, fingerprintText, isFingerprint, type Fingerprint } from './axes.ts';
 import { FAMILIES, HOUSE_STYLE, familyById, type Family } from './families.ts';
 
 const MOTION = { calm: 'Motion: calm. Slow, few entrances; nothing moves by itself', lively: 'Motion: lively. Sections and pictures move in as you scroll, with staggered lists', bold: 'Motion: bold. Things respond to the pointer, type moves in; still never in the way of reading' } as const;
@@ -171,7 +171,8 @@ export function drawDirection(slug: string, brief: SiteBrief, family: Family, sc
     `Inside this family: type scale ${family.scales.join(' or ')}; corner radius ${family.radius[0]} to ${family.radius[1]} px; buttons ${family.buttons.join(' or ')}; motion moves ${family.moves.join(', ')}`,
     `The home page opens like this: ${ids.hero}`,
     `Inner pages open like this: ${ids.inner}`,
-    `A page ends like this: ${ids.closing}`,
+    // the closing asks for the main action: on every page it would read as one template (2026-11-27)
+    `The home page, and a page whose job is the main action (contact, booking, prices), ends like this: ${ids.closing.replace(/\.\s*$/, '')}. Other pages end on their own last word.`,
     `Header: ${ids.header}`,
     `Footer: ${ids.footer}`,
     `Rhythm: ${ids.rhythm}`,
@@ -197,9 +198,65 @@ export function directionText(d: Direction, brief: SiteBrief): string {
   return `<design_direction>\n${d.lines.map((l) => `- ${l}`).join('\n')}${person}\n</design_direction>`;
 }
 
-/** What the content planner needs of a family: what a page leads with, how pictures are used, which moves exist. */
-export function familyForContent(f: Family): string {
-  return `<design_family>\n${f.name}. ${f.idea}\nWhat its pages lead with: ${f.pageShape}\nPictures: ${f.pictures}\nThe motion moves it allows: ${f.moves.join(', ')}\n</design_family>`;
+/**
+ * What the content planner needs of a family: what a page leads with, how pictures are used, which moves exist; and, given the site's
+ * direction, how its pages open and end as drawn for this site (2026-11-27), so each page's first and last sections are chosen for them.
+ */
+export function familyForContent(f: Family, d?: Direction | null): string {
+  const fp = d ? fingerprintOf(d) : null;
+  const ways = d?.ids?.hero && fp ? [
+    `How the home page opens (${AXES.opening.values[fp.opening]}): ${d.ids.hero}`,
+    d.ids.inner ? `How an inner page opens: ${d.ids.inner}` : '',
+    d.ids.closing ? `How the home page, and a page whose job is the main action, ends (${AXES.ending.values[fp.ending]}): ${d.ids.closing}` : '',
+  ].filter(Boolean) : [];
+  return `<design_family>\n${f.name}. ${f.idea}\nWhat its pages lead with: ${f.pageShape}\n${ways.length ? `${ways.join('\n')}\n` : ''}Pictures: ${f.pictures}\nThe motion moves it allows: ${f.moves.join(', ')}\n</design_family>`;
+}
+
+/* ---------- how home pages open: the last sites', so a new one doesn't open the same way again ---------- */
+
+/** A site's home page opening: its first section's kind and how its family opens (the fingerprint's `opening`), and the design it wears. */
+export type Opening = { slug: string; kind: string; family: string; design?: string; at: number };
+const openingFile = (dir: string) => path.join(dir, 'opening.json');
+
+/** Records this site's home opening beside its plan, as its home page is accepted. */
+export function writeOpening(slug: string, o: { kind: string; family: string; design?: string }) {
+  writeAtomic(openingFile(specDir(slug)), JSON.stringify({ ...o, at: new Date().toISOString() }, null, 2));
+}
+
+const readJsonFile = (f: string): unknown => { try { return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null; } catch { return null; } };
+const openingsCache = new Map<string, Opening[]>();
+
+/**
+ * Other sites' home openings, newest first, across every Studio on this machine: what each recorded (opening.json), else what its plan
+ * and direction say (sites planned before the record). A site rebuilt from an existing one follows that site and doesn't count.
+ * Read once a run.
+ */
+export function recentOpenings(slug: string, n = 3): Opening[] {
+  let all = openingsCache.get(slug);
+  if (!all) {
+    const bySlug = new Map<string, Opening>();
+    for (const root of allSpecRoots()) {
+      for (const s of readdirSync(root)) {
+        const dir = path.join(root, s);
+        if (ownSpecDir(slug, dir)) continue;
+        const direction = readJsonFile(directionFile(dir)) as Direction | null;
+        if (direction?.from === 'site') continue;
+        const rec = readJsonFile(openingFile(dir)) as { kind?: string; family?: string; design?: string; at?: string } | null;
+        let row: Opening | null = null;
+        if (rec?.kind) row = { slug: s, kind: rec.kind, family: rec.family ?? '', ...(rec.design ? { design: rec.design } : {}), at: Date.parse(rec.at ?? '') || statSync(openingFile(dir)).mtimeMs };
+        else {
+          const plan = readJsonFile(path.join(dir, 'plan.json')) as { pages?: { path: string; sections?: { kind?: string }[] }[] } | null;
+          const kind = plan?.pages?.find((p) => p.path === '/')?.sections?.[0]?.kind;
+          if (kind) row = { slug: s, kind, family: direction ? String(fingerprintOf(direction).opening) : '', at: statSync(path.join(dir, 'plan.json')).mtimeMs };
+        }
+        const had = row && bySlug.get(s);
+        if (row && (!had || had.at < row.at)) bySlug.set(s, row);
+      }
+    }
+    all = [...bySlug.values()].sort((a, b) => b.at - a.at);
+    openingsCache.set(slug, all);
+  }
+  return all.slice(0, n);
 }
 
 /** The family's rules, as the checker reads them. A family with a broken pattern just loses that one rule. */
@@ -220,4 +277,109 @@ export function designRules(f: Family | null | undefined): DesignRule[] {
 export function isCream(hex: string): boolean {
   const [L, a, b] = hexLab(hex) ?? [0, 0, 0];
   return L > 86 && b >= 3 && b < 22 && Math.abs(a) < 8;
+}
+
+/**
+ * The page colour the person named in their own words for the look, as the canvases it may read as (design-seed.ts `canvasTemperature`): "deep navy and
+ * ivory" is an ivory page, "neon on pure black" a black one. None when they named none, or named a light and a dark page both ("black and white only").
+ * The art director was told their colours win and still drew a blue-grey page for "navy and ivory" (ashworth, 2026-11-27): now a look that doesn't is sent back.
+ */
+/**
+ * The type scale the person's own words ask for: calm, gentle, quiet, reassuring, uncluttered type is the `calm` scale; bold, loud, dramatic or
+ * big type is not. Both or neither: null (the family decides). 2026-11-27: two dental practices asked for "calm and simple for anxious patients"
+ * and got the `editorial` scale, 70 px headings a rater called a jumble, both times.
+ */
+export function scaleAsked(direction: string): { said: string; scales: ('calm' | 'editorial' | 'display')[] } | null {
+  const calm = direction.match(/\b(calm(?:ing)?|gentle|quiet|serene|soothing|reassuring|uncluttered|understated|restrained|unhurried)\b/i);
+  const loud = direction.match(/\b(bold|loud|dramatic|striking|punchy|shouty|maximal(?:ist)?|huge|massive|poster-like|big (?:type|headlines?|headings|letters))\b/i);
+  if (calm && loud) return null;
+  if (calm) return { said: calm[1], scales: ['calm'] };
+  if (loud) return { said: loud[1], scales: ['display', 'editorial'] };
+  return null;
+}
+
+/** Colour words a person uses, as CIELAB LCh hue ranges (degrees; a range may wrap through 0°). */
+const COLOUR_WORDS: readonly { re: RegExp; hue: [number, number]; dark?: true }[] = [
+  { re: /navy/, hue: [230, 310], dark: true },
+  { re: /blue|cobalt|azure|cornflower|ultramarine|sapphire/, hue: [230, 310] },
+  { re: /teal|turquoise|aqua|cyan/, hue: [165, 235] },
+  { re: /green|lime|emerald|mint|sage|jade|forest/, hue: [100, 170] },
+  { re: /yellow|lemon|butter|mustard|gold(?:en)?|sunflower/, hue: [72, 112] },
+  { re: /orange|tangerine|apricot|coral|peach/, hue: [40, 80] },
+  { re: /red|scarlet|crimson|cherry|tomato/, hue: [12, 50] },
+  { re: /pink|magenta|fuchsia|rose|blush/, hue: [315, 30] },
+  { re: /purple|violet|lilac|lavender|plum|mauve/, hue: [285, 340] },
+  { re: /terracotta|rust|brick|ochre|kraft|brown|tan/, hue: [30, 85] },
+];
+const VIVID = /\b(electric|neon|hot|acid|bright|saturated|vivid|fluoro|fluorescent|punchy|bold)\b/;
+const PALE = /\b(pastel|pale|soft|baby|powder|light)\b/;
+const PALE_COLOURS = /^(?:mint|peach|butter|lavender|lilac|blush|powder|baby)$/;
+const NOT = /\b(not|no|never|avoid|without|instead of|rather than|nothing)\b[^,.;:]{0,30}$/;
+
+/**
+ * The colours a person named for their site ("bright saturated electric blue and sunny yellow"), each as a test on a palette colour's LCh: its
+ * hue family, saturated if they said electric, hot or acid, light if pastel, dark if navy. Words after "not", "no" or "avoid" are not asked for.
+ * At most four. 2026-11-27: a person asked for electric blue and sunny yellow and got navy and yellow; another, hot pink and acid green, got the green.
+ */
+export function coloursAsked(direction: string): { said: string; fits: (hex: string) => boolean }[] {
+  const out: { said: string; fits: (hex: string) => boolean }[] = [];
+  const text = direction.toLowerCase();
+  const words = [...text.matchAll(/[a-z]+/g)];
+  const kindOf = (w: string | undefined) => (w ? COLOUR_WORDS.find((k) => new RegExp(`^(?:${k.re.source})$`).test(w)) : undefined);
+  for (let i = 0; i < words.length && out.length < 4; i++) {
+    const w = words[i][0], at = words[i].index!, kind = kindOf(w);
+    if (!kind) continue;
+    // a colour word before another ("butter yellow", "kraft brown") says which: the second is the colour
+    const next = words[i + 1];
+    if (next && kindOf(next[0]) && /^[\s-]{1,2}$/.test(text.slice(at + w.length, next.index!))) continue;
+    // the words before it that qualify it ("bright saturated electric", "pastel", "butter")
+    const mods: string[] = [];
+    for (let j = i - 1; j >= 0 && mods.length < 3 && at - words[j].index! < 40; j--) {
+      const q = words[j][0];
+      if (/[,.;:]/.test(text.slice(words[j].index! + q.length, words[j + 1].index!))) break;   // "peach, mint": two colours
+      if (VIVID.test(q) || PALE.test(q) || /^(?:electric|sunny|deep|dark|dusty|muted|warm|cool)$/.test(q) || kindOf(q)) mods.unshift(q); else break;
+    }
+    if (/^(?:gold|golden|tan|rose|forest|light)$/.test(w) && !mods.length) continue;   // words that are colours only now and then
+    if (NOT.test(text.slice(Math.max(0, at - 40), at))) continue;
+    const said = [...mods, w].join(' ');
+    if (out.some((o) => o.said === said)) continue;
+    const vivid = mods.some((q) => VIVID.test(q) || q === 'electric');
+    const pale = mods.some((q) => PALE.test(q) || PALE_COLOURS.test(q)) || PALE_COLOURS.test(w);
+    const [from, to] = kind.hue;
+    out.push({ said, fits: (hex) => {
+      const lab = hexLab(hex);
+      if (!lab) return false;
+      const { l, c, h } = lchOf(lab);
+      const inHue = from <= to ? h >= from && h <= to : h >= from || h <= to;
+      if (!inHue || c < (pale ? 5 : 18)) return false;
+      if (vivid && (c < 45 || l < 35)) return false;   // hot pink is not a dark wine, electric blue not navy
+      if (pale && !PALE_COLOURS.test(w) && l < 70) return false;
+      if (kind.dark && l > 40) return false;
+      return true;
+    } });
+  }
+  return out;
+}
+
+/**
+ * The corners the person's own words ask for: sharp, square or hard corners (and "no rounded") are a radius of 2 px or less; rounded, pill,
+ * bubbly or soft corners are 8 px or more. Both or neither: null. 2026-11-27: an architect asked for "sharp, flush-left" and got rounded cards.
+ */
+export function cornersAsked(direction: string): { said: string; max?: number; min?: number } | null {
+  direction = direction.replace(/\b(?:no|not|never|without)\s+(?:rounded|round|pill)\w*(?:\s+(?:corners|edges|cards|buttons))?/gi, 'sharp');   // "no rounded edges" asks for sharp ones
+  const sharp = direction.match(/\b(sharp(?:[- ]edged)?|square(?:[- ]cornered)?|hard[- ]edged|no (?:rounded|round) (?:corners|edges)|right[- ]angled?)\b/i);
+  const round = direction.match(/\b(rounded|pill(?:[- ]shaped)?|bubbly|soft (?:corners|edges)|round(?:ed)? (?:corners|cards|buttons))\b/i);
+  if (sharp && round && !/\bno (?:rounded|round)\b/i.test(sharp[1])) return null;
+  if (sharp) return { said: sharp[1], max: 2 };
+  if (round) return { said: round[1], min: 8 };
+  return null;
+}
+
+export function canvasAsked(direction: string): { said: string; canvases: string[] } | null {
+  const light = direction.match(/\b(ivory|cream|parchment|eggshell|off[- ]white|pure white|white (?:background|canvas|page)s?|on white)\b/i);
+  const dark = direction.match(/\b((?:pure |near[- ]?|on |jet )black|black (?:background|canvas|page)s?|charcoal|dark (?:background|canvas|page)s?|near-black)\b/i);
+  if (light && dark) return null;
+  if (light) return { said: light[1], canvases: /white/i.test(light[1]) ? ['white'] : ['cream', 'white'] };
+  if (dark) return { said: dark[1], canvases: ['dark', 'mid'] };
+  return null;
 }

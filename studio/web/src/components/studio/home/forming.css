@@ -141,13 +141,13 @@
 .s-fr-idea[data-lift] .s-fr-idea__frame { box-shadow: var(--shadow-overlay); }
 
 /* ---------- Start: the composer lifts at once, and glides into the project once it is made (frame/enter.ts) ---------- */
-.s-home-composer[data-lift] { animation: s-fr-lift 320ms var(--ease-out) forwards; }
+.s-home-composer[data-lift] { animation: s-fr-lift var(--dur-enter) var(--ease-out) forwards; }
 @keyframes s-fr-lift { to { translate: 0 -4px; scale: 1.012; } }
 @media (prefers-reduced-motion: reduce) { .s-home-composer[data-lift] { animation: none; } }
 /* while the project is made (a few seconds) Start shows it is under way, not only the character: a light runs along the composer's top edge and the words
    step back a little (they glide on into the conversation as its first, quiet line). Reduced motion: the light breathes where it is */
 .s-home-composer[data-lift] { position: relative; }
-.s-home-composer .s-fr-input { transition: color var(--dur-base) ease; }
+.s-home-composer .s-fr-input { transition: color var(--dur-base) var(--ease-out); }
 .s-home-composer[data-lift] .s-fr-input { color: var(--text-secondary); }
 .s-home-composer[data-lift]::after {
   content: ""; position: absolute; left: 20px; right: 20px; top: -1px; height: 2px; border-radius: 2px; pointer-events: none;

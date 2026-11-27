@@ -7,12 +7,12 @@ import { answersText, briefReady, formOf, interviewStateOf, type AnswersBody, ty
 import { ACCENTS, BRIEFS, HARBOUR_DESCRIPTION, TRANSCRIPTS } from './fixtures';
 import { HARBOUR_DECIDED, HARBOUR_RECAP, HARBOUR_SUMMARY, beforeRound, harbourRound, withPicks } from './interview-script';
 import { filmChunks, understandingOf } from './interviewer';
-import { live, reading } from './runs';
+import { live, reading, stalledOf } from './runs';
 import { messagesOf, seededAs, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, isLive, passingRun, screensAt, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
-import { forgetSite, previewOrigin, siteContainers } from './site/store';
+import { addSiteMessage, forgetSite, isSite, previewOrigin, siteContainers, siteMessages } from './site/store';
 import { forJob, type Bag } from './assets';
 import { compileSkeleton } from '@/lib/studio/skeleton';
 import { shotsOf, stopOf } from './home-tiles';
@@ -580,39 +580,29 @@ function resetHarbour(state: HarbourAt) {
 export const latestBrief = (slug: string) => db().briefs[slug]?.[db().briefs[slug].length - 1];
 export const touch = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); if (p) p.updatedAt = iso(Date.now()); };
 
-/* ---------- an app's interview, plan mode ---------- */
+/* ---------- the interview, plan mode (an app's, and a website's from the interview) ---------- */
+
+// why a read stopped, and the projects whose first answers ask a follow-up round: kept beside the runs (runs.ts), for an app and a website alike
+export { followsUp, setFollowUp, setStalled, stalledOf } from './runs';
+
+/** The project's conversation: an app's, or a website's (site/store.ts keeps those). */
+const talkOf = (slug: string): Message[] => (isSite(slug) ? siteMessages(slug) : db().messages[slug]) ?? [];
 
 /**
- * Why each app's last read stopped, by slug: the sentence the project says beside Try again (the API's `interviewErrors`, kept in memory there too). A read that starts
- * clears it (batch-runs.ts). Kept on globalThis under a `__studio` key, so `_scenario { reset }` clears it with everything else.
- */
-const stalled = () => ((globalThis as unknown as { __studioStalled?: Record<string, string> }).__studioStalled ??= {});
-export const stalledOf = (slug: string): string | null => stalled()[slug] ?? null;
-export const setStalled = (slug: string, why: string | null) => { if (why) stalled()[slug] = why; else delete stalled()[slug]; };
-
-/**
- * Where an app's interview stands (studio-shared `interviewStateOf`, as the API's `interviewOf` reads it), from its messages' forms, and the round waiting for its
- * answers while it is asking. `thinking`: whether Studio is reading; by default, whether a run that reads is under way (runs.ts).
+ * Where a project's interview stands (studio-shared `interviewStateOf`, as the API's `interviewOf` reads it), an app's or a website's from the interview, from its
+ * messages' forms, and the round waiting for its answers while it is asking. `thinking`: whether Studio is reading; by default, whether a run that reads is under way (runs.ts).
  */
 export function interviewOf(slug: string, thinking = reading(live(slug))): { state: InterviewState; round: { id: string; batch: number; questions: BatchQuestion[] } | null } {
-  const ms = db().messages[slug] ?? [];
+  const ms = talkOf(slug);
   const state = interviewStateOf(ms, thinking), last = ms.at(-1), form = state === 'asking' && last ? formOf(last) : null;
   return { state, round: last && form?.kind === 'questions' ? { id: last.id, batch: form.batch, questions: form.questions } : null };
 }
 
 /**
- * The apps whose first round's answers ask a follow-up round (`_scenario { followUp: true }`, batch-runs.ts `batchScenario`), kept on globalThis under a
- * `__studio` key, so `_scenario { reset }` clears it with everything else.
- */
-const followUps = () => ((globalThis as unknown as { __studioFollowUp?: Record<string, true> }).__studioFollowUp ??= {});
-export const followsUp = (slug: string) => !!followUps()[slug];
-export const setFollowUp = (slug: string, on: boolean) => { if (on) followUps()[slug] = true; else delete followUps()[slug]; };
-
-/**
- * The person's answers to an app's round, kept as one message (the API's `addAnswers`): its words for any reader without the form (`answersText`), and the answers form
- * the next read gets. Kept to what the card could send: one answer per question of the round, the answers it offered (a stale draft's other labels are dropped; a single
- * pick keeps one), a number only on a number question, the person's own words trimmed. An answer that says nothing is left out (blank: Studio's pick), except a
- * pick-several sent with nothing ticked, the person's own "None".
+ * The person's answers to a round (an app's, or a website's), kept as one message (the API's `addAnswers`): its words for any reader without the form (`answersText`), and
+ * the answers form the next read gets. Kept to what the card could send: one answer per question of the round, the answers it offered (a stale draft's other labels are
+ * dropped; a single pick keeps one), a number only on a number question, the person's own words trimmed (a typed fact's are its answer). An answer that says nothing is
+ * left out (blank: Studio's pick, a typed fact's prefill), except a pick-several sent with nothing ticked, the person's own "None".
  */
 export function addAnswers(slug: string, body: AnswersBody, questions: BatchQuestion[], batch = 1): Message {
   const answers = questions.flatMap((q): BatchAnswer[] => {
@@ -626,7 +616,8 @@ export function addAnswers(slug: string, body: AnswersBody, questions: BatchQues
     return [{ id: q.id, selected, ...(value === undefined ? {} : { value }), other }];
   });
   const note = body.note.trim();
-  return addMessage(slug, { role: 'PERSON', text: answersText(questions, answers, note, batch), dimension: null, suggestions: [], label: null, about: null, form: { kind: 'answers', batch, questionsId: body.questionsId, answers, note } });
+  const m = { role: 'PERSON' as const, text: answersText(questions, answers, note, batch), dimension: null, suggestions: [], label: null, about: null, form: { kind: 'answers' as const, batch, questionsId: body.questionsId, answers, note } };
+  return isSite(slug) ? addSiteMessage(slug, m) : addMessage(slug, m);
 }
 
 /** The demo accounts of each app's preview. */

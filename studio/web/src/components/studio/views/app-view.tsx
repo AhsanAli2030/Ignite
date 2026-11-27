@@ -10,7 +10,7 @@
  * sleeps on it. Compare lays the change's before and after over the device, with a line to drag.
  *
  * Its demo people (one per role) are in the page picker: Sign in as each (through the app's own sign-in, bridge v4: the frame loads afresh at their own first
- * page, under a frosted "Signing in as …"), or copy their email and password. "Open as" at the Build's end (build-end.tsx) asks for the same sign-in before
+ * page, under a frosted "Signing in as …"), or copy their email and password. "Open as" on the Build (demo-logins.tsx) asks for the same sign-in before
  * this view is open (lib/studio/open-as.ts): it is made as soon as the app answers.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
@@ -224,7 +224,7 @@ export default function AppView() {
       () => toast.error(COPY_DENIED),
     );
   };
-  // a sign-in asked for (here, or "Open as" at the Build's end): made once the app has answered, with a frosted cover until the frame is signed in as them
+  // a sign-in asked for (here, or "Open as" on the Build): made once the app has answered, with a frosted cover until the frame is signed in as them
   const ask = useOpenAs(slug);
   const { ready: bridgeReady, version: bridgeVersion, who: signedIn, signIn } = bridge;
   useEffect(() => {

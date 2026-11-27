@@ -1,0 +1,1292 @@
+{
+  "version": 2,
+  "app": {"name": "stickerstarsstudio", "title": "Sticker Stars", "description": "A playful class homework app where the teacher sets tasks, pupils hand them in, and the teacher marks them and awards stickers.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5930, "apiPort": 5931}},
+  "backend": {
+    "roles": [
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Sets homework, marks hand-ins and gives out stickers."},
+      {"name": "PUPIL", "label": "Pupil", "staff": false, "description": "Sees homework, hands it in and collects stickers."}
+    ],
+    "entities": [
+      {
+        "model": "Homework",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "title": "string", "instructions": "text", "dueDate": "date", "allowText": "boolean=true", "allowPhoto": "boolean=true"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "HW-", "pad": 5, "start": 1},
+        "api": {"list": "TEACHER|PUPIL", "detail": "TEACHER|PUPIL", "create": "TEACHER", "update": "TEACHER", "delete": "TEACHER"},
+        "attachments": true,
+        "ui": {"list": ["reference", "title", "dueDate"], "form": ["title", "instructions", "dueDate", "allowText", "allowPhoto"], "search": ["title", "reference"]},
+        "detail": {"include": {"handIns": ["reference", "pupil", "state", "isLate"]}}
+      },
+      {
+        "model": "PupilCard",
+        "label": ["displayName"],
+        "fields": {"displayName": "string!unique", "email": "email!unique", "totalStickers": {"count": "awards"}, "starLevel": {"computed": "$row.totalStickers / 5", "type": "int"}},
+        "api": {"list": "TEACHER|PUPIL", "detail": "TEACHER|PUPIL", "create": "TEACHER", "update": "TEACHER", "delete": "TEACHER"},
+        "ui": {"list": ["displayName", "totalStickers", "starLevel"], "form": ["displayName", "email"], "search": ["displayName"]},
+        "detail": {"include": {"handIns": ["reference", "homework", "state"], "awards": ["sticker", "awardedAt"]}}
+      },
+      {
+        "model": "HandIn",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "homework": {"relation": "Homework", "onDelete": "Restrict", "inverse": "handIns"},
+          "pupil": {"relation": "PupilCard", "onDelete": "Restrict", "inverse": "handIns"},
+          "answerText": "text?",
+          "photo": "image?",
+          "submittedAt": "datetime?",
+          "isLate": "boolean=false",
+          "comment": "text?",
+          "sticker": {"relation": "Sticker", "onDelete": "SetNull", "optional": true, "inverse": "handIns"},
+          "markedAt": "datetime?",
+          "redoAt": "datetime?",
+          "handedInAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "submittedAt", "isLate", "comment", "sticker", "markedAt", "redoAt", "handedInAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "HI-", "pad": 5, "start": 1},
+        "unique": [["homework", "pupil"]],
+        "api": {"list": "TEACHER|PUPIL", "detail": "TEACHER|PUPIL", "create": "PUPIL", "update": "PUPIL", "delete": "PUPIL"},
+        "attachments": true,
+        "ui": {"list": ["reference", "homework", "pupil", "state", "isLate"], "form": ["homework", "answerText", "photo", "pupil"], "search": ["reference"], "filters": {"late": {"field": "isLate", "op": "eq"}}},
+        "detail": {"include": {"awards": ["sticker", "awardedAt"]}}
+      },
+      {
+        "model": "Sticker",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "picture": "image?", "emoji": "string"},
+        "api": {"list": "TEACHER|PUPIL", "detail": "TEACHER|PUPIL", "create": "TEACHER", "update": "TEACHER", "delete": "TEACHER"},
+        "ui": {"list": ["emoji", "name", "picture"], "form": ["name", "emoji", "picture"], "search": ["name"]},
+        "detail": {"include": {"awards": ["pupil", "awardedAt"]}}
+      },
+      {
+        "model": "StickerAward",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "pupil": {"relation": "PupilCard", "onDelete": "Restrict", "inverse": "awards"}, "sticker": {"relation": "Sticker", "onDelete": "Restrict", "inverse": "awards"}, "handIn": {"relation": "HandIn", "onDelete": "Restrict", "inverse": "awards"}, "awardedAt": "datetime=now"},
+        "system": ["reference", "awardedAt"],
+        "numbering": {"field": "reference", "prefix": "STK-", "pad": 5, "start": 1},
+        "api": {"list": "TEACHER|PUPIL", "detail": "TEACHER|PUPIL", "create": "TEACHER", "update": "TEACHER", "delete": "TEACHER"},
+        "ui": {"list": ["pupil", "sticker", "awardedAt"], "form": ["pupil", "sticker", "handIn"], "search": ["reference"]}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "TEACHER", "roles": "TEACHER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "TEACHER"}
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "nunito", "mode": "dark", "radius": "xl"},
+    "brand": {"name": "Sticker Stars", "tagline": "Hand it in. Get a star.", "logoIcon": "Star"},
+    "design": {
+      "colors": {"background": "#F1EEFF", "foreground": "#1B1245", "primary": "#4B35D6", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E4DEFF", "mutedForeground": "#50467F", "accent": "#8F6200", "border": "#CFC6F5", "dark": {
+        "background": "#150D36",
+        "foreground": "#F3F0FF",
+        "primary": "#A99BFF",
+        "primaryForeground": "#150D36",
+        "card": "#20164D",
+        "muted": "#2B1F63",
+        "mutedForeground": "#BDB3EE",
+        "accent": "#FFD23F",
+        "border": "#3D2E80"
+      }},
+      "typography": {"heading": "barlow-condensed", "body": "nunito", "headingWeight": 700, "headingCase": "upper", "headingTracking": "wide", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"peelButton": "inline-flex items-center rounded-full px-6 py-3 text-lg font-bold bg-primary text-primary-foreground border-2 border-foreground transition-transform hover:-rotate-3 hover:-translate-y-1 hover:bg-accent hover:text-background", "emptySlotPlate": "rounded-3xl border border-dashed border-border bg-card p-6", "stickerPlate": "rounded-3xl border border-border bg-card p-6", "starBand": "rounded-[2.5rem] bg-primary text-primary-foreground p-8 sm:p-12", "backingSheet": "rounded-[2.5rem] bg-muted text-foreground p-8 sm:p-12", "gummedLabel": "inline-block uppercase tracking-[0.08em] text-xs font-medium text-muted-foreground", "handInRow": "flex items-center justify-between gap-4 py-4 border-b border-dashed border-border", "starCount": "text-4xl font-semibold tracking-tight text-foreground", "dieCutCard": "rounded-3xl border-2 border-foreground/80 bg-card p-5", "starChip": "inline-flex rounded-full border border-border bg-muted px-3 py-0.5 text-xs font-medium text-foreground", "sheetTitle": "text-display font-bold uppercase tracking-wide text-foreground", "teacherNote": "text-base text-muted-foreground"},
+      "elements": {
+        "pageHeader": {
+          "variant": "split",
+          "parts": {"title": "font-bold uppercase tracking-wide", "eyebrow": "uppercase tracking-wider text-xs text-accent", "lead": "text-muted-foreground text-base"},
+          "size": "md"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "bg-card border border-border rounded-lg"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border-2 border-border rounded-3xl",
+          "title": "font-bold uppercase tracking-wide",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-muted text-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "row": "border-b border-dashed border-border",
+          "head": "text-muted-foreground uppercase tracking-wider text-xs"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "font-bold text-base"}},
+        "calendar": {"variant": "year", "parts": {
+          "day": "rounded-full",
+          "header": "uppercase tracking-wide font-bold text-accent"
+        }},
+        "gallery": {"variant": "carousel", "parts": {
+          "tile": "rounded-3xl border-2 border-border",
+          "caption": "text-muted-foreground font-medium"
+        }},
+        "schedule": {"variant": "grid", "parts": {"event": "rounded-2xl", "title": "uppercase tracking-wide font-bold"}},
+        "chart": {"variant": "card", "parts": {
+          "root": "rounded-3xl border-2 border-border bg-card",
+          "title": "uppercase tracking-wide font-bold"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-bold uppercase tracking-widest"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "text-foreground font-bold text-base rounded-full hover:bg-muted"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "text-foreground font-medium",
+          "panel": "bg-background text-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-3xl bg-muted/60 border border-border",
+          "card": "rounded-2xl bg-card border-2 border-border",
+          "columnTitle": "uppercase tracking-wide font-bold"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "rounded-full", "row": "border-b border-dashed border-border"}},
+        "attachments": {"variant": "list", "parts": {
+          "file": "rounded-2xl border border-border bg-card",
+          "title": "uppercase tracking-wide font-bold"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "rounded-2xl border border-border",
+          "header": "uppercase tracking-wide font-bold"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border"}},
+        "emojiPicker": {"variant": "popover", "parts": {
+          "panel": "rounded-3xl border-2 border-border bg-card",
+          "emoji": "rounded-xl hover:bg-muted"
+        }},
+        "reactions": {"variant": "chips", "parts": {
+          "chip": "rounded-full border-2 border-border bg-card font-bold",
+          "add": "rounded-full border-2 border-dashed border-border"
+        }}
+      },
+      "page": {"wide": "max-w-4xl mx-auto px-4 sm:px-6 py-8", "narrow": "max-w-2xl mx-auto px-4 sm:px-6 py-8"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"TEACHER": "teacher-hand-ins", "PUPIL": "pupil-homework"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "max-w-2xl mx-auto px-4 sm:px-6 py-10",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "label": "Sign in"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto px-4 sm:px-6 py-8 mt-10 border-t-2 border-dashed border-border flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@gummedLabel", "text": "Hand it in. Get a star."},
+            {"el": "icon", "icon": "Star", "label": "Star"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "teacher": {"layout": "account", "access": "TEACHER", "basePath": "/teacher", "home": "teacher-hand-ins", "menu": "teacher", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b-2 border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "Teacher", "home": "teacher-hand-ins"},
+              {"el": "navLinks", "variant": "pill", "menu": "teacher", "phone": "scroll", "label": "Classroom", "class": "min-w-0 flex-1"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "class": "ml-auto"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-dashed border-border px-4 py-4", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 teacherNote", "children": [
+              {"el": "span", "class": "text-base text-muted-foreground", "text": "Mark it, stick it, send it back."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "pupil": {"layout": "account", "access": "PUPIL", "basePath": "/pupil", "home": "pupil-homework", "menu": "pupil", "chrome": {
+        "frame": "topbar",
+        "class": "bg-background text-foreground",
+        "main": "max-w-4xl mx-auto px-4 sm:px-6 py-8",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b-2 border-dashed border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "pupil", "label": "Menu"},
+              {"el": "brand", "variant": "inline", "tagline": false},
+              {"el": "navLinks", "menu": "pupil", "variant": "pill", "phone": "hide", "label": "My stuff", "class": "hidden md:flex flex-1 justify-center"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-dashed border-border py-4 px-4", "children": [
+            {"el": "div", "class": "max-w-4xl mx-auto flex items-center justify-between gap-3 text-base text-muted-foreground", "children": [
+              {"el": "span", "text": "Hand it in. Get a star. ⭐"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "Star"}],
+      "byRole": {
+        "TEACHER": [
+          {"label": "Your settings", "page": "teacher-settings", "icon": "Settings"},
+          {"label": "Stickers given", "page": "teacher-awards", "icon": "Award"}
+        ],
+        "PUPIL": [{"label": "My settings", "page": "pupil-settings", "icon": "Palette"}]
+      }
+    }},
+    "footer": {"note": "© Sticker Stars"},
+    "menus": {
+      "teacher": [
+        {"label": "Classroom", "items": [
+          {"label": "To mark", "page": "teacher-hand-ins", "icon": "PencilLine", "badge": {"entity": "HandIn", "states": ["HANDED_IN"]}},
+          {"label": "Homework", "page": "teacher-homework-list", "icon": "NotebookPen"},
+          {"label": "My class", "page": "teacher-class", "icon": "Users"},
+          {"label": "Stickers", "page": "teacher-stickers", "icon": "Sticker"},
+          {"label": "People", "page": "teacher-people", "icon": "KeyRound"},
+          {"label": "News", "page": "teacher-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "pupil": [
+        {"label": "My stuff", "items": [
+          {"label": "Homework", "page": "pupil-homework", "icon": "BookOpen"},
+          {"label": "Handed in", "page": "pupil-hand-ins", "icon": "Send"},
+          {"label": "Sticker book", "page": "pupil-sticker-book", "icon": "Sparkles"},
+          {"label": "News", "page": "pupil-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Homework": {"name": "Homework", "plural": "Homework", "icon": "NotebookPen"}, "PupilCard": {"name": "Pupil", "plural": "Pupils", "icon": "Smile"}, "HandIn": {"name": "Hand-in", "plural": "Hand-ins", "icon": "Send"}, "Sticker": {"name": "Sticker", "plural": "Stickers", "icon": "Sticker"}, "StickerAward": {"name": "Sticker award", "plural": "Stickers given", "icon": "Award"}},
+      "states": {"handInFlow": {
+        "HANDED_IN": {"text": "Waiting to mark", "tone": "info", "customerText": "Handed in", "icon": "Inbox"},
+        "MARKED": {"text": "Marked", "tone": "success", "customerText": "Marked!", "icon": "BadgeCheck"},
+        "REDO": {"text": "Try again", "tone": "warning", "customerText": "Have another go", "icon": "RotateCcw"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen grid lg:grid-cols-2 bg-background text-foreground", "children": [
+          {"el": "section", "class": "@starBand m-4 rounded-[2.5rem] flex flex-col justify-between gap-8 overflow-hidden", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "dieCutStar"},
+              {"el": "span", "class": "@sheetTitle text-primary-foreground", "text": "Sticker Stars"}
+            ]},
+            {"el": "div", "class": "grid grid-cols-3 gap-4 place-items-center py-6", "children": [
+              {"el": "div", "class": "@dieCutCard text-foreground flex h-24 w-24 items-center justify-center -rotate-6", "children": [{"el": "icon", "icon": "Star", "label": "Star"}]},
+              {"el": "div", "class": "@dieCutCard text-foreground flex h-24 w-24 items-center justify-center rotate-3", "children": [{"el": "icon", "icon": "Rocket", "label": "Rocket"}]},
+              {"el": "div", "class": "@dieCutCard text-foreground flex h-24 w-24 items-center justify-center -rotate-3", "children": [{"el": "icon", "icon": "Rainbow", "label": "Rainbow"}]},
+              {"el": "div", "class": "@emptySlotPlate text-foreground flex h-24 w-24 items-center justify-center", "children": [{"el": "icon", "icon": "Plus", "label": "Empty slot"}]},
+              {"el": "div", "class": "@dieCutCard text-foreground flex h-24 w-24 items-center justify-center rotate-6", "children": [{"el": "icon", "icon": "BookOpen", "label": "Book"}]},
+              {"el": "div", "class": "@emptySlotPlate text-foreground flex h-24 w-24 items-center justify-center", "children": [{"el": "icon", "icon": "Plus", "label": "Empty slot"}]}
+            ]},
+            {"el": "p", "class": "text-lede font-bold", "text": "Hand it in. Get a star."}
+          ]},
+          {"el": "section", "class": "flex flex-col justify-center gap-8 p-6 sm:p-12 max-w-xl w-full mx-auto", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "h1", "class": "@sheetTitle", "text": "Welcome back, star!"},
+              {"el": "p", "class": "@teacherNote", "text": "Type the email and password your teacher gave you. New pupils are added by the teacher, so there is no sign-up here."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "@stickerPlate flex flex-col gap-4", "children": [
+              {"el": "field", "name": "email", "label": "Your login email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@peelButton justify-center", "text": "Let me in", "pendingText": "Opening the sticker book…"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "Who is who?"},
+              {"el": "div", "class": "grid sm:grid-cols-2 gap-3", "children": [
+                {"el": "div", "class": "@dieCutCard flex items-start gap-3", "children": [
+                  {"el": "icon", "icon": "PencilLine", "label": "Teacher"},
+                  {"el": "p", "class": "text-base", "children": [
+                    {"el": "strong", "text": "Teacher"},
+                    {"el": "br"},
+                    "Sets homework, marks it and gives out stickers. Lands on the hand-ins to mark."
+                  ]}
+                ]},
+                {"el": "div", "class": "@dieCutCard flex items-start gap-3", "children": [
+                  {"el": "icon", "icon": "Smile", "label": "Pupil"},
+                  {"el": "p", "class": "text-base", "children": [
+                    {"el": "strong", "text": "Pupil"},
+                    {"el": "br"},
+                    "Sees homework, hands it in and collects stickers. Lands on My homework."
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-hand-ins", "surface": "teacher", "path": "/teacher", "title": "Hand-ins to mark", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "div", "class": "@starBand grid gap-6 md:grid-cols-5 items-center", "children": [
+          {"el": "div", "class": "md:col-span-3", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "dieCutStar"},
+              {"el": "span", "class": "text-sm font-bold uppercase tracking-wide", "text": "Next star to mark"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "HandIn", "filter": {"state": ["HANDED_IN"]}, "sort": "submittedAt:asc", "limit": 1},
+              "as": "h",
+              "live": 20,
+              "empty": [
+                {"el": "h1", "class": "sheetTitle text-display font-bold", "text": "All marked. Lovely!"},
+                {"el": "a", "class": "@peelButton mt-4", "to": "teacher-homework-new", "text": "Set new homework"}
+              ],
+              "children": [
+                {"el": "h1", "class": "text-display font-bold uppercase", "text": "{$h.pupil}"},
+                {"el": "p", "class": "text-lede", "text": "{$h.homework} · handed in {datetime:$h.submittedAt}"},
+                {"el": "span", "class": "@starChip", "when": {"$h.isLate": true}, "text": "Late"},
+                {"el": "div", "class": "mt-4 flex flex-wrap items-center gap-3", "children": [
+                  {"el": "a", "class": "@peelButton", "to": {"page": "teacher-hand-in", "params": {"id": "$h.id"}}, "text": "Open and mark"},
+                  {"el": "rowActions", "record": "$h", "variant": "inline", "shown": 2}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "md:col-span-2 @emptySlotPlate text-foreground", "children": [
+            {"el": "h2", "class": "text-xl font-bold", "text": "Lined up behind"},
+            {"el": "each", "source": {"entity": "HandIn", "filter": {"state": ["HANDED_IN"]}, "sort": "submittedAt:asc", "limit": 5}, "as": "q", "live": 20, "empty": [{"el": "p", "class": "@teacherNote", "text": "An empty slot, waiting for the next star."}], "children": [
+              {"el": "a", "class": "@handInRow", "to": {"page": "teacher-hand-in", "params": {"id": "$q.id"}}, "children": [
+                {"el": "span", "class": "font-semibold", "text": "{$q.pupil}"},
+                {"el": "span", "class": "@teacherNote", "text": "{$q.homework}"}
+              ]}
+            ]},
+            {"el": "a", "class": "mt-3 inline-block font-bold underline", "to": "teacher-hand-in-list", "text": "All hand-ins"}
+          ]}
+        ]},
+        {"el": "board", "class": "mt-10", "variant": "columns", "source": {"entity": "HandIn", "sort": "submittedAt:desc"}, "as": "h", "title": "{$h.pupil}", "subtitle": "{$h.homework}", "meta": "{date:$h.submittedAt}", "to": {"page": "teacher-hand-in", "params": {"id": "$h.id"}}, "live": 20}
+      ]},
+      {"id": "teacher-hand-in-list", "surface": "teacher", "path": "/teacher/hand-ins", "title": "All hand-ins", "roles": "TEACHER", "layout": "wide", "query": {"q": "string", "late": "boolean"}, "view": [
+        {"el": "pageHeader", "lead": "Every piece of work the class has handed in, newest first.", "icon": "Send"},
+        {"el": "use", "view": "dieCutStar"},
+        {"el": "section", "class": "@backingSheet space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase", "text": "Find a hand-in"},
+          {"el": "searchBar", "page": "teacher-hand-in-list", "variant": "compact", "where": {"param": "q", "placeholder": "Pupil or homework"}, "button": "Search"},
+          {"el": "filters", "page": "teacher-hand-in-list", "variant": "bar", "count": {"entity": "HandIn"}, "sections": [
+            {"kind": "switches", "title": "Late", "params": [{"param": "late", "label": "Late only"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase mb-2", "text": "All hand-ins"},
+          {
+            "el": "each",
+            "source": {"entity": "HandIn", "sort": "createdAt:desc", "limit": 100, "query": {"q": "$query.q", "late": "$query.late"}},
+            "as": "h",
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "Inbox", "title": "No hand-ins match", "text": "Try a different name or clear the filters to see everything the class has handed in."}
+            ],
+            "children": [
+              {"el": "div", "class": "@handInRow", "children": [
+                {"el": "a", "class": "flex-1 min-w-0", "to": {"page": "teacher-hand-in", "params": {"id": "$h.id"}}, "children": [
+                  {"el": "strong", "class": "block text-lg", "text": "{$h.pupil.displayName} · {$h.homework.title}"},
+                  {"el": "span", "class": "@teacherNote", "text": "Handed in {datetime:$h.handedInAt}"}
+                ]},
+                {"el": "span", "class": "@starChip", "when": {"$h.isLate": true}, "text": "Late"},
+                {"el": "span", "class": "@starChip", "when": {"$h.sticker": {"isNull": false}}, "text": "{$h.sticker.name}"},
+                {"el": "status", "value": "$h.state"},
+                {"el": "rowActions", "record": "$h", "variant": "menu"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-hand-in", "surface": "teacher", "path": "/teacher/hand-ins/[id]", "title": "Hand-in {$page.h.reference}", "roles": "TEACHER", "layout": "wide", "load": {"h": {"entity": "HandIn", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "teacher-hand-in-list", "class": "@gummedLabel", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All hand-ins"]},
+        {"el": "section", "class": "@backingSheet mt-4 relative", "children": [
+          {"el": "div", "class": "flex items-center gap-4 flex-wrap", "children": [
+            {"el": "use", "view": "dieCutStar"},
+            {"el": "div", "class": "@dieCutCard flex-1 min-w-[16rem]", "children": [
+              {"el": "p", "class": "@gummedLabel", "text": "{$page.h.reference}"},
+              {"el": "h1", "class": "@sheetTitle", "text": "{$page.h.pupil}"},
+              {"el": "p", "class": "teacherNote text-lg", "text": "handed in {$page.h.homework}"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-2 mt-3", "children": [
+                {"el": "status", "value": "$page.h.state", "audience": "customer"},
+                {"el": "span", "class": "@starChip", "when": {"$page.h.isLate": true}, "text": "Late"}
+              ]}
+            ]},
+            {"el": "use", "view": "peelCorner"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-3 mt-6", "children": [
+            {"el": "a", "class": "@starChip", "to": {"page": "teacher-pupil", "params": {"id": "$page.h.pupil.id"}}, "text": "See {$page.h.pupil}"},
+            {"el": "a", "class": "@starChip", "to": {"page": "teacher-homework", "params": {"id": "$page.h.homework.id"}}, "text": "See the task"}
+          ]},
+          {"el": "p", "class": "@teacherNote mt-4", "when": {"$page.h.handedInAt": {"isNull": false}}, "text": "Handed in {datetime:$page.h.handedInAt}"},
+          {"el": "p", "class": "@teacherNote mt-1", "when": {"$page.h.stateNote": {"isNull": false}}, "text": "Note: {$page.h.stateNote}"}
+        ]},
+        {"el": "section", "class": "@stickerPlate mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase", "text": "The work"},
+          {"el": "p", "class": "text-lede mt-3 whitespace-pre-wrap", "when": {"$page.h.answerText": {"isNull": false}}, "text": "{$page.h.answerText}"},
+          {"el": "p", "class": "@teacherNote mt-3", "when": {"$page.h.answerText": {"isNull": true}}, "text": "No typed answer this time."},
+          {"el": "img", "class": "mt-4 rounded-3xl border-2 border-foreground/80 max-w-full", "when": {"$page.h.photo": {"isNull": false}}, "src": "{$page.h.photo.url}", "alt": "Photo of {$page.h.pupil}'s work", "width": 800},
+          {"el": "div", "class": "mt-4", "children": [{"el": "attachments", "record": "$page.h", "title": "Files with this hand-in"}]}
+        ]},
+        {"el": "section", "class": "@starBand mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase", "text": "Mark it"},
+          {"el": "p", "class": "text-lg mt-2", "text": "Pick a sticker and write a comment, or ask for another go."},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "h", "workflow": "handInFlow"}}
+          ]},
+          {"el": "div", "class": "@dieCutCard text-foreground mt-6", "when": {"$page.h.state": "MARKED"}, "children": [
+            {"el": "p", "class": "@gummedLabel", "text": "Sticker given"},
+            {"el": "p", "class": "text-title font-bold", "text": "{$page.h.sticker}"},
+            {"el": "p", "class": "text-lg mt-2", "text": "{$page.h.comment}"},
+            {"el": "p", "class": "@teacherNote", "text": "Marked {datetime:$page.h.markedAt}"}
+          ]},
+          {"el": "p", "class": "text-lg mt-4", "when": {"$page.h.redoAt": {"isNull": false}}, "text": "Asked to try again {datetime:$page.h.redoAt}"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase mb-3", "text": "What has happened"},
+          {"el": "activityLog", "record": "$page.h", "title": "Trail of this hand-in"}
+        ]}
+      ]},
+      {"id": "teacher-homework-list", "surface": "teacher", "path": "/teacher/homework", "title": "Homework", "roles": "TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The tasks you have set for the class.", "icon": "NotebookPen", "actions": [{"label": "Set homework", "to": "teacher-homework-new", "icon": "Plus"}]},
+        {"el": "use", "view": "dieCutStar"},
+        {"el": "section", "class": "@backingSheet space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase", "text": "Find homework"},
+          {"el": "searchBar", "page": "teacher-homework-list", "variant": "compact", "where": {"param": "q", "placeholder": "Title or reference"}, "button": "Search"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase mb-2", "text": "Homework you've set"},
+          {
+            "el": "each",
+            "source": {"entity": "Homework", "sort": "dueDate:desc", "limit": 100, "query": {"q": "$query.q"}},
+            "as": "w",
+            "tag": "div",
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate text-center space-y-4", "children": [
+                {"el": "h3", "class": "text-title font-bold uppercase", "text": "No homework yet"},
+                {"el": "p", "class": "@teacherNote", "text": "Nothing has been set. Set the first task and the pupils will see it straight away."},
+                {"el": "a", "class": "@peelButton", "to": "teacher-homework-new", "text": "Set the first homework"}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "class": "@handInRow", "to": {"page": "teacher-homework", "params": {"id": "$w.id"}}, "children": [
+                {"el": "span", "class": "flex-1 min-w-0", "children": [
+                  {"el": "strong", "class": "block text-lg", "text": "{$w.title}"},
+                  {"el": "span", "class": "@teacherNote", "text": "{$w.reference} · due {date:$w.dueDate}"}
+                ]},
+                {"el": "span", "class": "@starChip", "when": {"$w.allowText": true}, "text": "Typed"},
+                {"el": "span", "class": "@starChip", "when": {"$w.allowPhoto": true}, "text": "Photo"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-homework-new", "surface": "teacher", "path": "/teacher/homework/new", "title": "Set homework", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "dieCutStar"},
+          {"el": "pageHeader", "eyebrow": "New task", "title": "Set homework", "lead": "Write what the class should do, then choose how they hand it in.", "back": {"to": "teacher-homework-list", "label": "All homework"}}
+        ]},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-6", "children": [
+          {"el": "form", "class": "md:col-span-2 space-y-6", "create": "Homework", "onDone": {"to": "teacher-homework-list", "toast": "Homework set! Your pupils can see it now."}, "children": [
+            {"el": "section", "class": "@stickerPlate space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "The task"},
+              {"el": "p", "class": "@teacherNote", "text": "Write the title and instructions pupils will read."},
+              {"el": "field", "name": "title", "label": "Title"},
+              {"el": "field", "name": "instructions", "label": "Instructions", "rows": 6},
+              {"el": "field", "name": "dueDate", "label": "Due date"}
+            ]},
+            {"el": "section", "class": "@stickerPlate space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "How pupils can answer"},
+              {"el": "p", "class": "@teacherNote", "text": "Choose whether pupils can type an answer, add a photo, or both."},
+              {"el": "field", "name": "allowText", "label": "Pupils can type an answer"},
+              {"el": "field", "name": "allowPhoto", "label": "Pupils can add a photo of their work"}
+            ]},
+            {"el": "section", "class": "@emptySlotPlate space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "Files for the task"},
+              {"el": "p", "class": "@teacherNote", "text": "Attach any files pupils need, then set the homework."},
+              {"el": "attachments", "name": "title", "entity": "Homework"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@peelButton", "text": "Set homework", "pendingText": "Setting…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@backingSheet space-y-3 self-start", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "What happens next"},
+            {"el": "p", "text": "Every pupil in the class sees the task in My homework."},
+            {"el": "p", "text": "You need a title, instructions and a due date."},
+            {"el": "p", "text": "Hand-ins after the due date still count, and show a late star-chip."}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-homework", "surface": "teacher", "path": "/teacher/homework/[id]", "title": "Homework task", "roles": "TEACHER", "layout": "wide", "load": {"hw": {"entity": "Homework", "by": {"id": "$params.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "teacher-homework-list", "label": "All homework"},
+          "eyebrow": "{$page.hw.reference}",
+          "title": "{$page.hw.title}",
+          "lead": "Due {date:$page.hw.dueDate}",
+          "actions": [
+            {"label": "Change homework", "to": {"page": "teacher-homework-edit", "params": {"id": "$page.hw.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "use", "view": "dieCutStar"}]
+        },
+        {"el": "section", "class": "@dieCutCard space-y-4", "children": [
+          {"el": "span", "class": "@gummedLabel", "text": "What to do"},
+          {"el": "p", "class": "text-lg whitespace-pre-line", "text": "{$page.hw.instructions}"},
+          {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+            {"el": "span", "class": "@starChip", "when": {"$page.hw.allowText": true}, "text": "Typed answer allowed"},
+            {"el": "span", "class": "@starChip", "when": {"$page.hw.allowPhoto": true}, "text": "Photo allowed"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-wide mb-3", "text": "Files"},
+          {"el": "attachments", "record": "$page.hw", "title": "Files for this task"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-wide mb-3", "text": "Hand-ins so far"},
+          {
+            "el": "each",
+            "source": {"entity": "HandIn", "filter": {"where": {"homework": "$page.hw"}}, "sort": "submittedAt:desc", "limit": 100},
+            "live": 30,
+            "as": "h",
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate text-lg", "text": "Nobody has handed this in yet. Stars are waiting!"}
+            ],
+            "children": [
+              {"el": "a", "class": "@handInRow", "to": {"page": "teacher-hand-in", "params": {"id": "$h.id"}}, "children": [
+                {"el": "span", "class": "text-lg font-bold", "text": "{$h.pupil.displayName}"},
+                {"el": "span", "class": "teacherNote text-base text-muted-foreground", "text": "Handed in {datetime:$h.submittedAt}"},
+                {"el": "span", "class": "@starChip", "when": {"$h.isLate": true}, "text": "Late"},
+                {"el": "span", "when": {"$h.state": "MARKED"}, "text": "Marked ⭐ {$h.sticker.name}"},
+                {"el": "span", "when": {"$h.state": "HANDED_IN"}, "text": "Waiting to mark"},
+                {"el": "span", "when": {"$h.state": "REDO"}, "text": "Try again"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-homework-edit", "surface": "teacher", "path": "/teacher/homework/[id]/edit", "title": "Change homework", "roles": "TEACHER", "layout": "wide", "load": {"hw": {"entity": "Homework", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "dieCutStar"},
+          {"el": "pageHeader", "eyebrow": "{$page.hw.reference}", "title": "Change homework", "lead": "Fix up {$page.hw.title} and save.", "back": {"to": "teacher-homework-list", "label": "All homework"}}
+        ]},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-6", "children": [
+          {"el": "form", "class": "md:col-span-2 space-y-6", "edit": "$page.hw", "onDone": {"to": {"page": "teacher-homework", "params": {"id": "$page.hw.id"}}, "toast": "Homework saved."}, "children": [
+            {"el": "section", "class": "@stickerPlate space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "The task"},
+              {"el": "p", "class": "@teacherNote", "text": "Change the title, instructions and due date of this homework, then save."},
+              {"el": "field", "name": "title", "label": "Title"},
+              {"el": "field", "name": "instructions", "label": "Instructions", "rows": 6},
+              {"el": "field", "name": "dueDate", "label": "Due date"}
+            ]},
+            {"el": "section", "class": "@stickerPlate space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "How pupils can answer"},
+              {"el": "p", "class": "@teacherNote", "text": "Choose whether pupils may type an answer, add a photo, or both, then save or cancel."},
+              {"el": "field", "name": "allowText", "label": "Pupils can type an answer"},
+              {"el": "field", "name": "allowPhoto", "label": "Pupils can add a photo of their work"},
+              {"el": "error"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-4 pt-2", "children": [
+                {"el": "button", "action": "submit", "class": "@peelButton", "text": "Save changes", "pendingText": "Saving…"},
+                {"el": "a", "class": "font-bold underline", "to": {"page": "teacher-homework", "params": {"id": "$page.hw.id"}}, "text": "Cancel"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@backingSheet space-y-3 self-start", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Good to know"},
+            {"el": "p", "text": "Changes show for pupils straight away."},
+            {"el": "p", "text": "Hand-ins already made are kept as they are."}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-class", "surface": "teacher", "path": "/teacher/class", "title": "My class", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your stars", "title": "My class", "lead": "Every pupil with the stickers they have won and their star level.", "actions": [{"label": "Add a pupil", "to": "teacher-pupil-new", "icon": "Plus"}]},
+        {"el": "section", "class": "@backingSheet flex items-center justify-between gap-4 flex-wrap mb-8", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "dieCutStar"},
+            {"el": "p", "class": "text-lg font-bold", "text": "Looking for someone? Type their name in the box below."}
+          ]},
+          {"el": "a", "class": "@peelButton", "to": "teacher-pupil-new", "children": ["Add a pupil"]}
+        ]},
+        {"el": "section", "class": "@stickerPlate", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "PupilCard", "sort": "displayName:asc", "limit": 100},
+            "as": "p",
+            "search": true,
+            "caption": "Pupils in your class",
+            "columns": [
+              {"label": "Pupil", "value": "{$p.displayName}", "sort": "displayName"},
+              {"label": "Stickers", "value": "{$p.totalStickers}", "align": "end"},
+              {"label": "Star level", "value": "{$p.starLevel}", "align": "end"},
+              {"label": "Login email", "value": "{$p.email}", "hide": "md"}
+            ],
+            "to": {"page": "teacher-pupil", "params": {"id": "$p.id"}},
+            "empty": "No pupils yet. Add your first pupil and they will have a sticker slot waiting."
+          }
+        ]}
+      ]},
+      {"id": "teacher-pupil-new", "surface": "teacher", "path": "/teacher/class/new", "title": "Add a pupil", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My class", "title": "Add a pupil", "lead": "A name and a login email is all it takes.", "back": {"to": "teacher-class", "label": "Back to my class"}},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 items-start", "children": [
+          {"el": "section", "class": "@dieCutCard md:col-span-2", "children": [
+            {"el": "form", "create": "PupilCard", "fields": ["displayName", "email"], "submit": "Add to the class", "onDone": {"to": "teacher-class", "toast": "{$result.displayName} is in the class!"}}
+          ]},
+          {"el": "aside", "class": "@emptySlotPlate", "children": [
+            {"el": "use", "view": "dieCutStar"},
+            {"el": "h2", "class": "text-xl font-bold mt-3", "text": "What happens next"},
+            {"el": "p", "class": "@teacherNote mt-2", "text": "The pupil joins your class with an empty sticker slot. You will need the email they sign in with."}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-pupil", "surface": "teacher", "path": "/teacher/class/[id]", "title": "{$page.p.displayName}", "roles": "TEACHER", "layout": "wide", "load": {"p": {"entity": "PupilCard", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "teacher-class", "class": "@gummedLabel", "children": [{"el": "icon", "icon": "ArrowLeft"}, " My class"]},
+        {"el": "pageHeader", "eyebrow": "Pupil", "title": "{$page.p.displayName}", "lead": "Every 5 stickers earns a star level."},
+        {"el": "section", "class": "@starBand relative my-6", "let": {"toNext": {"mod": ["$page.p.totalStickers", 5]}}, "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "dieCutStar"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@starCount text-primary-foreground", "text": "{$page.p.totalStickers} stickers"},
+              {"el": "p", "class": "text-lg font-bold", "text": "Star level {$page.p.starLevel}"}
+            ]}
+          ]},
+          {"el": "meter", "class": "mt-6", "value": "$toNext", "max": 5, "label": "Towards the next star", "hint": "{$toNext} of 5 stickers", "format": "hidden", "size": "lg", "tone": "primary"},
+          {"el": "div", "class": "mt-6 text-base", "children": [{"el": "keyValue", "value": "$page.p", "keys": "words"}]},
+          {"el": "use", "view": "peelCorner"}
+        ]},
+        {"el": "section", "class": "my-8", "children": [
+          {"el": "h2", "class": "@sheetTitle text-title", "text": "Their hand-ins"},
+          {
+            "el": "each",
+            "source": {"entity": "HandIn", "filter": {"where": {"pupil": "$page.p"}}, "sort": "submittedAt:desc", "limit": 50},
+            "as": "h",
+            "tag": "div",
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate", "children": [
+                {"el": "p", "text": "No hand-ins from {$page.p.displayName} yet. They will show up here once homework comes in."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@handInRow", "children": [
+                {"el": "a", "to": {"page": "teacher-hand-in", "params": {"id": "$h.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "text-lg", "text": "{$h.homework.title}"},
+                    {"el": "span", "class": "@teacherNote block", "text": "Handed in {date:$h.submittedAt}{$h.comment}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "span", "class": "@starChip", "when": {"$h.isLate": true}, "text": "Late"},
+                  {"el": "span", "when": {"$h.sticker": {"isNull": false}}, "text": "{$h.sticker.name}"},
+                  {"el": "status", "value": "$h.state"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "my-8", "children": [
+          {"el": "h2", "class": "@sheetTitle text-title", "text": "Stickers won"},
+          {
+            "el": "each",
+            "source": {"entity": "StickerAward", "filter": {"where": {"pupil": "$page.p"}}, "sort": "awardedAt:desc", "limit": 50},
+            "as": "a",
+            "class": "grid gap-4 sm:grid-cols-2",
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate", "children": [{"el": "p", "text": "No stickers won yet. This slot is waiting for a star."}]}
+            ],
+            "children": [
+              {"el": "a", "to": "teacher-awards", "class": "@dieCutCard flex items-center gap-4", "children": [
+                {"el": "icon", "icon": "Star"},
+                {"el": "span", "children": [
+                  {"el": "strong", "class": "block text-lg", "text": "{$a.sticker.name}"},
+                  {"el": "span", "class": "@teacherNote block", "text": "For {$a.handIn} · {date:$a.awardedAt}"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-stickers", "surface": "teacher", "path": "/teacher/stickers", "title": "Sticker shelf", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your sticker sheet", "lead": "Every sticker you can give out when you mark a hand-in.", "actions": [{"label": "New sticker", "to": "teacher-sticker-new", "icon": "Plus"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Sticker", "sort": "name:asc", "limit": 100},
+          "as": "s",
+          "class": "grid grid-cols-2 gap-4 sm:grid-cols-3",
+          "empty": [
+            {"el": "div", "class": "@emptySlotPlate flex flex-col items-center gap-4 text-center", "children": [
+              {"el": "use", "view": "dieCutStar"},
+              {"el": "h2", "class": "text-title font-bold", "text": "No stickers yet"},
+              {"el": "p", "class": "@teacherNote", "text": "Add your first sticker so there is something to give out."},
+              {"el": "a", "to": "teacher-sticker-new", "class": "@peelButton", "text": "Add the first sticker"}
+            ]}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "teacher-sticker", "params": {"id": "$s.id"}}, "class": "@dieCutCard flex flex-col items-center gap-3 text-center transition-transform hover:-rotate-2 hover:-translate-y-1", "children": [
+              {"el": "img", "src": "{$s.picture.url}", "alt": "{$s.name}", "width": 160, "class": "h-24 w-24 rounded-full object-cover", "when": {"$s.picture": {"isNull": false}}},
+              {"el": "span", "class": "text-5xl", "text": "{$s.emoji}"},
+              {"el": "strong", "class": "text-xl font-bold", "text": "{$s.name}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "teacher-sticker-new", "surface": "teacher", "path": "/teacher/stickers/new", "title": "New sticker", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-stickers", "label": "Sticker shelf"}, "lead": "Give it a name and an emoji. A picture is optional."},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "class": "@stickerPlate md:col-span-2", "children": [
+            {"el": "form", "create": "Sticker", "fields": ["name", "emoji", "picture"], "onDone": {"to": "teacher-stickers", "toast": "Sticker added to the shelf"}}
+          ]},
+          {"el": "aside", "class": "@backingSheet flex flex-col gap-3", "children": [
+            {"el": "use", "view": "dieCutStar"},
+            {"el": "h2", "class": "text-xl font-bold", "text": "What happens next"},
+            {"el": "p", "class": "@teacherNote", "text": "The sticker joins your shelf. You need a name and an emoji; a picture is a bonus."}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-sticker", "surface": "teacher", "path": "/teacher/stickers/[id]", "title": "Sticker", "roles": "TEACHER", "layout": "wide", "load": {"sticker": {"entity": "Sticker", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "teacher-stickers", "class": "gummedLabel", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All stickers"]},
+        {"el": "section", "class": "@backingSheet mt-4 relative", "children": [
+          {"el": "div", "class": "flex flex-col sm:flex-row items-center gap-6", "children": [
+            {"el": "div", "class": "@dieCutCard flex h-40 w-40 shrink-0 items-center justify-center overflow-hidden text-7xl", "children": [
+              {"el": "img", "src": "{$page.sticker.picture.url}", "alt": "{$page.sticker.name}", "width": 160, "when": {"$page.sticker.picture": {"isNull": false}}},
+              {"el": "span", "text": "{$page.sticker.emoji}", "when": {"$page.sticker.picture": {"isNull": true}}}
+            ]},
+            {"el": "div", "class": "flex-1 text-center sm:text-left", "children": [
+              {"el": "span", "class": "@gummedLabel", "text": "Sticker on your shelf"},
+              {"el": "h1", "class": "@sheetTitle", "text": "{$page.sticker.emoji} {$page.sticker.name}"},
+              {"el": "div", "class": "mt-4 flex flex-wrap justify-center sm:justify-start gap-3", "children": [
+                {"el": "dialog", "title": "Change this sticker", "trigger": ["Edit sticker"], "children": [
+                  {"el": "form", "edit": "$page.sticker", "fields": ["name", "emoji", "picture"], "onDone": {
+                    "to": {"page": "teacher-sticker", "params": {"id": "$page.sticker.id"}},
+                    "toast": "Sticker saved"
+                  }}
+                ]},
+                {"el": "a", "to": "teacher-sticker-new", "class": "@peelButton", "children": [{"el": "icon", "icon": "Plus"}, " New sticker"]}
+              ]}
+            ]},
+            {"el": "use", "view": "dieCutStar"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-wide", "text": "Who has won it"},
+          {
+            "el": "each",
+            "source": {"entity": "StickerAward", "filter": {"where": {"sticker": "$page.sticker"}}, "sort": "awardedAt:desc", "limit": 50},
+            "as": "a",
+            "class": "mt-4",
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate text-center", "children": [
+                {"el": "use", "view": "dieCutStar"},
+                {"el": "p", "class": "text-lg", "text": "Nobody has won this one yet. Pick it when you mark the next hand-in."},
+                {"el": "a", "to": "teacher-hand-ins", "class": "@peelButton mt-3", "text": "Go and mark"}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@handInRow", "children": [
+                {"el": "a", "to": {"page": "teacher-pupil", "params": {"id": "$a.pupil.id"}}, "class": "text-xl font-bold", "text": "{$a.pupil.displayName}"},
+                {"el": "a", "to": {"page": "teacher-hand-in", "params": {"id": "$a.handIn.id"}}, "class": "@teacherNote", "text": "{$a.handIn}"},
+                {"el": "span", "class": "@starChip", "text": "{date:$a.awardedAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-awards", "surface": "teacher", "path": "/teacher/awards", "title": "Stickers given", "roles": "TEACHER", "layout": "wide", "query": {"pupil": "string", "sticker": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Sticker sheet", "lead": "Every star you have given out, newest first."},
+        {"el": "section", "class": "@backingSheet mb-8", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-3", "text": "Find awards"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@gummedLabel", "text": "Pupil"},
+            {"el": "each", "class": "flex flex-wrap gap-2", "source": {"entity": "PupilCard", "sort": "displayName:asc", "limit": 100}, "as": "p", "children": [
+              {
+                "el": "a",
+                "class": "@starChip cursor-pointer",
+                "classIf": [{"when": {"$query.pupil": "$p.id"}, "class": "bg-foreground text-background"}],
+                "to": {"page": "teacher-awards", "query": {"pupil": "$p.id", "sticker": "$query.sticker"}},
+                "text": "{$p.displayName}"
+              }
+            ]},
+            {"el": "p", "class": "@gummedLabel mt-4", "text": "Sticker"},
+            {"el": "each", "class": "flex flex-wrap gap-2", "source": {"entity": "Sticker", "sort": "name:asc", "limit": 100}, "as": "s", "children": [
+              {
+                "el": "a",
+                "class": "@starChip cursor-pointer",
+                "classIf": [{"when": {"$query.sticker": "$s.id"}, "class": "bg-foreground text-background"}],
+                "to": {"page": "teacher-awards", "query": {"pupil": "$query.pupil", "sticker": "$s.id"}},
+                "text": "{$s.emoji} {$s.name}"
+              }
+            ]},
+            {"el": "div", "class": "mt-4 flex gap-3", "children": [{"el": "a", "class": "@starChip", "to": "teacher-awards", "text": "Clear"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "@stickerPlate", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-3", "text": "Stickers given"},
+          {"el": "each", "when": {"$query.pupil": {"isNull": true}, "$query.sticker": {"isNull": true}}, "source": {"entity": "StickerAward", "sort": "awardedAt:desc", "limit": 100}, "as": "a", "children": [{"el": "use", "view": "teacherAwardRow", "with": {"a": "$a"}}], "empty": [
+            {"el": "div", "class": "@emptySlotPlate", "children": [
+              {"el": "use", "view": "dieCutStar"},
+              {"el": "p", "text": "No stars given yet. Mark a hand-in to give the first one."}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "when": {"$query.pupil": {"isNull": false}, "$query.sticker": {"isNull": true}},
+            "source": {"entity": "StickerAward", "filter": {"where": {"pupil": "$query.pupil"}}, "sort": "awardedAt:desc", "limit": 100},
+            "as": "a",
+            "children": [{"el": "use", "view": "teacherAwardRow", "with": {"a": "$a"}}],
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate", "children": [{"el": "p", "text": "This pupil has no stars yet."}]}
+            ]
+          },
+          {
+            "el": "each",
+            "when": {"$query.pupil": {"isNull": true}, "$query.sticker": {"isNull": false}},
+            "source": {"entity": "StickerAward", "filter": {"where": {"sticker": "$query.sticker"}}, "sort": "awardedAt:desc", "limit": 100},
+            "as": "a",
+            "children": [{"el": "use", "view": "teacherAwardRow", "with": {"a": "$a"}}],
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate", "children": [{"el": "p", "text": "Nobody has won this sticker yet."}]}
+            ]
+          },
+          {
+            "el": "each",
+            "when": {"$query.pupil": {"isNull": false}, "$query.sticker": {"isNull": false}},
+            "source": {"entity": "StickerAward", "filter": {"where": {"pupil": "$query.pupil", "sticker": "$query.sticker"}}, "sort": "awardedAt:desc", "limit": 100},
+            "as": "a",
+            "children": [{"el": "use", "view": "teacherAwardRow", "with": {"a": "$a"}}],
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate", "children": [{"el": "p", "text": "No match. Try clearing a choice."}]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-people", "surface": "teacher", "path": "/teacher/people", "title": "People", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Logins", "lead": "Who can sign in to Sticker Stars, and who is in your class."},
+        {"el": "section", "class": "mb-10", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-3", "text": "Teacher and pupil accounts"},
+          {"el": "userAdmin"}
+        ]},
+        {"el": "section", "class": "@backingSheet", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3 mb-4", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Pupils in the class"},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "class": "@peelButton", "to": "teacher-pupil-new", "text": "Add a pupil"},
+              {"el": "a", "class": "@starChip", "to": "teacher-class", "text": "See my class"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "PupilCard", "sort": "displayName:asc", "limit": 100},
+            "as": "p",
+            "children": [
+              {"el": "div", "class": "@handInRow", "children": [
+                {"el": "a", "to": {"page": "teacher-pupil", "params": {"id": "$p.id"}}, "class": "block", "children": [
+                  {"el": "strong", "class": "text-lg block", "text": "{$p.displayName}"},
+                  {"el": "span", "class": "@teacherNote block", "text": "{$p.email}"}
+                ]},
+                {"el": "span", "class": "@starCount", "text": "{$p.totalStickers} ⭐ · level {$p.starLevel}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate", "children": [
+                {"el": "use", "view": "dieCutStar"},
+                {"el": "p", "text": "No pupils yet. Add the first one to start the class."}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teacher-notifications", "surface": "teacher", "path": "/teacher/notifications", "title": "News", "roles": "TEACHER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "teacher-settings", "surface": "teacher", "path": "/teacher/settings", "title": "Your settings", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Teacher desk", "title": "Your settings", "lead": "Keep your login safe and tidy."},
+        {"el": "section", "class": "@stickerPlate space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Your account"},
+          {"el": "p", "class": "@teacherNote", "text": "Change your password or email, switch on two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "@backingSheet space-y-4 mt-8", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Where you're signed in"},
+          {"el": "p", "class": "@teacherNote", "text": "If you don't recognise a device, sign it out."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "pupil-homework", "surface": "pupil", "path": "/pupil", "title": "My homework", "layout": "wide", "view": [
+        {"el": "p", "class": "@gummedLabel", "text": "Your desk"},
+        {"el": "pageHeader", "title": "What's next for you?", "lead": "The soonest task is up top. Tap the big button when your work is ready."},
+        {"el": "figures", "items": [
+          {"label": "Stickers in my book", "entity": "StickerAward", "to": {"page": "pupil-sticker-book"}},
+          {"label": "Handed in so far", "entity": "HandIn", "to": {"page": "pupil-hand-ins"}}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Homework", "sort": "dueDate:asc", "limit": 1},
+          "as": "h",
+          "live": 30,
+          "empty": [
+            {"el": "div", "class": "@emptySlotPlate text-center space-y-4", "children": [
+              {"el": "use", "view": "dieCutStar"},
+              {"el": "h2", "class": "text-title font-bold", "text": "You're all caught up!"},
+              {"el": "p", "class": "@teacherNote", "text": "No homework waiting. Time to admire your stickers."},
+              {"el": "a", "class": "@peelButton", "to": "pupil-sticker-book", "text": "See my sticker book"}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "grid gap-8 md:grid-cols-3 items-start mt-8", "children": [
+              {"el": "aside", "class": "space-y-2 md:order-2", "children": [
+                {"el": "h3", "class": "text-xl font-bold uppercase tracking-wide", "text": "All my homework"},
+                {"el": "each", "source": {"entity": "Homework", "sort": "dueDate:asc", "limit": 12}, "as": "q", "live": 30, "children": [
+                  {"el": "a", "class": "@handInRow", "to": {"page": "pupil-homework-record", "params": {"id": "$q.id"}}, "children": [
+                    {"el": "span", "class": "text-lg font-bold", "text": "{$q.title}"},
+                    {"el": "span", "class": "@starChip", "text": "{date:$q.dueDate}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "article", "class": "md:col-span-2 md:order-1 @dieCutCard space-y-5 p-8", "children": [
+                {"el": "use", "view": "peelCorner"},
+                {"el": "span", "class": "@gummedLabel", "text": "Up next · due {date:$h.dueDate}"},
+                {"el": "h2", "class": "@sheetTitle", "text": "{$h.title}"},
+                {"el": "p", "class": "text-lede text-foreground whitespace-pre-line", "text": "{$h.instructions}"},
+                {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+                  {"el": "a", "class": "@peelButton", "to": {"page": "pupil-hand-in-new", "params": {"id": "$h.id"}}, "children": [{"el": "icon", "icon": "Send"}, "  Hand it in!"]},
+                  {"el": "a", "class": "inline-flex items-center rounded-full px-6 py-3 text-lg font-bold border-2 border-border", "to": {"page": "pupil-homework-record", "params": {"id": "$h.id"}}, "text": "Read it again"}
+                ]}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "p", "class": "@teacherNote mt-8", "text": "Every 5 stickers makes a new star level."}
+      ]},
+      {"id": "pupil-homework-record", "surface": "pupil", "path": "/pupil/homework/[id]", "title": "{$page.hw.title}", "roles": "PUPIL", "layout": "wide", "load": {"hw": {"entity": "Homework", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "to": "pupil-homework", "class": "@gummedLabel mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my homework"]},
+        {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+          {"el": "use", "view": "dieCutStar"},
+          {"el": "pageHeader", "eyebrow": "Due {date:$page.hw.dueDate}", "lead": "Read it through, then hand it in."}
+        ]},
+        {"el": "section", "class": "@dieCutCard mb-8", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center gap-2 mb-4", "children": [
+            {"el": "span", "class": "@starChip", "text": "Due {date:$page.hw.dueDate}"},
+            {"el": "span", "class": "@starChip", "when": {"$page.hw.allowText": true}, "text": "Type your answer"},
+            {"el": "span", "class": "@starChip", "when": {"$page.hw.allowPhoto": true}, "text": "Photo of your work"}
+          ]},
+          {"el": "h2", "class": "text-title font-bold mb-3", "text": "Your task"},
+          {"el": "prose", "record": "$page.hw", "field": "instructions", "variant": "article"}
+        ]},
+        {"el": "section", "class": "@starBand mb-8 flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Ready? Hand it in!"},
+          {"el": "a", "to": {"page": "pupil-hand-in-new", "params": {"id": "$page.hw.id"}}, "class": "@peelButton", "children": [{"el": "icon", "icon": "Send"}, " Hand it in"]}
+        ]},
+        {"el": "section", "class": "@stickerPlate", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-2", "text": "Your hand-in so far"},
+          {
+            "el": "each",
+            "source": {"entity": "HandIn", "filter": {"where": {"homework": "$page.hw"}}, "sort": "createdAt:desc", "limit": 5},
+            "as": "h",
+            "empty": [
+              {"el": "div", "class": "@emptySlotPlate", "children": [
+                {"el": "p", "class": "@teacherNote", "text": "Nothing handed in yet. Tap the big button when your work is ready."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@handInRow", "children": [
+                {"el": "a", "to": {"page": "pupil-hand-in", "params": {"id": "$h.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$h.reference}"},
+                    {"el": "span", "class": "@teacherNote block", "text": "Handed in {datetime:$h.submittedAt}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "span", "class": "@starChip", "when": {"$h.isLate": true}, "text": "Late"},
+                  {"el": "status", "value": "$h.state", "audience": "customer"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "pupil-hand-in-new", "surface": "pupil", "path": "/pupil/homework/[id]/hand-in", "title": "Hand it in", "layout": "wide", "load": {"hw": {"entity": "Homework", "by": {"id": "$params.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "pupil-homework-record", "params": {"id": "$page.hw.id"}}, "label": "Back to the task"},
+          "eyebrow": "Almost there",
+          "title": "Hand it in",
+          "lead": "Show your teacher what you did."
+        },
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 items-start", "children": [
+          {"el": "div", "class": "md:col-span-2 space-y-6", "children": [
+            {"el": "section", "class": "@dieCutCard space-y-2", "children": [
+              {"el": "span", "class": "@gummedLabel", "text": "You're handing in · due {date:$page.hw.dueDate}"},
+              {"el": "h2", "class": "@sheetTitle", "text": "{$page.hw.title}"},
+              {"el": "p", "class": "text-lg whitespace-pre-line", "text": "{$page.hw.instructions}"}
+            ]},
+            {"el": "section", "class": "@stickerPlate space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "Your answer"},
+              {
+                "el": "form",
+                "create": "HandIn",
+                "initial": {"homework": "$page.hw"},
+                "fields": [
+                  "homework",
+                  {"name": "answerText", "label": "Type your answer", "rows": 6, "when": {"$page.hw.allowText": true}},
+                  {"name": "photo", "label": "Add a photo of your work", "when": {"$page.hw.allowPhoto": true}}
+                ],
+                "submit": "Hand it in!",
+                "onDone": {"to": "pupil-hand-ins", "toast": "Handed in! Your teacher will mark it soon."}
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "@backingSheet space-y-3", "children": [
+            {"el": "use", "view": "dieCutStar"},
+            {"el": "h3", "class": "text-xl font-bold uppercase tracking-wide", "text": "What happens next"},
+            {"el": "p", "class": "text-lg", "text": "Your teacher marks your work and picks a sticker for you."},
+            {"el": "p", "class": "text-lg", "text": "You need to type an answer or add a photo, as the task allows."},
+            {"el": "a", "class": "underline font-bold", "to": "pupil-hand-ins", "text": "See my hand-ins"}
+          ]}
+        ]}
+      ]},
+      {"id": "pupil-hand-ins", "surface": "pupil", "path": "/pupil/hand-ins", "title": "My hand-ins", "roles": "PUPIL", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My hand-ins", "lead": "Everything you have handed in, what your teacher said and the stickers you won."},
+        {"el": "div", "class": "flex flex-col gap-10", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-wide flex items-center gap-3", "children": [
+              "Try again ",
+              {"el": "span", "class": "@starChip", "children": [{"el": "stat", "source": {"entity": "HandIn", "filter": {"state": ["REDO"]}}}]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "as": "h",
+              "source": {"entity": "HandIn", "filter": {"state": ["REDO"]}, "sort": "handedInAt:desc", "limit": 50},
+              "empty": [
+                {"el": "div", "class": "@emptySlotPlate", "children": [{"el": "p", "class": "text-lg", "text": "Nothing to redo. Lovely!"}]}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "pupil-hand-in", "params": {"id": "$h.id"}}, "class": "@handInRow", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "text-xl", "text": "{$h.homework.title}"},
+                    {"el": "span", "class": "@teacherNote", "text": "{$h.comment}", "when": {"$h.comment": {"isNull": false}}}
+                  ]},
+                  {"el": "span", "class": "@starChip", "text": "Have another go"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-wide flex items-center gap-3", "children": [
+              "Waiting for the teacher ",
+              {"el": "span", "class": "@starChip", "children": [
+                {"el": "stat", "source": {"entity": "HandIn", "filter": {"state": ["HANDED_IN"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "as": "h",
+              "source": {"entity": "HandIn", "filter": {"state": ["HANDED_IN"]}, "sort": "handedInAt:desc", "limit": 50},
+              "empty": [
+                {"el": "div", "class": "@emptySlotPlate", "children": [
+                  {"el": "p", "class": "text-lg", "text": "Nothing waiting. Go and find some homework to hand in!"}
+                ]}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "pupil-hand-in", "params": {"id": "$h.id"}}, "class": "@handInRow", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "text-xl", "text": "{$h.homework.title}"},
+                    {"el": "span", "class": "@teacherNote", "text": "Handed in {date:$h.handedInAt}"}
+                  ]},
+                  {"el": "span", "class": "flex items-center gap-3", "children": [
+                    {"el": "span", "class": "@starChip", "text": "Late", "when": {"$h.isLate": true}},
+                    {"el": "span", "class": "@starChip", "text": "Handed in"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-wide flex items-center gap-3", "children": [
+              "Marked ",
+              {"el": "span", "class": "@starChip", "children": [
+                {"el": "stat", "source": {"entity": "HandIn", "filter": {"state": ["MARKED"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "as": "h",
+              "source": {"entity": "HandIn", "filter": {"state": ["MARKED"]}, "sort": "handedInAt:desc", "limit": 50},
+              "empty": [
+                {"el": "div", "class": "@emptySlotPlate", "children": [
+                  {"el": "p", "class": "text-lg", "text": "No stars yet. Your first marked work will land here."}
+                ]}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "pupil-hand-in", "params": {"id": "$h.id"}}, "class": "@handInRow", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "text-xl", "text": "{$h.homework.title}"},
+                    {"el": "span", "class": "@teacherNote", "text": "{$h.comment}"}
+                  ]},
+                  {"el": "span", "class": "flex items-center gap-3", "children": [
+                    {"el": "span", "class": "@starChip", "text": "Late", "when": {"$h.isLate": true}},
+                    {"el": "icon", "icon": "Star"},
+                    {"el": "span", "class": "text-lg font-bold", "text": "{$h.sticker.name}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "pupil-hand-in", "surface": "pupil", "path": "/pupil/hand-ins/[id]", "title": "My hand-in", "roles": "PUPIL", "layout": "wide", "load": {"h": {"entity": "HandIn", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.h.reference}", "title": "My hand-in", "lead": "Here is your work, and what your teacher thought of it.", "back": {"to": "pupil-hand-ins", "label": "All my hand-ins"}},
+        {"el": "section", "class": "@dieCutCard space-y-4 mt-4", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4 flex-wrap", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "dieCutStar"},
+              {"el": "div", "children": [
+                {"el": "span", "class": "@gummedLabel", "text": "Homework"},
+                {"el": "h2", "class": "text-title font-bold", "text": "{$page.h.homework.title}"}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.h.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]},
+          {"el": "p", "class": "@teacherNote", "text": "Handed in {datetime:$page.h.handedInAt}"},
+          {"el": "div", "when": {"$page.h.isLate": true}, "children": [{"el": "span", "class": "@starChip", "text": "Handed in late"}]},
+          {"el": "div", "when": {"$page.h.answerText": {"isNull": false}}, "class": "@emptySlotPlate", "children": [
+            {"el": "span", "class": "@gummedLabel", "text": "My answer"},
+            {"el": "p", "class": "text-lg", "text": "{$page.h.answerText}"}
+          ]},
+          {"el": "div", "when": {"$page.h.photo": {"isNull": false}}, "children": [
+            {"el": "span", "class": "@gummedLabel", "text": "My photo"},
+            {"el": "img", "src": "{$page.h.photo.url}", "alt": "Photo of my work", "width": 640, "class": "rounded-3xl border-2 border-foreground/80 mt-2 max-w-full"}
+          ]},
+          {"el": "a", "class": "@peelButton", "to": {"page": "pupil-homework-record", "params": {"id": "$page.h.homework.id"}}, "children": ["See the homework again"]}
+        ]},
+        {"el": "section", "class": "@backingSheet space-y-4 mt-8", "children": [
+          {"el": "h2", "class": "@sheetTitle", "text": "From your teacher"},
+          {"el": "div", "when": {"$page.h.state": "HANDED_IN"}, "class": "@emptySlotPlate", "children": [
+            {"el": "p", "class": "text-lg", "text": "Your teacher hasn't looked yet. Your sticker spot is waiting!"}
+          ]},
+          {"el": "div", "when": {"$page.h.state": "MARKED"}, "class": "space-y-4", "children": [
+            {"el": "div", "class": "@stickerPlate", "children": [
+              {"el": "span", "class": "@gummedLabel", "text": "Teacher's comment"},
+              {"el": "p", "class": "text-lg", "text": "{$page.h.comment}"},
+              {"el": "p", "class": "@teacherNote", "text": "Marked {datetime:$page.h.markedAt}"}
+            ]},
+            {"el": "div", "class": "@dieCutCard flex items-center gap-4", "children": [
+              {"el": "icon", "icon": "Star", "class": "size-10"},
+              {"el": "div", "children": [
+                {"el": "span", "class": "@gummedLabel", "text": "Sticker you won"},
+                {"el": "p", "class": "@starCount", "text": "{$page.h.sticker.name}"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "when": {"$page.h.state": "REDO"}, "class": "@stickerPlate space-y-2", "children": [
+            {"el": "span", "class": "@starChip", "text": "Have another go"},
+            {"el": "p", "class": "text-lg", "text": "{$page.h.stateNote}"},
+            {"el": "p", "class": "@teacherNote", "text": "Asked {datetime:$page.h.redoAt}"}
+          ]}
+        ]},
+        {"el": "section", "when": {"$page.h.state": "REDO"}, "class": "@starBand space-y-4 mt-8", "children": [
+          {"el": "h2", "class": "@sheetTitle", "text": "Try again"},
+          {"el": "p", "class": "text-lg", "text": "Make your work even better, then send it back to your teacher."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@peelButton", "to": {"page": "pupil-hand-in-new", "params": {"id": "$page.h.homework.id"}}, "children": ["Change my answer"]},
+            {"el": "button", "class": "@peelButton", "action": {"transition": "handInFlow.resubmit", "record": "$page.h"}, "text": "Hand in again", "pendingText": "Sending…"}
+          ]}
+        ]}
+      ]},
+      {"id": "pupil-sticker-book", "surface": "pupil", "path": "/pupil/stickers", "title": "My sticker book", "roles": "PUPIL", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My sticker book", "lead": "Every 5 stickers earns you a star. Tap an emoji to cheer a sticker."},
+        {"el": "div", "class": "flex flex-col gap-10", "children": [
+          {"el": "section", "class": "@starBand", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "p", "class": "text-lg font-bold", "text": "{$user.firstName}'s sticker count"},
+              {"el": "p", "class": "text-display font-bold", "children": ["★ ", {"el": "stat", "source": {"entity": "StickerAward"}}]},
+              {"el": "p", "class": "text-lg", "text": "Every 5 stickers earns a new star level."}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-wide mb-4", "text": "My stickers"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2",
+              "as": "a",
+              "source": {"entity": "StickerAward", "sort": "awardedAt:desc", "limit": 100},
+              "empty": [
+                {"el": "div", "class": "@emptySlotPlate", "children": [
+                  {"el": "p", "class": "text-lg", "text": "Your sticker book is empty for now. Hand in homework to win your first star!"},
+                  {"el": "a", "to": "pupil-homework", "class": "@peelButton mt-4", "text": "See my homework"}
+                ]}
+              ],
+              "children": [
+                {"el": "article", "class": "@dieCutCard flex flex-col gap-3", "children": [
+                  {"el": "a", "to": {"page": "pupil-hand-in", "params": {"id": "$a.handIn.id"}}, "class": "flex flex-col items-center gap-2 text-center", "children": [
+                    {"el": "span", "class": "text-display", "text": "★"},
+                    {"el": "strong", "class": "text-2xl", "text": "{$a.sticker.name}"},
+                    {"el": "span", "class": "@teacherNote", "text": "Won {date:$a.awardedAt}"}
+                  ]},
+                  {"el": "reactions", "record": "$a", "entity": "StickerAward"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "pupil-notifications", "surface": "pupil", "path": "/pupil/notifications", "title": "News", "roles": "PUPIL", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "pupil-settings", "surface": "pupil", "path": "/pupil/settings", "title": "My settings", "roles": "PUPIL", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "My account", "title": "My settings", "lead": "Change my name and password.", "icon": "Palette"},
+        {"el": "div", "class": "@stickerPlate", "children": [
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "@backingSheet mt-8 space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-wide", "text": "Where I'm signed in"},
+          {"el": "p", "class": "@teacherNote", "text": "See the devices I'm signed in on and sign out of any of them."},
+          {"el": "sessions", "variant": "cards"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "dieCutStar": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "54,16 64,42 92,44 70,62 78,90 54,74 30,90 38,62 16,44 44,42", "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4", "round": true},
+          {"kind": "polygon", "points": "48,10 58,36 86,38 64,56 72,84 48,68 24,84 32,56 10,38 38,36", "fill": "mark", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 42, "cy": 40, "r": 4, "fill": "background", "opacity": 0.7}
+        ]}
+      ],
+      "peelCorner": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 10, "width": 76, "height": 76, "rx": 22, "fill": "card", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M86 56 Q60 60 56 86 Q80 84 86 56 Z", "fill": "primary", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 38, "cy": 38, "r": 10, "fill": "mark", "opacity": 0.9}
+        ]}
+      ],
+      "teacherAwardRow": {"params": {"a": {}}, "children": [
+        {"el": "div", "class": "@handInRow", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "span", "class": "text-4xl", "text": "⭐"},
+            {"el": "div", "children": [
+              {"el": "strong", "class": "text-lg", "text": "{$a.pupil.displayName} won {$a.sticker.name}"},
+              {"el": "p", "class": "@teacherNote", "text": "{$a.handIn.reference} · {date:$a.awardedAt}"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+            {"el": "a", "class": "@starChip", "to": {"page": "teacher-pupil", "params": {"id": "$a.pupil.id"}}, "text": "Pupil"},
+            {"el": "a", "class": "@starChip", "to": {"page": "teacher-sticker", "params": {"id": "$a.sticker.id"}}, "text": "Sticker"},
+            {"el": "a", "class": "@starChip", "to": {"page": "teacher-hand-in", "params": {"id": "$a.handIn.id"}}, "text": "Hand-in"}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "@backingSheet text-center flex flex-col items-center gap-4", "children": [
+        {"el": "use", "view": "dieCutStar"},
+        {"el": "h1", "class": "@sheetTitle", "text": "This sticker has peeled off"},
+        {"el": "p", "class": "@teacherNote", "text": "We can't find that page. Head back and find your next star."},
+        {"el": "a", "to": "sign-in", "class": "@peelButton", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

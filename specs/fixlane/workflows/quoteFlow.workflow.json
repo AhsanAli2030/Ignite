@@ -1,0 +1,11 @@
+{"kind": "stateMachine", "name": "quoteFlow", "label": "Quote lifecycle", "subject": "Quote", "initial": "SUBMITTED", "states": ["SUBMITTED", "APPROVED", "REJECTED"], "final": ["APPROVED", "REJECTED"], "transitions": [
+  {"action": "approve", "label": "Approve quote", "from": ["SUBMITTED"], "to": "APPROVED", "roles": "COORDINATOR", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"set": {"approvedAmount": "$row.amount"}},
+    {"notify": {"to": {"roles": ["CONTRACTOR"]}, "title": "Your quote {reference} was approved", "kind": "quotes"}}
+  ]},
+  {"action": "reject", "label": "Reject quote", "from": ["SUBMITTED"], "to": "REJECTED", "roles": "COORDINATOR", "pre": {"requireNote": true}, "effects": [
+    {"set": {"rejectedAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["CONTRACTOR"]}, "title": "Your quote {reference} was rejected", "kind": "quotes"}}
+  ]}
+]}

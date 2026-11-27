@@ -1,0 +1,1388 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Playful sign-in for the teacher and pupils with a big friendly sticker-themed panel; no sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "welcome-panel",
+            "title": "Welcome to Sticker Stack",
+            "intent": "A big friendly sticker-themed panel that tells teachers and pupils what the app is for and sets the playful tone."
+          },
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "The teacher or pupil enters their email and password to sign in; there is no sign-up, so new pupils are added by the teacher.",
+            "links": [
+              "teacher-to-mark",
+              "pupil-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-to-mark",
+      "surface": "teacher",
+      "path": "/teacher",
+      "title": "To mark",
+      "kind": "dashboard",
+      "entity": "Submission",
+      "about": "A board of hand-ins in columns by state (Handed in, Marked) using the board element; each card shows pupil, homework and a big Mark and give sticker button (mark, comment, sticker) via rowActions.",
+      "lead": "Work handed in and waiting for your mark and a sticker",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "hand-in-board",
+            "title": "Hand-ins to mark",
+            "intent": "The teacher sees every hand-in in columns by state (Handed in, Marked) and marks each one with a big Mark and give sticker button on its card.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "pupil.fullName",
+                "homework.title",
+                "homework.subject",
+                "homework.dueDate",
+                "mark",
+                "markedAt"
+              ],
+              "filter": "all hand-ins, grouped into Handed in and Marked, oldest handed-in first"
+            },
+            "actions": [
+              "submissionFlow.mark"
+            ],
+            "links": [
+              "teacher-handin"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "mark-dialog",
+            "title": "Mark and give sticker",
+            "intent": "A dialog opened from a card where the teacher enters a mark, a comment and picks a sticker, then confirms; marking is final.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "pupil.fullName",
+                "homework.title",
+                "homework.maxMark",
+                "answer",
+                "photo",
+                "mark",
+                "comment"
+              ],
+              "filter": "the hand-in chosen on the board"
+            },
+            "actions": [
+              "mark"
+            ],
+            "uses": [
+              "combobox"
+            ]
+          },
+          {
+            "id": "sticker-choice",
+            "title": "Stickers to choose from",
+            "intent": "The stickers offered in the dialog for the teacher to pick one.",
+            "shows": {
+              "entity": "Sticker",
+              "fields": [
+                "picture",
+                "name",
+                "colour"
+              ],
+              "filter": "all stickers, by name"
+            }
+          },
+          {
+            "id": "quick-links",
+            "title": "Around the class",
+            "intent": "Shortcuts to the other things the teacher does: set new homework, see all hand-ins, or open the class.",
+            "links": [
+              "teacher-homework-new",
+              "teacher-handins",
+              "teacher-class",
+              "teacher-awarded"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-homework",
+      "surface": "teacher",
+      "path": "/teacher/homework",
+      "title": "Homework",
+      "kind": "list",
+      "entity": "Homework",
+      "about": "Every piece of homework set, newest first: search by title, filter by subject, see due dates, open one or set new.",
+      "lead": "All the homework you have set for the class",
+      "empty": "No homework set yet. Set the first piece for your class."
+    },
+    {
+      "id": "teacher-homework-new",
+      "surface": "teacher",
+      "path": "/teacher/homework/new",
+      "title": "Set homework",
+      "kind": "form",
+      "entity": "Homework",
+      "about": "Create a piece of homework: title, what to do, subject, hand-in date, marks out of, and attached files.",
+      "lead": "Tell the class what to do and when to hand it in"
+    },
+    {
+      "id": "teacher-homework-detail",
+      "surface": "teacher",
+      "path": "/teacher/homework/[id]",
+      "title": "Homework details",
+      "kind": "record",
+      "entity": "Homework",
+      "about": "One homework with its instructions, due date and the hand-ins received from pupils; edit it from here.",
+      "lead": "Instructions and who has handed in"
+    },
+    {
+      "id": "teacher-homework-edit",
+      "surface": "teacher",
+      "path": "/teacher/homework/[id]/edit",
+      "title": "Edit homework",
+      "kind": "form",
+      "entity": "Homework",
+      "about": "Change the title, instructions, subject, due date or marks of a homework.",
+      "lead": "Change what the class has been asked to do"
+    },
+    {
+      "id": "teacher-handins",
+      "surface": "teacher",
+      "path": "/teacher/hand-ins",
+      "title": "Hand-ins",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "All pupil hand-ins: filter by state, homework or pupil, with mark shown once marked.",
+      "lead": "Everything the class has handed in",
+      "empty": "Nothing handed in yet. Work will appear here as pupils finish."
+    },
+    {
+      "id": "teacher-handin",
+      "surface": "teacher",
+      "path": "/teacher/hand-ins/[id]",
+      "title": "Hand-in",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "A pupil's answer and photo of their book with the Mark and give sticker action (mark, comment, sticker), the history timeline and stickers awarded.",
+      "lead": "Read the work, then give a mark, a comment and a sticker",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "handin-summary",
+            "title": "The hand-in",
+            "intent": "Shows who handed in which homework, its state and, once marked, the mark and comment.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "reference",
+                "pupil.fullName",
+                "homework.title",
+                "homework.subject",
+                "homework.dueDate",
+                "homework.maxMark",
+                "mark",
+                "comment",
+                "markedAt"
+              ],
+              "filter": "this hand-in"
+            },
+            "links": [
+              "teacher-pupil",
+              "teacher-homework-detail",
+              "teacher-handins"
+            ],
+            "uses": [
+              "facts",
+              "status"
+            ]
+          },
+          {
+            "id": "pupil-work",
+            "title": "Pupil's work",
+            "intent": "The teacher reads the pupil's typed answer and looks at the photo of their book before marking.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "answer",
+                "photo"
+              ],
+              "filter": "this hand-in"
+            },
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "mark-action",
+            "title": "Mark and give sticker",
+            "intent": "The teacher gives a mark, a comment and a sticker in one go; available only while the hand-in is Handed in, and final once done.",
+            "actions": [
+              "submissionFlow.mark"
+            ],
+            "uses": [
+              "dialog"
+            ]
+          },
+          {
+            "id": "stickers-awarded",
+            "title": "Stickers awarded",
+            "intent": "The stickers given for this hand-in.",
+            "shows": {
+              "entity": "AwardedSticker",
+              "fields": [
+                "sticker.picture",
+                "sticker.name",
+                "pupil.fullName",
+                "awardedAt"
+              ],
+              "filter": "stickers awarded for this hand-in, newest first"
+            },
+            "links": [
+              "teacher-sticker"
+            ]
+          },
+          {
+            "id": "handin-history",
+            "title": "History",
+            "intent": "The trail of this hand-in from handed in to marked.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "reference",
+                "markedAt",
+                "mark"
+              ],
+              "filter": "this hand-in's state changes, in order"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-class",
+      "surface": "teacher",
+      "path": "/teacher/class",
+      "title": "My class",
+      "kind": "list",
+      "entity": "PupilProfile",
+      "about": "Every pupil in the class with their sticker total; search by name, add a pupil.",
+      "lead": "The children in your class",
+      "empty": "No pupils yet. Add your first pupil and give them a login."
+    },
+    {
+      "id": "teacher-pupil-new",
+      "surface": "teacher",
+      "path": "/teacher/class/new",
+      "title": "Add a pupil",
+      "kind": "form",
+      "entity": "PupilProfile",
+      "about": "Add a child with first name, last name and login email.",
+      "lead": "Add a child to the class"
+    },
+    {
+      "id": "teacher-pupil",
+      "surface": "teacher",
+      "path": "/teacher/class/[id]",
+      "title": "Pupil",
+      "kind": "record",
+      "entity": "PupilProfile",
+      "about": "One pupil with their hand-ins, marks and the stickers in their book; edit details.",
+      "lead": "Their work and sticker book"
+    },
+    {
+      "id": "teacher-pupil-edit",
+      "surface": "teacher",
+      "path": "/teacher/class/[id]/edit",
+      "title": "Edit pupil",
+      "kind": "form",
+      "entity": "PupilProfile",
+      "about": "Change a pupil's name or login email.",
+      "lead": "Update this pupil's details"
+    },
+    {
+      "id": "teacher-stickers",
+      "surface": "teacher",
+      "path": "/teacher/stickers",
+      "title": "Sticker collection",
+      "kind": "list",
+      "entity": "Sticker",
+      "about": "The stickers you can award, shown with their picture and colour; add and edit.",
+      "lead": "The fun stickers you can give out",
+      "empty": "No stickers yet. Add some to reward great work."
+    },
+    {
+      "id": "teacher-sticker-new",
+      "surface": "teacher",
+      "path": "/teacher/stickers/new",
+      "title": "New sticker",
+      "kind": "form",
+      "entity": "Sticker",
+      "about": "Add a sticker with a name, picture and colour.",
+      "lead": "Make a new sticker to award"
+    },
+    {
+      "id": "teacher-sticker",
+      "surface": "teacher",
+      "path": "/teacher/stickers/[id]",
+      "title": "Sticker",
+      "kind": "record",
+      "entity": "Sticker",
+      "about": "One sticker with its picture and who has won it; edit or delete it.",
+      "lead": "Who has won this sticker"
+    },
+    {
+      "id": "teacher-awarded",
+      "surface": "teacher",
+      "path": "/teacher/awarded",
+      "title": "Stickers given",
+      "kind": "list",
+      "entity": "AwardedSticker",
+      "about": "Every sticker given as a colourful gallery (gallery element, lightbox opens a sticker big), filter by pupil.",
+      "lead": "All the stickers handed out to the class",
+      "empty": "No stickers given yet. Mark some work to award one.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "filter-by-pupil",
+            "title": "Whose stickers?",
+            "intent": "The teacher narrows the gallery to one pupil, or leaves it on everyone.",
+            "shows": {
+              "entity": "PupilProfile",
+              "fields": [
+                "fullName",
+                "stickerCount"
+              ],
+              "filter": "every pupil in the class, by name"
+            },
+            "uses": [
+              "combobox"
+            ]
+          },
+          {
+            "id": "sticker-gallery",
+            "title": "Stickers given",
+            "intent": "A colourful gallery of every sticker awarded, newest first; tap one to open it big in the lightbox and see who won it and when.",
+            "shows": {
+              "entity": "AwardedSticker",
+              "fields": [
+                "sticker.picture",
+                "sticker.name",
+                "pupil.fullName",
+                "awardedAt"
+              ],
+              "filter": "all awarded stickers, newest first, narrowed to the chosen pupil if one is picked"
+            },
+            "links": [
+              "teacher-pupil",
+              "teacher-handin",
+              "teacher-stickers"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "nothing-awarded",
+            "title": "No stickers given yet",
+            "intent": "Shown when no stickers match; tells the teacher to mark a hand-in and give one, leading to the marking board.",
+            "links": [
+              "teacher-to-mark"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-people",
+      "surface": "teacher",
+      "path": "/teacher/people",
+      "title": "Logins",
+      "roles": "TEACHER",
+      "kind": "settings",
+      "about": "Accounts and invitations for pupils and teachers using userAdmin.",
+      "lead": "Who can sign in to Sticker Stack",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The teacher searches the accounts of pupils and teachers, and manages who can sign in and invites new people.",
+            "links": [
+              "teacher-class",
+              "teacher-pupil-new"
+            ],
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-notifications",
+      "surface": "teacher",
+      "path": "/teacher/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The teacher's notifications using notificationCenter.",
+      "lead": "What's new"
+    },
+    {
+      "id": "teacher-settings",
+      "surface": "teacher",
+      "path": "/teacher/me",
+      "title": "Your settings",
+      "roles": "TEACHER",
+      "kind": "settings",
+      "about": "Profile with accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your account and sign-in",
+      "map": {
+        "sections": [
+          {
+            "id": "profile",
+            "title": "Your profile",
+            "intent": "The teacher changes their name, email and password, turns on two-step sign-in or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "The teacher sees the devices signed in to their account and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-home",
+      "surface": "pupil",
+      "path": "/pupil",
+      "title": "My homework",
+      "kind": "dashboard",
+      "entity": "Homework",
+      "about": "Big friendly cards: homework still to do with due dates and a Hand in button, work already handed in and marks, and newly won stickers.",
+      "lead": "What to do next and your newest stickers",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "homework-to-do",
+            "title": "Homework to do",
+            "intent": "The pupil sees the homework still to hand in, soonest due first, and taps Hand in to start.",
+            "shows": {
+              "entity": "Homework",
+              "fields": [
+                "title",
+                "subject",
+                "dueDate",
+                "maxMark"
+              ],
+              "filter": "homework this pupil has not handed in yet, by due date soonest first"
+            },
+            "links": [
+              "pupil-handin-new",
+              "pupil-homework-detail",
+              "pupil-homework"
+            ]
+          },
+          {
+            "id": "handed-in-and-marks",
+            "title": "Handed in and marked",
+            "intent": "The pupil checks work already handed in, and sees marks and comments once the teacher has marked it.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "homework.title",
+                "homework.subject",
+                "mark",
+                "homework.maxMark",
+                "comment",
+                "markedAt"
+              ],
+              "filter": "this pupil's own hand-ins, most recent first"
+            },
+            "links": [
+              "pupil-handin",
+              "pupil-handins"
+            ]
+          },
+          {
+            "id": "new-stickers",
+            "title": "Newly won stickers",
+            "intent": "The pupil sees the stickers they won most recently and their sticker total, and can open their sticker book.",
+            "shows": {
+              "entity": "AwardedSticker",
+              "fields": [
+                "sticker.picture",
+                "sticker.name",
+                "sticker.colour",
+                "awardedAt"
+              ],
+              "filter": "this pupil's latest stickers, newest first"
+            },
+            "links": [
+              "pupil-stickers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-homework",
+      "surface": "pupil",
+      "path": "/pupil/homework",
+      "title": "Homework",
+      "kind": "list",
+      "entity": "Homework",
+      "about": "All homework set, with subject and due date; open one to hand it in.",
+      "lead": "Everything your teacher has set",
+      "empty": "No homework yet. Enjoy the break!",
+      "map": {
+        "sections": [
+          {
+            "id": "find-homework",
+            "title": "Find your homework",
+            "intent": "The pupil narrows the list by subject or by words in the title.",
+            "uses": [
+              "filters"
+            ]
+          },
+          {
+            "id": "all-homework",
+            "title": "All homework",
+            "intent": "The pupil reads every homework set, soonest due first, and opens one to hand it in.",
+            "shows": {
+              "entity": "Homework",
+              "fields": [
+                "title",
+                "subject",
+                "dueDate",
+                "maxMark"
+              ],
+              "filter": "all homework set, soonest due date first, narrowed by the chosen subject or search"
+            },
+            "links": [
+              "pupil-homework-detail"
+            ]
+          },
+          {
+            "id": "no-homework",
+            "title": "Nothing here yet",
+            "intent": "Shown when no homework matches or none has been set; tells the pupil to check back or clear the filters.",
+            "links": [
+              "pupil-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-homework-detail",
+      "surface": "pupil",
+      "path": "/pupil/homework/[id]",
+      "title": "Homework details",
+      "kind": "record",
+      "entity": "Homework",
+      "about": "Instructions and files for one homework with a big Hand in button, or your hand-in if done.",
+      "lead": "What to do and when to hand it in",
+      "map": {
+        "sections": [
+          {
+            "id": "homework-summary",
+            "title": "Your homework",
+            "intent": "Shows what the homework is and when it is due, so the pupil knows what to do.",
+            "shows": {
+              "entity": "Homework",
+              "fields": [
+                "title",
+                "subject",
+                "dueDate",
+                "maxMark"
+              ],
+              "filter": "the homework being opened"
+            }
+          },
+          {
+            "id": "instructions",
+            "title": "What to do",
+            "intent": "The pupil reads the teacher's instructions in big friendly type.",
+            "shows": {
+              "entity": "Homework",
+              "fields": [
+                "instructions"
+              ],
+              "filter": "the homework being opened"
+            },
+            "uses": [
+              "prose"
+            ]
+          },
+          {
+            "id": "hand-in",
+            "title": "Hand it in",
+            "intent": "If the pupil has not handed in yet, a big Hand in button leads to the hand-in form; if they have, their own hand-in is shown with its state, mark and comment.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "answer",
+                "photo",
+                "mark",
+                "comment",
+                "markedAt"
+              ],
+              "filter": "this pupil's own hand-in for this homework, if there is one"
+            },
+            "links": [
+              "pupil-handin-new",
+              "pupil-handin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-handin-new",
+      "surface": "pupil",
+      "path": "/pupil/homework/[id]/hand-in",
+      "title": "Hand in my work",
+      "kind": "form",
+      "entity": "Submission",
+      "about": "Type an answer or upload a photo of the book (upload element) for this homework, then hand in.",
+      "lead": "Type your answer or add a photo of your book",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "homework-recap",
+            "title": "What you need to do",
+            "intent": "The pupil re-reads the homework's title, instructions and due date before answering.",
+            "shows": {
+              "entity": "Homework",
+              "fields": [
+                "title",
+                "subject",
+                "instructions",
+                "dueDate",
+                "maxMark"
+              ],
+              "filter": "the homework being handed in"
+            },
+            "links": [
+              "pupil-homework-detail"
+            ]
+          },
+          {
+            "id": "your-answer",
+            "title": "Your answer",
+            "intent": "The pupil types an answer and/or adds a photo of their book, then hands in. Each homework can be handed in only once.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "answer",
+                "photo"
+              ]
+            },
+            "links": [
+              "pupil-handins",
+              "pupil-homework"
+            ],
+            "uses": [
+              "upload"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-handins",
+      "surface": "pupil",
+      "path": "/pupil/hand-ins",
+      "title": "My hand-ins",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Only your own work with its state, mark and teacher's comment.",
+      "lead": "Work you have handed in",
+      "empty": "You haven't handed in anything yet. Pick some homework to start.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-handins-tabs",
+            "title": "My work",
+            "intent": "Switch between all work, work waiting to be marked and work already marked.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "my-handins-list",
+            "title": "Everything I've handed in",
+            "intent": "The pupil sees only their own hand-ins with mark and the teacher's comment (a hand-in with no mark yet is still waiting), and opens one to see more.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "homework.title",
+                "homework.subject",
+                "mark",
+                "homework.maxMark",
+                "comment",
+                "markedAt"
+              ],
+              "filter": "only this pupil's own hand-ins, newest first"
+            },
+            "links": [
+              "pupil-handin"
+            ]
+          },
+          {
+            "id": "nothing-handed-in",
+            "title": "Nothing handed in yet",
+            "intent": "When the pupil has no hand-ins, a friendly message sends them to the homework list.",
+            "links": [
+              "pupil-homework"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-handin",
+      "surface": "pupil",
+      "path": "/pupil/hand-ins/[id]",
+      "title": "My hand-in",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "Your answer, photo, mark, teacher's comment and the sticker you won.",
+      "lead": "How you did",
+      "map": {
+        "sections": [
+          {
+            "id": "my-handin",
+            "title": "My hand-in",
+            "intent": "See which homework this is, when it was handed in and whether it has been marked.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "homework.title",
+                "homework.subject",
+                "homework.dueDate",
+                "reference",
+                "markedAt"
+              ],
+              "filter": "this pupil's own hand-in"
+            },
+            "links": [
+              "pupil-homework-detail",
+              "pupil-handins"
+            ]
+          },
+          {
+            "id": "my-work",
+            "title": "My answer and photo",
+            "intent": "Read back the answer typed and look at the photo of the book that was handed in.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "answer",
+                "photo"
+              ],
+              "filter": "this hand-in"
+            },
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "my-mark",
+            "title": "My mark and teacher's comment",
+            "intent": "See the mark out of the homework's top mark and the teacher's comment once marked; before that, a friendly note that it is waiting to be marked.",
+            "shows": {
+              "entity": "Submission",
+              "fields": [
+                "mark",
+                "homework.maxMark",
+                "comment",
+                "markedAt"
+              ],
+              "filter": "this hand-in"
+            },
+            "uses": [
+              "meter"
+            ]
+          },
+          {
+            "id": "sticker-won",
+            "title": "The sticker I won",
+            "intent": "Show the sticker won for this work, big and colourful, and a way to see the whole sticker book.",
+            "shows": {
+              "entity": "AwardedSticker",
+              "fields": [
+                "sticker.picture",
+                "sticker.name",
+                "sticker.colour",
+                "awardedAt"
+              ],
+              "filter": "stickers awarded for this submission"
+            },
+            "links": [
+              "pupil-stickers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-stickers",
+      "surface": "pupil",
+      "path": "/pupil/stickers",
+      "title": "My sticker book",
+      "kind": "list",
+      "entity": "AwardedSticker",
+      "about": "Every sticker won as a colourful sticker book gallery (gallery element, lightbox opens a sticker big) with the total.",
+      "lead": "All the stickers you have won",
+      "empty": "Your book is empty. Hand in work to win a sticker!",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "sticker-total",
+            "title": "My sticker book",
+            "intent": "Shows the pupil how many stickers are in their book, to celebrate the total.",
+            "shows": {
+              "entity": "PupilProfile",
+              "fields": [
+                "fullName",
+                "stickerCount"
+              ],
+              "filter": "the signed-in pupil only"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "sticker-book",
+            "title": "Stickers I've won",
+            "intent": "A colourful sticker book gallery of every sticker won; tapping one opens it big in the lightbox.",
+            "shows": {
+              "entity": "AwardedSticker",
+              "fields": [
+                "sticker.picture",
+                "sticker.name",
+                "sticker.colour",
+                "awardedAt"
+              ],
+              "filter": "this pupil's awarded stickers, newest first"
+            },
+            "links": [
+              "pupil-handin",
+              "pupil-sticker-collection"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-sticker-collection",
+      "surface": "pupil",
+      "path": "/pupil/sticker-collection",
+      "title": "All stickers",
+      "kind": "list",
+      "entity": "Sticker",
+      "about": "The stickers your teacher can give, as a picture grid to collect.",
+      "lead": "Stickers you could win",
+      "empty": "No stickers to win yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "stickers-to-collect",
+            "title": "Stickers to collect",
+            "intent": "Browse every sticker the teacher can give as a picture grid, to see what to aim for.",
+            "shows": {
+              "entity": "Sticker",
+              "fields": [
+                "picture",
+                "name",
+                "colour"
+              ],
+              "filter": "all stickers, by name"
+            },
+            "links": [
+              "pupil-stickers"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "no-stickers",
+            "title": "No stickers yet",
+            "intent": "Shown when the teacher has not added any stickers: a friendly message that stickers are coming soon.",
+            "links": [
+              "pupil-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupil-notifications",
+      "surface": "pupil",
+      "path": "/pupil/notifications",
+      "title": "News",
+      "kind": "inbox",
+      "about": "Notifications when work is marked, using notificationCenter.",
+      "lead": "Your marks and stickers"
+    },
+    {
+      "id": "pupil-settings",
+      "surface": "pupil",
+      "path": "/pupil/me",
+      "title": "Me",
+      "kind": "settings",
+      "about": "Your profile with accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your account and sign-in",
+      "map": {
+        "sections": [
+          {
+            "id": "my-profile",
+            "title": "My profile",
+            "intent": "The pupil sees their name and login email and changes their name, email or password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "my-devices",
+            "title": "Where I'm signed in",
+            "intent": "The pupil sees the devices signed in to their account and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "teacher": {
+      "layout": "console",
+      "access": "TEACHER",
+      "basePath": "/teacher",
+      "home": "teacher-to-mark",
+      "menu": "teacher"
+    },
+    "pupil": {
+      "layout": "account",
+      "access": "PUPIL",
+      "basePath": "/pupil",
+      "home": "pupil-home",
+      "menu": "pupil"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "TEACHER",
+      "page": "teacher-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Star"
+        }
+      ],
+      "byRole": {
+        "TEACHER": [
+          {
+            "label": "Your details",
+            "page": "teacher-settings",
+            "icon": "Smile"
+          },
+          {
+            "label": "News",
+            "page": "teacher-notifications",
+            "icon": "Bell"
+          }
+        ],
+        "PUPIL": [
+          {
+            "label": "About me",
+            "page": "pupil-settings",
+            "icon": "Rocket"
+          },
+          {
+            "label": "News",
+            "page": "pupil-notifications",
+            "icon": "PartyPopper"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Sticker Stack"
+  },
+  "menus": {
+    "teacher": [
+      {
+        "label": "Marking",
+        "items": [
+          {
+            "label": "To mark",
+            "page": "teacher-to-mark",
+            "icon": "PencilLine",
+            "badge": {
+              "entity": "Submission",
+              "states": [
+                "HANDED_IN"
+              ]
+            }
+          },
+          {
+            "label": "Hand-ins",
+            "page": "teacher-handins",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Homework",
+            "page": "teacher-homework",
+            "icon": "BookOpen"
+          }
+        ]
+      },
+      {
+        "label": "Class",
+        "items": [
+          {
+            "label": "My class",
+            "page": "teacher-class",
+            "icon": "Users"
+          },
+          {
+            "label": "Stickers",
+            "page": "teacher-stickers",
+            "icon": "Sticker"
+          },
+          {
+            "label": "Stickers given",
+            "page": "teacher-awarded",
+            "icon": "Award"
+          },
+          {
+            "label": "Logins",
+            "page": "teacher-people",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    ],
+    "pupil": [
+      {
+        "label": "My stuff",
+        "items": [
+          {
+            "label": "My homework",
+            "page": "pupil-home",
+            "icon": "House"
+          },
+          {
+            "label": "Homework",
+            "page": "pupil-homework",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "My hand-ins",
+            "page": "pupil-handins",
+            "icon": "Send"
+          },
+          {
+            "label": "Sticker book",
+            "page": "pupil-stickers",
+            "icon": "Sticker"
+          },
+          {
+            "label": "All stickers",
+            "page": "pupil-sticker-collection",
+            "icon": "Gift"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PupilProfile": {
+        "name": "Pupil",
+        "plural": "Pupils",
+        "icon": "Smile"
+      },
+      "Homework": {
+        "name": "Homework",
+        "plural": "Homework",
+        "icon": "BookOpen"
+      },
+      "Submission": {
+        "name": "Hand-in",
+        "plural": "Hand-ins",
+        "icon": "Send"
+      },
+      "Sticker": {
+        "name": "Sticker",
+        "plural": "Stickers",
+        "icon": "Sticker"
+      },
+      "AwardedSticker": {
+        "name": "Sticker in book",
+        "plural": "Sticker book",
+        "icon": "Award"
+      }
+    },
+    "states": {
+      "submissionFlow": {
+        "HANDED_IN": {
+          "text": "Waiting to be marked",
+          "tone": "info",
+          "customerText": "Handed in",
+          "icon": "Hourglass"
+        },
+        "MARKED": {
+          "text": "Marked",
+          "tone": "success",
+          "customerText": "Marked!",
+          "icon": "Star"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "TEACHER": "teacher-to-mark",
+      "PUPIL": "pupil-home"
+    }
+  },
+  "entities": {
+    "PupilProfile": {
+      "api": {
+        "list": "TEACHER|PUPIL",
+        "detail": "TEACHER|PUPIL",
+        "create": "TEACHER",
+        "update": "TEACHER",
+        "delete": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "stickerCount"
+        ],
+        "form": [
+          "firstName",
+          "lastName",
+          "email"
+        ],
+        "search": [
+          "firstName",
+          "lastName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "submissions": [
+            "reference",
+            "homework",
+            "state",
+            "mark"
+          ],
+          "stickers": [
+            "sticker",
+            "awardedAt"
+          ]
+        }
+      }
+    },
+    "Homework": {
+      "api": {
+        "list": "TEACHER|PUPIL",
+        "detail": "TEACHER|PUPIL",
+        "create": "TEACHER",
+        "update": "TEACHER",
+        "delete": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "subject",
+          "dueDate",
+          "maxMark"
+        ],
+        "form": [
+          "title",
+          "instructions",
+          "subject",
+          "dueDate",
+          "maxMark"
+        ],
+        "search": [
+          "title"
+        ],
+        "filters": {
+          "subjectFilter": {
+            "field": "subject",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "submissions": [
+            "reference",
+            "pupil",
+            "state",
+            "mark"
+          ]
+        }
+      }
+    },
+    "Submission": {
+      "api": {
+        "list": "TEACHER|PUPIL",
+        "detail": "TEACHER|PUPIL",
+        "create": "PUPIL",
+        "update": "PUPIL",
+        "delete": "PUPIL"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "homework",
+          "pupil",
+          "state",
+          "mark"
+        ],
+        "form": [
+          "homework",
+          "answer",
+          "photo",
+          "pupil"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "awards": [
+            "sticker",
+            "awardedAt"
+          ]
+        }
+      }
+    },
+    "Sticker": {
+      "api": {
+        "list": "TEACHER|PUPIL",
+        "detail": "TEACHER|PUPIL",
+        "create": "TEACHER",
+        "update": "TEACHER",
+        "delete": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "picture",
+          "colour"
+        ],
+        "form": [
+          "name",
+          "picture",
+          "colour"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "awards": [
+            "pupil",
+            "awardedAt"
+          ]
+        }
+      }
+    },
+    "AwardedSticker": {
+      "api": {
+        "list": "TEACHER|PUPIL",
+        "detail": "TEACHER|PUPIL",
+        "create": "TEACHER",
+        "update": "TEACHER",
+        "delete": "TEACHER"
+      },
+      "ui": {
+        "list": [
+          "sticker",
+          "pupil",
+          "submission",
+          "awardedAt"
+        ],
+        "form": [
+          "pupil",
+          "sticker",
+          "submission"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "teacher-to-mark",
+    "because": "because the teacher starts every day marking handed-in work"
+  }
+}

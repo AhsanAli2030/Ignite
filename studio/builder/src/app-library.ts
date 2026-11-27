@@ -1,12 +1,14 @@
 /**
  * The design library for apps: how a finished app is organised and finished, saved after a clean build and reused when it rates
- * 7/10 or more for a new one. Only its finish is kept (character, shape, density, the element presets, the named
- * styles); the colours, the type, the central idea and the whole structure (frame, first screen, header, lists, records, forms)
- * are remade, so two apps from one look are never mistaken for each other.
+ * 7/10 or more for a new one. Only its finish is kept (character, shape, density, the element presets, the named styles' classes);
+ * the colours, the type, the central idea, the style names and the whole layout (frame, first screens, page headings, the design's
+ * header, console, page, account and sections, lists, records, forms) are remade, so two apps from one look are never mistaken for
+ * each other.
  *
  * studio/design-library/apps/<id>/look.json. Code filters first, a strict judge (the judge model) rates what is left, and a tailor (the plan model)
- * makes a match its own through the same tools and checks as a new look. After a clean build a librarian (the plan model) takes the client
- * out and code checks that it did. Anything that goes wrong here means "no match" or "not saved": an app always gets made.
+ * makes a match its own through the same tools and checks as a new look. Of the looks rated within a point of the best, the one worn least
+ * lately is chosen, so reuse spreads over the near-best instead of piling on one. After a clean build a librarian (the plan model) takes the
+ * client out and code checks that it did. Anything that goes wrong here means "no match" or "not saved": an app always gets made.
  *
  *   bun studio/builder/src/app-library.ts --check             the rules, with no model and nothing written to the library
  *   bun studio/builder/src/app-library.ts --list              what is here
@@ -34,6 +36,13 @@ import { findLeaks, flat, mainRoot, makeId, stem, words } from './site/library.t
 const LAST = 2;
 /** How many of this machine's latest apps are looked at when counting how often a look has been used. */
 const WINDOW = 8;
+/** How many of this machine's latest apps count when weighing how much a look has been worn lately (the spread below). */
+const LATELY = 30;
+/** The judge's shortlist: the keyword-ranked top, then the looks worn least lately, so a rested look gets rated too. */
+const SHORT_TOP = 8;
+const SHORT_RESTED = 4;
+/** Looks rated within this many points of the best are as good as the best: of those, the one worn least lately is chosen. */
+const NEAR_BEST = 1;
 /** A new look must differ from every saved one on at least this many structure axes, or the library fills with one idea. */
 const MIN_NEW = 3;
 /** The most a finished build waits for the librarian, which started with the writers and is nearly always done. */
@@ -76,11 +85,14 @@ export type StoredLook = z.infer<typeof storedLookSchema>;
 export type AppLook = StoredLook & { dir: string };
 
 /**
- * What a reused look keeps: its finish only (character, shape, density, with the presets and named styles). Colour, hue
- * and type are drawn afresh, and so is the whole structure — the frame, the first screen, the header, the account control,
- * how lists, records and forms are laid out — so an app made from a saved look is never the same app shape as the last.
+ * What a reused look keeps: its finish only (character, shape, density, with the element presets and the named styles' classes,
+ * renamed for the new business). Colour, hue and type are drawn afresh, and so is the whole structure — the frame, the first
+ * screen, the page headings, the header, the account control, how lists, records and forms are laid out — so an app made from a
+ * saved look is never the same app shape as the last.
  */
 export const KEPT: Axis[] = ['character', 'shape', 'density'];
+/** The parts of a saved look's design that are another app's layout, not its finish: left out of what a tailor starts from (`tailorStart`). */
+export const LAYOUT_KEYS = ['header', 'console', 'page', 'account', 'sections'] as const;
 /** The structure a look carries, compared when a new look is saved (one too close to a saved one isn't saved). */
 const STRUCTURE: Axis[] = ['character', 'navigation', 'shape', 'density', 'signIn', 'header', 'footer', 'account', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form'];
 const NEEDED: Axis[] = ['character'];
@@ -168,16 +180,39 @@ export function recentApps(root: string, slug: string): Recent[] {
   return out.sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug));
 }
 
+/** An app wore a look: it reused it, or the look was saved from it. */
+const wore = (l: StoredLook, r: Recent) => r.library === l.id || originOf(r.slug) === l.origin;
+
 /** What may be offered to an app: never its own, never what the last two apps wore, and nothing already used `cap` times lately (where it came from counts). */
 export function offerable<T extends StoredLook>(looks: T[], recent: Recent[], own: string, cap = reuseCap()): T[] {
-  const wore = (l: T, r: Recent) => r.library === l.id || originOf(r.slug) === l.origin;
   return looks.filter((l) => l.origin !== own && !recent.slice(0, LAST).some((r) => wore(l, r)) && recent.slice(0, WINDOW).filter((r) => wore(l, r)).length < cap);
+}
+
+/** How much a look has been worn lately: by how many of the latest `LATELY` apps, and how many apps ago last (never: -1). */
+export function wearOf(l: StoredLook, recent: Recent[]): { count: number; last: number } {
+  let count = 0;
+  let last = -1;
+  recent.forEach((r, i) => {
+    if (!wore(l, r)) return;
+    if (i < LATELY) count++;
+    if (last < 0) last = i;
+  });
+  return { count, last };
+}
+
+/** Worn less lately first: never worn, then fewer wears among the latest apps, then worn longer ago. */
+export function lessWorn(a: { count: number; last: number }, b: { count: number; last: number }): number {
+  if ((a.last < 0) !== (b.last < 0)) return a.last < 0 ? -1 : 1;
+  return a.count - b.count || b.last - a.last;
 }
 
 const briefStems = (b: Brief) => new Set(words([b.context.industry, b.app.oneLiner, b.app.audience, ...b.roles.map((r) => r.label), ...b.records.map((r) => r.label)].join(' ')).map(stem));
 
-/** Keyword-ranked, at most twelve: the judge reads no more than that. */
-function shortlist<T extends StoredLook>(list: T[], b: Brief, size = 12): T[] {
+/**
+ * What the judge rates, at most twelve: the keyword-ranked top eight, then the four looks worn least lately among the rest (never
+ * worn first; between equals, the better keyword match), so the looks that have rested get a rating beside the obvious ones.
+ */
+export function shortlist<T extends StoredLook>(list: T[], b: Brief, recent: Recent[] = []): T[] {
   const stems = briefStems(b);
   const said = (t: string) => new Set(words(t).map(stem));
   const score = (l: T) => {
@@ -186,7 +221,21 @@ function shortlist<T extends StoredLook>(list: T[], b: Brief, size = 12): T[] {
     for (const w of said(l.card.avoid)) if (stems.has(w)) n -= 2;
     return n;
   };
-  return [...list].sort((x, y) => score(y) - score(x)).slice(0, size);
+  const ranked = [...list].sort((x, y) => score(y) - score(x));
+  const rested = ranked.slice(SHORT_TOP).map((l) => ({ l, w: wearOf(l, recent) })).sort((x, y) => lessWorn(x.w, y.w)).slice(0, SHORT_RESTED).map((x) => x.l);
+  return [...ranked.slice(0, SHORT_TOP), ...rested];
+}
+
+/**
+ * The look chosen from the rated shortlist: of those at or above the bar and within `NEAR_BEST` of the best score, the one worn least
+ * lately (never worn first); between equals the higher score, then the shortlist's order. Undefined when none reaches the bar.
+ */
+export function pickLook<T extends StoredLook>(short: T[], scores: Map<string, { score: number }>, recent: Recent[], bar: number): T | undefined {
+  const fits = short.filter((l) => (scores.get(l.id)?.score ?? -1) >= bar);
+  if (!fits.length) return undefined;
+  const best = Math.max(...fits.map((l) => scores.get(l.id)!.score));
+  const near = fits.filter((l) => scores.get(l.id)!.score >= best - NEAR_BEST);
+  return near.map((l) => ({ l, w: wearOf(l, recent), s: scores.get(l.id)!.score })).sort((x, y) => lessWorn(x.w, y.w) || y.s - x.s)[0].l;
 }
 
 /* ---------- the judge ---------- */
@@ -229,13 +278,18 @@ export type AppMatchResult = {
   considered: number;
 };
 
-/** Settings' "saved looks only" (STUDIO_LOOK_SAVED_ONLY=1, passed by the worker): an app's look must be a saved one, the best rated, whatever its score. */
+/**
+ * Settings' "saved looks only" (STUDIO_LOOK_SAVED_ONLY=1, passed by the worker): an app's look must be a saved one, whatever it
+ * scored: of the saved looks rated within a point of the best, the one worn least lately.
+ */
 export { savedLooksOnly } from './look-settings.ts';
 
 /**
  * Looks for a saved look worth reusing. Never throws except for a stopped run.
- * `savedOnly`: every saved look may be offered (its own app's only when nothing else is saved; `exclude`d ids never), a look used lately
- * included: lately-used only breaks a tie between equal scores. With `at: 0` the best-rated one is then chosen whatever it scored.
+ * The judge rates a shortlist (`shortlist`: the keyword top eight and the four looks worn least lately); of the looks at or above the
+ * bar and within a point of the best, the one worn least lately is chosen (`pickLook`), so reuse spreads over the near-best looks.
+ * `savedOnly`: every saved look may be offered (its own app's only when nothing else is saved; `exclude`d ids never), looks used lately
+ * included. With `at: 0` one of the best-rated is then chosen whatever they scored.
  */
 export async function matchAppLook(slug: string, brief: Brief, opts: { at?: number; skipRecent?: boolean; savedOnly?: boolean; exclude?: string[] } = {}): Promise<AppMatchResult> {
   const none: AppMatchResult = { chosen: null, closest: -1, rated: [], considered: 0 };
@@ -248,13 +302,11 @@ export async function matchAppLook(slug: string, brief: Brief, opts: { at?: numb
     const others = open.filter((l) => l.origin !== originOf(slug));
     const list = opts.savedOnly ? (others.length ? others : open) : offerable(open, recent, originOf(slug));
     if (!list.length) return none;
-    const short = shortlist(list, brief);
+    const short = shortlist(list, brief, recent);
     const scores = await rate(short, brief);
     if (!scores.size) return { ...none, considered: list.length };
     const rated = short.filter((l) => scores.has(l.id)).map((l) => ({ id: l.id, name: l.card.name, ...scores.get(l.id)! }));
-    const uses = (l: AppLook) => recent.filter((r) => r.library === l.id).length;
-    const fits = short.filter((l) => (scores.get(l.id)?.score ?? -1) >= (opts.at ?? matchBar())).sort((a, b) => scores.get(b.id)!.score - scores.get(a.id)!.score || uses(a) - uses(b));
-    const top = fits[0];
+    const top = pickLook(short, scores, recent, opts.at ?? matchBar());
     return { chosen: top ? { look: top, score: scores.get(top.id)!.score, why: scores.get(top.id)!.why } : null, closest: Math.max(...rated.map((r) => r.score)), rated, considered: list.length };
   } catch (e) {
     if (abort.signal.aborted) throw e;
@@ -268,14 +320,102 @@ export async function matchAppLook(slug: string, brief: Brief, opts: { at?: numb
 const firstSentence = (t: string) => t.trim().split(/(?<=[.!?])\s/)[0] ?? '';
 type Colours = { primary?: string; background?: string };
 
-/** What a tailor has left as it was saved. The colours, the type and the idea are what make an app this business's own. */
-export function tailorProblems(saved: StoredLook, look: { design: { colors?: unknown; typography?: unknown } }, art: Art | undefined): string[] {
+/** What a tailor starts from: the saved look without its layout (`LAYOUT_KEYS`), which is drawn for the new app; its finish, idea and words stay, to be remade. */
+export function tailorStart(saved: Pick<StoredLook, 'theme' | 'design' | 'art'>): { theme: StoredLook['theme']; design: StoredLook['design']; art: Art } {
+  const design: Record<string, unknown> = { ...saved.design };
+  for (const k of LAYOUT_KEYS) delete design[k];
+  return structuredClone({ theme: saved.theme, design: design as StoredLook['design'], art: saved.art });
+}
+
+/** The staff frames with a menu down the side: the kit's own staff shell (`design.console.nav`) is then a side menu too. */
+const SIDE_FRAMES = new Set(['sidebar', 'rail', 'dual', 'tabbar']);
+
+/**
+ * What the drawn direction settles of the layout keys (the rest is the tailor's choice): the staff frame decides `console.nav`, the
+ * customer frame `account.nav`, the public header `header.layout`, and a home or rhythm drawn flush left (never centred) `sections.align`.
+ */
+export function layoutWanted(ids: SeedIds): { console?: string; account?: string; header?: string; sections?: string } {
+  return {
+    ...(ids.navigation ? { console: SIDE_FRAMES.has(ids.navigation) ? 'sidebar' : 'topbar' } : {}),
+    ...(ids.accountFrame ? { account: ids.accountFrame === 'tabbar' ? 'sidebar' : 'tabs' } : {}),
+    ...(ids.header ? { header: ids.header === 'masthead' || ids.header === 'split' ? 'centered' : 'classic' } : {}),
+    ...(ids.home === 'split' || ids.home === 'full-bleed' || ids.rhythm === 'numbered' || ids.rhythm === 'columns' ? { sections: 'left' } : {}),
+  };
+}
+
+/** The tailor's brief for the layout: what the saved look's was replaced by, drawn from this app's direction. */
+export function layoutText(ids: SeedIds): string {
+  const want = layoutWanted(ids);
+  const label = (axis: Axis) => (ids[axis] ? `"${optionOf(axis, ids[axis])?.label ?? ids[axis]}"` : '');
+  const heading = optionOf('pageHeader', ids.pageHeader)?.needs?.find((n) => n.el === 'pageHeader');
+  return [
+    '## The layout drawn for this app',
+    `The saved look's ${LAYOUT_KEYS.map((k) => `\`design.${k}\``).join(', ')} were another app's layout and were left out. Set all of them in your first adjust_look, from the direction above:`,
+    `- design.console: { "nav": ${want.console ? `"${want.console}"` : '"sidebar" or "topbar"'}, "sidebar": "light" or "dark" }${want.console ? ` — "${want.console}" for the drawn staff frame ${label('navigation')}` : ''}; the bar's tone is yours`,
+    `- design.account: { "nav": ${want.account ? `"${want.account}"` : '"sidebar" or "tabs"'} }${want.account ? ` — for the drawn customer frame ${label('accountFrame')}` : ''}`,
+    `- design.header: { "layout": ${want.header ? `"${want.header}"` : '"classic" or "centered"'}, "logo": "mark" or "wordmark" }${want.header ? ` — for the drawn public header ${label('header')}` : ''}`,
+    `- design.sections: { "align": ${want.sections ? `"${want.sections}"` : '"left" or "center"'} }${want.sections ? ' — the drawn home and section rhythm are set flush left' : ' — as the drawn home and section rhythm read'}`,
+    '- design.page: { "wide": "<classes>", "narrow": "<classes>" } — the page containers (width, gutters, padding) for this app\'s density and frame',
+    ...(heading ? [`- design.elements.pageHeader: variant "${heading.variant}"${heading.props?.size ? `, size "${heading.props.size}"` : ''} — the drawn page headings (${label('pageHeader')}); restyle its parts to suit`] : []),
+  ].join('\n');
+}
+
+/**
+ * Renames named styles in a look: each `from` becomes `to`, and every "@from" use with it (in the presets, the other styles, the
+ * custom CSS and the words), through the librarian's whole-word swaps. `reserved`: names no style may take (the generic set).
+ */
+export function renameStyles<L extends { design?: unknown; theme?: unknown; art?: unknown }>(look: L, renames: { from: string; to: string }[], reserved: ReadonlySet<string> = new Set()): { look: L; problems: string[] } {
+  const styles = ((look.design as { styles?: Record<string, string> } | undefined)?.styles ?? {}) as Record<string, string>;
+  const names = Object.keys(styles);
+  const problems: string[] = [];
+  const froms = new Set<string>();
+  const tos = new Set<string>();
+  for (const { from, to } of renames) {
+    if (!(from in styles)) problems.push(`"${from}" isn't one of the look's styles (${names.slice(0, 30).join(', ')})`);
+    else if (froms.has(from)) problems.push(`"${from}" is renamed twice`);
+    if (!/^[a-z][A-Za-z0-9]*$/.test(to)) problems.push(`"${to}" isn't a style name (camelCase letters and digits)`);
+    else if (reserved.has(to)) problems.push(`"${to}" is a name every app has: name it for what it is in this business`);
+    else if (to in styles || tos.has(to)) problems.push(`"${to}" is already a style name`);
+    froms.add(from);
+    tos.add(to);
+  }
+  if (problems.length || !renames.length) return { look, problems };
+  const swapped = applySwaps({ theme: look.theme, design: (look.design ?? {}) as Record<string, unknown>, art: look.art as Art }, renames.map((r) => ({ from: `@${r.from}`, to: `@${r.to}` }))).look;
+  const to = new Map(renames.map((r) => [r.from, r.to]));
+  const design = { ...swapped.design, styles: Object.fromEntries(Object.entries((swapped.design.styles ?? {}) as Record<string, string>).map(([k, v]) => [to.get(k) ?? k, v])) };
+  return { look: { ...look, theme: swapped.theme, design, ...(look.art !== undefined ? { art: swapped.art } : {}) }, problems: [] };
+}
+
+type LayoutDesign = { colors?: unknown; typography?: unknown; styles?: unknown; header?: { layout?: string; logo?: string }; console?: { nav?: string; sidebar?: string }; page?: { wide?: unknown; narrow?: unknown }; account?: { nav?: string }; sections?: { align?: string } };
+
+/**
+ * What a tailor has left as it was saved, or drawn against the direction. The colours, the type, the idea and the style names are
+ * what make an app this business's own; the layout (`LAYOUT_KEYS`) was left out of what it started from and must be drawn for this
+ * app, agreeing with the drawn direction (`drawn.ids`: the staff frame decides console.nav, …). `drawn.theirWords`: the person
+ * described the look, so their words lead on the header and the sections, and only that they are set is checked.
+ */
+export function tailorProblems(saved: StoredLook, look: { design: LayoutDesign }, art: Art | undefined, drawn: { ids?: SeedIds; theirWords?: boolean } = {}): string[] {
   const out: string[] = [];
   const was = (saved.design.colors ?? {}) as Colours;
   const now = (look.design.colors ?? {}) as Colours;
   if (now.primary === was.primary && now.background === was.background) out.push('design.colors: this is still the saved palette. Make it from this business\'s own world, light and dark');
   const type = (x: unknown) => { const t = (x ?? {}) as { heading?: string; body?: string }; return `${t.heading}+${t.body}`; };
   if (type(look.design.typography) === type(saved.design.typography)) out.push('design.typography: this is still the saved pair. Choose the heading and body fonts the drawn type asks for');
+  // the style names: another app's (figureLine, ruledRow …) never carry over by inheritance
+  const styles = (look.design.styles ?? {}) as Record<string, unknown>;
+  const kept = Object.keys(saved.design.styles ?? {}).filter((s) => s in styles);
+  if (kept.length) out.push(`design.styles: ${kept.length} still ${kept.length === 1 ? 'has its' : 'have their'} saved name${kept.length === 1 ? '' : 's'} (${kept.slice(0, 8).join(', ')}${kept.length > 8 ? ' …' : ''}). Rename each from this business's own world with \`renames\` in adjust_look (every "@name" use follows)`);
+  // the layout: drawn for this app, agreeing with its direction
+  const d = look.design;
+  const missing = LAYOUT_KEYS.filter((k) => !d[k]);
+  if (missing.length) out.push(`${missing.map((k) => `design.${k}`).join(', ')}: the saved look's ${missing.length === 1 ? 'was' : 'were'} left out. Draw this app's from its direction, as "The layout drawn for this app" lists`);
+  const want = layoutWanted(drawn.ids ?? {});
+  const ids = drawn.ids ?? {};
+  if (d.console && want.console && d.console.nav !== want.console) out.push(`design.console.nav: "${want.console}", for the drawn staff frame "${ids.navigation}" (it has ${d.console.nav ? `"${d.console.nav}"` : 'none'})`);
+  if (d.account && want.account && d.account.nav !== want.account) out.push(`design.account.nav: "${want.account}", for the drawn customer frame "${ids.accountFrame}" (it has ${d.account.nav ? `"${d.account.nav}"` : 'none'})`);
+  if (!drawn.theirWords && d.header && want.header && (d.header.layout ?? 'classic') !== want.header) out.push(`design.header.layout: "${want.header}", for the drawn public header "${ids.header}"`);
+  if (!drawn.theirWords && d.sections && want.sections && (d.sections.align ?? 'left') !== want.sections) out.push(`design.sections.align: "${want.sections}": the drawn home and section rhythm are set flush left, never centred`);
+  if (d.page && (!d.page.wide || !d.page.narrow)) out.push('design.page: both containers, "wide" and "narrow" (width, gutters, padding)');
   if (!art) return [...out, 'art: this business needs its own idea, language, page directions and signature'];
   if (art.idea === saved.art.idea) out.push('art.idea: still the saved look\'s. Find the one visual idea only this business could have');
   if (firstSentence(art.language) === firstSentence(saved.art.language)) out.push('art.language: its first sentence is the idea, and it hasn\'t changed');
@@ -418,7 +558,7 @@ export function settleAppLook(slug: string, brief: Brief, prepared: StoredLook |
 /** Why this app's design is reused or new, for the Studio pages. */
 export function designSource(match: AppMatchResult | null, mode: 'build' | 'edit' | 'look', savedOnly = false): DesignSource {
   const chosen = match?.chosen;
-  if (chosen) return { kind: 'reused', text: `Reusing the saved design “${chosen.look.card.name}” (${chosen.score}/10 for this business${savedOnly ? ', the best of the saved designs: Settings allow saved looks only' : ''}). Its finish stays (character, shape, spacing); the colours, fonts, main idea and the whole layout of the app (its frame, first screens, lists and forms) are made new.` };
+  if (chosen) return { kind: 'reused', text: `Reusing the saved design “${chosen.look.card.name}” (${chosen.score}/10 for this business${savedOnly ? '; of the saved designs rated within a point of the best, the one used least lately: Settings allow saved looks only' : ''}). Its finish stays (character, shape, spacing and how its elements are styled); the colours, fonts, main idea, style names and the whole layout of the app (its frame, first screens, page headings, lists and forms) are made new.` };
   const text = savedOnly ? `Settings allow saved looks only, but ${!libraryOn() ? 'the shared library is switched off' : !match?.considered ? 'no saved design is available for this app' : 'the saved designs could not be rated'}`
     : mode === 'look' ? 'you asked for another look'
     : !libraryOn() ? 'the shared library is switched off'
@@ -442,8 +582,10 @@ function selfCheck() {
     theme: { preset: 'graphite', font: [...fonts][0] ?? 'inter', mode: 'light', radius: 'lg' },
     design: {
       colors: { ...palette, dark: { ...palette, background: '#111111', foreground: '#ffffff' } }, typography: { heading: 'public-sans', body: 'public-sans' },
-      elements: { pageHeader: {}, dataTable: {}, card: {}, emptyState: {}, tabs: {} },
-      styles: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`shelfRow${i}`, 'p-1'])),
+      elements: { pageHeader: { variant: 'standard', parts: { title: '@shelfRow0' } }, dataTable: {}, card: {}, emptyState: {}, tabs: {} },
+      styles: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`shelfRow${i}`, i === 1 ? '@shelfRow0 p-2' : 'p-1'])),
+      header: { layout: 'classic', logo: 'wordmark' }, console: { nav: 'sidebar', sidebar: 'dark' }, account: { nav: 'tabs' }, sections: { align: 'left' },
+      page: { wide: 'mx-auto max-w-6xl px-6 py-10', narrow: 'mx-auto max-w-2xl px-6 py-12' },
     },
     art: {
       idea: 'A ledger of ruled rows that reads like the day\'s work.',
@@ -480,6 +622,34 @@ function selfCheck() {
   ok('the cap holds', offerable([a('x', 'other')], recent([{}, {}, { library: 'x' }, { library: 'x' }]), own, 2).length === 0);
   ok('past the window it rests no longer', offerable([a('x', 'other')], recent([...Array.from({ length: 8 }, () => ({})), { library: 'x' }, { library: 'x' }]), own, 2).length === 1);
 
+  // the spread: of the looks within a point of the best, the one worn least lately; never worn first
+  const worn = recent([{ library: 'p' }, {}, { library: 'q' }, { library: 'p' }, {}, { library: 'r' }, ...Array.from({ length: 30 }, () => ({})), { library: 'n' }]);
+  ok('wear counts the latest apps', wearOf(a('p', 'o1'), worn).count === 2 && wearOf(a('p', 'o1'), worn).last === 0 && wearOf(a('z', 'o9'), worn).last === -1);
+  ok('a look worn only long ago counts no wear lately', wearOf(a('n', 'o5'), worn).count === 0 && wearOf(a('n', 'o5'), worn).last === 36);
+  const pool = ['p', 'q', 'r', 'z', 'n'].map((id, i) => a(id, `o${i}`));
+  const scored = (s: Record<string, number>) => new Map(Object.entries(s).map(([id, score]) => [id, { score }]));
+  ok('near-best: the look never worn wins over the best-rated worn one', pickLook(pool, scored({ p: 9, q: 8, r: 6, z: 8, n: 3 }), worn, 0)?.id === 'z');
+  ok('near-best: worn least lately wins among worn looks', pickLook(pool.filter((l) => l.id !== 'z'), scored({ p: 9, q: 8, r: 8, n: 8 }), worn, 0)?.id === 'n');
+  ok('two points below the best never wins', pickLook(pool, scored({ p: 9, q: 7, r: 7, z: 7, n: 7 }), worn, 0)?.id === 'p');
+  ok('below the bar never wins', pickLook(pool, scored({ p: 6, z: 6 }), worn, 7) === undefined);
+  ok('equally worn: the higher score wins', pickLook([a('u', 'o7'), a('v', 'o8')], scored({ u: 7, v: 8 }), [], 0)?.id === 'v');
+  const many = Array.from({ length: 20 }, (_, i) => a(`look${i}`, `x${i}`));
+  const short = shortlist(many, briefSchema.parse({ app: { name: 'x', slug: 'x' }, context: {}, demo: {}, design: {} }), recent(many.slice(0, 16).map((l) => ({ library: l.id }))));
+  ok('the shortlist is the keyword top eight and the four least worn', short.length === 12 && short.slice(8).every((l) => Number(l.id.slice(4)) >= 16));
+
+  // the tailor starts without the saved layout, and renames carry every use
+  const start = tailorStart(look);
+  ok('the preload leaves the layout out', LAYOUT_KEYS.every((k) => !(k in start.design)) && !!start.design.elements && !!start.design.styles && start.art.idea === look.art.idea);
+  ok('the saved look itself is untouched', LAYOUT_KEYS.every((k) => k in look.design));
+  const renamed = renameStyles(start, Object.keys(look.design.styles!).map((s, i) => ({ from: s, to: `tallyMark${i}` })), new Set(['panel']));
+  ok(`renames are taken (${renamed.problems.join('; ')})`, !renamed.problems.length);
+  ok('a renamed style keeps its classes', (renamed.look.design.styles as Record<string, string>).tallyMark0 === 'p-1');
+  ok('its uses follow, in presets and in other styles', JSON.stringify(renamed.look.design.elements).includes('@tallyMark0') && (renamed.look.design.styles as Record<string, string>).tallyMark1 === '@tallyMark0 p-2' && !JSON.stringify(renamed.look).includes('shelfRow'));
+  ok('a rename to a generic or taken name is refused', renameStyles(start, [{ from: 'shelfRow0', to: 'panel' }], new Set(['panel'])).problems.length === 1 && renameStyles(start, [{ from: 'shelfRow0', to: 'shelfRow1' }]).problems.length === 1);
+  ok('a rename of no such style is refused', renameStyles(start, [{ from: 'nope', to: 'okName' }]).problems.length === 1);
+  ok('the drawn frames decide the layout', JSON.stringify(layoutWanted({ navigation: 'tabs', accountFrame: 'tabbar', header: 'masthead', home: 'split' })) === JSON.stringify({ console: 'topbar', account: 'sidebar', header: 'centered', sections: 'left' }));
+  ok('the layout text names the drawn heading', layoutText({ navigation: 'rail', pageHeader: 'banner' }).includes('variant "banner"') && layoutText({ navigation: 'rail' }).includes('"sidebar" for the drawn staff frame'));
+
   const brief = briefSchema.parse({ app: { name: 'Frost Peak', slug: 'frostpeak', oneLiner: 'Sells fridges.' }, context: { industry: 'appliance retail' }, demo: { personas: [{ name: 'Ines Okafor', role: 'admin' }] }, design: {} });
   const saveable: LookOnDisk = { art: { idea: 'x' } as unknown as Art, seedIds: { character: 'swiss' } };
   ok('a look the person described is saved like any other', whyNotSaved('nosuchapp', { ...brief, design: { ...brief.design, fromPerson: true, direction: 'Dark and calm', palette: { canvas: '', ink: '', accent: '#ff0000' } } }, saveable) === null);
@@ -498,9 +668,16 @@ function selfCheck() {
   ok('swaps are whole words', applySwaps(before, [{ from: 'ice', to: 'x' }]).problems.length === 1 && JSON.stringify(applySwaps(before, [{ from: 'ice', to: 'x' }]).look.design).includes('price-tag'));
 
   const same = tailorProblems(look, look, look.art);
-  ok('an untouched look is sent back on every count', same.length >= 8);
+  ok('an untouched look is sent back on every count', same.length >= 9 && same.some((p) => p.startsWith('design.styles')));
+  ok('a look started from the preload is sent back for its missing layout', tailorProblems(look, start, look.art).some((p) => p.includes('design.header, design.console, design.page, design.account, design.sections')));
   const remade: Art = { idea: 'A van route drawn across the morning.', language: 'A route line runs through the app. Headings sit flush left over a hairline.', pages: { dashboard: 'Vans out now first.', list: 'One row per van.', record: 'The van, then its stops.', form: 'One column.' }, signature: [{ ...look.art.signature[0], drawing: { el: 'drawing', viewBox: '0 0 96 96', shapes: [] } }] };
-  ok('a remade look passes', tailorProblems(look, { design: { colors: { primary: '#884400', background: '#f7f7f7' }, typography: { heading: 'inter', body: 'inter' } } }, remade).length === 0);
+  const drawnIds: SeedIds = { navigation: 'tabs', accountFrame: 'column', header: 'masthead', home: 'full-bleed' };
+  const layout = { header: { layout: 'centered', logo: 'mark' }, console: { nav: 'topbar', sidebar: 'light' }, account: { nav: 'tabs' }, sections: { align: 'left' }, page: { wide: 'mx-auto max-w-7xl px-4 py-6', narrow: 'mx-auto max-w-xl px-4 py-8' } } as const;
+  const madeNew = { colors: { primary: '#884400', background: '#f7f7f7' }, typography: { heading: 'inter', body: 'inter' }, styles: renamed.look.design.styles, ...layout } as const;
+  ok('a remade look passes', tailorProblems(look, { design: madeNew }, remade, { ids: drawnIds }).length === 0);
+  ok('a console against the drawn frame is sent back', tailorProblems(look, { design: { ...madeNew, console: { nav: 'sidebar', sidebar: 'light' } } }, remade, { ids: drawnIds }).some((p) => p.startsWith('design.console.nav: "topbar"')));
+  ok('the saved style names are sent back', tailorProblems(look, { design: { ...madeNew, styles: look.design.styles } }, remade, { ids: drawnIds }).some((p) => p.startsWith('design.styles: 10 still')));
+  ok('the person\'s words lead on the header', tailorProblems(look, { design: { ...madeNew, header: { layout: 'classic', logo: 'mark' } } }, remade, { ids: drawnIds, theirWords: true }).length === 0);
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'app-library-'));
   const dir = writeLook(look, tmp);

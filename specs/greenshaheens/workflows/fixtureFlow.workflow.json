@@ -1,0 +1,20 @@
+{"kind": "stateMachine", "name": "fixtureFlow", "label": "Fixture lifecycle", "subject": "Fixture", "initial": "SCHEDULED", "states": ["SCHEDULED", "SQUAD_NAMED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "nameSquad", "label": "Name squad", "from": ["SCHEDULED"], "to": "SQUAD_NAMED", "roles": "ADMIN|COACH", "pre": {"requireFields": ["squad"]}, "effects": [
+    {"set": {"squadNamedAt": "$now"}},
+    {"notify": {"to": {"roles": ["PLAYER"]}, "title": "Squad named for {title}", "kind": "fixtures"}}
+  ]},
+  {"action": "complete", "label": "Record result", "from": ["SQUAD_NAMED"], "to": "COMPLETED", "roles": "ADMIN", "pre": {"requireFields": ["outcome", "ourScore", "theirScore"]}, "effects": [{"set": {"completedAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["SCHEDULED", "SQUAD_NAMED"],
+    "to": "CANCELLED",
+    "roles": "ADMIN",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["PLAYER"]}, "title": "{title} cancelled", "kind": "fixtures"}}
+    ],
+    "ui": {"danger": true}
+  }
+]}

@@ -3,8 +3,9 @@
    The split, the Brief · Map seg and data-tab are a website's (its brief beside its flow map); an app's canvas is the whole panel and its brief a drawer
    over it (brief-drawer.css). */
 .s-brief-loading { display: flex; flex-direction: column; gap: 8px; }   /* raw pieces in a column, as the brief's sentences stand */
-/* an app's brief while it is read: the canvas's own ground (canvas.tsx: its dots, 26 px apart, on --canvas), with nothing on it */
-.s-brief-ground { background-color: var(--canvas); background-image: radial-gradient(circle at 1px 1px, var(--line-strong) 0.6px, transparent 0.9px); background-size: 26px 26px; }
+/* an app's brief while it is read: the canvas's own ground (canvas.tsx: its dots, 26 px apart, on the film's ground, app/globals.css `--film-ground`: the
+   same colour React Flow paints once it has drawn), with nothing on it */
+.s-brief-ground { background-color: var(--film-ground); background-image: radial-gradient(circle at 1px 1px, var(--line-strong) 0.6px, transparent 0.9px); background-size: 26px 26px; }
 .s-brief-split { display: grid; min-height: 0; min-width: 0; }   /* from 761px its columns are the split's (frame.css) */
 .s-brief-split > * { min-height: 0; min-width: 0; }
 .s-brief-map { display: grid; }   /* the map fills its pane */
@@ -12,15 +13,21 @@
 .s-brief-state { flex: 1; min-width: 0; display: flex; align-items: center; }   /* the count, "Ready to approve" (a website's "Ready to build") or "approved": one at a time, left of the head */
 .s-brief-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); white-space: nowrap; }
 .s-brief-seg { flex: none; }
-/* the plan became ready while the person is here (approve-button.tsx `data-arrive`): Approve and build grows in from nothing (the head's other buttons slide
-   over to make room, not jump), then a soft ring of its own colour goes out from it once; "Ready to approve" fades in beside it. Reduced motion: both fade */
-.s-brief-approve[data-arrive] { overflow: hidden; white-space: nowrap; animation: s-approve-grow 520ms var(--ease-out) backwards, s-approve-ring 1100ms var(--ease-out) 600ms; }
-@keyframes s-approve-grow { from { max-width: 0; padding-inline: 0; margin-left: calc(-1 * var(--space-3)); opacity: 0; } to { max-width: 140px; opacity: 1; } }
-@keyframes s-approve-ring { from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 40%, transparent); } to { box-shadow: 0 0 0 10px transparent; } }
-.s-brief-panel:has(.s-brief-approve[data-arrive]) .s-brief-ready { animation: s-ready-in 420ms var(--ease-out) 160ms backwards; }
+/* the plan became ready while the person is here (approve-button.tsx `data-arrive`), in one beat with the conversation's ready line typing in: Approve and build
+   grows in (a scale from 96% and a fade: its width is never animated; the head's other buttons glide over to make its room, approve-button.tsx), then a soft
+   ring of its own colour goes out from it once (a scale and a fade); "Ready to approve" fades in beside it. Reduced motion: they fade, and no ring */
+.s-brief-approve[data-arrive] { animation: s-approve-in var(--dur-enter) var(--ease-out) 90ms backwards; }   /* (a beat after its room starts to open: never over the buttons gliding out of its way) */
+@keyframes s-approve-in { from { opacity: 0; transform: scale(.96); } }
+.s-brief-approve[data-arrive]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 45%, transparent); opacity: 0; pointer-events: none;
+  animation: s-approve-ring 900ms var(--ease-out) 360ms;
+}
+@keyframes s-approve-ring { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.1, 1.45); } }
+.s-brief-panel:has(.s-brief-approve[data-arrive]) .s-brief-ready { animation: s-ready-in var(--dur-enter) var(--ease-out) 160ms backwards; }
 @keyframes s-ready-in { from { opacity: 0; translate: -6px 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .s-brief-approve[data-arrive], .s-brief-panel:has(.s-brief-approve[data-arrive]) .s-brief-ready { animation: s-ready-fade 240ms ease backwards; }
+  .s-brief-approve[data-arrive], .s-brief-panel:has(.s-brief-approve[data-arrive]) .s-brief-ready { animation: s-ready-fade var(--dur-base) ease backwards; }
+  .s-brief-approve[data-arrive]::after { animation: none; }
 }
 @keyframes s-ready-fade { from { opacity: 0; } }
 /* a narrow panel (a phone, a squeezed pane) keeps its head to one row, Approve and build whole: the Follow switch is named by its tooltip (as the Build head's

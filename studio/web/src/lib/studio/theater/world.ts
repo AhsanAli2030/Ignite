@@ -683,7 +683,9 @@ export async function layoutWorld(i: WorldInput, reserve: Reserve = NO_RESERVE):
   /** A region at `x`, `y`. */
   const put = (b: Box, x: number, y: number) => {
     regions[b.key] = { x, y, width: b.w, height: b.h };
-    nodes.push({ id: `region:${b.key}`, type: 'region', position: { x, y }, width: b.w, height: b.h, zIndex: -2, selectable: false, draggable: false, data: { region: b.key, title: b.title, ...(b.eyebrow ? { eyebrow: b.eyebrow } : {}), ...(b.line ? { line: b.line } : {}), w: b.w, h: b.h } });
+    // (the Build's own regions draw their parts `PAD` in from their box: their heading and its hairline line up with them)
+    const inset = !b.eyebrow && (b.key === 'data' || b.key === 'demo' || b.key === 'look') ? PAD : 0, w = b.w - inset * 2;
+    nodes.push({ id: `region:${b.key}`, type: 'region', position: { x: x + inset, y }, width: w, height: b.h, zIndex: -2, selectable: false, draggable: false, data: { region: b.key, title: b.title, ...(b.eyebrow ? { eyebrow: b.eyebrow } : {}), ...(b.line ? { line: b.line } : {}), w, h: b.h } });
     b.place(x, y);
   };
   if (narrow) {

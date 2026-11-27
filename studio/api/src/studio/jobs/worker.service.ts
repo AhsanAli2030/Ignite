@@ -959,7 +959,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         },
         onErrLine: (line) => log.line(line),
       });
-      const timer = setTimeout(() => void killGroup(proc.child.pid, 2000), 180_000);
+      const timer = setTimeout(() => void killGroup(proc.child.pid, 2000), 360_000);   // (the late pictures take three rounds of at most 300 s: build-shots.ts takeOwed)
       await proc.done;
       clearTimeout(timer);
       log.end();

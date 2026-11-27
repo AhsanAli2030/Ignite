@@ -5,5 +5,12 @@
 /* and what scrolls under it goes soft just below it, never cut mid-line at its edge. The fade is within the thread's gap (20px, frame.css), so the
    conversation at rest under the line is not touched by it */
 .s-plan::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 18px; pointer-events: none; background: linear-gradient(to bottom, var(--canvas), color-mix(in oklab, var(--canvas) 55%, transparent) 50%, transparent); }
+/* once the thread is scrolled (words have gone under the line), they dissolve over a taller band before they reach it: a line passing under it fades out whole,
+   never cut through its letters at the line's edge (2026-11-27). A query of the thread's own scroll: at rest at its top nothing is under the line, and the band
+   is the short one above */
+.s-thread:has(> .s-plan) { container-type: scroll-state; }
+@container scroll-state(scrollable: top) {
+  .s-plan::after { height: 40px; background: linear-gradient(to bottom, var(--canvas) 8px, color-mix(in oklab, var(--canvas) 72%, transparent) 45%, transparent); }
+}
 .s-thread > .s-plan:first-child { margin-top: -20px; }
 .s-thread > .s-plan:first-child + * { margin-top: auto; }

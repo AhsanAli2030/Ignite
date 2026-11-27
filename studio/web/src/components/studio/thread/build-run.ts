@@ -23,6 +23,7 @@ import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { CinderApi } from '@/hooks/use-cinder';
 import { followWork, holdWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** A page of the build as the map and the thread show it. */
 export type BuildPage = {
@@ -65,7 +66,7 @@ export type BuildStep = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shown = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 /** A page a writer is at work on. */
 export const busy = (s: PageState) => s === 'writing' || s === 'checking' || s === 'fixing';
 

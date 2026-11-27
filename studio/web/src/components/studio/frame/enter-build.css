@@ -1,0 +1,10 @@
+/* Approve → Build (enter-build.ts): the workspace's body (the conversation and the Brief's canvas) dissolves into the Build stage, in one beat. The old
+   picture fades over 240 ms; the new one fades in and settles from 0.985 over 360 ms. Its box does not move (the body is the same before and after). Reduced
+   motion: a plain crossfade. The bar over the body is the page's own crossfade (globals.css), which changes nothing but the Build tab. */
+html[data-to-build]::view-transition-group(s-vt-stage) { animation: none; }
+html[data-to-build]::view-transition-old(s-vt-stage) { animation: s-to-build-out 240ms var(--ease-out) both; }
+html[data-to-build]::view-transition-new(s-vt-stage) { animation: s-to-build-in 360ms var(--ease-film) both; transform-origin: 50% 40%; }
+html[data-to-build="fade"]::view-transition-new(s-vt-stage) { animation-name: s-to-build-fade; }
+@keyframes s-to-build-out { to { opacity: 0; } }
+@keyframes s-to-build-in { from { opacity: 0; transform: scale(.985); } }
+@keyframes s-to-build-fade { from { opacity: 0; } }

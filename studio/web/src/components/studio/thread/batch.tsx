@@ -16,15 +16,17 @@
  * moves on. The draft is the host's (batch-host.ts), kept in this browser until it is sent.
  *
  * A follow-up round (the second, which a first round's answers can open) says so in its head ("Follow-up 1 of 2"), and its summary lists the first round's
- * answers above its own (`earlier`), to read: they were sent. While a round is written (`BatchArriving`) its questions slide into the box one by one as each is whole.
+ * answers above its own (`earlier`), to read: they were sent. While a round is written (`arriving`, `BatchArriving`) its questions slide into the box one by one as
+ * each is whole; the box is one element from then to the round itself (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.3): the questions
+ * as they were written fade over the round's first question as it comes in, and once the answers are sent the box sinks out as it was (`leaving`).
  */
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { FORM_LIMITS, answerWords, studioPick, type AnswersBody, type AskControl, type BatchAnswer, type BatchQuestion } from 'studio-shared';
 import { AskBatch, BatchAsk, BatchOptions, BatchOther, BatchQueue, BatchReview, BatchTyped, type ReviewRow } from '@/components/kiln/ask-batch';
 import { Icon } from '@/components/kiln/icon';
 import { Kbds } from '@/components/kiln/kbd';
 import { tip } from '@/components/kiln/tooltip-attrs';
-import { bodyOf, shownOn, withAnswer, withOther, type ArrivingQuestion, type BatchDraft, type DraftAnswer, type Round } from './batch-host';
+import { EMPTY_DRAFT, bodyOf, shownOn, withAnswer, withOther, type ArrivingQuestion, type BatchDraft, type DraftAnswer, type Round } from './batch-host';
 import { AnswerControl, type Sent, type Take } from './controls';
 import { leaveAs, leftAs } from './controls/shared';
 import type { Line } from './line';
@@ -39,6 +41,10 @@ const SETTLE_MS = 500;
 /** What the person types in: the keys are theirs (as thread/controls/shared.ts). */
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const NOOP = () => {};
+/** How long the questions as they were written fade over the round's first question (Kiln's `--dur-base`). */
+const FADE_MS = 200;
+/** A round being written has no round yet: the box stands for it with none of its own (`batch`: the first round, or the follow-up). */
+export const writtenRound = (batch: number): Round => ({ id: `written:${batch}`, batch, recap: '', questions: [] });
 
 const labelsOf = (q: BatchQuestion) => q.suggestions.map((s) => s.label);
 
@@ -98,11 +104,12 @@ function recommended(q: BatchQuestion): number[] {
 /**
  * The round. `locked`: nothing can be chosen (the answers are on their way, or the project is not drafting); Back still moves, to read. `sending`: the
  * answers are on their way (Send answers says so). `enter`: it rises in (it arrived while the person watched). `onSend`: the answers, as they go (`bodyOf`).
- * `earlier`: the rounds answered before this one, which the summary lists above its own (a follow-up round's: the first's).
+ * `earlier`: the rounds answered before this one, which the summary lists above its own (a follow-up round's: the first's). `arriving`: the round is being
+ * written, these its questions so far (`round` stands for it: `writtenRound`; nothing can be pressed). `leaving`: its answers were sent, and it sinks out as it was.
  */
-export function BatchCard({ round, draft, setDraft, locked, sending, enter, earlier, onSend }: {
-  round: Round; draft: BatchDraft; setDraft: (f: (d: BatchDraft) => BatchDraft) => void; locked: boolean; sending?: boolean; enter?: boolean;
-  earlier?: ReviewRow[]; onSend: (body: AnswersBody) => void;
+export function BatchCard({ round, arriving, draft, setDraft, locked, sending, enter, leaving, earlier, onSend }: {
+  round: Round; arriving?: ArrivingQuestion[] | null; draft: BatchDraft; setDraft: (f: (d: BatchDraft) => BatchDraft) => void; locked: boolean; sending?: boolean; enter?: boolean;
+  leaving?: boolean; earlier?: ReviewRow[]; onSend: (body: AnswersBody) => void;
 }) {
   const n = round.questions.length;
   const tab = Math.max(0, Math.min(n, draft.tab));   // n: the summary
@@ -196,9 +203,32 @@ export function BatchCard({ round, draft, setDraft, locked, sending, enter, earl
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  // the questions as they were written: once the round comes in their place they fade over its first question (`FADE_MS`), in the same box
+  const written = arriving?.length ? arriving : null;
+  const [lastWritten, setLastWritten] = useState(written);
+  const [fading, setFading] = useState<ArrivingQuestion[] | null>(null);
+  if (written && written !== lastWritten) setLastWritten(written);
+  if (!written && lastWritten) { setLastWritten(null); setFading(lastWritten); }
+  useEffect(() => {
+    if (!fading) return;
+    const t = window.setTimeout(() => setFading(null), FADE_MS);
+    return () => clearTimeout(t);
+  }, [fading]);
+
   const a = q ? draft.answers[q.id] : undefined;
   const on = q ? shownOn(q, a) : null;
   const follow = round.batch > 1;
+  if (written) {
+    return (
+      <AskBatch
+        label={follow ? `${FOLLOW_UP}, being written` : 'Studio’s questions, being written'} arriving at={written.length - 1} enter={enter} leaving={leaving}
+        where={<>{follow ? 'Writing a few follow-up questions' : 'Writing your questions'}{written.length > 1 && <span className="k-batch__header"> · <span className="k-num">{written.length}</span> so far</span>}</>}
+        steps={written.map((x, i) => ({ label: x.header, mark: 'studio', live: i === written.length - 1 }))}
+      >
+        <BatchQueue items={written.map((x) => ({ key: x.index, header: x.header, text: x.text }))} />
+      </AskBatch>
+    );
+  }
   const where = q
     ? <>{follow ? 'Follow-up' : 'Question'} <span className="k-num">{tab + 1}</span> of <span className="k-num">{n}</span><span className="k-batch__header"> · {q.header}</span></>
     : 'Review your answers';
@@ -221,7 +251,8 @@ export function BatchCard({ round, draft, setDraft, locked, sending, enter, earl
       label={follow ? FOLLOW_UP : 'Studio’s questions'} where={where} at={tab}
       steps={round.questions.map((x) => ({ label: x.header, mark: draft.answers[x.id] ? 'yours' : 'studio' }))}
       onDecideAll={() => sendNow(true)} decideTip={tip('Send now: Studio keeps its own pick on every question')}
-      panelRef={panel} locked={locked} enter={enter} foot={foot}
+      panelRef={panel} locked={locked} enter={enter} leaving={leaving} foot={foot}
+      fading={fading && <BatchQueue items={fading.map((x) => ({ key: x.index, header: x.header, text: x.text }))} />}
     >
       {q ? (
         <BatchAsk key={q.id} id={qid} question={q.question} lead={q.lead}>
@@ -262,18 +293,11 @@ export function BatchCard({ round, draft, setDraft, locked, sending, enter, earl
 }
 
 /**
- * The round while it is written: the box with a step for each question as it arrives (the newest live), the questions so far sliding in one by one
- * (`BatchQueue`), and nothing to press yet. `follow`: it is a follow-up round.
+ * The round while it is written, on its own (the gallery's specimen; the page draws it as `BatchCard`'s `arriving`, so the box stays as the round comes): the box
+ * with a step for each question as it arrives (the newest live), the questions so far sliding in one by one (`BatchQueue`), and nothing to press yet. `follow`:
+ * it is a follow-up round.
  */
 export function BatchArriving({ arriving, follow }: { arriving: ArrivingQuestion[]; follow?: boolean }) {
   if (!arriving.length) return null;
-  return (
-    <AskBatch
-      label={follow ? `${FOLLOW_UP}, being written` : 'Studio’s questions, being written'} arriving at={arriving.length - 1}
-      where={<>{follow ? 'Writing a few follow-up questions' : 'Writing your questions'}{arriving.length > 1 && <span className="k-batch__header"> · <span className="k-num">{arriving.length}</span> so far</span>}</>}
-      steps={arriving.map((x, i) => ({ label: x.header, mark: 'studio', live: i === arriving.length - 1 }))}
-    >
-      <BatchQueue items={arriving.map((x) => ({ key: x.index, header: x.header, text: x.text }))} />
-    </AskBatch>
-  );
+  return <BatchCard round={writtenRound(follow ? 2 : 1)} arriving={arriving} draft={EMPTY_DRAFT} setDraft={NOOP} locked onSend={NOOP} />;
 }

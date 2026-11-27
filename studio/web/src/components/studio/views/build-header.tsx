@@ -24,6 +24,7 @@ import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import type { Turn } from '@/components/studio/thread/build';
 import type { BuildRun } from '@/components/studio/thread/build-run';
+import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
@@ -33,6 +34,7 @@ import type { SiteFrame, SiteScene } from '@/lib/studio/theater/site-director';
 import type { Theater } from '@/lib/studio/theater/use-theater';
 import type { SiteFilm } from '@/lib/studio/theater/use-site-film';
 import type { BuildStage, Picked } from './build-canvas';
+import { CrossText } from './cross-text';
 
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
 const secsOf = (from?: string | null, to?: string | number | null) => (from ? Math.max(0, ((typeof to === 'number' ? to : to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : 0);
@@ -179,7 +181,7 @@ export function BuildHeader(props: HeadProps) {
 const ENDED: Partial<Record<Job['status'], HeadState>> = { PASSED: 'done', CANCELLED: 'stopped', FAILED: 'failed' };
 
 function StageHead({ run, job, plan, turn, detail, project: p, onOpen, stage, onPick, picked }: HeadProps) {
-  const { chat, stop } = useWorkspace();
+  const { stop } = useWorkspace();
   const told = stateOf(run, plan?.run, p);
   const th = stage?.th ?? null;
   // (so a finished build is never "Building" for the moment its events take to arrive, its steps never all to come and then all done; and, live, it is
@@ -234,8 +236,8 @@ function StageHead({ run, job, plan, turn, detail, project: p, onOpen, stage, on
       </ol>
       <p className="s-bh__caption">
         {caption && <>
-          <span key={caption.title} className="s-bh__title">{caption.title}</span>
-          <span key={shapeOf(caption.line)} className="s-bh__line">{caption.line}</span>
+          <CrossText className="s-bh__title" text={caption.title} />
+          <CrossText className="s-bh__line" text={caption.line} k={shapeOf(caption.line)} />
         </>}
       </p>
       <span className="k-sr" aria-live="polite">{caption?.title}</span>{/* (the scene is said as it changes; its line, which counts as it goes, is read where it is) */}
@@ -248,16 +250,25 @@ function StageHead({ run, job, plan, turn, detail, project: p, onOpen, stage, on
             <span className="k-btn__label"><Icon name="stop" size="sm" /><span className="s-bh__btn-words">Stop</span></span>
           </button>
         )}
-        <button
-          type="button" className="k-btn k-btn--ghost k-btn--sm s-bh__chat" onClick={chat.hidden ? chat.show : chat.hide} aria-expanded={!chat.hidden}
-          {...tip(chat.hidden ? 'Show the conversation beside the build' : 'Hide the conversation: the build takes the screen')}
-        >
-          <span className="k-btn__label"><Icon name={chat.hidden ? 'chat-circle' : 'sidebar-simple'} size="sm" /><span className="s-bh__btn-words">{chat.hidden ? 'Show chat' : 'Hide chat'}</span></span>
-        </button>
         {state === 'done' && stage?.th && <Replay spec={stage.th.mode === 'live' ? stage.th.run.spec.id : null} />}
+        {p?.status === 'SPEC_READY' && <ApproveWaiting />}
         {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">Open the app</span></button>}
       </div>
     </header>
+  );
+}
+
+/** A plan that waits to be built (an older project): Approve and build, here, since the Build view shows no conversation. */
+function ApproveWaiting({ site }: { site?: boolean }) {
+  const { setView, enterBuild } = useWorkspace();
+  const plan = usePlan();
+  return (
+    <button
+      type="button" className="k-btn k-btn--primary k-btn--sm" aria-busy={plan.approving || undefined}
+      onClick={() => plan.approve((r) => (site ? setView('build') : enterBuild({ job: r.job, project: { specApproved: true, status: 'BUILDING' } })))}
+    >
+      <span className="k-btn__label">Approve and build</span><span className="k-spinner" />
+    </button>
   );
 }
 
@@ -308,7 +319,7 @@ function siteCount(r: SiteFrame['rail'][number]): string {
  * there (its events not on the page yet) every step is to come, or done for a finished build.
  */
 function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPickSite, sitePicked }: HeadProps) {
-  const { chat, stop } = useWorkspace();
+  const { stop } = useWorkspace();
   const told = stateOf(run, plan?.run, p);
   const tech = detail === 'technical';
   const replay = !!film && film.mode !== 'live';
@@ -334,7 +345,7 @@ function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPi
   const shown = current >= 0 ? current : Math.max(0, lastOf((x) => x.s === 'done'));
   const caption = film?.frame.caption;
   const cost = (turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0) + (plan?.job.costUsd ?? 0);
-  // the time the Ready card says too (Approve to the Build's end), so the two never differ by the seconds before the plan's process began
+  // from Approve to the Build's end (the film's own clock, where it has it)
   const end = film?.state?.end;
   const took = state !== 'done' ? null : end?.kind === 'ready' && end.at !== null ? fmt(end.at / 1000) : from && job?.endedAt ? fmt(secsOf(from, job.endedAt)) : null;
   const running = state === 'running';
@@ -369,8 +380,8 @@ function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPi
       </ol>
       <p className="s-bh__caption">
         {caption && <>
-          <span key={caption.title} className="s-bh__title">{caption.title}</span>
-          <span key={shapeOf(caption.line)} className="s-bh__line">{caption.line}</span>
+          <CrossText className="s-bh__title" text={caption.title} />
+          <CrossText className="s-bh__line" text={caption.line} k={shapeOf(caption.line)} />
         </>}
       </p>
       <span className="k-sr" aria-live="polite">{caption?.title}</span>
@@ -383,12 +394,7 @@ function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPi
             <span className="k-btn__label"><Icon name="stop" size="sm" /><span className="s-bh__btn-words">Stop</span></span>
           </button>
         )}
-        <button
-          type="button" className="k-btn k-btn--ghost k-btn--sm s-bh__chat" onClick={chat.hidden ? chat.show : chat.hide} aria-expanded={!chat.hidden}
-          {...tip(chat.hidden ? 'Show the conversation beside the build' : 'Hide the conversation: the build takes the screen')}
-        >
-          <span className="k-btn__label"><Icon name={chat.hidden ? 'chat-circle' : 'sidebar-simple'} size="sm" /><span className="s-bh__btn-words">{chat.hidden ? 'Show chat' : 'Hide chat'}</span></span>
-        </button>
+        {p?.status === 'SPEC_READY' && <ApproveWaiting site />}
         {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">Open the site</span></button>}
       </div>
     </header>

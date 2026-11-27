@@ -1,7 +1,7 @@
 import { PatchConflict, PatchInvalid, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, refusal, type Brief, type BriefPatch } from 'studio-shared';
 import { bad, conflict, mockRoute, notFound, ok } from '../../../_lib';
 import { db, lookAfter, patchBrief } from '@/lib/mock/studio/store';
-import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
+import { isSite, patchSiteBrief, siteBriefView, siteLookAfter } from '@/lib/mock/studio/site/store';
 import type { SiteBrief } from 'studio-shared';
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -36,7 +36,11 @@ export const PATCH = mockRoute(async (req: Request, { params }: Ctx) => {
     // the API's own checks of the body, so a bad patch is the same 400 here
     const change = body.patches !== undefined ? parseBriefPatches(body.patches) : body.data !== undefined ? { data: body.data } : null;
     if (!change) return bad('Send patches or data');
-    if (site) return ok(patchSiteBrief(slug, change as BriefPatch[] | { data: SiteBrief }));
+    if (site) {
+      const out = patchSiteBrief(slug, change as BriefPatch[] | { data: SiteBrief });
+      siteLookAfter(slug);   // a website's design is made again when the edit changed what it is made from
+      return ok(out);
+    }
     patchBrief(slug, change as BriefPatch[] | { data: Brief });
   } catch (e) {
     return refused(e);

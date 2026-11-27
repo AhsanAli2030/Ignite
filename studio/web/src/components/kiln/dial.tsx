@@ -12,6 +12,7 @@
 import { useImperativeHandle, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from './icon';
 import { rise } from './answer';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 export type DialHandle = { set(stop: number, glide: boolean): void; get(): number; drop(): void };
 export type DialMark = { f: number; text: string; stop: number };
@@ -66,7 +67,7 @@ export function Dial({ ref, label, valueText, count, at: stop, ticks, marks, ste
     const thumb = el.querySelector<HTMLElement>('.k-dial__thumb')!, fill = el.querySelector<HTMLElement>('.k-dial__fill')!;
     const n = count, sp = M.spring({ value: 0, response: 0.3, damping: 1 }), tr = M.tracker();
     let i = first.current, run: (() => void) | null = null, grab = 0, held = false, pid = -1, began = i, frozen = false;
-    const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = () => reducedMotion();
     const W = () => el.clientWidth, px = (k: number) => PAD + (k / (n - 1)) * (W() - 2 * PAD);
     const draw = () => { thumb.style.transform = `translateX(${sp.value.toFixed(1)}px)`; fill.style.transform = `scaleX(${(sp.value / W()).toFixed(4)})`; };
     const near = (x: number) => Math.max(0, Math.min(n - 1, Math.round(((x - PAD) / (W() - 2 * PAD)) * (n - 1))));

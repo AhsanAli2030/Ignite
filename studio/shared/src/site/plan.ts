@@ -90,6 +90,12 @@ export const planSectionSchema = z.object({
   tone: z.enum(SECTION_TONES).default('canvas'),
   /** A ready-made section from the kit, drawn from this section's words with no writer. A writer takes over if it doesn't fit. */
   block: planBlockSchema.optional(),
+  /**
+   * The kit pieces the section is built with (2026-11-27), chosen by its composer from the pieces the site's style allows (export names
+   * of studio/sitekit's `@/kit`: `GalleryGrid`, `Lightbox`, `ImageCompare`, `MapEmbed`, `PriceTable`, `Testimonials`, `TeamGrid`,
+   * `StickySteps`, `Accordion`, `Countdown` …). The section's writer imports and uses them. Absent on plans made before it.
+   */
+  kit: z.array(z.string()).max(4).optional(),
 });
 
 export const planPageSchema = z.object({

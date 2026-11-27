@@ -1,0 +1,1659 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to PhysioFlow; patients can reach the sign-up page from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PhysioFlow",
+            "intent": "Patients, physios and front desk enter email and password to reach their own home (my appointments, today's day, or the desk).",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "email"
+              ],
+              "filter": "the sign-in form only: email and password, no records listed"
+            },
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-patient",
+            "title": "New to the clinic?",
+            "intent": "A patient without an account goes to the sign-up page to register and start booking.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your patient account",
+      "kind": "auth",
+      "about": "Patients register themselves with name, email and password to start booking.",
+      "map": {
+        "sections": [
+          {
+            "id": "patient-sign-up",
+            "title": "Create your patient account",
+            "intent": "A new patient fills in name, email and password to register and then start booking appointments.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ],
+              "filter": "the registration form: name, email and password"
+            },
+            "links": [
+              "my-appointments",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already registered?",
+            "intent": "A returning patient goes back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "patient",
+      "path": "/me",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own visits, upcoming first, with state, physio and time; open one to reschedule or cancel up to 24 hours before.",
+      "lead": "Your upcoming and past visits",
+      "empty": "You have no visits yet. Book your first appointment.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-visits",
+            "title": "My visits",
+            "intent": "The patient sees their own appointments, upcoming first, and opens one to reschedule or cancel.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "physio.displayName",
+                "durationMinutes",
+                "reason",
+                "reference"
+              ],
+              "filter": "this patient's own appointments, upcoming booked ones first by start time, then past ones newest first"
+            },
+            "links": [
+              "my-appointment",
+              "book-appointment"
+            ]
+          },
+          {
+            "id": "no-visits",
+            "title": "No visits yet",
+            "intent": "When the patient has no appointments, invite them to book their first one.",
+            "links": [
+              "book-appointment",
+              "our-physios"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-appointment",
+      "surface": "patient",
+      "path": "/me/book",
+      "title": "Book an appointment",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Patient picks a physio, then a free time in the slotPicker element (timeSlotPicker), adds a reason for the visit and books.",
+      "lead": "Choose a physio and a free time",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "choose-physio",
+            "title": "Choose your physio",
+            "intent": "The patient picks the physio they want to see, seeing specialty, session length and price.",
+            "shows": {
+              "entity": "PhysioProfile",
+              "fields": [
+                "displayName",
+                "specialty",
+                "sessionMinutes",
+                "sessionPrice"
+              ],
+              "filter": "all physios"
+            },
+            "links": [
+              "our-physios"
+            ]
+          },
+          {
+            "id": "pick-time",
+            "title": "Pick a free time",
+            "intent": "The patient chooses a free time for the chosen physio from the available slots.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes"
+              ],
+              "filter": "free times for the chosen physio, with already booked times unavailable"
+            },
+            "uses": [
+              "slotPicker"
+            ]
+          },
+          {
+            "id": "visit-details",
+            "title": "Reason for the visit",
+            "intent": "The patient adds a reason for the visit and confirms the booking.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reason"
+              ]
+            },
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "patient",
+      "path": "/me/appointments/[id]",
+      "title": "Visit with",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One visit: physio, time, length, reason and state, with Reschedule (new start) and Cancel (with a note) while it is booked, and the invoice once issued.",
+      "lead": "Details of this visit",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-summary",
+            "title": "Your visit",
+            "intent": "See the visit at a glance: who, when, how long, why and whether it is still booked.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "physio.displayName",
+                "startsAt",
+                "durationMinutes",
+                "reason",
+                "stateNote"
+              ],
+              "filter": "this appointment, only if it belongs to the signed-in patient"
+            },
+            "links": [
+              "our-physios",
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "change-visit",
+            "title": "Reschedule or cancel",
+            "intent": "While the visit is booked and more than 24 hours away, pick a new start time or cancel with a note.",
+            "actions": [
+              "reschedule",
+              "appointmentFlow.cancel"
+            ],
+            "links": [
+              "my-appointments"
+            ]
+          },
+          {
+            "id": "visit-invoice",
+            "title": "Invoice for this visit",
+            "intent": "Once the visit is completed and invoiced, see the amount and state and open the invoice.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "amount",
+                "dueDate",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "invoices for this appointment"
+            },
+            "links": [
+              "my-invoice"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-invoices",
+      "surface": "patient",
+      "path": "/me/invoices",
+      "title": "My invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The patient's own invoices with amount, due date, amount paid and state; open one.",
+      "lead": "What you've been billed and what's paid",
+      "empty": "No invoices yet. One appears after a completed visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-list",
+            "title": "Your invoices",
+            "intent": "Review your own invoices, newest first, and open one to see details or print it.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "appointment.startsAt",
+                "amount",
+                "dueDate",
+                "amountPaid",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "the signed-in patient's invoices, newest first; state (issued, paid, void) shown as a status"
+            },
+            "links": [
+              "my-invoice"
+            ]
+          },
+          {
+            "id": "no-invoices",
+            "title": "No invoices yet",
+            "intent": "Shown when the list is empty: explains that an invoice appears after a completed visit and leads to appointments.",
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-invoice",
+      "surface": "patient",
+      "path": "/me/invoices/[id]",
+      "title": "Invoice",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice shown as a printable document element: visit, amount, due date, payments received and state.",
+      "lead": "Invoice and payments received",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-document",
+            "title": "Your invoice",
+            "intent": "The patient reads and prints or saves the invoice as a document: visit, amount, due date and state.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "appointment.reference",
+                "appointment.startsAt",
+                "appointment.physio.displayName",
+                "amount",
+                "dueDate",
+                "paidAt",
+                "notes"
+              ],
+              "filter": "this invoice, only if it belongs to the signed-in patient"
+            },
+            "links": [
+              "my-appointment"
+            ],
+            "uses": [
+              "document",
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "payments-received",
+            "title": "Payments received",
+            "intent": "The patient sees what has been paid against this invoice. Payments are listed read only.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "receivedAt",
+                "method",
+                "amount"
+              ],
+              "filter": "payments for this invoice, newest first"
+            },
+            "links": [
+              "my-invoices"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "our-physios",
+      "surface": "patient",
+      "path": "/me/physios",
+      "title": "Our physios",
+      "kind": "list",
+      "entity": "PhysioProfile",
+      "about": "Physios with specialty, usual session length and price, each with a Book button.",
+      "lead": "Meet the team and their prices",
+      "empty": "No physios listed yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "physio-list",
+            "title": "Our physios",
+            "intent": "Patient browses the clinic's physios, compares specialty, session length and price, and starts a booking with one.",
+            "shows": {
+              "entity": "PhysioProfile",
+              "fields": [
+                "displayName",
+                "specialty",
+                "sessionMinutes",
+                "sessionPrice"
+              ],
+              "filter": "all physios, by name"
+            },
+            "links": [
+              "book-appointment"
+            ]
+          },
+          {
+            "id": "no-physios",
+            "title": "No physios yet",
+            "intent": "Shown when no physios are listed; tells the patient to check back or contact the clinic.",
+            "links": [
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-profile",
+      "surface": "patient",
+      "path": "/me/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "PatientProfile",
+      "about": "Patient edits name, phone, date of birth and insurance; holds accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your contact and insurance details"
+    },
+    {
+      "id": "patient-inbox",
+      "surface": "patient",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications such as invoice ready and payment received, with the notificationCenter element."
+    },
+    {
+      "id": "physio-day",
+      "surface": "physio",
+      "path": "/physio",
+      "title": "My day",
+      "kind": "dashboard",
+      "about": "Today's appointments for this physio in a schedule element, by time, each with state and a button to write the treatment note or mark completed or no-show.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-schedule",
+            "title": "Today's appointments",
+            "intent": "The physio sees today's visits by time and, for each, writes the treatment note or marks it completed or no-show.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "patient.fullName",
+                "reason",
+                "reference"
+              ],
+              "filter": "today's appointments for this physio, by start time"
+            },
+            "actions": [
+              "complete",
+              "noShow"
+            ],
+            "links": [
+              "physio-note-new",
+              "physio-appointment"
+            ],
+            "uses": [
+              "schedule",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "recent-notes",
+            "title": "Notes still in draft",
+            "intent": "The physio picks up draft treatment notes and finishes them.",
+            "shows": {
+              "entity": "TreatmentNote",
+              "fields": [
+                "patient.fullName",
+                "appointment.startsAt",
+                "painLevel",
+                "finalisedAt"
+              ],
+              "filter": "this physio's notes not yet final, newest first"
+            },
+            "links": [
+              "physio-note",
+              "physio-notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "physio-appointments",
+      "surface": "physio",
+      "path": "/physio/appointments",
+      "title": "All appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Appointments searchable by patient and filterable by state and date; open one.",
+      "lead": "Search and filter every appointment",
+      "empty": "No appointments match."
+    },
+    {
+      "id": "physio-appointment",
+      "surface": "physio",
+      "path": "/physio/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Visit details with Mark completed and Mark no show moves, and treatment notes written for it with a New note button.",
+      "lead": "This visit and its notes"
+    },
+    {
+      "id": "physio-notes",
+      "surface": "physio",
+      "path": "/physio/notes",
+      "title": "Treatment notes",
+      "kind": "list",
+      "entity": "TreatmentNote",
+      "about": "Treatment notes with patient, physio, pain level and draft/final state; filter by state, search by patient.",
+      "lead": "Notes by patient and session",
+      "empty": "No notes yet. Write one after a session."
+    },
+    {
+      "id": "physio-note-new",
+      "surface": "physio",
+      "path": "/physio/notes/new",
+      "title": "New treatment note",
+      "kind": "form",
+      "entity": "TreatmentNote",
+      "about": "Form for a note on an appointment: pain level, what the patient reports, assessment, treatment given, plan; files can be attached.",
+      "lead": "Record what you found and did"
+    },
+    {
+      "id": "physio-note",
+      "surface": "physio",
+      "path": "/physio/notes/[id]",
+      "title": "Treatment note",
+      "kind": "record",
+      "entity": "TreatmentNote",
+      "about": "The note in full with attachments and a Finalise note move (needs assessment and plan); a final note is read only.",
+      "lead": "One session's note"
+    },
+    {
+      "id": "physio-patients",
+      "surface": "physio",
+      "path": "/physio/patients",
+      "title": "Patients",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Patients with contact and insurance, searchable by name; open one.",
+      "lead": "Everyone you may treat",
+      "empty": "No patients yet."
+    },
+    {
+      "id": "physio-patient",
+      "surface": "physio",
+      "path": "/physio/patients/[id]",
+      "title": "Patient",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Patient details with their appointments and treatment notes together as one history.",
+      "lead": "Details and visit history"
+    },
+    {
+      "id": "physio-profile",
+      "surface": "physio",
+      "path": "/physio/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "entity": "PhysioProfile",
+      "about": "The physio's own name, specialty and usual session length, plus accountSettings and sessions.",
+      "lead": "Your profile and sign-in",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "My details",
+            "intent": "Physio edits their own display name, specialty and usual session length.",
+            "shows": {
+              "entity": "PhysioProfile",
+              "fields": [
+                "displayName",
+                "specialty",
+                "sessionMinutes"
+              ],
+              "filter": "the signed-in physio's own profile"
+            }
+          },
+          {
+            "id": "account",
+            "title": "Account",
+            "intent": "Physio changes their password, email and two-step sign-in, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Physio reviews the devices signed in and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "physio-inbox",
+      "surface": "physio",
+      "path": "/physio/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications such as new bookings, with the notificationCenter element."
+    },
+    {
+      "id": "desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Who's next through the door",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Today's visits as a queue, completed visits awaiting an invoice with a Send invoice action, and unpaid invoices with Record payment; a few figures lead the page.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "key-figures",
+            "title": "Today at a glance",
+            "intent": "Lead with the live numbers the front desk needs: visits today, completed visits awaiting an invoice, unpaid invoices.",
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "todays-queue",
+            "title": "Today's visits",
+            "intent": "The queue of today's appointments by start time; the front desk marks visits completed or no-show and opens one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "physio.displayName",
+                "durationMinutes",
+                "reason",
+                "reference"
+              ],
+              "filter": "today's appointments for all physios, by start time"
+            },
+            "actions": [
+              "appointmentFlow.complete",
+              "appointmentFlow.noShow"
+            ],
+            "links": [
+              "desk-appointment",
+              "desk-diary"
+            ]
+          },
+          {
+            "id": "awaiting-invoice",
+            "title": "Completed visits awaiting an invoice",
+            "intent": "Completed visits with no invoice yet; the front desk sends the invoice with the session price.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "physio.displayName",
+                "startsAt",
+                "physio.sessionPrice"
+              ],
+              "filter": "completed appointments that have no invoice yet, oldest first"
+            },
+            "actions": [
+              "sendInvoice"
+            ],
+            "links": [
+              "desk-appointment"
+            ]
+          },
+          {
+            "id": "unpaid-invoices",
+            "title": "Unpaid invoices",
+            "intent": "Issued invoices still unpaid; the front desk records a payment with its method or opens the invoice.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "amount",
+                "dueDate",
+                "paidAt"
+              ],
+              "filter": "issued invoices not yet paid or void, by due date"
+            },
+            "actions": [
+              "invoiceFlow.recordPayment"
+            ],
+            "links": [
+              "desk-invoice",
+              "desk-invoices"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-diary",
+      "surface": "desk",
+      "path": "/desk/diary",
+      "title": "Diary",
+      "kind": "dashboard",
+      "about": "Everyone's appointments by day in the schedule element, a row per physio, free slots visible; drag an appointment to another time or physio to reschedule (eventCalendar, dragReschedule).",
+      "custom": true,
+      "components": [
+        "eventCalendar",
+        "dragReschedule"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "diary-day",
+            "title": "Diary by day",
+            "intent": "Everyone's appointments for the chosen day, a row per physio with free time visible; drag an appointment to another time or physio to reschedule.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "patient.fullName",
+                "physio.displayName",
+                "reference"
+              ],
+              "filter": "appointments on the chosen day that are booked or completed, grouped by physio"
+            },
+            "actions": [
+              "reschedule"
+            ],
+            "links": [
+              "desk-appointment"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          },
+          {
+            "id": "physio-rows",
+            "title": "Physios on the diary",
+            "intent": "Who is on the diary and their session length, so the front desk can tell who is free.",
+            "shows": {
+              "entity": "PhysioProfile",
+              "fields": [
+                "displayName",
+                "specialty",
+                "sessionMinutes"
+              ],
+              "filter": "all physios"
+            },
+            "links": [
+              "desk-physio"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "All appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Appointments searchable by patient or reference, filtered by state, physio and date.",
+      "lead": "Search and manage the diary as a list",
+      "empty": "No appointments match."
+    },
+    {
+      "id": "desk-appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Visit details with Reschedule, Cancel, Mark completed, Mark no show and Send invoice (once completed), plus its notes and invoices.",
+      "lead": "This visit"
+    },
+    {
+      "id": "desk-invoices",
+      "surface": "desk",
+      "path": "/desk/invoices",
+      "title": "Invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices with patient, amount, paid so far, due date and state; filter by state; open one.",
+      "lead": "Issued, paid and overdue",
+      "empty": "No invoices yet. Send one from a completed visit."
+    },
+    {
+      "id": "desk-invoice",
+      "surface": "desk",
+      "path": "/desk/invoices/[id]",
+      "title": "Invoice",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice as a document element with payments taken, a Record payment move (method) and Void invoice (with a note).",
+      "lead": "Invoice and its payments",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-document",
+            "title": "Invoice",
+            "intent": "The invoice as a printable document: visit, amount, due date and state, which the front desk can print or save as a PDF.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "appointment.reference",
+                "appointment.startsAt",
+                "appointment.physio.displayName",
+                "amount",
+                "dueDate",
+                "notes",
+                "paidAt",
+                "voidAt",
+                "stateNote"
+              ]
+            },
+            "links": [
+              "desk-appointment",
+              "desk-patient"
+            ],
+            "uses": [
+              "document"
+            ]
+          },
+          {
+            "id": "invoice-moves",
+            "title": "Take payment or void",
+            "intent": "While the invoice is issued, the desk records a payment with its method, or voids the invoice with a note.",
+            "actions": [
+              "invoiceFlow.recordPayment",
+              "invoiceFlow.void"
+            ]
+          },
+          {
+            "id": "payments-taken",
+            "title": "Payments taken",
+            "intent": "Payments received against this invoice, so the desk sees what has been paid.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "amount",
+                "method",
+                "receivedAt"
+              ],
+              "filter": "payments for this invoice, newest first"
+            },
+            "links": [
+              "desk-payment"
+            ]
+          },
+          {
+            "id": "invoice-history",
+            "title": "History",
+            "intent": "The invoice's trail from issued to paid or void.",
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-payments",
+      "surface": "desk",
+      "path": "/desk/payments",
+      "title": "Payments",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments with invoice, amount, method and received date; filter by method and date.",
+      "lead": "Payments taken, by day and method",
+      "empty": "No payments recorded yet."
+    },
+    {
+      "id": "desk-payment",
+      "surface": "desk",
+      "path": "/desk/payments/[id]",
+      "title": "Payment",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "A payment's amount, method, time and the invoice it settled.",
+      "lead": "One payment"
+    },
+    {
+      "id": "desk-patients",
+      "surface": "desk",
+      "path": "/desk/patients",
+      "title": "Patients",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Patients with contact and insurance, searchable; open one or add a new one.",
+      "lead": "Every patient of the clinic",
+      "empty": "No patients yet. Add one or wait for sign-ups."
+    },
+    {
+      "id": "desk-patient",
+      "surface": "desk",
+      "path": "/desk/patients/[id]",
+      "title": "Patient",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Patient details with appointments, invoices and treatment notes.",
+      "lead": "Details and history"
+    },
+    {
+      "id": "desk-patient-new",
+      "surface": "desk",
+      "path": "/desk/patients/new",
+      "title": "New patient",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Form for name, email, phone, date of birth and insurance.",
+      "lead": "Add a patient by hand"
+    },
+    {
+      "id": "desk-physios",
+      "surface": "desk",
+      "path": "/desk/physios",
+      "title": "Our physios",
+      "kind": "list",
+      "entity": "PhysioProfile",
+      "about": "Physios with specialty, session length and price; add or edit one.",
+      "lead": "The team, specialties and prices",
+      "empty": "No physios yet. Invite the first one."
+    },
+    {
+      "id": "desk-physio",
+      "surface": "desk",
+      "path": "/desk/physios/[id]",
+      "title": "Physio",
+      "kind": "record",
+      "entity": "PhysioProfile",
+      "about": "Physio details with their upcoming appointments.",
+      "lead": "One physio"
+    },
+    {
+      "id": "desk-physio-form",
+      "surface": "desk",
+      "path": "/desk/physios/new",
+      "title": "New physio",
+      "kind": "form",
+      "entity": "PhysioProfile",
+      "about": "Form for name, email, specialty, usual session length and session price.",
+      "lead": "Add a physio to the team"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "kind": "dashboard",
+      "about": "Visits per week by physio with cancellations and no-shows, and unpaid invoices with payments taken per month, as figures and charts.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "key-figures",
+            "title": "This month at a glance",
+            "intent": "Lead with the numbers the desk watches: visits, cancellations, no-shows, unpaid invoices and payments taken.",
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "visits-per-week",
+            "title": "Visits per week by physio",
+            "intent": "Compare weekly visits for each physio, with cancellations and no-shows alongside.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "physio.displayName",
+                "startsAt",
+                "cancelledAt",
+                "completedAt",
+                "noShowAt"
+              ],
+              "filter": "appointments grouped by week and physio, in the chosen date range"
+            },
+            "links": [
+              "desk-appointments"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "unpaid-invoices",
+            "title": "Unpaid invoices",
+            "intent": "See which invoices are still unpaid so the desk can chase them.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "amount",
+                "dueDate"
+              ],
+              "filter": "issued invoices not yet paid, oldest due date first"
+            },
+            "links": [
+              "desk-invoices",
+              "desk-invoice"
+            ]
+          },
+          {
+            "id": "payments-per-month",
+            "title": "Payments taken per month",
+            "intent": "Show how much money was collected each month, split by payment method.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "receivedAt",
+                "amount",
+                "method"
+              ],
+              "filter": "all payments, grouped by month"
+            },
+            "links": [
+              "desk-payments"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "userAdmin: accounts, and invitations for new physios and staff.",
+      "lead": "Accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Front desk searches everyone with an account (patients, physios, staff) and opens one to review or manage it.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite a physio or staff member",
+            "intent": "Front desk invites a new physio or staff member by email and role so they can set up their own account.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "physio-profiles",
+            "title": "Physio profiles",
+            "intent": "Front desk checks which physios have a clinic profile and opens one to add or edit it.",
+            "shows": {
+              "entity": "PhysioProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "specialty",
+                "sessionMinutes",
+                "sessionPrice"
+              ],
+              "filter": "all physios, by name"
+            },
+            "links": [
+              "desk-physios",
+              "desk-physio-form"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your settings",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Front desk staff change their name, password and email, turn on two-step sign-in, or close their account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to this account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications such as cancellations and moved appointments, with the notificationCenter element."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "patient": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/me",
+      "home": "my-appointments",
+      "menu": "patient"
+    },
+    "physio": {
+      "layout": "console",
+      "access": "PHYSIO",
+      "basePath": "/physio",
+      "home": "physio-day",
+      "menu": "physio"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK",
+      "basePath": "/desk",
+      "home": "desk",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "PATIENT",
+      "page": "patient-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "Your details",
+            "page": "patient-profile",
+            "icon": "HeartPulse"
+          }
+        ],
+        "PHYSIO": [
+          {
+            "label": "Your settings",
+            "page": "physio-profile",
+            "icon": "Stethoscope"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PhysioFlow"
+  },
+  "menus": {
+    "patient": [
+      {
+        "label": "My care",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book-appointment",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Our physios",
+            "page": "our-physios",
+            "icon": "Users"
+          },
+          {
+            "label": "My invoices",
+            "page": "my-invoices",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "patient-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "physio": [
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "My day",
+            "page": "physio-day",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Appointments",
+            "page": "physio-appointments",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Treatment notes",
+            "page": "physio-notes",
+            "icon": "ClipboardPen"
+          },
+          {
+            "label": "Patients",
+            "page": "physio-patients",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "physio-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Today",
+            "page": "desk",
+            "icon": "LayoutList"
+          },
+          {
+            "label": "Diary",
+            "page": "desk-diary",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Appointments",
+            "page": "desk-appointments",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Patients",
+            "page": "desk-patients",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Physios",
+            "page": "desk-physios",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Invoices",
+            "page": "desk-invoices",
+            "icon": "FileText",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "ISSUED"
+              ]
+            }
+          },
+          {
+            "label": "Payments",
+            "page": "desk-payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Reports",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "UsersRound"
+      },
+      "PhysioProfile": {
+        "name": "Physio",
+        "plural": "Physios",
+        "icon": "Stethoscope"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "TreatmentNote": {
+        "name": "Treatment note",
+        "plural": "Treatment notes",
+        "icon": "ClipboardPen"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "warning",
+          "icon": "UserX"
+        }
+      },
+      "treatmentNoteFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "warning",
+          "icon": "Pencil"
+        },
+        "FINAL": {
+          "text": "Final",
+          "tone": "success",
+          "icon": "Lock"
+        }
+      },
+      "invoiceFlow": {
+        "ISSUED": {
+          "text": "Awaiting payment",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        },
+        "INSURANCE": {
+          "text": "Insurance",
+          "icon": "ShieldCheck"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "PATIENT": "my-appointments",
+      "PHYSIO": "physio-day",
+      "FRONT_DESK": "desk"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PatientProfile": {
+      "api": {
+        "list": "PHYSIO|FRONT_DESK|PATIENT",
+        "detail": "PHYSIO|FRONT_DESK|PATIENT",
+        "create": "PHYSIO|FRONT_DESK",
+        "update": "PHYSIO|FRONT_DESK|PATIENT",
+        "delete": "PHYSIO|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone",
+          "insuranceProvider"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "insuranceProvider",
+          "insuranceNumber",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "state"
+          ],
+          "notes": [
+            "reference",
+            "painLevel",
+            "state"
+          ],
+          "invoices": [
+            "reference",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "PhysioProfile": {
+      "api": {
+        "list": "PHYSIO|FRONT_DESK|PATIENT",
+        "detail": "PHYSIO|FRONT_DESK|PATIENT",
+        "create": "PHYSIO|FRONT_DESK",
+        "update": "PHYSIO|FRONT_DESK",
+        "delete": "PHYSIO|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "specialty",
+          "sessionMinutes",
+          "sessionPrice"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "specialty",
+          "sessionMinutes",
+          "sessionPrice"
+        ],
+        "search": [
+          "displayName",
+          "specialty"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "PHYSIO|FRONT_DESK|PATIENT",
+        "detail": "PHYSIO|FRONT_DESK|PATIENT",
+        "create": "PATIENT",
+        "update": "PATIENT",
+        "delete": "PATIENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "physio",
+          "startsAt",
+          "durationMinutes",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "physio",
+          "startsAt",
+          "durationMinutes",
+          "reason"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "reference",
+            "painLevel",
+            "state"
+          ],
+          "invoices": [
+            "reference",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "TreatmentNote": {
+      "api": {
+        "list": "PHYSIO|FRONT_DESK",
+        "detail": "PHYSIO|FRONT_DESK",
+        "create": "PHYSIO",
+        "update": "PHYSIO"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "physio",
+          "painLevel",
+          "state"
+        ],
+        "form": [
+          "appointment",
+          "patient",
+          "physio",
+          "painLevel",
+          "subjective",
+          "assessment",
+          "treatmentGiven",
+          "plan"
+        ],
+        "search": [
+          "reference",
+          "assessment"
+        ]
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "PHYSIO|FRONT_DESK|PATIENT",
+        "detail": "PHYSIO|FRONT_DESK|PATIENT",
+        "create": "PATIENT",
+        "update": "PATIENT",
+        "delete": "PATIENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "amount",
+          "amountPaid",
+          "dueDate",
+          "state"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ]
+      },
+      "detail": {
+        "include": {
+          "payments": [
+            "reference",
+            "amount",
+            "method",
+            "receivedAt"
+          ]
+        }
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "PHYSIO|FRONT_DESK",
+        "detail": "PHYSIO|FRONT_DESK",
+        "create": "PHYSIO|FRONT_DESK",
+        "update": "PHYSIO|FRONT_DESK",
+        "delete": "PHYSIO|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "invoice",
+          "amount",
+          "method",
+          "receivedAt"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "receivedAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "desk",
+    "because": "because the front desk runs the diary, invoices and payments from there"
+  }
+}

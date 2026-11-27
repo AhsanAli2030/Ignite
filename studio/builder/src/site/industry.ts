@@ -1,6 +1,7 @@
 /**
- * What sites of this organisation's kind usually need, and the usual mistakes, for the interviewer and the content agent.
- * A plain match on the words of the brief: no model. The notes are prompts to ask or plan, never facts about the organisation.
+ * What sites of this organisation's kind usually need, and the usual mistakes, for the interviewer and the content agent; and the kit
+ * pieces that do those jobs (`kit`, 2026-11-27), for the composers and the page writers (kit-digest.ts). A plain match on the words of
+ * the brief: no model. The notes are prompts to ask or plan, never facts about the organisation.
  *
  *   bun studio/builder/src/site/industry.ts --check
  */
@@ -10,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 import type { SiteBrief } from 'studio-shared';
 import type { DesignRule } from './checker.ts';
 
-type Kind = { name: string; words: string[]; needs: string[]; mistakes: string[] };
+/** A job this kind of site usually has, and the kit pieces (export names) or moves (`sticky-steps`) that do it. */
+export type KitHint = { job: string; use: string[] };
+type Kind = { name: string; words: string[]; needs: string[]; mistakes: string[]; kit?: KitHint[] };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let cached: Kind[] | null = null;
@@ -55,6 +58,11 @@ export function appIndustryNotes(industry: string, oneLiner: string): string {
   return `<industry_notes>\nWhat systems and sites of this kind usually have. Use it to choose what to ask, and what a screen leads with, where it suits this business. These are typical needs and never facts about this business.\n${lines.join('\n')}\n</industry_notes>`;
 }
 
+/** The kit pieces for what this kind of site usually shows, for the kinds the brief matches (the closest first). Names are checked by kit-digest.ts. */
+export function industryKit(brief: Pick<SiteBrief, 'context' | 'site'>): KitHint[] {
+  return matchKinds(brief.context.industry, brief.site.oneLiner).flatMap((k) => k.kit ?? []);
+}
+
 /** Short notes for a prompt, or nothing when no kind matches. */
 export function industryNotes(brief: SiteBrief): string {
   const found = matchKinds(brief.context.industry, brief.site.oneLiner);
@@ -70,7 +78,11 @@ if (import.meta.main && process.argv.includes('--check')) {
     ['neighbourhood bakery and cafe', 'Bread from six', 'Bakery/Cafe'],
     ['employment law firm', 'We act for employees', 'Legal Services'],
     ['', 'A music festival by the sea', 'Event Management'],
-    ['ceramics maker', 'Bowls and cups', null],
+    ['ceramics maker', 'Bowls and cups', 'Makers and Workshops'],
+    ['late-night espresso and vinyl bar with weekend DJ nights', 'Coffee by day, records by night', 'Bar and Nightlife'],
+    ["children's coding school", 'Coding classes for ages 8 to 14', 'Classes and Lessons'],
+    ['organic vegetable farm', 'This week from the field', 'Farm and Produce'],
+    ['', 'Notes from a long walk', null],
   ];
   let bad = 0;
   for (const [industry, line, want] of cases) {
@@ -87,6 +99,17 @@ if (import.meta.main && process.argv.includes('--check')) {
   if (shaderProblems([{ id: 'a', motion: ['shader'] }], brief('software', 'Tools')).length) { bad++; console.log('BAD a software company was refused'); }
   const empty = kinds().filter((k) => !k.words.length || (!k.needs.length && !k.mistakes.length));
   if (empty.length) { bad++; console.log(`BAD empty kinds: ${empty.map((k) => k.name).join(', ')}`); }
+  // every piece a hint names is the kit's (a move is named by its id): a renamed piece would otherwise vanish from every prompt
+  const { MOTION_KIT, kitValueExports } = await import('./kit-digest.ts');
+  const kit = kitValueExports();
+  for (const k of kinds()) for (const h of k.kit ?? []) {
+    const wrong = h.use.filter((u) => !kit.has(u) && !MOTION_KIT[u]);
+    if (!h.job.trim() || !h.use.length || wrong.length) { bad++; console.log(`BAD ${k.name}: "${h.job}" names ${wrong.join(', ') || 'nothing'}`); }
+  }
+  const hinted = kinds().filter((k) => k.kit?.length).length;
+  const cafe = industryKit(brief('independent bakery café', 'Cakes and brunch')).map((h) => h.use.join('/')).join(' · ');
+  if (!/PriceTable/.test(cafe) || !/MapEmbed/.test(cafe)) { bad++; console.log(`BAD a café's hints: ${cafe}`); }
+  console.log(`kit hints on ${hinted} of ${kinds().length} kinds; a café's: ${cafe}`);
   console.log(bad ? `${bad} failed` : `all passed, ${kinds().length} kinds`);
   process.exit(bad ? 1 : 0);
 }

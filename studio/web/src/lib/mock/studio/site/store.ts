@@ -1,14 +1,19 @@
 /**
  * In-memory state behind the website mock routes (kept on globalThis so hot reload doesn't reset it). A website
  * project is a Project with kind SITE: its brief is a site Brief, its SPEC job is the Plan, its BUILD job builds
- * the site, its CHANGE jobs edit it. Job progress is derived from the clock against a recorded script.
+ * the site, its CHANGE jobs edit it, its LOOK job designs it before Approve (`siteLookAfter`). Job progress is derived
+ * from the clock against a recorded script. A website from the interview is interviewed in plan mode, as an app is
+ * (batch-runs.ts, with site/plan-mode.ts as its interviewer); one read from its address keeps its per-turn thread.
  */
 import {
-  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, readInterview, siteLint, siteQuestionsLeft, siteReady, SITE_APPROVE_AT, tileNeed, tilePicture,
-  type AnswerEffects, type BriefPatch, type JobEvent, type Note, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent, type Target,
+  applySitePatch, emptySiteBrief, interviewStateOf, isBlocked, LOOK_REQUEST, siteBriefReady, siteBriefSchema, siteCoverage, readInterview, siteLint, siteLookKey, siteQuestionsLeft, siteReady,
+  SITE_APPROVE_AT, tileNeed, tilePicture, type AnswerEffects, type BriefPatch, type InterviewState, type JobEvent, type Note, type SiteAsset, type SiteBrief, type SiteLook,
+  type SitePlan, type SitePrepared, type StoredJobEvent, type Target,
 } from 'studio-shared';
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
+import { live, reading, stalledOf } from '../runs';
+import { siteInterviewAt } from './plan-mode';
 import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
 import { messagesOf, seededAs, startedAs } from '../previews';
 import { explored as exploreFixture, photoUrl, refusedHost, stopReason, type Explored } from './explored';
@@ -25,7 +30,7 @@ type Row = {
   upFor?: number;
 };
 type JobRow = {
-  id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE'; briefVersion: number; script: Scripted[];
+  id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE' | 'LOOK'; briefVersion: number; script: Scripted[];
   /** An Explore job: what it brings in when it finishes, and whether it has. */
   explored?: Explored; applied?: boolean;
   startedAt: number; cancelledAt?: number; port: number; prompt?: string | null; ref?: string | null; pagePath?: string | null; approvedAt?: string | null;
@@ -286,10 +291,15 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
   const explores = jobs.filter((j) => j.kind === 'EXPLORE');
   const active = (j?: Job) => !!j && (j.status === 'RUNNING' || j.status === 'QUEUED');
   const brief = latest(r.slug);
-  const newest = jobs.filter((j) => j.kind !== 'CHANGE')[0];
+  const newest = jobs.filter((j) => j.kind !== 'CHANGE' && j.kind !== 'LOOK')[0];   // the design made before Approve says nothing of the stage
   const last = builds[0];
   const passed = builds.find((j) => j.status === 'PASSED');
   const fromUrl = !!brief?.data.source;
+  // the interview, as the API reads it (in plan mode since 2026-11-26): from the messages' forms while the brief is drafted, over once it is approved; a website read
+  // from its address has none. Its brief opens for review once it can be built and the interview is done, or is an older one (one question a turn) that never
+  // finished, which Studio can wrap up or the person approves as it is: never while the round waits for its answers, or while Studio reads
+  const thinking = reading(live(r.slug));
+  const interview: InterviewState | null = fromUrl ? null : brief?.approvedAt ? 'done' : interviewStateOf(sdb().messages[r.slug] ?? [], thinking);
   const status: ProjectStatus = r.archived ? 'ARCHIVED'
     : explores.some(active) ? 'EXPLORING'
     : builds.some(active) ? 'BUILDING'
@@ -309,8 +319,9 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (sdb().messages[r.slug]?.length ?? 0),
     changing: jobs.some((j) => j.kind === 'CHANGE' && active(j)),
     spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt, endedAt: specs[0].endedAt } : null,
-    // a site that has been explored opens its Brief even with gaps: that page is where they get filled in
-    briefReady: briefApproved || (fromUrl ? explores[0]?.status === 'PASSED' : !!brief && siteReady(brief.data)),   // the API's `siteBriefReady`: the Brief page opens at the interview's hand-over, not at the bar to plan
+    // a site that has been explored opens its Brief even with gaps: that page is where they get filled in; one from the interview once it can be built and the interview is over
+    briefReady: briefApproved || (fromUrl ? explores[0]?.status === 'PASSED' : !!brief && siteBriefReady(brief.data) && (interview === 'done' || interview === 'legacy')),
+    thinking, interview, interviewError: interview === 'stalled' || interview === 'legacy' ? stalledOf(r.slug) : null,
     source: brief?.data.source ? { url: brief.data.source.url } : null,
     explore: fromUrl && explores[0] ? { jobId: explores[0].id, status: explores[0].status } : null,
     briefApproved, specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
@@ -335,9 +346,26 @@ export const getSite = (slug: string) => { const r = sdb().rows.find((x) => x.sl
 export const seenSite = (slug: string) => { const r = siteRow(slug); if (r) r.idle = false; };
 export const siteRow = (slug: string) => sdb().rows.find((x) => x.slug === slug);
 
+/**
+ * A short name for a new website, from its description (the API asks a model for one): "A website for a small bakery in Bath: …" is "Bath Bakery", a site named
+ * in its words is that name ("… for Marrow & Grain, our roastery …"), any other the first words of what it is for.
+ */
+function siteNameOf(line: string): string {
+  const what = line.split(/[.,—–:;]/)[0].replace(/^(?:an?|the|my|our)?\s*(?:new\s+)?(?:portfolio\s+)?(?:website|web ?site|site|portfolio)\s+(?:for|about)\s+/i, '').trim();
+  const named = /^([A-Z][\w'’]*(?:\s+(?:&|and|of|the|[A-Z][\w'’]*))*)(?=,|\s*$)/.exec(what)?.[1];
+  if (named && named.split(/\s+/).length <= 5) return named;
+  const at = /^(?:an?|the|my|our)?\s*(?:(?:small|little|local|independent|family-run|neighbourhood|new)\s+)*([a-z][\w'’-]*)\s+in\s+([A-Z][\w'’-]+)/.exec(what);
+  if (at) return `${at[2]} ${at[1][0].toUpperCase()}${at[1].slice(1)}`;
+  return what.replace(/^(an?|the|my|our)\s+/i, '').split(/\s+(?:with|that|where|selling|offering)\s+/i)[0].trim().split(/\s+/).filter(Boolean).slice(0, 4).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Untitled site';
+}
+
+/**
+ * A website from the interview (Home's Website): its description is the interview's first message, and its Brief has the name and the words as they were typed.
+ * Studio reads it in plan mode (the route starts the read: batch-runs.ts `openRun`), as the API's `create` does.
+ */
 export function createSite(line: string, depth?: string): Project {
   const s = sdb();
-  const name = line.split(/[.,—–:]/)[0].replace(/^(an?|the)\s+(website|site|portfolio)\s+(for|about)\s+/i, '').replace(/^(an?|the|my|our)\s+/i, '').trim().split(/\s+/).slice(0, 4).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Untitled site';
+  const name = siteNameOf(line.trim());
   let slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 32) || 'site';
   while (s.rows.some((r) => r.slug === slug)) slug += '2';
   const now = Date.now();
@@ -347,10 +375,7 @@ export function createSite(line: string, depth?: string): Project {
   s.rows.push({ id: `prj_${slug}`, slug, name, oneLiner: line.trim(), archived: false, createdAt: iso(now), updatedAt: iso(now), awake: false, accent: '#5B6B4E' });
   s.briefs[slug] = [{ version: 1, data: brief, coverage: siteCoverage(brief).total, approvedAt: null, createdAt: iso(now) }];
   s.plans[slug] = null; s.looks[slug] = null;
-  s.messages[slug] = [
-    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], label: null, about: null, effects: null, control: { kind: 'choice' }, focus: 'one thing', createdAt: iso(now + 800) },
-  ];
+  s.messages[slug] = [{ id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) }];
   return siteProjectView(s.rows[s.rows.length - 1]);
 }
 
@@ -423,7 +448,10 @@ export function exploreAgain(slug: string, body: { url?: string; request?: strin
   return startExplore(slug, parsed.toString(), request, cur.data.site.name);
 }
 
-/** Drops the URL and opens the interview: for a site Studio couldn't read, or a change of mind. */
+/**
+ * Drops the URL and opens the interview: for a site Studio couldn't read, or a change of mind. The interview opens as a new one does (the API's `useInterview`):
+ * the route has Studio read what the person wrote and ask its first round, in plan mode (batch-runs.ts `openRun`).
+ */
 export function switchToInterview(slug: string): Project | string {
   const s = sdb();
   const versions = s.briefs[slug];
@@ -432,8 +460,6 @@ export function switchToInterview(slug: string): Project | string {
   const cur = versions[versions.length - 1];
   cur.data = { ...cur.data, source: undefined };
   cur.coverage = siteCoverage(cur.data).total;
-  const at = Date.now();
-  (s.messages[slug] ??= []).push({ id: `msg_${slug}_${at.toString(36)}`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], label: null, about: null, effects: null, createdAt: iso(at) });
   return getSite(slug)!;
 }
 
@@ -477,16 +503,30 @@ export function patchSiteBrief(slug: string, change: BriefPatch[] | { data: Site
   return siteBriefView(slug)!;
 }
 
-/** Approving the brief queues the Plan (a SPEC job). */
+/**
+ * The plan a fixture's site was given, for a brief its plan-mode interview wrote that still has the fixture's pages (Marrow & Grain approved from its interview
+ * builds as its seed was built); an older interview's (one question a turn) is drafted from its brief, as before.
+ */
+function fixturePlan(slug: string, b: SiteBrief): { plan: SitePlan; look: SiteLook } | null {
+  const f = SITES.find((x) => x.slug === slug);
+  if (!f?.plan || !f.look || f.plan.pages.length !== b.pages.length || !(sdb().messages[slug] ?? []).some((m) => m.form)) return null;
+  return f.plan.pages.every((p) => b.pages.some((q) => q.key === p.key && q.path === p.path)) ? { plan: f.plan, look: f.look } : null;
+}
+
+/**
+ * Approving the brief queues the Plan (a SPEC job). A design being made for it does not hold it back (the API's Approve follows a running LOOK): the plan wears the
+ * design made for the brief when there is one (`prepared`), else the fixture's or one drafted from the brief.
+ */
 export function approveSiteBrief(slug: string): { brief: SiteBriefVersion; job: Job } | string {
   const cur = latest(slug)!;
   if (isBlocked(siteLint(cur.data))) return 'Resolve the blocking items in the brief first';
   if (cur.coverage < SITE_APPROVE_AT) return `The brief needs at least ${SITE_APPROVE_AT}% coverage before the site can be planned`;
-  if (busy(slug)) return 'Something is already running for this site';
+  if (siteJobsFor(slug).some((j) => j.kind !== 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'))) return 'Something is already running for this site';
   const stored = sdb().briefs[slug][sdb().briefs[slug].length - 1];
   stored.approvedAt = cur.approvedAt = iso(Date.now());
-  const plan = sdb().plans[slug] ?? draftPlan(cur.data);
-  const look = sdb().looks[slug] ?? sdb().sources[slug]?.look ?? draftLook(cur.data);
+  const own = fixturePlan(slug, cur.data);
+  const plan = sdb().plans[slug] ?? own?.plan ?? draftPlan(cur.data);
+  const look = sdb().looks[slug] ?? sdb().sources[slug]?.look ?? cur.data.prepared?.look ?? own?.look ?? draftLook(cur.data);
   const script = planRun(plan, look, firstPlan(slug));
   sdb().plans[slug] = plan; sdb().looks[slug] = look;
   // a site read from an address keeps its two steps; any other is built in one run, as the API's `siteOneRun`: the plan approved at its
@@ -610,14 +650,73 @@ function draftLook(b: SiteBrief): SiteLook {
   };
 }
 
+/* ---------- the design, made before Approve ---------- */
+
+/** A website's design run before Approve, in the prototype: a few seconds, then the design is in its Brief (the API's website LOOK job). */
+const SITE_LOOK_RUN: Scripted[] = [[0, { type: 'phase', phase: 'design', label: 'Designing the look' }], [7, { type: 'usage', turns: 4, costUsd: 0.11 }], [7, { type: 'done', ok: true, summary: 'The design is ready.', gaps: [] }]];
+
+/** The designs a website's look's words lead to (its direction, as the interview wrote it): the palette, the faces and the family they belong to. */
+const FEELS: { test: RegExp; palette: SiteLook['palette']['light']; heading: string; body: string; scale: SiteLook['type']['scale']; buttons: SiteLook['shape']['buttons']; radius: number; family: { name: string; idea: string }; summary: string }[] = [
+  { test: /\b(dark|moody|cosy|cozy|low light)\b/i, palette: { canvas: '#1F1A17', surface: '#2A2420', ink: '#F3EDE6', muted: '#BBAFA4', accent: '#D08A4E', accentInk: '#1F1A17', rule: '#3B332D' }, heading: 'gloock', body: 'figtree', scale: 'display', buttons: 'rounded', radius: 10, family: { name: 'Low Light', idea: 'Deep roast colours, light type and warm lamps' }, summary: 'Deep roast colours, warm light type and one glowing accent' },
+  { test: /\b(bright|fresh)\b/i, palette: { canvas: '#FFFFFF', surface: '#F4F7F9', ink: '#14202B', muted: '#56636F', accent: '#E2552B', accentInk: '#FFFFFF', rule: '#E3E8EC' }, heading: 'syne', body: 'manrope', scale: 'display', buttons: 'pill', radius: 16, family: { name: 'Fresh Morning', idea: 'White space and one bright colour' }, summary: 'White space, one bright colour and light, open type' },
+  { test: /\b(bold|modern|loud)\b/i, palette: { canvas: '#F3F1EC', surface: '#FFFFFF', ink: '#111111', muted: '#55524D', accent: '#2B4BEB', accentInk: '#FFFFFF', rule: '#DEDAD2' }, heading: 'syne', body: 'manrope', scale: 'display', buttons: 'square', radius: 2, family: { name: 'Big Type', idea: 'Big type, one strong colour and sharp edges' }, summary: 'Big type, one strong colour and sharp edges' },
+  { test: /\b(warm|welcoming|friendly)\b/i, palette: { canvas: '#F8F3EC', surface: '#FFFDF9', ink: '#2A1F17', muted: '#6B5A4E', accent: '#B4532A', accentInk: '#FFFFFF', rule: '#E7DCCD' }, heading: 'bricolage', body: 'figtree', scale: 'editorial', buttons: 'pill', radius: 18, family: { name: 'Warm Paper', idea: 'Soft paper, deep ink and one warm accent' }, summary: 'Soft paper, deep ink, one warm accent and close photographs' },
+  { test: /./, palette: { canvas: '#F6F6F3', surface: '#FFFFFF', ink: '#1B1C1E', muted: '#5D6066', accent: '#2F5D46', accentInk: '#FFFFFF', rule: '#E2E2DC' }, heading: 'newsreader', body: 'inter', scale: 'calm', buttons: 'rounded', radius: 8, family: { name: 'Quiet Page', idea: 'Plenty of white and one considered accent' }, summary: 'Plenty of white, quiet type and one considered accent' },
+];
+
+/**
+ * The design a LOOK job makes for a website's Brief `b`, in the prototype: the fixture's own look when its words still fit it (Marrow & Grain's warm and loud),
+ * else the design its look's words lead to (`FEELS`); a saved design reused for some sites ("Facing Pages", as `siteView` says) and a new one for the rest.
+ */
+function preparedFor(slug: string, b: SiteBrief, jobId: string): SitePrepared {
+  const f = SITES.find((x) => x.slug === slug), feel = FEELS.find((x) => x.test.test(b.design.direction)) ?? FEELS[FEELS.length - 1];
+  const own = f?.look && /\b(warm|loud)\b/i.test(b.design.direction) ? f.look : null;
+  const look: SiteLook = own ?? {
+    ...draftLook(b), summary: feel.summary, character: feel.family.idea.toLowerCase(), palette: { light: feel.palette },
+    type: { heading: feel.heading, body: feel.body, scale: feel.scale }, shape: { radius: feel.radius, buttons: feel.buttons },
+  };
+  const saved = slug.length % 2 === 0;
+  return {
+    key: siteLookKey(b), jobId, at: iso(Date.now()), look, family: own ? { name: 'Warm Paper', idea: 'Oat paper and espresso ink, one loud green' } : feel.family,
+    ...(saved ? { library: { id: 'lib_facing_pages', name: 'Facing Pages', score: 8 } } : {}),
+  };
+}
+
+/** What a LOOK job made lands in the latest brief as it ends (the API's `mergePrepared`): nothing when the job was stopped or is gone (a scenario put the site back). */
+function preparedLands(slug: string, jobId: string) {
+  const j = siteJob(jobId), versions = sdb().briefs[slug], cur = versions?.[versions.length - 1];
+  if (!j || j.cancelledAt || !cur) return;
+  cur.data = { ...cur.data, prepared: preparedFor(slug, latest(slug)!.data, jobId) };
+}
+
+/**
+ * The design made in the background for a website from the interview (the API's `lookAfter`, for a website): a LOOK job, whose design lands in the Brief as `prepared`
+ * just before it passes (the page reads the Brief again when it sees one pass). Asked for once the Brief is open for review (`siteReady`), or `early`: at round 1, when
+ * the round asks nothing the design is made from (the look, the motion, the voice), so it is made while the person answers. Nothing while the design it has still
+ * fits the Brief (`siteLookKey`), while one is being made, once the Brief is approved, or for a website read from its address.
+ */
+export function siteLookAfter(slug: string, early = false) {
+  const cur = latest(slug);
+  if (!cur || cur.approvedAt || cur.data.source || (!early && !siteReady(cur.data))) return;
+  if (cur.data.prepared?.key === siteLookKey(cur.data)) return;
+  if (sdb().jobs.some((j) => j.slug === slug && j.kind === 'LOOK' && !j.cancelledAt && !emitted(j).some((e) => e.type === 'done'))) return;
+  const job = queue(slug, 'LOOK', SITE_LOOK_RUN), starts = siteJob(job.id)!.startedAt;
+  setTimeout(() => preparedLands(slug, job.id), Math.max(0, starts + end(SITE_LOOK_RUN) * 1000 - Date.now() - 150));
+}
+
 /* ---------- scenarios ---------- */
 
 /**
  * Puts a website in a status, with the jobs that status implies (for tests; a stage under way holds half way, so a screen can be
  * looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds into its run; `at`: a
  * build held that many seconds into its run; `changes`: Atelier Tejo has had its change). Its brief stays approved unless DRAFTING.
+ *
+ * `interview` (DRAFTING, a website of the seed): its interview in plan mode (docs/superpowers/specs/2026-11-26-websites-plan-mode-and-film-design.md §3), where
+ * it says (site/plan-mode.ts `siteInterviewAt`): Studio reading its description (`reading`: the read itself is started by the route, batch-runs.ts
+ * `batchScenario`), its first round waiting with what Studio understood in the brief (`asking`), the round answered and the interview done (`done`), or the read
+ * stopped with what it had written (`stalled`). Without it DRAFTING is the older interview (one question a turn) partway, or whole with `finished`.
  */
-export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false, rekey = false, longNames = false, finished = false }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean } = {}): Project | string {
+export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false, rekey = false, longNames = false, finished = false, interview }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean; interview?: 'reading' | 'asking' | 'done' | 'stalled' } = {}): Project | string {
   const s = sdb();
   const row = siteRow(slug), fixture = SITES.find((f) => f.slug === slug);
   const versions = s.briefs[slug];
@@ -634,6 +733,19 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
     const t = Date.now() - fixture.ageH * H;
     s.messages[slug] = messagesOf(slug, start.transcript, (i) => t + i * 90_000);
     s.outbox[slug] = slug === 'ateliertejo' ? TEJO_OUTBOX.map((m, i) => outboxMessage(slug, m.form, m.fields, Date.now() - m.agoMin * 60_000, m.delivered, i)) : [];
+    // the interview in plan mode, where the scenario says: its brief and its conversation (each time new messages: a draft of the round a page kept is for the round it was made on)
+    if (status === 'DRAFTING' && interview) {
+      const { brief, talk } = siteInterviewAt(slug, fixture.name, interview);
+      versions[0].data = { ...structuredClone(brief), assets: [] };
+      versions[0].coverage = siteCoverage(brief).total;
+      s.assets[slug] = [];
+      const id = (i: number) => `msg_${slug}_${Date.now().toString(36)}_${i}`, ids = talk.map((_, i) => id(i));
+      s.messages[slug] = talk.map((l, i) => ({
+        id: ids[i], role: l.role, text: l.text, dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(t + i * 90_000),
+        ...(l.form ? { form: l.form.kind === 'answers' ? { ...l.form, questionsId: ids[i - 1] } : l.form } : {}),
+      }));
+      row.name = brief.site.name || row.name; row.oneLiner = brief.site.oneLiner || row.oneLiner;
+    }
   }
   const brief = versions[versions.length - 1];
   if (noForms) brief.data.contact.forms = [];

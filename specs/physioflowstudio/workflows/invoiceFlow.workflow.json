@@ -1,0 +1,21 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "ISSUED", "states": ["ISSUED", "PAID", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {
+    "action": "recordPayment",
+    "label": "Record payment",
+    "from": ["ISSUED"],
+    "to": "PAID",
+    "roles": "FRONT_DESK",
+    "input": {"method": {
+      "type": "enum",
+      "values": ["CARD", "CASH", "BANK_TRANSFER", "INSURANCE"],
+      "required": true,
+      "label": "Method"
+    }},
+    "effects": [
+      {"set": {"paidAt": "$now"}},
+      {"create": "Payment", "data": {"amount": "$row.amount", "method": "$input.method", "invoice": "$row.id"}, "as": "made"},
+      {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Payment received, thank you", "kind": "invoices"}}
+    ]
+  },
+  {"action": "void", "label": "Void invoice", "from": ["ISSUED"], "to": "VOID", "roles": "FRONT_DESK", "pre": {"requireNote": true}, "effects": [{"set": {"voidAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+]}

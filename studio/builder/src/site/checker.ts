@@ -250,6 +250,39 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   return { ok: !reasons.length, reasons: [...new Set(reasons)], fixed, code };
 }
 
+/**
+ * The kit pieces a section's plan builds it with (its `kit`) that its file doesn't import from `@/kit` and use. The section writer is
+ * sent back once with these (build-run.ts); a second time the file stands as it is.
+ */
+export function missingKit(code: string, names: readonly string[]): string[] {
+  const imported = new Set(namedImports(code, '@/kit'));
+  // used means named outside its import, in code: comments and the import lines don't count
+  const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1').replace(/(?:^|\n)\s*import\s[^;]*?from\s*['"][^'"]+['"];?/g, '\n');
+  return names.filter((n) => !imported.has(n) || !new RegExp(`\\b${n}\\b`).test(live));
+}
+
+/** The kit's ready-made sections: they lay out their own heading and items (src/kit/blocks/Frame.tsx). */
+const READY_MADE = ['ChartBlock', 'CompareTable', 'ContactBlock', 'CtaBand', 'DataTable', 'FaqList', 'FeatureList', 'GalleryGrid', 'LogoWall', 'MapBlock', 'PriceTable', 'StatsBand', 'TeamGrid', 'Testimonials', 'Timeline'];
+/** Grid layout in a class string: columns and where a thing is placed in them. */
+const GRID_LAYOUT = /(?:^|[\s'"`:])(?:[a-z0-9]+:)*(?:grid-cols-(?:[2-9]|1[0-2]|\[)|col-(?:start|end|span)-|row-(?:start|end|span)-|grid-rows-)/;
+
+/**
+ * A ready-made section given grid layout through its `classes`: its heading and its items are inside wrappers of its own, so a grid on `inner`
+ * puts each wrapper in one narrow column and a column class on `heading` or `title` places nothing (fairmeadow and ashworth, 2026-11-27: testimonials and
+ * headings one word wide). Its classes carry type, colour and spacing; its layout is its `head`, `width` and `variant`.
+ */
+export function blockLayoutProblems(code: string): string[] {
+  const out: string[] = [];
+  for (const name of READY_MADE) {
+    const re = new RegExp(`<${name}\\b[\\s\\S]*?classes=\\{\\{([\\s\\S]*?)\\}\\}`, 'g');
+    for (const m of code.matchAll(re)) {
+      const bad = [...new Set((m[1].match(/[\w:\-[\]]*(?:grid-cols-(?:[2-9]|1[0-2]|\[)|col-(?:start|end|span)-|row-(?:start|end|span)-|grid-rows-)[\w\-[\]]*/g) ?? []))];
+      if (bad.length && GRID_LAYOUT.test(m[1])) out.push(`<${name}> is a ready-made section that lays out its own heading and items, so grid classes in its \`classes\` (${bad.slice(0, 4).join(', ')}) squeeze them into one narrow column: take them out. Its classes carry type, colour and spacing only; for the heading beside the items use head="side", for a narrower band width="narrow", and its variant for how the items sit.`);
+    }
+  }
+  return out;
+}
+
 /* ---------- self-test ---------- */
 
 function selfTest() {
@@ -386,7 +419,19 @@ function selfTest() {
     const r = checkFile(sec, code, c);
     if (r.ok !== want || (needle && !r.reasons.join(' ').includes(needle))) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${r.reasons.join(' | ')}`); }
   }
-  const total = cases.length + designCases.length + cineCases.length;
+  // a section's plan names its kit pieces: imported and used, or sent back once
+  const kitCases: [string, string, string[], string[]][] = [
+    ['imported and used', "import { Lightbox, Section } from '@/kit';\nexport const A = () => <Section><Lightbox photos={[]} /></Section>;\n", ['Lightbox'], []],
+    ['imported, never used', "import { Lightbox, Section } from '@/kit';\nexport const A = () => <Section />;\n", ['Lightbox'], ['Lightbox']],
+    ['used only in a comment', "import { Section } from '@/kit';\n// a Lightbox would be nice\nexport const A = () => <Section />;\n", ['Lightbox'], ['Lightbox']],
+    ['one of two missing', "import { PriceTable } from '@/kit';\nexport const A = () => <PriceTable items={[]} />;\n", ['PriceTable', 'Tabs'], ['Tabs']],
+    ['named but not from the kit', "import { Tabs } from '@/components/tabs';\nexport const A = () => <Tabs />;\n", ['Tabs'], ['Tabs']],
+  ];
+  for (const [name, code, names, want] of kitCases) {
+    const got = missingKit(code, names);
+    if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.log(`FAIL kit: ${name}: ${JSON.stringify(got)}`); }
+  }
+  const total = cases.length + designCases.length + cineCases.length + kitCases.length;
   console.log(failed ? `${failed} of ${total} failed` : `all ${total} passed`);
   process.exit(failed ? 1 : 0);
 }

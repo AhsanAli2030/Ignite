@@ -1,0 +1,64 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment lifecycle",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "PATIENT|FRONT_DESK",
+      "pre": {"requireNote": true, "where": [
+        {
+          "test": {"any": [{"$row.patient.user": "$actor.id"}, {"$actor.role": {"in": ["FRONT_DESK"]}}]},
+          "message": "Only the patient on this appointment can do this."
+        }
+      ]},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+        {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "An appointment was cancelled", "kind": "appointments"}}
+      ],
+      "ui": {"confirm": "Cancel this appointment?"}
+    },
+    {"action": "complete", "label": "Mark completed", "from": ["BOOKED"], "to": "COMPLETED", "roles": "PHYSIO|FRONT_DESK", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "noShow", "label": "Mark no show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "PHYSIO|FRONT_DESK", "effects": [{"set": {"noShowAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "reschedule",
+      "label": "Reschedule",
+      "subject": "Appointment",
+      "roles": "PATIENT|FRONT_DESK",
+      "when": ["BOOKED"],
+      "input": {"newStart": {"type": "datetime", "required": true, "label": "New start"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.patient.user": "$actor.id"}, {"$actor.role": {"in": ["FRONT_DESK"]}}]},
+          "message": "Only the patient on this appointment can do this."
+        }
+      ]},
+      "steps": [
+        {"set": {"startsAt": "$input.newStart"}},
+        {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "An appointment was moved", "kind": "appointments"}}
+      ]
+    },
+    {
+      "name": "sendInvoice",
+      "label": "Send invoice",
+      "subject": "Appointment",
+      "roles": "FRONT_DESK",
+      "when": ["COMPLETED"],
+      "input": {"price": {"type": "money", "required": true, "label": "Amount"}},
+      "steps": [
+        {"create": "Invoice", "data": {"amount": "$input.price", "patient": "$row.patient", "appointment": "$row.id"}, "as": "made"},
+        {"notify": {"to": {"roles": ["PATIENT"]}, "title": "Your invoice is ready", "kind": "appointments"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

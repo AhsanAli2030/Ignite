@@ -24,6 +24,7 @@ import { HEAT } from '@/lib/studio/heat';
 import { hit as strike, light, type Light } from '@/lib/studio/touch';
 import type { Pt } from './play-style';
 import { MANNER, sparkEl } from './sparks';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 export interface Fling {
   /** What is thrown: a spark at a piece, the answer to the character, or the ember at a note's pin. */
@@ -41,7 +42,7 @@ export interface Fling {
   light?: Light | null;
 }
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 const put = (e: HTMLElement | SVGElement, x: number, y: number, k: number, o: number) => { e.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${k.toFixed(3)})`; e.style.opacity = String(o); };
 /** `to()`, or where it last was when the target is gone (`fallback` before it was ever anywhere). */
 const lasting = (to: () => Pt | null, fallback: () => Pt) => { let last: Pt | null = null; return (): Pt => (last = to() ?? last ?? fallback()); };

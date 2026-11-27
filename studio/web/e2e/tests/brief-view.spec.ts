@@ -1343,7 +1343,7 @@ test.describe('the film plays the interview', () => {
     for (const k of ['region:data', 'region:pages', 'region:look', 'region:demo', 'table:Appointment', 'page:today']) await expect(piece(page, k), k).toHaveCount(0);
     await expect(piece(page, 'intro')).toContainText('Harbour Clinics');
     await expect(piece(page, 'module:bookings')).toContainText('Bookings');
-    await expect(piece(page, 'role:patient')).toContainText('Customer');
+    await expect(piece(page, 'role:patient')).toContainText('From outside');
     // the scenes at the canvas's foot, in the film's order, then the whole
     await expect(canvas(page).getByRole('group', { name: 'Show on the canvas' }).getByRole('button')).toHaveText(['App', 'Modules', 'Roles', 'Workflows', 'Overview']);
     // a part lights the sentences that name what it keeps; a press opens the brief on the first of them

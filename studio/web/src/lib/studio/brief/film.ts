@@ -423,8 +423,8 @@ export function glanceOf(i: FilmIntro): { key: keyof FilmStats; n: number; label
 
 /** The app's story's two titles: how the work is done today, and with the app. */
 export const STORY = { today: 'Today', goals: (name: string) => `With ${name || 'the app'}` };
-/** A person's kind in a word: on the team, or a customer. */
-export const roleKind = (r: Pick<FilmRole, 'staff'>) => (r.staff ? 'Team' : 'Customer');
+/** A person's kind, as their card's badge says it: on the team, or from outside (a customer, a client, a member of the public). */
+export const roleKind = (r: Pick<FilmRole, 'staff'>) => (r.staff ? 'On the team' : 'From outside');
 /**
  * The rows of a person's card, in the order it shows them, each a small label over its words: how they get in (and what their sign-in asks besides, `items`),
  * the page they start on (and how many more pages they use, `more`), the modules they work in (chips numbered as Step 3 numbers the modules' cards), what they
@@ -457,24 +457,24 @@ export type RoleStat = (typeof ROLE_STATS)[number][0];
 export const roleStat = (r: FilmRole, k: RoleStat) => (k === 'pages' ? r.pages : k === 'does' ? r.does.length : r.reports);
 
 /**
- * The app's scene tells no story (2026-11-25, Ahsan: no "Today → With <name>" cards): the Brief keeps `today` and `goals`, the card shows what Studio
- * understood and its facts instead. Kept as a function so the layout, the reveal and the hold all agree in one place.
+ * The app's poster closes on its story, "Today" then "With <name>" (2026-11-27 motion contract §3.4, overturning 2026-11-25's no story: every project's poster
+ * has the same parts, a website's closing on its main action), when the Brief says how the work is done today or what it should be. Kept as a function so the
+ * layout, the reveal and the hold all agree in one place.
  */
-export const hasStory = (_i: FilmIntro) => false;
+export const hasStory = (i: Pick<FilmIntro, 'today' | 'goals'>) => !!i.today || !!i.goals;
 /**
  * Studio has written a line of its own for the app: one that is not the person's idea again (as told, whatever its case). Until then the card quotes the
  * idea alone; then the idea is a small quote over what Studio understood. With no idea, any line is Studio's.
  */
 export const understood = (i: Pick<FilmIntro, 'idea' | 'line'>) => !!i.line && (!i.idea || told(i.line).toLowerCase() !== told(i.idea).toLowerCase());
 /**
- * The parts of the app's scene it has, by the keys they are revealed by (in the order they come in): its name (on its brand band, in the app's own colours
- * once its look is made), its brand (the mark, the tagline and the swatches, once the look is made), the person's idea, Studio's line (once it is its own),
- * each chip, the app at a glance (once it counts anything), its design idea (with its look), its story. The brand, the glance and the design idea are not
- * in `introSig`: a look that lands, or a count that grows, is drawn in place (the band washes into the app's colours there, theater/film-nodes.tsx).
+ * The parts of the app's poster it has, by the keys they are revealed by (in the order they come in, theater/poster.tsx: the same parts as a website's):
+ * its name (with its mark, on the band), its brand (the band washing into the app's own colours and faces, once its look is made), the person's idea,
+ * Studio's line (once it is its own), each fact, its story. The brand is not in `introSig`: a look that lands is drawn in place (the band washes in there).
  */
 export const introParts = (i: FilmIntro): string[] => [
   ...(i.name ? ['intro:name'] : []), ...(i.name && i.brand ? ['intro:brand'] : []), ...(i.idea ? ['intro:idea'] : []), ...(understood(i) ? ['intro:line'] : []),
-  ...introChips(i).map((c) => `intro:chip:${c.i}`), ...(glanceOf(i).length ? ['intro:stats'] : []), ...(i.brand?.concept ? ['intro:design'] : []), ...(hasStory(i) ? ['intro:story'] : []),
+  ...introChips(i).map((c) => `intro:chip:${c.i}`), ...(hasStory(i) ? ['intro:story'] : []),
 ];
 
 /** Words at most `SAY_MAX` long, else the short ones. */

@@ -16,6 +16,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { cinderNow } from '@/hooks/use-cinder';
 import { carry, land, takeLanding, targetAt, targetOnWay, trayBox, type Landing } from './carry';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 const SLOP = 6;           // px of travel before a pointer picks the tile up
 const HOLD = 350;         // ms a finger holds still before it picks the tile up
@@ -29,7 +30,7 @@ const PHONE = 0.62;
 const EDGE = 80;          // px from the top or bottom of the window where a carried tile scrolls the page
 const SCROLL = 900;       // px/s the page scrolls at the very edge
 const SPRING = { damping: 0.8, response: 0.42 };   // home: after a throw, it overshoots a little
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 const fine = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const within = (r: DOMRect, x: number, y: number) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;

@@ -159,28 +159,32 @@ function RoleLines({ machine, roles }: { machine: string; roles: string[] }) {
 /* ---------- regions ---------- */
 
 /**
- * A region: its heading over a hairline, when it has one (the film's first scene, the app, is bare: its name is its heading). In the film a heading has
- * its step over it (`eyebrow`, in Studio's ember) and a line under it that says what the region shows ("Who uses Leash Lane", who it is for); a long title
- * wraps whole (theater/film-world.ts `bandOf` sizes them).
+ * A region: its heading over a hairline, when it has one (the film's first scene, the poster, is bare: its band is on its card). Every scene of the film has
+ * one grammar (theater/film-world.ts `HEADINGS`, ./site-film-world.ts `SITE_HEADINGS`): its band, its step and its name ("Step 2 of 3 · Who uses it", 20 px,
+ * after a short rule in Studio's ember), its title at display size (48 px), a line that says what it shows (22 px), coming in in that order (the band, the
+ * title 80 ms after, the line 160 ms after, the hairline drawn under them), the scene's cards after them (lib/studio/brief/stage.ts). A long title wraps whole
+ * (theater/film-world.ts `bandOf` sizes them).
  */
 export const RegionNode = memo(function RegionNode({ data }: NodeProps<Node<RegionData, 'region'>>) {
   const ph = usePhase(`region:${data.region}`);
   if (ph === 'hidden') return null;
-  // a scene of the film (its step over its heading, or the app's, bare) has a slow glow behind it, lit while the camera is on it (app/globals.css `.world-aura`)
-  const scene = !!data.eyebrow || data.region === 'intro';
+  // a scene of the film (its step over its heading, or the poster's, bare) has a slow glow behind it, lit while the camera is on it (app/globals.css `.world-aura`)
+  const scene = !!data.eyebrow || data.region === 'intro', enter = ph === 'enter';
+  const at = (ms: number) => (enter ? { animationDelay: `${ms}ms` } : undefined);
   return (
-    <div className={cn('pointer-events-none relative h-full w-full', phaseClass(ph, 'world-fade'))} data-key={`region:${data.region}`}>
+    <div className={cn('pointer-events-none relative h-full w-full', ph === 'leave' && 'world-leave')} data-key={`region:${data.region}`}>
       {scene && <div aria-hidden className="world-aura" />}
       {data.title && (
-        <div className={cn('border-b border-[color:var(--line)]', data.eyebrow ? 'pb-8' : 'pb-7')}>
+        <div className={cn('relative', data.eyebrow ? 'pb-8' : 'pb-7')}>
           {/* (its words take the pointer, so the character, which never stands over words, sees them) */}
           {data.eyebrow && (
-            <p className="pointer-events-auto m-0 mb-2 flex w-fit items-center gap-3 text-[22px] font-semibold leading-[30px] text-[var(--ember-text)]">
+            <p className={cn('pointer-events-auto m-0 mb-2.5 flex w-fit items-center gap-3 text-[20px] font-semibold leading-[28px] text-[var(--text-muted)]', enter && 'world-fade')}>
               <span aria-hidden className="h-[3px] w-8 rounded-full bg-[var(--ember)]" />{data.eyebrow}
             </p>
           )}
-          <h2 className="pointer-events-auto m-0 w-fit max-w-full text-[48px] font-semibold leading-[56px] tracking-[-0.02em] text-[var(--text)] [overflow-wrap:anywhere]">{data.title}</h2>
-          {data.line && <p className="pointer-events-auto m-0 mt-2.5 w-fit max-w-full text-[22px] leading-[32px] text-[var(--text-muted)] [overflow-wrap:anywhere]">{data.line}</p>}
+          <h2 className={cn('pointer-events-auto m-0 w-fit max-w-full text-[48px] font-semibold leading-[56px] tracking-[-0.02em] text-[var(--text)] [overflow-wrap:anywhere]', enter && 'world-fade-up')} style={at(80)}>{data.title}</h2>
+          {data.line && <p className={cn('pointer-events-auto m-0 mt-2.5 w-fit max-w-full text-[22px] leading-[32px] text-[var(--text-muted)] [overflow-wrap:anywhere]', enter && 'world-fade-up')} style={at(160)}>{data.line}</p>}
+          <span aria-hidden className={cn('absolute inset-x-0 bottom-0 h-px origin-left bg-[var(--line)]', enter && 'world-bar')} style={at(200)} />
         </div>
       )}
     </div>
@@ -286,12 +290,12 @@ export const MachineNode = memo(function MachineNode({ data }: NodeProps<Node<Ma
     <article
       data-key={data.key} data-cinder-perch aria-label={`${data.label}: ${line}`}
       // (in the film, a pane of the film's glass in its module's card, blooming as it lands: app/globals.css `.world-glass`)
-      className={cn('h-full w-full rounded-2xl transition-[width,height,background-color] duration-500', data.film ? 'world-glass world-glass--flat' : 'border border-[color:var(--line)] bg-card', phaseClass(ph, 'world-fade'), data.film && ph === 'enter' && 'world-land')}
+      className={cn('h-full w-full rounded-2xl transition-[background-color] duration-500', data.film ? 'world-glass world-glass--flat' : 'border border-[color:var(--line)] bg-card', phaseClass(ph, 'world-fade'), data.film && ph === 'enter' && 'world-land')}
     >
       {/* (its padding is the drawing's, spec/workflow-model.ts `PAD_X`: the first box stands under the title) */}
       <header className="px-7 pt-7">
         {/* (in the film, every word whole: the card's head is as tall as they need, theater/film-world.ts `machineHeadH`) */}
-        <h3 key={data.label} className={cn('m-0 text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]', data.film ? '[overflow-wrap:anywhere]' : 'truncate', ph === 'change' && 'world-type')}>{title}</h3>
+        <h3 className={cn('m-0 text-[28px] font-semibold leading-[34px] tracking-[-0.01em] text-[var(--text)]', data.film ? '[overflow-wrap:anywhere]' : 'truncate', ph === 'change' && 'world-type')}>{title}</h3>
         <p className={cn('m-0 mt-1 text-[15px] leading-[22px] text-[var(--text-muted)]', data.film ? '[overflow-wrap:anywhere]' : 'truncate')}>{said}</p>
         {path.length > 0 && (
           <ol className="m-0 mt-2 flex list-none flex-wrap gap-1.5 pl-0" aria-label="Its way through">

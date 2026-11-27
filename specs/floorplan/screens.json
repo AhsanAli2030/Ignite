@@ -1,0 +1,1386 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Floorplan with email and password; members can reach the sign-up page from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Floorplan",
+            "intent": "Enter email and password to sign in; each role lands on its own home.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "email"
+              ],
+              "filter": "the person signing in; password is also entered"
+            }
+          },
+          {
+            "id": "new-member",
+            "title": "New to Floorplan?",
+            "intent": "Members without an account go to sign-up to create one.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the gym",
+      "kind": "auth",
+      "about": "Members create their own account: name, email, phone and password, then land on the timetable.",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join Floorplan",
+            "intent": "A new member enters their name, email, phone and password to create an account, then lands on the class timetable.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "the new member's own sign-up details; password is entered here too"
+            },
+            "links": [
+              "member-timetable",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-timetable",
+      "surface": "member",
+      "path": "/member",
+      "title": "Timetable",
+      "kind": "home",
+      "about": "The class timetable (eventCalendar, the schedule element) of upcoming classes by day; a member opens a class, books a place, or joins the waiting list when it is full.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-class",
+            "title": "Find a class",
+            "intent": "Narrow the timetable by class type, trainer or level so a member finds a class they want.",
+            "uses": [
+              "filters"
+            ]
+          },
+          {
+            "id": "timetable",
+            "title": "Upcoming classes by day",
+            "intent": "Browse upcoming classes day by day and open one to book a place or join the waiting list.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "startsAt",
+                "classType.name",
+                "classType.level",
+                "trainer.name",
+                "room",
+                "bookedCount",
+                "capacity"
+              ],
+              "filter": "upcoming classes, by day and start time"
+            },
+            "links": [
+              "member-session"
+            ],
+            "uses": [
+              "calendar",
+              "schedule"
+            ]
+          },
+          {
+            "id": "my-next-bookings",
+            "title": "Your next classes",
+            "intent": "Remind the member of the classes they already hold and lead to all their bookings.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "session.classType.name",
+                "session.startsAt",
+                "session.trainer.name",
+                "bookedAt",
+                "waitingAt"
+              ],
+              "filter": "this member's upcoming bookings that are not cancelled, by class start"
+            },
+            "links": [
+              "member-bookings",
+              "member-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-session",
+      "surface": "member",
+      "path": "/member/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "Session",
+      "about": "One class: type, trainer, time, room, places left. Buttons Book a class and Join the waiting list run the booking actions.",
+      "lead": "Time, trainer and places left for this class",
+      "empty": "This class could not be found.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "class-summary",
+            "title": "The class",
+            "intent": "Show what the class is, who leads it, when and where, so the member can decide.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "classType.name",
+                "classType.level",
+                "classType.description",
+                "classType.photo",
+                "trainer.name",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "room"
+              ]
+            },
+            "links": [
+              "member-timetable"
+            ]
+          },
+          {
+            "id": "places-left",
+            "title": "Places left",
+            "intent": "Show how full the class is so the member knows whether they can book or must join the waiting list.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "bookedCount",
+                "capacity"
+              ]
+            },
+            "uses": [
+              "meter"
+            ]
+          },
+          {
+            "id": "book-a-place",
+            "title": "Book your place",
+            "intent": "Book a place when there is room, or join the waiting list when the class is full; a member holds one booking per class.",
+            "actions": [
+              "bookClass",
+              "joinWaitlist"
+            ],
+            "links": [
+              "member-bookings",
+              "member-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-bookings",
+      "surface": "member",
+      "path": "/member/bookings",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own upcoming and past bookings with state; cancel a booking up to 6 hours before the class.",
+      "lead": "Your places and waiting-list spots",
+      "empty": "You haven't booked a class yet. Pick one from the timetable.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-tabs",
+            "title": "Upcoming and past",
+            "intent": "The member switches between upcoming bookings, waiting list spots and past bookings.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "my-bookings",
+            "title": "My bookings",
+            "intent": "The member reads their own bookings with state, opens one, or cancels while it is still allowed (up to 6 hours before the class).",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "session.classType.name",
+                "session.startsAt",
+                "session.trainer.name",
+                "session.room",
+                "bookedAt",
+                "waitingAt",
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "this member's own bookings, upcoming first and past after, narrowed by the chosen tab"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "member-booking",
+              "member-session"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "no-bookings",
+            "title": "No bookings yet",
+            "intent": "When the member has nothing booked, point them to the timetable to find a class.",
+            "links": [
+              "member-timetable"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-booking",
+      "surface": "member",
+      "path": "/member/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: class, time, trainer, state and history, with Cancel while allowed.",
+      "lead": "Your place in this class",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "See which class this booking is for, when, with whom, and its current state.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "session.classType.name",
+                "session.startsAt",
+                "session.endsAt",
+                "session.room",
+                "session.trainer.name",
+                "note"
+              ]
+            },
+            "links": [
+              "member-session",
+              "member-bookings"
+            ]
+          },
+          {
+            "id": "booking-cancel",
+            "title": "Cancel this booking",
+            "intent": "Cancel the booking or waiting-list spot while the class is more than 6 hours away; afterwards the person sees why it can't be cancelled.",
+            "actions": [
+              "bookingFlow.cancel"
+            ],
+            "uses": [
+              "dialog"
+            ]
+          },
+          {
+            "id": "booking-history",
+            "title": "History",
+            "intent": "Follow the booking through its stages: booked or waiting, checked in, no-show or cancelled, with times.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "bookedAt",
+                "waitingAt",
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "this booking's recorded timestamps, in time order"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/member/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "The member edits name and phone, plus accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your name, contact details and sign-in"
+    },
+    {
+      "id": "member-notifications",
+      "surface": "member",
+      "path": "/member/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for the member, such as a place opening from the waiting list (notificationCenter)."
+    },
+    {
+      "id": "trainer-today",
+      "surface": "trainer",
+      "path": "/trainer",
+      "title": "My classes",
+      "kind": "list",
+      "entity": "Session",
+      "about": "The trainer's upcoming classes in time order, each with who is booked in and a check-in / no-show button per person.",
+      "lead": "Your upcoming classes and who is coming",
+      "empty": "You have no upcoming classes.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-classes",
+            "title": "Your upcoming classes",
+            "intent": "See the trainer's next classes in time order with places taken, and open one.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "startsAt",
+                "classType.name",
+                "room",
+                "bookedCount",
+                "capacity"
+              ],
+              "filter": "upcoming classes led by this trainer, by start time"
+            },
+            "links": [
+              "trainer-session"
+            ],
+            "uses": [
+              "meter"
+            ]
+          },
+          {
+            "id": "whos-booked",
+            "title": "Who is booked in",
+            "intent": "For each class, check in or mark no-show each booked member, and see anyone waiting.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "member.fullName",
+                "session.startsAt",
+                "note",
+                "checkedInAt",
+                "noShowAt"
+              ],
+              "filter": "booked and waiting bookings for this trainer's upcoming classes, grouped by class"
+            },
+            "actions": [
+              "bookingFlow.checkIn",
+              "bookingFlow.markNoShow",
+              "bookingFlow.promote"
+            ],
+            "links": [
+              "trainer-booking"
+            ],
+            "uses": [
+              "rowActions",
+              "avatars"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "trainer-timetable",
+      "surface": "trainer",
+      "path": "/trainer/timetable",
+      "title": "Timetable",
+      "kind": "home",
+      "about": "The whole gym timetable (eventCalendar, the schedule element) by day, opening any class.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "gym-timetable",
+            "title": "Gym timetable",
+            "intent": "Browse every class by day across the gym and open any class.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "classType.name",
+                "trainer.name",
+                "room",
+                "bookedCount",
+                "capacity"
+              ],
+              "filter": "all scheduled classes, by day and start time"
+            },
+            "links": [
+              "trainer-session"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "trainer-session",
+      "surface": "trainer",
+      "path": "/trainer/classes/[id]",
+      "title": "Class list",
+      "kind": "record",
+      "entity": "Session",
+      "about": "One class with its booked and waiting members; check in, mark no-show, or give a place to someone waiting.",
+      "lead": "Who is booked in to this class"
+    },
+    {
+      "id": "trainer-bookings",
+      "surface": "trainer",
+      "path": "/trainer/bookings",
+      "title": "Bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Everyone booked or waiting, filter by state or class, with check-in.",
+      "lead": "Everyone booked or waiting for a class",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "trainer-booking",
+      "surface": "trainer",
+      "path": "/trainer/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with member, class, state and the moves a trainer can make.",
+      "lead": "One member's place in a class"
+    },
+    {
+      "id": "trainer-profile",
+      "surface": "trainer",
+      "path": "/trainer/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "about": "Account settings: accountSettings (password, email, two-step sign-in) and sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Change password, email and two-step sign-in.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to this account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "trainer-notifications",
+      "surface": "trainer",
+      "path": "/trainer/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications such as a member cancelling from one of your classes (notificationCenter)."
+    },
+    {
+      "id": "owner-attendance",
+      "surface": "owner",
+      "path": "/owner",
+      "title": "Attendance",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Attendance by class and week: figures for checked-in, no-show and cancelled bookings, a chart per week, the busiest classes and no-show counts.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "attendance-figures",
+            "title": "Attendance at a glance",
+            "intent": "The owner reads how many bookings were checked in, no-shows and cancelled.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "bookings for classes in the chosen week range, counted by state"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "weekly-attendance",
+            "title": "Attendance by week",
+            "intent": "The owner sees checked-in, no-show and cancelled bookings per week to spot trends.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "session.startsAt",
+                "checkedInAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "all bookings grouped by the week of the class"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "busiest-classes",
+            "title": "Busiest classes",
+            "intent": "The owner sees which classes fill most and opens one.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "classType.name",
+                "startsAt",
+                "trainer.name",
+                "bookedCount",
+                "capacity"
+              ],
+              "filter": "sessions by bookedCount, highest first"
+            },
+            "links": [
+              "owner-session"
+            ],
+            "uses": [
+              "meter"
+            ]
+          },
+          {
+            "id": "no-show-counts",
+            "title": "No-shows by class",
+            "intent": "The owner sees which classes and members have the most no-shows and opens the booking.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "member.fullName",
+                "session.classType.name",
+                "session.startsAt",
+                "noShowAt"
+              ],
+              "filter": "bookings marked no-show, most recent first"
+            },
+            "links": [
+              "owner-bookings",
+              "owner-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-timetable",
+      "surface": "owner",
+      "path": "/owner/timetable",
+      "title": "Timetable",
+      "kind": "home",
+      "about": "The timetable (eventCalendar, the schedule element) by day; the owner opens a class or starts scheduling one.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "timetable-day",
+            "title": "Timetable",
+            "intent": "The owner browses classes by day, opens a class, or starts scheduling one.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "classType.name",
+                "trainer.name",
+                "startsAt",
+                "endsAt",
+                "room",
+                "bookedCount",
+                "capacity"
+              ],
+              "filter": "classes on the chosen day, by start time"
+            },
+            "links": [
+              "owner-session",
+              "owner-session-new"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          },
+          {
+            "id": "schedule-class",
+            "title": "Schedule a class",
+            "intent": "The owner jumps to the form to add a class when the day is empty or a new one is needed.",
+            "links": [
+              "owner-session-new",
+              "owner-sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-sessions",
+      "surface": "owner",
+      "path": "/owner/sessions",
+      "title": "Class sessions",
+      "kind": "list",
+      "entity": "Session",
+      "about": "Every scheduled class by start time: filter by class type, trainer, date; search by reference or room.",
+      "lead": "Every class on the timetable",
+      "empty": "No classes scheduled. Add the first one."
+    },
+    {
+      "id": "owner-session-new",
+      "surface": "owner",
+      "path": "/owner/sessions/new",
+      "title": "Schedule a class",
+      "kind": "form",
+      "entity": "Session",
+      "about": "Pick class type, trainer, start, length, room and places.",
+      "lead": "Add a class to the timetable"
+    },
+    {
+      "id": "owner-session",
+      "surface": "owner",
+      "path": "/owner/sessions/[id]",
+      "title": "Class session",
+      "kind": "record",
+      "entity": "Session",
+      "about": "One class with its bookings and waiting list, places taken, and edit.",
+      "lead": "Places, trainer and who is booked"
+    },
+    {
+      "id": "owner-bookings",
+      "surface": "owner",
+      "path": "/owner/bookings",
+      "title": "Bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every booking and waiting-list spot; filter by state, check in or give a waiting place.",
+      "lead": "Everyone booked or waiting",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "owner-booking",
+      "surface": "owner",
+      "path": "/owner/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with member, class, state, timestamps and the moves the owner can make.",
+      "lead": "One member's place in a class"
+    },
+    {
+      "id": "owner-class-types",
+      "surface": "owner",
+      "path": "/owner/class-types",
+      "title": "Class types",
+      "kind": "list",
+      "entity": "ClassType",
+      "about": "The kinds of class the gym runs, with level.",
+      "lead": "The kinds of class on your timetable",
+      "empty": "No class types yet. Add HIIT, Spin or yoga."
+    },
+    {
+      "id": "owner-class-type-new",
+      "surface": "owner",
+      "path": "/owner/class-types/new",
+      "title": "New class type",
+      "kind": "form",
+      "entity": "ClassType",
+      "about": "Name, description, level and photo.",
+      "lead": "Add a kind of class"
+    },
+    {
+      "id": "owner-class-type",
+      "surface": "owner",
+      "path": "/owner/class-types/[id]",
+      "title": "Class type",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "ClassType",
+      "about": "One class type with description, level, photo and its upcoming sessions, plus a stopwatch (timer element) to time an interval round.",
+      "custom": true,
+      "components": [
+        "stopwatch"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "class-type-summary",
+            "title": "Class type",
+            "intent": "See the class type's name, level, photo and description at a glance.",
+            "shows": {
+              "entity": "ClassType",
+              "fields": [
+                "photo",
+                "name",
+                "level",
+                "description"
+              ],
+              "filter": "this class type"
+            },
+            "links": [
+              "owner-class-types"
+            ]
+          },
+          {
+            "id": "upcoming-sessions",
+            "title": "Upcoming sessions",
+            "intent": "Check the scheduled classes of this type and open one.",
+            "shows": {
+              "entity": "Session",
+              "fields": [
+                "reference",
+                "startsAt",
+                "trainer.name",
+                "room",
+                "capacity",
+                "bookedCount"
+              ],
+              "filter": "upcoming sessions of this class type, by start time"
+            },
+            "links": [
+              "owner-session",
+              "owner-session-new"
+            ]
+          },
+          {
+            "id": "interval-stopwatch",
+            "title": "Interval round timer",
+            "intent": "Time an interval round for this class type with a stopwatch.",
+            "uses": [
+              "timer"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-trainers",
+      "surface": "owner",
+      "path": "/owner/trainers",
+      "title": "Trainers",
+      "kind": "list",
+      "entity": "Trainer",
+      "about": "Trainers who lead classes, with last class taken.",
+      "lead": "Everyone who leads a class",
+      "empty": "No trainers yet. Add one, then invite them."
+    },
+    {
+      "id": "owner-trainer-new",
+      "surface": "owner",
+      "path": "/owner/trainers/new",
+      "title": "New trainer",
+      "kind": "form",
+      "entity": "Trainer",
+      "about": "Name, email, bio and photo.",
+      "lead": "Add a trainer"
+    },
+    {
+      "id": "owner-trainer",
+      "surface": "owner",
+      "path": "/owner/trainers/[id]",
+      "title": "Trainer",
+      "kind": "record",
+      "entity": "Trainer",
+      "about": "One trainer with bio and upcoming classes.",
+      "lead": "Bio and classes led"
+    },
+    {
+      "id": "owner-members",
+      "surface": "owner",
+      "path": "/owner/members",
+      "title": "Members",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Everyone who has joined, with date joined and classes attended; search by name or email.",
+      "lead": "Everyone who has joined the gym",
+      "empty": "No members have joined yet."
+    },
+    {
+      "id": "owner-member",
+      "surface": "owner",
+      "path": "/owner/members/[id]",
+      "title": "Member",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member with contact details, classes attended and their bookings.",
+      "lead": "Details and booking history"
+    },
+    {
+      "id": "owner-people",
+      "surface": "owner",
+      "path": "/owner/people",
+      "title": "Accounts",
+      "kind": "content",
+      "about": "People page with userAdmin: accounts and invitations, including inviting trainers.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The owner searches everyone with an account (owner, trainers, members), reviews their role and status, and manages them.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-trainer",
+            "title": "Invite a trainer",
+            "intent": "The owner invites a new trainer by email so they can sign in and lead classes.",
+            "links": [
+              "owner-trainers"
+            ],
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "pending-invitations",
+            "title": "Pending invitations",
+            "intent": "The owner sees invitations not yet accepted and can resend or revoke them.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-settings",
+      "surface": "owner",
+      "path": "/owner/settings",
+      "title": "Your details",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "The owner changes their name, email and password, sets up two-step sign-in, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "The owner reviews signed-in devices and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/member",
+      "home": "member-timetable",
+      "menu": "member"
+    },
+    "trainer": {
+      "layout": "console",
+      "access": "TRAINER",
+      "basePath": "/trainer",
+      "home": "trainer-today",
+      "menu": "trainer"
+    },
+    "owner": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/owner",
+      "home": "owner-attendance",
+      "menu": "owner"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Dumbbell"
+        },
+        {
+          "label": "Join the gym",
+          "page": "join",
+          "icon": "Ticket"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "member-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "member-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "TRAINER": [
+          {
+            "label": "Your details",
+            "page": "trainer-profile",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "trainer-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "owner-settings",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Accounts and invites",
+            "page": "owner-people",
+            "icon": "UsersRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Floorplan"
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Timetable",
+            "page": "member-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My bookings",
+            "page": "member-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      }
+    ],
+    "trainer": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My classes",
+            "page": "trainer-today",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Timetable",
+            "page": "trainer-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings",
+            "page": "trainer-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      }
+    ],
+    "owner": [
+      {
+        "label": "Gym",
+        "items": [
+          {
+            "label": "Attendance",
+            "page": "owner-attendance",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Timetable",
+            "page": "owner-timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Class sessions",
+            "page": "owner-sessions",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Bookings",
+            "page": "owner-bookings",
+            "icon": "Ticket",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "WAITING"
+              ]
+            }
+          },
+          {
+            "label": "Members",
+            "page": "owner-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Trainers",
+            "page": "owner-trainers",
+            "icon": "Medal"
+          },
+          {
+            "label": "Class types",
+            "page": "owner-class-types",
+            "icon": "Flame"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ClassType": {
+        "name": "Class type",
+        "plural": "Class types",
+        "icon": "Flame"
+      },
+      "Trainer": {
+        "name": "Trainer",
+        "plural": "Trainers",
+        "icon": "Medal"
+      },
+      "Session": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "CalendarClock"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "WAITING": {
+          "text": "On waiting list",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "BadgeCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "ClassType.level": {
+        "ALL_LEVELS": {
+          "text": "All levels"
+        },
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "owner-attendance",
+      "TRAINER": "trainer-today",
+      "MEMBER": "member-timetable"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "ClassType": {
+      "api": {
+        "list": "OWNER|TRAINER",
+        "detail": "OWNER|TRAINER",
+        "create": "OWNER|TRAINER",
+        "update": "OWNER|TRAINER",
+        "delete": "OWNER|TRAINER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "level",
+          "photo"
+        ],
+        "form": [
+          "name",
+          "description",
+          "level",
+          "photo"
+        ],
+        "search": [
+          "name"
+        ],
+        "filters": {
+          "levelFilter": {
+            "field": "level",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "sessions": [
+            "reference",
+            "startsAt",
+            "trainer",
+            "room"
+          ]
+        }
+      }
+    },
+    "Trainer": {
+      "api": {
+        "list": "OWNER|TRAINER",
+        "detail": "OWNER|TRAINER",
+        "create": "OWNER|TRAINER",
+        "update": "OWNER|TRAINER",
+        "delete": "OWNER|TRAINER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "lastSessionAt"
+        ],
+        "form": [
+          "name",
+          "email",
+          "bio",
+          "photo"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "sessions": [
+            "reference",
+            "classType",
+            "startsAt",
+            "room"
+          ]
+        }
+      }
+    },
+    "Session": {
+      "api": {
+        "list": "OWNER|TRAINER|MEMBER",
+        "detail": "OWNER|TRAINER|MEMBER",
+        "create": "OWNER|TRAINER",
+        "update": "OWNER|TRAINER",
+        "delete": "OWNER|TRAINER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "classType",
+          "trainer",
+          "startsAt",
+          "room",
+          "capacity",
+          "bookedCount"
+        ],
+        "form": [
+          "classType",
+          "trainer",
+          "startsAt",
+          "durationMinutes",
+          "room",
+          "capacity"
+        ],
+        "search": [
+          "reference",
+          "room"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "fromFilter": {
+            "field": "startsAt",
+            "op": "gte"
+          },
+          "toFilter": {
+            "field": "startsAt",
+            "op": "lte"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "member",
+            "state",
+            "checkedInAt"
+          ]
+        }
+      }
+    },
+    "MemberProfile": {
+      "api": {
+        "list": "OWNER|TRAINER|MEMBER",
+        "detail": "OWNER|TRAINER|MEMBER",
+        "create": "OWNER|TRAINER",
+        "update": "OWNER|TRAINER|MEMBER",
+        "delete": "OWNER|TRAINER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "joinedOn",
+          "classesAttended"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "user",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ],
+        "dateField": "joinedOn"
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "session",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "OWNER|TRAINER|MEMBER",
+        "detail": "OWNER|TRAINER|MEMBER",
+        "update": "MEMBER",
+        "delete": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "session",
+          "state",
+          "bookedAt"
+        ],
+        "form": [
+          "note"
+        ],
+        "search": [
+          "reference"
+        ],
+        "filters": {
+          "stateFilter": {
+            "field": "note",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "member-timetable",
+    "because": "because members open the timetable first to book a class"
+  }
+}

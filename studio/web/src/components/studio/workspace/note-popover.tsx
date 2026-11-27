@@ -6,6 +6,7 @@ import { Kbds } from '@/components/kiln/kbd';
 import { Menu, MenuItem } from '@/components/kiln/menu';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import type { NoteView, Pointing } from './use-pointing';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** The count of the words shows from here to the cap: nearer the start it is only noise. */
 const NEAR = Math.floor(NOTE_TEXT_CAP * .8);
@@ -29,7 +30,7 @@ function useGrow(open: boolean) {
     };
     const done = () => { el.style.opacity = el.style.transform = ''; };
     stop.current?.();
-    if (!sp || matchMedia('(prefers-reduced-motion: reduce)').matches || window.Kiln.byKey?.()) { sp?.set(open ? 1 : 0); done(); return; }
+    if (!sp || reducedMotion() || window.Kiln.byKey?.()) { sp?.set(open ? 1 : 0); done(); return; }
     sp.to(open ? 1 : 0, open ? { response: .34, damping: .78 } : { response: .2, damping: 1 });
     draw(sp.value);
     stop.current = M.run((dt) => {

@@ -24,6 +24,7 @@ import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { CinderApi } from '@/hooks/use-cinder';
 import { followWork, workDone, workOver } from '@/components/studio/workspace/follow-work';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 export type RunKind = 'first' | 'edit' | 'look';
 export type StepKey = 'keeps' | 'pages' | 'look' | 'relook' | 'lay' | 'edit' | 'check';
@@ -469,7 +470,7 @@ export class PlanRun {
   }
   /** Pieces made: if one was out of view while the view was held still, it is counted on the line until it is seen. */
   protected cooled(...ids: string[]) { for (const id of ids) workDone(this.id, id, id.startsWith('rec:') ? 'record' : 'page', 'planned'); }
-  protected landed() { if (this.leads && this.cinder && this.map && !matchMedia('(prefers-reduced-motion: reduce)').matches) void this.cinder.react('nod'); }
+  protected landed() { if (this.leads && this.cinder && this.map && !reducedMotion()) void this.cinder.react('nod'); }
   protected async rest(delight: boolean) {
     const c = this.cinder;
     if (!c || !this.leads) return;

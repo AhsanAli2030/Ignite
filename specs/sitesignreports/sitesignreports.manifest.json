@@ -1,0 +1,1174 @@
+{
+  "version": 2,
+  "app": {"name": "sitesignreports", "title": "SiteSign Reports", "description": "Inspectors complete site inspection checklists with photos, site managers sign them on site, and the office reviews and sends reports to clients.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5974, "apiPort": 5975}},
+  "backend": {
+    "roles": [
+      {"name": "INSPECTOR", "label": "Inspector", "staff": true, "description": "Visits sites and completes inspection checklists with photos."},
+      {"name": "SITE_MANAGER", "label": "Site manager", "staff": false, "description": "Signs the inspection on site to confirm the visit."},
+      {"name": "OFFICE", "label": "Office", "staff": true, "description": "Reviews inspections and sends reports to clients."}
+    ],
+    "entities": [
+      {
+        "model": "Site",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "address": "address", "clientName": "string", "clientEmail": "email", "siteManagerName": "string?", "siteManagerPhone": "phone?"},
+        "api": {"list": "OFFICE|INSPECTOR|SITE_MANAGER", "detail": "OFFICE|INSPECTOR|SITE_MANAGER", "create": "OFFICE", "update": "OFFICE", "delete": "OFFICE"},
+        "ui": {"list": ["name", "address", "clientName", "clientEmail", "siteManagerName"], "form": ["name", "address", "clientName", "clientEmail", "siteManagerName", "siteManagerPhone"], "search": [
+          "name",
+          "clientName"
+        ]},
+        "detail": {"include": {"inspections": ["reference", "visitDate", "inspectorName", "state"]}}
+      },
+      {
+        "model": "Inspection",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "site": {"relation": "Site", "onDelete": "Restrict", "inverse": "inspections"}, "visitDate": "date=now", "inspectorName": "string?", "summary": "text?", "signedByName": "string?", "signature": "signature?", "returnNote": "text?", "itemCount": {"count": "items"}, "awaitingSignatureAt": "datetime?", "signedAt": "datetime?", "returnedAt": "datetime?", "approvedAt": "datetime?", "reportSentAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "returnNote", "awaitingSignatureAt", "signedAt", "returnedAt", "approvedAt", "reportSentAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "INS-", "pad": 5, "start": 1},
+        "api": {"list": "INSPECTOR|OFFICE|SITE_MANAGER", "detail": "INSPECTOR|OFFICE|SITE_MANAGER", "create": "INSPECTOR|OFFICE", "update": "INSPECTOR|OFFICE|SITE_MANAGER", "delete": "INSPECTOR|OFFICE"},
+        "attachments": true,
+        "ui": {"list": ["reference", "site", "visitDate", "inspectorName", "itemCount", "state"], "form": ["site", "visitDate", "inspectorName", "summary", "signedByName", "signature"], "search": ["reference", "inspectorName"], "dateField": "visitDate", "filters": {}},
+        "detail": {"include": {
+          "items": ["title", "result", "comment"],
+          "photos": ["photo", "caption"],
+          "reports": ["reference", "sentTo", "sentAt"]
+        }}
+      },
+      {
+        "model": "ChecklistItem",
+        "label": ["title"],
+        "fields": {"inspection": {"relation": "Inspection", "onDelete": "Cascade", "inverse": "items"}, "title": "string!unique", "result": {"values": ["PASS", "FAIL", "NOT_APPLICABLE"], "default": "PASS"}, "comment": "text?"},
+        "api": {"list": "INSPECTOR|OFFICE", "detail": "INSPECTOR|OFFICE", "create": "INSPECTOR|OFFICE", "update": "INSPECTOR|OFFICE", "delete": "INSPECTOR|OFFICE"},
+        "ui": {"list": ["title", "inspection", "result", "comment"], "form": ["inspection", "title", "result", "comment"], "search": ["title"], "filters": {"resultFilter": {"field": "result", "op": "in"}}}
+      },
+      {
+        "model": "InspectionPhoto",
+        "label": ["caption"],
+        "fields": {"inspection": {"relation": "Inspection", "onDelete": "Cascade", "inverse": "photos"}, "photo": "image", "caption": "string!unique"},
+        "api": {"list": "INSPECTOR|OFFICE", "detail": "INSPECTOR|OFFICE", "create": "INSPECTOR|OFFICE", "update": "INSPECTOR|OFFICE", "delete": "INSPECTOR|OFFICE"},
+        "ui": {"list": ["photo", "caption", "inspection"], "form": ["inspection", "photo", "caption"], "search": ["caption"]}
+      },
+      {
+        "model": "Report",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "inspection": {"relation": "Inspection", "onDelete": "Restrict", "inverse": "reports"}, "sentTo": "email", "sentAt": "datetime=now", "pdf": "pdf?", "coverNote": "text?"},
+        "system": ["reference", "sentAt"],
+        "numbering": {"field": "reference", "prefix": "RPT-", "pad": 5, "start": 1},
+        "api": {"list": "OFFICE", "detail": "OFFICE", "create": "OFFICE", "update": "OFFICE", "delete": "OFFICE"},
+        "ui": {"list": ["reference", "inspection", "sentTo", "sentAt"], "form": ["inspection", "sentTo", "pdf", "coverNote"], "search": ["reference", "sentTo"]}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "OFFICE", "roles": "INSPECTOR|SITE_MANAGER|OFFICE"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OFFICE"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "nunito", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "SiteSign Reports", "tagline": "Inspected, signed on site, reported", "logoIcon": "HardHat"},
+    "design": {
+      "colors": {"background": "#0E2316", "foreground": "#EAF4EC", "primary": "#5FD08A", "primaryForeground": "#07210F", "card": "#14301F", "muted": "#1B3A28", "mutedForeground": "#A9C4B1", "accent": "#5FD08A", "border": "#2A4D38", "dark": {
+        "background": "#0A1C11",
+        "foreground": "#E6F1E8",
+        "primary": "#6BDB94",
+        "primaryForeground": "#06200E",
+        "card": "#10281A",
+        "muted": "#173523",
+        "mutedForeground": "#A3BFAC",
+        "accent": "#6BDB94",
+        "border": "#264735"
+      }},
+      "typography": {"heading": "public-sans", "body": "nunito", "headingWeight": 600, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"checkRow": "flex items-center justify-between gap-4 border-b border-border py-3", "inspectionSheet": "bg-card border border-border p-5", "siteTag": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "siteHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "tallyFigure": "text-4xl font-medium text-foreground", "fieldNote": "text-sm text-muted-foreground", "stageTab": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "stageTabOn": "bg-foreground text-background", "signOffButton": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "sendBackButton": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "resultChip": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "handoverBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "permitRule": "border-t border-border pt-8 mt-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {"title": "font-semibold text-foreground", "lead": "text-muted-foreground"}, "size": "sm"},
+        "field": {"parts": {"label": "font-semibold text-foreground"}},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border shadow-none hover:border-foreground/40",
+          "title": "font-medium text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-card text-foreground"}},
+        "emptyState": {"variant": "dashed", "parts": {"title": "font-semibold text-foreground", "text": "text-muted-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-xs text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted leading-relaxed"
+        }},
+        "tabs": {"variant": "vertical", "parts": {
+          "tab": "text-foreground data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "text-foreground font-semibold"
+        }},
+        "gallery": {"variant": "single", "parts": {"tile": "border border-border", "caption": "text-muted-foreground"}},
+        "schedule": {"variant": "agenda", "parts": {"day": "text-foreground font-semibold", "event": "border-b border-border"}},
+        "map": {"variant": "inset", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "border-b border-border hover:bg-muted"
+        }},
+        "chart": {"variant": "bare", "parts": {"title": "text-muted-foreground text-sm", "plot": "text-primary"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold text-foreground"}},
+        "navLinks": {"variant": "pill", "parts": {
+          "link": "text-foreground data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+        }},
+        "accountMenu": {"variant": "face", "parts": {"face": "bg-primary text-primary-foreground font-semibold"}, "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"parts": {"link": "text-foreground font-medium"}},
+        "board": {"variant": "list", "parts": {
+          "column": "border border-border bg-card",
+          "card": "border-b border-border bg-transparent"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "group": "text-foreground font-semibold"}},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "border border-border text-foreground",
+          "file": "border-b border-border"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border hover:bg-muted",
+          "groupLabel": "text-muted-foreground font-semibold"
+        }},
+        "headerBar": {"parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"parts": {"panel": "bg-card text-foreground border-r border-border"}},
+        "signaturePad": {"variant": "line", "parts": {"frame": "border border-border bg-card", "baseline": "border-primary"}},
+        "pdfViewer": {"variant": "frame", "parts": {
+          "toolbar": "bg-card border-b border-border text-foreground",
+          "stage": "bg-muted"
+        }},
+        "tabBar": {"variant": "side", "parts": {
+          "tab": "text-muted-foreground data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "label": "font-medium"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 md:px-8 py-6", "narrow": "max-w-3xl mx-auto px-4 md:px-6 py-6"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {
+      "INSPECTOR": "my-inspections",
+      "SITE_MANAGER": "sign-queue",
+      "OFFICE": "review-board"
+    }},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "max-w-3xl mx-auto px-4 md:px-6 py-16",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 md:px-8 py-3 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "inline", "tagline": true},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-3xl mx-auto px-4 md:px-6 mt-16 pb-10", "children": [
+            {"el": "div", "class": "@permitRule grid gap-3 md:grid-cols-[1fr_auto] md:items-end", "children": [
+              {"el": "div", "children": [
+                {"el": "div", "class": "border-b border-foreground w-48 h-6"},
+                {"el": "p", "class": "@fieldNote mt-2", "text": "Signed on site, checked in the office. Accounts are set up by the office."}
+              ]},
+              {"el": "brand", "variant": "name"}
+            ]}
+          ]}
+        ]
+      }},
+      "inspect": {"layout": "account", "access": "INSPECTOR", "basePath": "/inspect", "home": "my-inspections", "menu": "inspect", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-3xl mx-auto px-4 md:px-6 py-6",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-4 md:px-6 py-3 grid gap-3 border-b-4 border-border", "children": [
+              {"el": "div", "class": "grid grid-cols-[1fr_auto_1fr] items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "brand", "variant": "name", "label": "Inspector"},
+                {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                  {"el": "bell"},
+                  {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "links"}
+                ]}
+              ]},
+              {"el": "navLinks", "variant": "pill", "menu": "inspect", "phone": "scroll", "label": "Inspector pages", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "max-w-3xl mx-auto px-4 md:px-6 py-3 text-center text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "stacked", "note": "Every visit ends on a signed line"}
+          ]}
+        ]
+      }},
+      "sign": {"layout": "account", "access": "SITE_MANAGER", "basePath": "/sign", "home": "sign-queue", "menu": "sign", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-xl mx-auto px-4 py-6",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-xl mx-auto px-4 pt-3 flex items-center justify-between gap-3 text-sm text-muted-foreground", "children": [
+              {"el": "span", "text": "Site manager sign-off"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-xl mx-auto px-4 py-6 flex flex-col items-center gap-5 border-b border-border", "children": [
+              {"el": "brand", "variant": "name", "class": "text-title"},
+              {"el": "navLinks", "menu": "sign", "variant": "pill", "phone": "show", "label": "Signing pages", "class": "flex flex-wrap justify-center gap-2"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-xl mx-auto px-4 py-4 flex items-center justify-center gap-4 text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Signed on site, checked by the office."},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "office": {"layout": "console", "access": "OFFICE", "basePath": "/office", "home": "review-board", "menu": "office", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-2 md:px-8", "children": [
+              {"el": "brand", "variant": "inline", "label": "Office", "home": "review-board"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "side", "menu": "office", "max": 6, "label": "Office sections"}
+        ],
+        "footer": []
+      }}
+    },
+    "navbar": {"notifications": {"roles": "INSPECTOR|SITE_MANAGER|OFFICE", "page": "office-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"INSPECTOR": [], "SITE_MANAGER": [], "OFFICE": []}
+    }},
+    "footer": {"note": "© SiteSign Reports"},
+    "menus": {
+      "inspect": [
+        {"label": "Visits", "items": [
+          {"label": "My inspections", "page": "my-inspections", "icon": "ClipboardCheck"},
+          {"label": "Sites", "page": "inspector-sites", "icon": "Building2"},
+          {"label": "Checks", "page": "inspector-checklist-items", "icon": "ListChecks"},
+          {"label": "Photos", "page": "inspector-photos", "icon": "Camera"},
+          {"label": "Inbox", "page": "inspector-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "You", "page": "inspector-profile", "icon": "HardHat"}
+        ]}
+      ],
+      "sign": [
+        {"label": "Signing", "items": [
+          {"label": "To sign", "page": "sign-queue", "icon": "PenLine", "badge": {"entity": "Inspection", "states": ["AWAITING_SIGNATURE"]}},
+          {"label": "Sites", "page": "sign-sites", "icon": "Building2"},
+          {"label": "Inbox", "page": "sign-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "You", "page": "sign-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "office": [
+        {"label": "Review", "items": [
+          {"label": "Review board", "page": "review-board", "icon": "Columns3", "badge": {"entity": "Inspection", "states": ["SIGNED"]}},
+          {"label": "All inspections", "page": "office-inspections", "icon": "ClipboardList"},
+          {"label": "Sent reports", "page": "office-reports", "icon": "Send"},
+          {"label": "Insights", "page": "office-insights", "icon": "ChartColumn"}
+        ]},
+        {"label": "Records", "items": [
+          {"label": "Sites", "page": "office-sites", "icon": "Building2"},
+          {"label": "Checks", "page": "office-checklist-items", "icon": "ListChecks"},
+          {"label": "Photos", "page": "office-photos", "icon": "Images"},
+          {"label": "People", "page": "office-people", "icon": "Users"},
+          {"label": "Inbox", "page": "office-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "You", "page": "office-profile", "icon": "BadgeCheck"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Site": {"name": "Site", "plural": "Sites", "icon": "Building2"}, "Inspection": {"name": "Inspection", "plural": "Inspections", "icon": "ClipboardCheck"}, "ChecklistItem": {"name": "Check", "plural": "Checks", "icon": "ListChecks"}, "InspectionPhoto": {"name": "Photo", "plural": "Photos", "icon": "Camera"}, "Report": {"name": "Report", "plural": "Reports", "icon": "FileText"}},
+      "states": {"inspectionFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "icon": "Pencil"},
+        "AWAITING_SIGNATURE": {"text": "Awaiting signature", "tone": "warning", "icon": "PenLine"},
+        "SIGNED": {"text": "Signed", "tone": "info", "icon": "BadgeCheck"},
+        "RETURNED": {"text": "Returned", "tone": "danger", "icon": "Undo2"},
+        "APPROVED": {"text": "Approved", "tone": "success", "icon": "CircleCheck"},
+        "REPORT_SENT": {"text": "Report sent", "tone": "success", "icon": "Send"}
+      }},
+      "enums": {"ChecklistItem.result": {
+        "PASS": {"text": "Pass", "icon": "Check"},
+        "FAIL": {"text": "Fail", "icon": "X"},
+        "NOT_APPLICABLE": {"text": "Not applicable", "icon": "Minus"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen grid md:grid-cols-[1fr_1fr] bg-background", "children": [
+          {"el": "section", "class": "hidden md:grid grid-cols-3 auto-rows-[120px] gap-3 bg-muted p-10 content-center", "label": "Site inspection marks", "children": [
+            {"el": "div", "class": "col-span-2 row-span-2 bg-card border border-border p-5 flex flex-col justify-between", "children": [
+              {"el": "drawing", "viewBox": "0 0 96 96", "label": "A ticked box", "height": 64, "shapes": [
+                {"kind": "rect", "x": 8, "y": 8, "width": 80, "height": 80, "rx": 8, "fill": "none", "stroke": "mark", "strokeWidth": 4},
+                {"kind": "path", "d": "M28 50 L43 64 L70 32", "fill": "none", "stroke": "mark", "strokeWidth": 7, "round": true}
+              ]},
+              {"el": "p", "class": "@fieldNote", "text": "Scaffold ties secure. Edge protection in place. Signed on site."}
+            ]},
+            {"el": "div", "class": "bg-card border border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "HardHat", "class": "size-10 text-foreground"}]},
+            {"el": "div", "class": "bg-foreground text-background flex items-center justify-center", "children": [{"el": "icon", "icon": "Camera", "class": "size-10"}]},
+            {"el": "div", "class": "bg-card border border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "Building2", "class": "size-10 text-foreground"}]},
+            {"el": "div", "class": "bg-card border border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "ListChecks", "class": "size-10 text-foreground"}]},
+            {"el": "div", "class": "col-span-2 bg-card border border-border p-5 flex flex-col justify-end gap-2", "children": [
+              {"el": "icon", "icon": "PenLine", "class": "size-8 text-foreground"},
+              {"el": "drawing", "viewBox": "0 0 240 24", "label": "A signed line", "height": 24, "shapes": [
+                {"kind": "path", "d": "M4 16 C30 0 40 24 64 10 S100 4 120 14 L236 14", "fill": "none", "stroke": "mark", "strokeWidth": 2.5, "round": true}
+              ]}
+            ]},
+            {"el": "div", "class": "bg-card border border-border flex items-center justify-center", "children": [{"el": "icon", "icon": "Send", "class": "size-10 text-foreground"}]}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center px-6 py-12", "children": [
+            {"el": "div", "class": "w-full max-w-sm grid gap-6", "children": [
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "h1", "class": "text-2xl font-semibold text-foreground mt-6", "text": "Sign in to SiteSign Reports"},
+                {"el": "p", "class": "@fieldNote", "text": "Use the email and password the office gave you. Inspectors, site managers and office staff each land on their own queue."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@signOffButton w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "@permitRule @fieldNote", "text": "There is no sign-up. If you can't get in, ask the office to send you an invitation or reset your password."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-inspections", "surface": "inspect", "path": "/inspect", "title": "My inspections", "roles": "INSPECTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My inspections", "lead": "Your visits, from sent back to signed off.", "actions": [{"label": "Start an inspection", "to": "inspection-new", "icon": "Plus"}]},
+        {"el": "figures", "items": [
+          {"label": "Sent back", "entity": "Inspection", "state": ["RETURNED"]},
+          {"label": "Drafts", "entity": "Inspection", "state": ["DRAFT"]},
+          {"label": "With the site manager", "entity": "Inspection", "state": ["AWAITING_SIGNATURE"]},
+          {"label": "Signed, with the office", "entity": "Inspection", "state": ["SIGNED", "APPROVED"]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_320px] mt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "tabs", "param": "stage", "variant": "underline", "tabs": [
+              {"id": "complete", "label": "To complete", "count": {"entity": "Inspection", "filter": {"state": ["RETURNED", "DRAFT"]}}, "children": [
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Inspection", "filter": {"state": ["DRAFT"]}, "sort": "visitDate:desc", "limit": 50},
+                  "as": "r",
+                  "search": true,
+                  "caption": "Drafts",
+                  "columns": [
+                    {"label": "Reference", "value": "{$r.reference}", "sort": "reference"},
+                    {"label": "Site", "value": "{$r.site.name}"},
+                    {"label": "Visit", "value": "{date:$r.visitDate}", "hide": "sm"},
+                    {"label": "Stage", "status": "$r.state", "align": "end"}
+                  ],
+                  "to": {"page": "inspector-inspection", "params": {"id": "$r.id"}},
+                  "empty": "No drafts. Start an inspection when you reach a site."
+                }
+              ]},
+              {"id": "waiting", "label": "With the site manager", "count": {"entity": "Inspection", "filter": {"state": ["AWAITING_SIGNATURE"]}}, "children": [
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Inspection", "filter": {"state": ["AWAITING_SIGNATURE"]}, "sort": "visitDate:desc", "limit": 50},
+                  "as": "r",
+                  "search": true,
+                  "columns": [
+                    {"label": "Reference", "value": "{$r.reference}"},
+                    {"label": "Site", "value": "{$r.site.name}"},
+                    {"label": "Asked to sign", "value": "{date:$r.awaitingSignatureAt}", "hide": "sm"},
+                    {"label": "Stage", "status": "$r.state", "align": "end"}
+                  ],
+                  "to": {"page": "inspector-inspection", "params": {"id": "$r.id"}},
+                  "empty": "Nothing is waiting for a signature."
+                }
+              ]},
+              {"id": "done", "label": "Signed and reported", "children": [
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Inspection", "filter": {"state": ["SIGNED", "APPROVED", "REPORT_SENT"]}, "sort": "visitDate:desc", "limit": 50},
+                  "as": "r",
+                  "search": true,
+                  "columns": [
+                    {"label": "Reference", "value": "{$r.reference}"},
+                    {"label": "Site", "value": "{$r.site.name}"},
+                    {"label": "Visit", "value": "{date:$r.visitDate}", "hide": "sm"},
+                    {"label": "Stage", "status": "$r.state", "align": "end"}
+                  ],
+                  "to": {"page": "inspector-inspection", "params": {"id": "$r.id"}},
+                  "empty": "Nothing signed off yet."
+                }
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@permitRule lg:border-t-0 lg:mt-0 lg:pt-0", "children": [
+            {"el": "h2", "class": "text-base font-medium", "text": "Fix these first"},
+            {"el": "p", "class": "@fieldNote mb-3", "text": "The office sent these back with a note."},
+            {
+              "el": "each",
+              "source": {"entity": "Inspection", "filter": {"state": ["RETURNED"]}, "sort": "visitDate:desc", "limit": 8},
+              "as": "q",
+              "children": [
+                {"el": "a", "class": "@checkRow", "to": {"page": "inspector-inspection", "params": {"id": "$q.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$q.reference}"},
+                    {"el": "span", "class": "@fieldNote block", "text": "{$q.site.name} · returned {date:$q.returnedAt}"}
+                  ]},
+                  {"el": "icon", "icon": "ChevronRight"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "ClipboardCheck", "title": "Nothing to complete", "text": "Nothing sent back. Start a new inspection on arrival.", "action": {"label": "Start an inspection", "to": "inspection-new"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "inspection-new", "surface": "inspect", "path": "/inspect/inspections/new", "title": "Start an inspection", "roles": "INSPECTOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Start an inspection", "lead": "It begins as a draft. Nobody is told until you ask the site manager to sign.", "back": {"to": "my-inspections", "label": "My inspections"}},
+        {"el": "band", "tone": "surface", "pad": "md", "label": "New inspection", "children": [
+          {"el": "div", "class": "@inspectionSheet rounded-lg", "children": [
+            {"el": "form", "create": "Inspection", "fields": ["site", "visitDate", "inspectorName", "summary"], "submit": "Create inspection", "onDone": {
+              "to": {"page": "inspector-inspection", "params": {"id": "$result.id"}},
+              "toast": "Inspection created as a draft"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "inspector-inspection", "surface": "inspect", "path": "/inspect/inspections/[id]", "title": "Inspection {$page.i.reference}", "roles": "INSPECTOR", "layout": "wide", "load": {"i": {"entity": "Inspection", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-inspections", "label": "My inspections"}, "title": "{$page.i.reference} · {$page.i.site.name}", "lead": "Visit on {date:$page.i.visitDate} by {$page.i.inspectorName}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "when": {"$page.i.state": "RETURNED"}, "class": "@inspectionSheet space-y-2", "children": [
+              {"el": "h2", "class": "font-medium text-foreground", "text": "Sent back by the office"},
+              {"el": "p", "class": "@fieldNote", "text": "Returned {date:$page.i.returnedAt}"},
+              {"el": "p", "text": "{$page.i.returnNote}"}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                {"el": "h2", "class": "font-medium text-foreground", "text": "Checklist"},
+                {"el": "a", "to": "inspector-checklist-item-new", "class": "text-sm underline", "text": "Add a check"}
+              ]},
+              {"el": "steps", "variant": "checklist", "id": "inspection-checks", "title": "Before asking for a signature", "items": [
+                {"label": "At least one check recorded", "done": "$page.i.itemCount", "to": "inspector-checklist-item-new", "hint": "{plural:$page.i.itemCount|# check so far|# checks so far}"}
+              ]},
+              {
+                "el": "each",
+                "source": "$page.i.items",
+                "as": "c",
+                "tag": "div",
+                "empty": [
+                  {"el": "emptyState", "icon": "ListChecks", "title": "No checks yet", "text": "Add the first point you checked on this visit.", "action": {"label": "Add a check", "to": "inspector-checklist-item-new"}}
+                ],
+                "children": [
+                  {"el": "div", "class": "@checkRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium text-foreground", "text": "{$c.title}"},
+                      {"el": "p", "class": "@fieldNote", "text": "{$c.comment}"}
+                    ]},
+                    {"el": "span", "class": "@resultChip", "text": "{$c.result}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                {"el": "h2", "class": "font-medium text-foreground", "text": "Photos"},
+                {"el": "a", "to": "inspector-photo-new", "class": "text-sm underline", "text": "Add a photo"}
+              ]},
+              {"el": "gallery", "variant": "single", "photos": "$page.i.photos", "src": "photo", "caption": "caption", "alt": "Photo from {$page.i.reference}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@fieldNote", "text": "Stage"},
+              {"el": "status", "value": "$page.i.state"},
+              {"el": "button", "class": "@signOffButton w-full", "action": {"transition": "inspectionFlow.requestSignature", "record": "$page.i"}, "text": "Ask site manager to sign", "pendingText": "Sending…"},
+              {"el": "button", "class": "@signOffButton w-full", "action": {"transition": "inspectionFlow.resubmit", "record": "$page.i"}, "text": "Fix and resubmit for signature", "pendingText": "Sending…"},
+              {"el": "p", "class": "@fieldNote", "text": "The site manager is told when you ask."}
+            ]},
+            {"el": "facts", "items": [
+              {"label": "Site", "value": "{$page.i.site.name}"},
+              {"label": "Visit date", "value": "{date:$page.i.visitDate}"},
+              {"label": "Inspector", "value": "{$page.i.inspectorName}"},
+              {"label": "Checks", "value": "{$page.i.itemCount}"},
+              {"label": "Summary", "value": "{$page.i.summary}"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-2 text-sm", "children": [
+              {"el": "a", "class": "underline", "to": {"page": "inspection-edit", "params": {"id": "$page.i.id"}}, "text": "Edit inspection"},
+              {"el": "a", "class": "underline", "to": {"page": "inspector-site", "params": {"id": "$page.i.site"}}, "text": "Open the site"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "inspection-edit", "surface": "inspect", "path": "/inspect/inspections/[id]/edit", "title": "Edit inspection", "roles": "INSPECTOR", "layout": "narrow", "load": {"inspection": {"entity": "Inspection", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "title": "Edit {$page.inspection.reference}", "lead": "Change the site, date, inspector or summary.", "back": {
+          "to": {"page": "inspector-inspection", "params": {"id": "$page.inspection.id"}},
+          "label": "Back to the inspection"
+        }},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@inspectionSheet rounded-lg grid gap-4", "children": [
+            {"el": "form", "edit": "$page.inspection", "fields": ["site", "visitDate", "inspectorName", "summary"], "submit": "Save changes", "onDone": {
+              "to": {"page": "inspector-inspection", "params": {"id": "$result.id"}},
+              "toast": "Inspection updated"
+            }},
+            {"el": "p", "class": "@fieldNote", "text": "Saving changes tells no one. The site manager is only told when you ask for a signature."},
+            {"el": "a", "to": "my-inspections", "class": "@fieldNote underline", "text": "Cancel and go to my inspections"}
+          ]}
+        ]}
+      ]},
+      {"id": "inspector-checklist-item-new", "surface": "inspect", "path": "/inspect/checklist/new", "title": "Add a check", "roles": "INSPECTOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Add a check", "lead": "Record one point you checked on site.", "back": {"to": "inspector-checklist-items", "label": "All checks"}},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@inspectionSheet rounded-lg grid gap-4", "children": [
+            {"el": "form", "create": "ChecklistItem", "fields": ["inspection", "title", "result", "comment"], "submit": "Add check", "onDone": {"to": "inspector-checklist-items", "toast": "Check added"}},
+            {"el": "p", "class": "@fieldNote", "text": "No one is notified yet. Add at least one check before asking for a signature."},
+            {"el": "a", "to": "my-inspections", "class": "@fieldNote underline", "text": "Back to my inspections"}
+          ]}
+        ]}
+      ]},
+      {"id": "inspector-checklist-items", "surface": "inspect", "path": "/inspect/checklist", "title": "Checklist items", "roles": "INSPECTOR", "layout": "wide", "query": {"q": "string", "resultFilter": {"of": "ChecklistItem.result", "multiple": true}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Visits", "lead": "Every checked point, across your inspections.", "actions": [{"label": "Add a check", "to": "inspector-checklist-item-new", "icon": "Plus"}]},
+        {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 py-3", "children": [
+          {"el": "filters", "page": "inspector-checklist-items", "variant": "bar", "sections": [
+            {"kind": "choice", "title": "Result", "param": "resultFilter", "of": "ChecklistItem.result", "multiple": true}
+          ]},
+          {"el": "form", "action": {"query": "inspector-checklist-items"}, "class": "flex items-center gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by title"},
+            {"el": "button", "action": "submit", "text": "Search"}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "ChecklistItem", "sort": "createdAt:desc", "limit": 100, "query": {"q": "$query.q", "resultFilter": "$query.resultFilter"}},
+          "as": "c",
+          "children": [
+            {"el": "a", "class": "@checkRow", "to": {"page": "inspector-inspection", "params": {"id": "$c.inspection.id"}}, "children": [
+              {"el": "span", "class": "flex flex-col", "children": [
+                {"el": "strong", "text": "{$c.title}"},
+                {"el": "span", "class": "@fieldNote", "text": "{$c.inspection.reference} · {$c.comment}"}
+              ]},
+              {"el": "span", "class": "@resultChip", "text": "{$c.result}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "ListChecks", "title": "No checked points yet", "text": "Nothing matches. Add a check to one of your inspections.", "action": {"label": "Add a check", "to": "inspector-checklist-item-new"}}
+          ]
+        }
+      ]},
+      {"id": "inspector-photo-new", "surface": "inspect", "path": "/inspect/photos/new", "title": "Add a photo", "roles": "INSPECTOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Photos", "lead": "Attach a photo to an inspection.", "back": {"to": "inspector-photos", "label": "All photos"}},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@inspectionSheet rounded-lg", "children": [
+            {"el": "form", "create": "InspectionPhoto", "fields": ["inspection", "photo", "caption"], "submit": "Save photo", "onDone": {"to": "inspector-photos", "toast": "Photo added"}},
+            {"el": "p", "class": "@fieldNote mt-4", "text": "The photo goes onto the inspection you pick."}
+          ]}
+        ]}
+      ]},
+      {"id": "inspector-photos", "surface": "inspect", "path": "/inspect/photos", "title": "Photos", "roles": "INSPECTOR", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Visits", "title": "Photos", "lead": "Everything captured on site, newest first.", "actions": [{"label": "Add a photo", "to": "inspector-photo-new", "icon": "Camera"}]},
+        {"el": "form", "action": {"query": "inspector-photos"}, "class": "py-4", "children": [
+          {"el": "searchBar", "page": "inspector-photos", "variant": "compact", "where": {"param": "q", "label": "Caption", "placeholder": "Search photos by caption"}, "button": "Search"}
+        ]},
+        {
+          "el": "each",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "InspectionPhoto", "query": {"q": "$query.q"}, "sort": "createdAt:desc", "limit": 60},
+          "as": "p",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "Camera", "title": "No photos yet", "text": "Nothing matches that caption, or no photos have been taken. Upload the first one from your visit.", "action": {"label": "Add a photo", "to": "inspector-photo-new"}}
+          ],
+          "children": [
+            {"el": "figure", "class": "@checkRow flex-col items-stretch", "children": [
+              {"el": "gallery", "variant": "single", "cover": "$p.photo.url", "alt": "{$p.caption}"},
+              {"el": "figcaption", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "strong", "text": "{$p.caption}"},
+                {"el": "a", "class": "@fieldNote underline", "to": {"page": "inspector-inspection", "params": {"id": "$p.inspection.id"}}, "text": "{$p.inspection.reference}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "inspector-sites", "surface": "inspect", "path": "/inspect/sites", "title": "Sites", "roles": "INSPECTOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Visits", "title": "Sites", "lead": "Client and site manager contacts, before you go."},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "source": {"entity": "Site", "sort": "name:asc", "limit": 100},
+          "as": "s",
+          "search": true,
+          "caption": "Sites",
+          "empty": "No sites have been added yet. The office adds them.",
+          "columns": [
+            {"label": "Site", "value": "{$s.name}", "sort": "name"},
+            {"label": "Address", "value": "{$s.address.line1}", "hide": "md"},
+            {"label": "Client", "value": "{$s.clientName} · {$s.clientEmail}", "hide": "sm"},
+            {"label": "Site manager", "value": "{$s.siteManagerName} · {$s.siteManagerPhone}"}
+          ],
+          "to": {"page": "inspector-site", "params": {"id": "$s.id"}}
+        }
+      ]},
+      {"id": "inspector-site", "surface": "inspect", "path": "/inspect/sites/[id]", "title": "{$page.site.name}", "roles": "INSPECTOR", "layout": "wide", "load": {"site": {"entity": "Site", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "inspector-sites", "label": "All sites"}, "title": "{$page.site.name}", "lead": "{$page.site.clientName}"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[minmax(0,1fr)_320px]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Inspections at this site"},
+            {"el": "p", "class": "@fieldNote mb-3", "text": "Newest visit first. Open one to continue its checklist."},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Inspection", "filter": {"where": {"site": "$page.site"}}, "sort": "visitDate:desc", "limit": 50},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Visit", "value": "{date:$r.visitDate}"},
+                {"label": "Inspector", "value": "{$r.inspectorName}", "hide": "sm"},
+                {"label": "Summary", "value": "{$r.summary}", "hide": "md"},
+                {"label": "Stage", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "inspector-inspection", "params": {"id": "$r.id"}},
+              "empty": "No inspections at this site yet. Start the first one."
+            }
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@inspectionSheet space-y-4", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Site details"},
+              {"el": "p", "class": "@fieldNote", "text": "Address, client and site manager contact before you visit."},
+              {"el": "keyValue", "value": "$page.site", "keys": "words", "variant": "table"},
+              {"el": "use", "view": "signedLine"}
+            ]},
+            {"el": "a", "to": "inspection-new", "class": "@signOffButton block text-center", "children": [{"el": "icon", "icon": "ClipboardCheck"}, " Start an inspection"]}
+          ]}
+        ]}
+      ]},
+      {"id": "inspector-inbox", "surface": "inspect", "path": "/inspect/inbox", "title": "Inbox", "roles": "INSPECTOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "inspector-profile", "surface": "inspect", "path": "/inspect/profile", "title": "Your details", "roles": "INSPECTOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, password and the devices you are signed in on."},
+        {"el": "section", "class": "@inspectionSheet mt-4", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Your account"},
+          {"el": "p", "class": "@fieldNote mb-4", "text": "Change your name and password."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "use", "view": "signedLine"},
+        {"el": "section", "class": "@permitRule", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Signed-in devices"},
+          {"el": "p", "class": "@fieldNote mb-4", "text": "Review devices signed in and sign out any you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "sign-queue", "surface": "sign", "path": "/sign", "title": "To sign", "roles": "SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-6 md:grid-cols-[96px_1fr] items-start", "children": [
+            {"el": "use", "view": "tickBox"},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "@siteHeadline", "text": "Sign here"},
+              {"el": "p", "class": "@fieldNote mt-3 max-w-xl", "text": "Each line is a visit an inspector has finished. Open it, read the checks and photos, then sign with your finger. The office hears as soon as you do."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-4xl py-8", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col",
+            "source": {"entity": "Inspection", "filter": {"state": ["AWAITING_SIGNATURE"]}, "sort": "awaitingSignatureAt:asc", "limit": 50},
+            "as": "i",
+            "live": 30,
+            "empty": [
+              {"el": "div", "class": "@handoverBand", "children": [
+                {"el": "icon", "icon": "CircleCheck", "class": "size-12"},
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-title font-medium", "text": "Nothing to sign"},
+                  {"el": "p", "class": "@fieldNote mt-1", "text": "You're all caught up. New inspections show here as soon as an inspector asks for your signature."},
+                  {"el": "a", "class": "mt-4 inline-block underline", "to": "sign-sites", "text": "Look through your sites"}
+                ]}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "class": "@checkRow", "to": {"page": "sign-inspection", "params": {"id": "$i.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "class": "block text-lg font-medium", "text": "{$i.site.name}"},
+                  {"el": "span", "class": "@fieldNote", "text": "{$i.reference} · visited {date:$i.visitDate} by {$i.inspectorName} · asked {relative:$i.awaitingSignatureAt}"}
+                ]},
+                {"el": "span", "class": "@resultChip", "text": "Review and sign"}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "@permitRule", "children": [{"el": "use", "view": "signedLine"}]}
+        ]}
+      ]},
+      {
+        "id": "sign-inspection",
+        "surface": "sign",
+        "path": "/sign/inspections/[id]",
+        "title": "Inspection to sign",
+        "roles": "SITE_MANAGER",
+        "layout": "wide",
+        "load": {"i": {"entity": "Inspection", "by": {"id": "$param.id"}}, "s": {"entity": "Site", "by": {"id": "$page.i.site.id"}}},
+        "view": [
+          {"el": "pageHeader", "back": {"to": "sign-queue", "label": "To sign"}, "title": "{$page.i.reference}", "lead": "Check the visit below, then sign to confirm it."},
+          {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_320px] items-start", "children": [
+            {"el": "div", "class": "space-y-12", "children": [
+              {"el": "section", "children": [
+                {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Checklist results"},
+                {
+                  "el": "each",
+                  "source": "$page.i.items",
+                  "as": "c",
+                  "tag": "div",
+                  "empty": [
+                    {"el": "div", "children": [
+                      {"el": "use", "view": "tickBox"},
+                      {"el": "p", "class": "@fieldNote", "text": "No checks were recorded on this visit."}
+                    ]}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@checkRow", "children": [
+                      {"el": "div", "children": [
+                        {"el": "p", "class": "font-medium text-foreground", "text": "{$c.title}"},
+                        {"el": "p", "class": "@fieldNote", "text": "{$c.comment}", "when": {"$c.comment": {"isNull": false}}}
+                      ]},
+                      {"el": "span", "class": "@resultChip", "text": "{$c.result}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "section", "children": [
+                {"el": "h2", "class": "text-lg font-medium text-foreground mb-3", "text": "Site photos"},
+                {"el": "gallery", "photos": "$page.i.photos", "src": "photo", "caption": "caption", "alt": "Photo from {$page.i.reference}", "variant": "single"}
+              ]},
+              {"el": "section", "class": "@permitRule", "children": [
+                {"el": "h2", "class": "text-lg font-medium text-foreground mb-1", "text": "Sign on site"},
+                {"el": "p", "class": "@fieldNote mb-4", "text": "Type your name, then draw your signature with a finger."},
+                {"el": "facts", "items": [
+                  {"label": "Signed by", "value": "{$page.i.signedByName}", "edit": "Inspection.signedByName", "row": "$page.i"}
+                ]},
+                {"el": "signaturePad", "record": "$page.i", "field": "signature", "label": "Your signature", "save": "button"},
+                {"el": "use", "view": "signedLine"},
+                {"el": "div", "class": "mt-6", "when": {"$page.i.state": "AWAITING_SIGNATURE"}, "children": [
+                  {"el": "button", "class": "@signOffButton", "action": {"transition": "inspectionFlow.sign", "record": "$page.i"}, "text": "Sign", "pendingText": "Signing…", "onDone": {"to": "sign-queue", "toast": "Signed. The office is told."}}
+                ]}
+              ]}
+            ]},
+            {"el": "aside", "class": "space-y-8", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@fieldNote", "text": "Stage"},
+                {"el": "status", "value": "$page.i.state"}
+              ]},
+              {"el": "steps", "variant": "checklist", "id": "before-signing", "title": "Before you sign", "items": [
+                {"label": "Name typed", "done": "$page.i.signedByName", "hint": "Under Sign on site"},
+                {"label": "Signature drawn", "done": "$page.i.signature", "hint": "Use a finger on the line"}
+              ]},
+              {"el": "facts", "variant": "list", "items": [
+                {"label": "Site", "value": "{$page.i.site.name}", "icon": "Building2"},
+                {"label": "Visit date", "value": "{date:$page.i.visitDate}", "icon": "CalendarDays"},
+                {"label": "Inspector", "value": "{$page.i.inspectorName}", "icon": "HardHat"},
+                {"label": "Asked to sign", "value": "{datetime:$page.i.awaitingSignatureAt}", "icon": "PenLine"}
+              ]},
+              {"el": "facts", "variant": "list", "record": "$page.s", "fields": ["address"]},
+              {"el": "p", "class": "@fieldNote", "text": "{$page.i.summary}", "when": {"$page.i.summary": {"isNull": false}}},
+              {"el": "a", "to": {"page": "sign-site", "params": {"id": "$page.i.site.id"}}, "class": "text-sm underline text-foreground", "text": "See the site"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "sign-sites", "surface": "sign", "path": "/sign/sites", "title": "Sites", "roles": "SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Sites", "lead": "Addresses and who to call."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Site", "sort": "name:asc", "limit": 100},
+          "as": "s",
+          "search": true,
+          "caption": "Sites",
+          "empty": "No sites have been added yet. The office adds them.",
+          "columns": [
+            {"label": "Site", "value": "{$s.name}", "sort": "name"},
+            {"label": "Address", "value": "{$s.address.line1}", "hide": "md"},
+            {"label": "Client", "value": "{$s.clientName}", "hide": "sm"},
+            {"label": "Site manager", "value": "{$s.siteManagerName}", "hide": "md"},
+            {"label": "Phone", "value": "{$s.siteManagerPhone}", "hide": "lg"}
+          ],
+          "to": {"page": "sign-site", "params": {"id": "$s.id"}}
+        }
+      ]},
+      {"id": "sign-site", "surface": "sign", "path": "/sign/sites/[id]", "title": "{$page.site.name}", "roles": "SITE_MANAGER", "layout": "narrow", "load": {"site": {"entity": "Site", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "sign-sites", "label": "All sites"}, "title": "{$page.site.name}", "lead": "Client: {$page.site.clientName}"},
+        {"el": "section", "class": "@inspectionSheet mt-4", "children": [
+          {"el": "h2", "class": "text-base font-semibold text-foreground", "text": "Site details"},
+          {"el": "p", "class": "@fieldNote mb-3", "text": "Where the site is and who to call."},
+          {"el": "keyValue", "value": "$page.site", "variant": "table"}
+        ]},
+        {"el": "use", "view": "signedLine"}
+      ]},
+      {"id": "sign-inbox", "surface": "sign", "path": "/sign/inbox", "title": "Inbox", "roles": "SITE_MANAGER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "sign-profile", "surface": "sign", "path": "/sign/profile", "title": "Your details", "roles": "SITE_MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, password and the devices you are signed in on."},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Your account"},
+          {"el": "p", "class": "@fieldNote mb-4", "text": "Change your name and password."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "@permitRule", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Signed-in devices"},
+          {"el": "p", "class": "@fieldNote mb-4", "text": "Review where you are signed in and sign out other devices."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "review-board", "surface": "office", "path": "/office", "title": "Review board", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Office", "title": "Signed inspections, ready for your call", "lead": "Approve, send back with a note, or send the report to the client."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "signed, waiting on you", "entity": "Inspection", "state": ["SIGNED"]},
+          {"label": "sent back to inspectors", "entity": "Inspection", "state": ["RETURNED"]},
+          {"label": "approved, report to send", "entity": "Inspection", "state": ["APPROVED"]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[320px_minmax(0,1fr)] items-start mt-6", "children": [
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "font-medium text-foreground", "text": "Waiting on you"},
+            {"el": "p", "class": "@fieldNote", "text": "Oldest signature first."},
+            {
+              "el": "each",
+              "source": {"entity": "Inspection", "filter": {"state": ["SIGNED"]}, "sort": "visitDate:asc", "limit": 10},
+              "as": "i",
+              "live": 20,
+              "empty": [
+                {"el": "div", "class": "py-6", "children": [
+                  {"el": "use", "view": "tickBox"},
+                  {"el": "p", "class": "@fieldNote", "text": "Nothing signed is waiting. New signatures appear here."}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "@checkRow", "children": [
+                  {"el": "a", "to": {"page": "office-inspection", "params": {"id": "$i.id"}}, "children": [
+                    {"el": "strong", "text": "{$i.reference}"},
+                    {"el": "span", "class": "@fieldNote block", "text": "{$i.site.name} · {date:$i.visitDate}"}
+                  ]},
+                  {"el": "rowActions", "record": "$i", "variant": "menu"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@fieldNote underline mt-4 inline-block", "to": "office-inspections", "text": "See all inspections"}
+          ]},
+          {
+            "el": "board",
+            "source": {"entity": "Inspection", "filter": {"state": ["SIGNED", "RETURNED", "APPROVED", "REPORT_SENT"]}, "sort": "visitDate:desc"},
+            "as": "p",
+            "columns": ["SIGNED", "RETURNED", "APPROVED", "REPORT_SENT"],
+            "title": "{$p.reference} · {$p.site.name}",
+            "subtitle": "Visit {date:$p.visitDate}",
+            "meta": "Signed by {$p.signedByName}",
+            "person": "$p.inspectorName",
+            "to": {"page": "office-inspection", "params": {"id": "$p.id"}},
+            "live": 20
+          }
+        ]}
+      ]},
+      {"id": "office-inspections", "surface": "office", "path": "/office/inspections", "title": "All inspections", "roles": "OFFICE", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every inspection, any stage"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "office-inspections"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search inspections", "placeholder": "Search inspections"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Inspection", "sort": "visitDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Site", "value": "{$r.site}"},
+              {"label": "Visit date", "value": "{date:$r.visitDate}", "hide": "sm"},
+              {"label": "Inspector name", "value": "{$r.inspectorName}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "office-inspection", "params": {"id": "$r.id"}},
+            "caption": "All inspections",
+            "empty": "No inspections yet."
+          }
+        ]}
+      ]},
+      {"id": "office-inspection", "surface": "office", "path": "/office/inspections/[id]", "title": "Inspection {$page.i.reference}", "roles": "OFFICE", "layout": "wide", "load": {"i": {"entity": "Inspection", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "office-inspections", "label": "All inspections"}, "title": "{$page.i.reference} · {$page.i.site.name}", "lead": "Visit on {date:$page.i.visitDate}, inspected by {$page.i.inspectorName}"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "class": "space-y-10 min-w-0", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Summary"},
+              {"el": "p", "class": "mt-2 text-foreground", "text": "{$page.i.summary}"},
+              {"el": "p", "class": "@fieldNote mt-3", "when": {"$page.i.returnNote": {"isNull": false}}, "text": "Office note: {$page.i.returnNote}"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "Checklist"},
+              {"el": "each", "tag": "ul", "source": "$page.i.items", "as": "c", "children": [
+                {"el": "li", "class": "@checkRow", "children": [
+                  {"el": "span", "text": "{$c.title}"},
+                  {"el": "span", "class": "@fieldNote", "text": "{$c.result} {$c.comment}"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "Photos"},
+              {"el": "gallery", "photos": "$page.i.photos", "src": "photo", "caption": "caption", "alt": "Photo from {$page.i.reference}"}
+            ]},
+            {"el": "section", "class": "@permitRule", "children": [
+              {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "Site manager signature"},
+              {"el": "p", "class": "@fieldNote mb-2", "text": "Signed by {$page.i.signedByName} on {datetime:$page.i.signedAt}"},
+              {"el": "signaturePad", "record": "$page.i", "field": "signature", "readOnly": true},
+              {"el": "use", "view": "signedLine"}
+            ]},
+            {"el": "section", "class": "@permitRule", "children": [
+              {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "History"},
+              {"el": "activityLog", "record": "$page.i", "variant": "feed"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@inspectionSheet space-y-4", "children": [
+              {"el": "status", "value": "$page.i.state"},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "button", "class": "@signOffButton", "action": {"transition": "inspectionFlow.approve", "record": "$page.i"}, "text": "Approve", "pendingText": "Approving…"},
+                {"el": "button", "class": "@sendBackButton", "action": {"transition": "inspectionFlow.returnToInspector", "record": "$page.i"}, "text": "Send back with a note"},
+                {"el": "button", "class": "@signOffButton", "action": {"transition": "inspectionFlow.sendReport", "record": "$page.i"}, "text": "Send report to client", "pendingText": "Sending…"}
+              ]},
+              {"el": "p", "class": "@fieldNote", "text": "Sending back tells the inspector. Sending the report emails the client."}
+            ]},
+            {"el": "div", "class": "@inspectionSheet", "children": [
+              {"el": "facts", "items": [
+                {"label": "Site", "value": "{$page.i.site.name}"},
+                {"label": "Visit date", "value": "{date:$page.i.visitDate}"},
+                {"label": "Inspector", "value": "{$page.i.inspectorName}"}
+              ]},
+              {"el": "div", "class": "mt-4 flex flex-col gap-2 text-sm", "children": [
+                {"el": "a", "to": {"page": "office-site", "params": {"id": "$page.i.site.id"}}, "text": "Open the site"},
+                {"el": "a", "to": "office-reports", "text": "Sent reports"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "office-sites", "surface": "office", "path": "/office/sites", "title": "Sites", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Sites", "lead": "Where we inspect, and who gets the report.", "actions": [{"label": "Add a site", "to": "office-site-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Site", "sort": "name:asc", "limit": 100},
+          "as": "s",
+          "columns": [
+            {"label": "Site", "value": "{$s.name}", "sort": "name"},
+            {"label": "Address", "value": "{$s.address.line1}", "hide": "md"},
+            {"label": "Client", "value": "{$s.clientName}", "hide": "sm"},
+            {"label": "Client email", "value": "{$s.clientEmail}", "hide": "lg"},
+            {"label": "Site manager", "value": "{$s.siteManagerName}", "hide": "lg"}
+          ],
+          "to": {"page": "office-site", "params": {"id": "$s.id"}},
+          "search": true,
+          "pageSize": 25,
+          "caption": "Sites",
+          "empty": "No sites yet. Add the first one to start booking inspections."
+        }
+      ]},
+      {"id": "office-site-new", "surface": "office", "path": "/office/sites/new", "title": "Add a site", "roles": "OFFICE", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "office-sites", "label": "Sites"}, "lead": "Site, client and site manager details"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Site",
+            "mode": "create",
+            "fields": ["name", "address", "clientName", "clientEmail", "siteManagerName", "siteManagerPhone"],
+            "onSuccess": {"page": "office-sites"}
+          }}
+        ]}
+      ]},
+      {"id": "office-site", "surface": "office", "path": "/office/sites/[id]", "title": "Site", "roles": "OFFICE", "layout": "wide", "load": {"r": {"entity": "Site", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "office-sites", "label": "Sites"}, "title": "{$page.r.name}", "lead": "Client details and inspections here"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "inspections",
+              "columns": ["reference", "visitDate", "inspectorName", "state"],
+              "title": "Inspections"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "office-checklist-items", "surface": "office", "path": "/office/checklist", "title": "Checklist items", "roles": "OFFICE", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Checked points on all inspections"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "office-checklist-items"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search checks", "placeholder": "Search checks"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "ChecklistItem", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Inspection", "value": "{$r.inspection}"},
+              {"label": "Result", "value": "{$r.result}", "hide": "sm"},
+              {"label": "Comment", "value": "{$r.comment}", "hide": "sm"}
+            ],
+            "caption": "Checklist items",
+            "empty": "No checks yet."
+          }
+        ]}
+      ]},
+      {"id": "office-photos", "surface": "office", "path": "/office/photos", "title": "Photos", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Photos", "lead": "Everything inspectors have photographed on site."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "InspectionPhoto", "sort": "createdAt:desc", "limit": 100},
+          "as": "p",
+          "columns": [
+            {"label": "Photo", "value": "{$p.photo.url}"},
+            {"label": "Caption", "value": "{$p.caption}", "sort": "caption"},
+            {"label": "Inspection", "value": "{$p.inspection}", "hide": "sm"}
+          ],
+          "search": true,
+          "pageSize": 25,
+          "caption": "Photos",
+          "empty": "No photos yet. They appear here as inspectors add them to inspections."
+        }
+      ]},
+      {"id": "office-reports", "surface": "office", "path": "/office/reports", "title": "Sent reports", "roles": "OFFICE", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Reports emailed to clients"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "office-reports"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search reports", "placeholder": "Search reports"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Report", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Inspection", "value": "{$r.inspection}"},
+              {"label": "Sent to", "value": "{$r.sentTo}", "hide": "sm"},
+              {"label": "Sent at", "value": "{date:$r.sentAt}", "hide": "sm"}
+            ],
+            "to": {"page": "office-report", "params": {"id": "$r.id"}},
+            "caption": "Sent reports",
+            "empty": "No reports sent yet. Approve an inspection and send it."
+          }
+        ]}
+      ]},
+      {"id": "office-report", "surface": "office", "path": "/office/reports/[id]", "title": "Report {$page.report.reference}", "roles": "OFFICE", "layout": "wide", "load": {"report": {"entity": "Report", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "office-reports", "label": "Sent reports"}, "title": "Report {$page.report.reference}", "lead": "Sent to {$page.report.sentTo} on {date:$page.report.sentAt}."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_280px] mt-4", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Report"},
+              {"el": "p", "class": "@fieldNote mb-3", "text": "Who it went to, when, and for which inspection."},
+              {"el": "keyValue", "value": "$page.report", "variant": "table"}
+            ]},
+            {"el": "use", "view": "signedLine"},
+            {"el": "section", "class": "@permitRule", "children": [
+              {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Cover note"},
+              {"el": "p", "class": "@fieldNote mb-3", "text": "The note that went with the report to the client."},
+              {"el": "prose", "record": "$page.report", "field": "coverNote", "when": {"$page.report.coverNote": {"isNull": false}}},
+              {"el": "p", "class": "@fieldNote", "text": "No cover note was written for this report.", "when": {"$page.report.coverNote": {"isNull": true}}}
+            ]},
+            {"el": "section", "class": "@permitRule", "children": [
+              {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Report PDF"},
+              {"el": "p", "class": "@fieldNote mb-3", "text": "Read the sent PDF here, no download needed."},
+              {"el": "pdfViewer", "record": "$page.report", "field": "pdf", "label": "Report {$page.report.reference}", "height": "80vh"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@inspectionSheet", "children": [
+              {"el": "p", "class": "@siteTag mb-1", "text": "Sent to"},
+              {"el": "p", "class": "font-medium text-foreground break-words", "text": "{$page.report.sentTo}"},
+              {"el": "p", "class": "@fieldNote", "text": "{datetime:$page.report.sentAt}"}
+            ]},
+            {"el": "facts", "items": [
+              {"label": "Report", "value": "{$page.report.reference}"},
+              {"label": "Inspection", "value": "{$page.report.inspection}"}
+            ]},
+            {"el": "a", "class": "@sendBackButton inline-flex", "to": {"page": "office-inspection", "params": {"id": "$page.report.inspection.id"}}, "children": ["Open the inspection"]}
+          ]}
+        ]}
+      ]},
+      {"id": "office-insights", "surface": "office", "path": "/office/insights", "title": "Inspections by stage", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Inspections by stage", "lead": "Where every inspection sits, and what the office has sent."},
+        {"el": "figures", "items": [
+          {"label": "Draft", "entity": "Inspection", "state": ["DRAFT"]},
+          {"label": "Awaiting signature", "entity": "Inspection", "state": ["AWAITING_SIGNATURE"]},
+          {"label": "Signed", "entity": "Inspection", "state": ["SIGNED"], "to": {"page": "review-board"}},
+          {"label": "Returned", "entity": "Inspection", "state": ["RETURNED"]},
+          {"label": "Approved", "entity": "Inspection", "state": ["APPROVED"]},
+          {"label": "Report sent", "entity": "Inspection", "state": ["REPORT_SENT"], "to": {"page": "office-reports"}}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[3fr_2fr] mt-10", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Where inspections are stuck"},
+            {"el": "p", "class": "@fieldNote mb-4", "text": "Compare stage counts to spot backlogs in review or signature."},
+            {"el": "chart", "type": "bars", "source": {"entity": "Inspection", "limit": 100}, "group": "state", "field": "count", "title": "Inspections by stage"},
+            {"el": "div", "class": "flex gap-6 mt-4 text-sm", "children": [
+              {"el": "a", "to": "office-inspections", "text": "All inspections"},
+              {"el": "a", "to": "review-board", "text": "Review board"}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Reports sent per week"},
+            {"el": "p", "class": "@fieldNote mb-4", "text": "The office's weekly output to clients."},
+            {"el": "chart", "mark": "column", "source": {"entity": "Report", "limit": 100}, "field": "count", "date": "sentAt", "by": "week", "periods": 8, "title": "Reports sent per week"},
+            {"el": "div", "class": "mt-4 text-sm", "children": [{"el": "a", "to": "office-reports", "text": "Sent reports"}]}
+          ]}
+        ]}
+      ]},
+      {"id": "office-people", "surface": "office", "path": "/office/people", "title": "People", "roles": "OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Accounts", "title": "People", "lead": "Inspectors, site managers and office colleagues, and who has been invited."},
+        {"el": "section", "class": "mt-6", "children": [{"el": "userAdmin", "variant": "table"}]},
+        {"el": "use", "view": "signedLine"}
+      ]},
+      {"id": "office-inbox", "surface": "office", "path": "/office/inbox", "title": "Inbox", "roles": "OFFICE", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "office-profile", "surface": "office", "path": "/office/profile", "title": "Your details", "roles": "OFFICE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, password and the devices signed in as you."},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "use", "view": "signedLine"},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Signed-in devices"},
+          {"el": "p", "class": "@fieldNote mb-4", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "tickBox": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 16, "y": 16, "width": 64, "height": 64, "rx": 10, "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "polyline", "points": "32,50 44,62 66,34", "fill": "none", "stroke": "primary", "strokeWidth": 6, "round": true}
+        ]}
+      ],
+      "signedLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M8 56 C20 30 28 76 40 46 S60 52 72 40", "fill": "none", "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 8, "y1": 72, "x2": 88, "y2": 72, "stroke": "border", "strokeWidth": 3, "strokeDasharray": "4 6"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "@handoverBand", "children": [
+        {"el": "div", "children": [{"el": "use", "view": "tickBox"}]},
+        {"el": "div", "children": [
+          {"el": "h1", "class": "text-title font-semibold text-foreground", "text": "This page isn't on the site board"},
+          {"el": "p", "class": "@fieldNote mt-2", "text": "The address may be old, or the inspection was moved. Go back to sign in and pick up from your own queue."},
+          {"el": "a", "to": "sign-in", "class": "@signOffButton inline-block mt-6", "text": "Back to sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

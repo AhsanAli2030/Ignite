@@ -7,6 +7,10 @@ For each page, call `map_page` with `{ id, sections }`. Each section:
 - `shows` (when it shows records): `{ entity, fields, filter? }` — the record (a model in `<data_model>`), the fields people read here in order (a link reads through: `"customer.fullName"`), and in words which rows (`"today's bookings for this groomer, by start time"`).
 - `actions`: the moves and actions people take here, by their exact names in `<workflows>` (a move `"bookingFlow.start"` or its action `"start"`, a procedure `"bookGroom"`), only ones this page's people may make.
 - `links`: the pages it leads to, by id from `<site_map>`.
+- `uses` (when a kit element does the section's job): the elements it is built with, by their names in `<elements>`, at most 4.
+
+## Choosing `uses`
+Name the element made for the job, never a list or a grid of cards in its place: picking an appointment → `slotPicker` or `calendar`; a day's or a week's bookings by person or room → `schedule`; jobs moving through states → `board`; a record's history or approval trail → `activityLog` or `steps`; messages about a record → `thread` or `comments`; a team's chat → `chat`; places or routes → `map`; amounts, quotes and totals → `priceSummary`; invoices and receipts → `document`; a record's photos and files → `attachments` or `upload`; key numbers → `figures`, `chart` or `meter`; a task in several steps → `wizard` with `steps`. Only elements in `<elements>` exist for this app. A plain list, record or form names none. A page that holds one of the person's components (`holds:` in `<site_map>`) names its element in the section that does it; the brief's board is built with `board`, its calendar with `schedule` or `calendar`. `<industry_notes>`, when there are any, says what systems of this kind usually lead with.
 
 ## How to map
 - 2 to 6 sections a page, in the order people meet them; the page's main job first. A home is built for the role's main job (a queue, the day, a board), not a row of KPIs by habit.

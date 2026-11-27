@@ -50,7 +50,7 @@ import type { Project } from '@/lib/mock/studio/schemas';
 import { keys } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
 import { FILM_SCENES, type FilmScene } from '@/lib/studio/brief/film';
-import { actsOf, blank, calm, filmless, ideaOnly, introOnly, notesOf, reshapes, sectionsOf, still, type Act, type Cue, type Mark, type Note, type Stage, type previewOf } from '@/lib/studio/brief/stage';
+import { actsOf, blank, calm, filmIn, filmless, ideaOnly, introOnly, notesOf, reshapes, sectionsOf, still, type Act, type Cue, type Mark, type Note, type Stage, type previewOf } from '@/lib/studio/brief/stage';
 import type { RegionKey } from '@/lib/studio/theater/types';
 import { isSiteScene, type SiteScene } from '@/lib/studio/theater/site-film-world';
 import { siteActsOf, siteBlank, siteCanvasPieces, siteFilmless, siteIdeaOnly, siteIntroOnly } from '@/lib/studio/brief/site-stage';
@@ -104,7 +104,6 @@ type Props = {
   reading?: boolean;
 };
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** The canvas keeps its foot clear for the scenes' buttons. */
 const INSETS = { top: 32, right: 32, bottom: 64, left: 32 };
 /** A phone's: the scenes have the pane's width. */
@@ -184,6 +183,13 @@ export type DirectorOpts = {
 };
 /** A piece framed close inside a module's card: a workflow, its states and moves, the card's quick actions. */
 const CLOSE = /^(flow|state|move|flows):/;
+/** The module's card (`lane:<key>`) a piece framed close is in: the card of its quick actions, else the card the film puts its workflow in (none: not known). */
+function laneOf(key: string, s: Stage): string | null {
+  const [kind, id = ''] = key.split(':');
+  if (kind === 'flows') return id && id !== 'other' ? `lane:${id}` : null;
+  const m = filmIn(s)?.flows[id]?.module;
+  return m ? `lane:${m}` : null;
+}
 /** Studio counts as still writing this long after its run ends: the run's last writes land (and play) after it says it is done. */
 const WORK_TAIL = 2500;
 /** True while `on`, and `ms` after it ends. */
@@ -235,6 +241,10 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
 
   // the module's card the act playing last sent the camera to (`lane:<key>`, its whole card): a workflow of it framed close rests on the card
   const card = useRef<string | null>(null);
+  // every wait a play has under way (a cue, an aim, an act's length, the world it waits for, the next play): all let go with the director
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const later = (ms: number, f: () => void) => { const id = setTimeout(() => { timers.current.delete(id); f(); }, ms); timers.current.add(id); };
+  const wait = (ms: number) => new Promise<void>((done) => later(ms, done));
 
   const give = (s: Stage) => { shownRef.current = s; setShown(s); };
   // (an act's closing 'fit' never takes the camera off the change it is on: the whole world's frame starts at Step 1, and a flight there and back read as
@@ -247,11 +257,13 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
   };
   /**
    * At rest: the camera stays where the play left it (`rest`, what `fit` frames then), in the same scene. A workflow framed close (its card cut by the pane's
-   * edge, the people who work in it and its quick actions out of sight) widens to its module's whole card, when the act that drew it went to that card.
+   * edge, the people who work in it and its quick actions out of sight) widens to its module's whole card: the card the act went to, else the one the film
+   * puts that workflow in (an answer that added a workflow to a card drawn before goes to the workflow alone). The canvas frames it from its head.
    */
   const toRest = () => {
     const a = aimed.current;
-    if (a) setRest(latest.current.opts.wide && a !== 'fit' && 'key' in a && CLOSE.test(a.key) && card.current ? { key: card.current } : a);
+    const wide = latest.current.opts.wide && !!a && a !== 'fit' && 'key' in a && CLOSE.test(a.key) ? card.current ?? laneOf(a.key, shownRef.current) : null;
+    if (a) setRest(wide ? { key: wide } : a);
     setAim('fit');
   };
   const play = useCallback(async () => {
@@ -276,7 +288,7 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
       // what the act times is hidden until its world is on the canvas, then drawn in on its own clock
       setReveal(Object.fromEntries(Object.keys(act.reveal).map((k) => [k, Number.POSITIVE_INFINITY])));
       const reshaped = reshapes(shownRef.current, act.stage, latest.current.detail);
-      const land = reshaped ? new Promise<[number, string[]]>((done) => { landed.current = (at, keys) => done([at, keys]); setTimeout(() => done([now(), []]), LAND_MS); }) : Promise.resolve<[number, string[]]>([now(), []]);
+      const land = reshaped ? new Promise<[number, string[]]>((done) => { landed.current = (at, keys) => done([at, keys]); later(LAND_MS, () => done([now(), []])); }) : Promise.resolve<[number, string[]]>([now(), []]);
       point(act.aim);
       give(act.stage);
       // as it begins: the scene it plays, and the piece the character goes over to as the camera brings it in
@@ -291,15 +303,15 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
       // the camera is there and the change is playing: the character shows it, cue by cue with their words (an act with none: what changed in its section)
       if (act.cues?.length) {
         for (const c of act.cues) {
-          void sleep(Math.max(0, real + c.at - performance.now())).then(() => {
+          later(Math.max(0, real + c.at - performance.now()), () => {
             if (run.current !== id) return;
             if (c.scene) setScene(c.scene);
             show(cueOn(c, act, keys), true, c.say);
           });
         }
       } else show(showOf(act.aim, keys), true);
-      for (const [t, a] of act.aims) void sleep(Math.max(0, real + t - performance.now())).then(() => { if (run.current === id) point(a); });
-      await sleep(Math.max(0, real + act.ms - performance.now()));
+      for (const [t, a] of act.aims) later(Math.max(0, real + t - performance.now()), () => { if (run.current === id) point(a); });
+      await wait(Math.max(0, real + act.ms - performance.now()));
       if (run.current !== id) return;
     }
     // the character leaves the piece it was on. While Studio still writes the camera stays on the last change (the next change flies on from there); once
@@ -310,7 +322,8 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
     setPlaying(false);
     if (!latest.current.working) toRest();
     // the Brief changed again while this played: that is played next
-    if (latest.current.target !== played.current) setTimeout(() => void play(), settleFor(played.current, latest.current.target));
+    if (latest.current.target !== played.current) later(settleFor(played.current, latest.current.target), () => void play());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `later` and `wait` only keep their timers in a ref
   }, []);
 
   // a turn's writes land in a burst: play once the Brief has held still a moment (and not while an answer is being previewed); the first of an idea-only Brief,
@@ -321,6 +334,10 @@ export function useDirector(target: Stage, detail: Detail, reduced: boolean, pau
     return () => clearTimeout(t);
   }, [target, paused, play]);
   useEffect(() => () => { ++run.current; }, []);
+  useEffect(() => {
+    const waits = timers.current;
+    return () => { for (const id of waits) clearTimeout(id); waits.clear(); };
+  }, []);
   // Studio done and the film idle: the camera rests where the film left it
   useEffect(() => { if (!working && !busy.current) toRest(); }, [working]);
   /** The target as it is now was seen already (an answer's preview that was picked, a run the Build view opens): it is what the canvas has, with nothing to play. Says whether there was a change. */

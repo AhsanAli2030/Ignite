@@ -11,10 +11,9 @@
 .s-brief-canvas__foot > * { pointer-events: auto; }
 /* The canvas fades into its ground where things sit over it: under the foot, so a card that runs to the bottom edge goes soft before the scenes' buttons
    rather than under them, and (on a desk) at its sides, so a neighbouring scene shows as more to come, not as a sliver cut at the edge. `--s-ground` is the
-   ground as drawn: Kiln's --canvas, but React Flow's own in the dark (its `dark` colour mode paints the pane #141414), and the pane is given the same, so the
-   two never part. The shades take no pointer: the canvas under them still pans. */
-.s-brief-canvas { --s-ground: var(--canvas); }
-.s-brief-canvas:has(.react-flow.dark) { --s-ground: #141414; }
+   ground as drawn: the film's ground (app/globals.css `--film-ground`), the same before React Flow has drawn (the empty ground, brief-view.css) as after, and
+   the pane is given the same, so the two never part. The shades take no pointer: the canvas under them still pans. */
+.s-brief-canvas { --s-ground: var(--film-ground); }
 .s-brief-canvas .react-flow { --xy-background-color: var(--s-ground); }
 .s-brief-canvas__foot::before {
   content: ""; position: absolute; z-index: -1; left: -12px; right: -12px; bottom: -12px; height: 88px; pointer-events: none;
@@ -33,109 +32,107 @@
 /* a phone: Play the film again is its icon, named by its label */
 @media (max-width: 760px) { .s-brief-canvas__film-words { display: none; } }
 
-/* a module's card still folded while Studio writes (the canvas's data-reading: its workflows are on their way): a thin light runs along its foot, so the wait
-   reads as work. Once its body opens the card is not folded and the light goes; with Studio done (or waiting on the person's answers) it is not drawn. Reduced
-   motion: the track alone, still */
-.s-mod-wait {
-  /* (in the head's foot padding, level with its words: theater/film-world.ts MODULE_HEAD, padX 40 and padBottom 32) */
-  display: none; position: absolute; left: 40px; right: 40px; bottom: 14px; height: 3px; border-radius: 3px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--ember), transparent) no-repeat, color-mix(in oklab, var(--ember) 18%, transparent);
-  background-size: 38% 100%, 100% 100%;
-}
-.s-brief-canvas[data-reading] .s-mod-wait { display: block; animation: s-mod-wait 1.9s var(--ease-in-out) infinite; }
-@keyframes s-mod-wait { from { background-position: -62% 0, 0 0; } to { background-position: 162% 0, 0 0; } }
-@media (prefers-reduced-motion: reduce) { .s-brief-canvas[data-reading] .s-mod-wait { animation: none; background-size: 0 0, 100% 100%; } }
-.theater[data-motion='reduce'] .s-mod-wait { animation: none !important; background-size: 0 0, 100% 100%; }
+/* "Being written" (app/globals.css `.world-writing`, `.world-skel`): while Studio writes (the canvas's data-reading), the piece being written scans a heat line
+   along its top edge (the poster before Studio's line, a module's card still folded: its workflows on their way), and the part still to come shows skeleton
+   lines under a slow sheen (what Studio understood, on the poster). With Studio done (or waiting on the person's answers) neither is drawn. */
+.theater .s-poster__said[data-skel] { display: none; }
+.s-brief-canvas[data-reading] .s-poster__said[data-skel] { display: block; }
 
 /* a card of the film that opens its sentence presses in, as Kiln's wide controls do (as the Build view's pieces do: brief-view.css) */
 .s-brief-canvas :is([data-key^="module:"], [data-key^="role:"], [data-key="intro"]):not(g):active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { .s-brief-canvas :is([data-key^="module:"], [data-key^="role:"], [data-key="intro"]):active { transform: none; } }
 
-/* The app's poster (theater/film-nodes.tsx IntroNode). Studio speaks in its own glass and ember; the app wears its own look on its band, its counts, its
-   facts' wells and its design idea: theater/canvas.tsx sets the look as --app-* (its colours in Studio's theme, its faces). Before the look is made: Studio's
-   ink and the project's accent (--app-seed, brief-canvas.tsx). --intro-accent is what the card is tinted with, --intro-ink the same readable on Studio's
-   glass (towards Studio's ink: lighter in the dark, deeper in the light). The app's colours are on grounds inside the card (its marks are written on it). */
-.theater .s-intro { --intro-accent: var(--app-seed, var(--ember)); --intro-ink: color-mix(in oklab, var(--intro-accent) 58%, var(--ink)); }
-.theater .s-intro[data-branded] { --intro-accent: var(--app-primary, var(--app-seed, var(--ember))); --intro-ink: color-mix(in oklab, var(--intro-accent) 78%, var(--ink)); }
-.theater .s-intro-glow { background: radial-gradient(55% 60% at 28% 30%, color-mix(in oklab, var(--intro-accent) 20%, transparent), transparent 72%); }
-/* the band: its ground (Studio's ink with a breath of the accent from the mark's corner), the app's own painted over it once its look is made (its background,
-   its primary glowing from the mark's corner, its accent from the far one), swept across when the look lands (world-wash) */
-.theater .s-intro-band { position: relative; isolation: isolate; color: var(--text); }
-.theater .s-intro-band__ground, .theater .s-intro-band__paint { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.theater .s-intro-band__ground {
-  background: radial-gradient(110% 150% at 0% 0%, color-mix(in oklab, var(--intro-accent) 22%, transparent), transparent 58%),
+/* The poster (theater/poster.tsx): every project's first scene, an app's and a website's alike. Studio speaks in its own glass and ember (the body: the idea,
+   what Studio understood, the facts, the story); the project wears its own look on the band, the mark, the swatch rule, the facts' icon wells and a website's
+   button: the poster's colours below, the project's accent and Studio's ink before its look (--app-seed, brief-canvas.tsx), the look's once it is worn
+   (`data-look`: an app's from the canvas's --app-*, theater/canvas.tsx; a website's set on the poster, theater/site-film-nodes.tsx). The colours are
+   registered, so as a look lands every one of them cross-fades over --film-wash, gradients too; the band's own paint fades in over its ground; the faces are
+   worn once loaded (`data-face`), the name blurring in under them (`world-face-in`). Reduced motion: the look at once. */
+@property --poster-accent { syntax: '<color>'; inherits: true; initial-value: #ff5a00; }
+@property --poster-on { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --poster-ink { syntax: '<color>'; inherits: true; initial-value: #f4f3f1; }
+@property --poster-muted { syntax: '<color>'; inherits: true; initial-value: #9a9894; }
+@property --poster-s1 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --poster-s2 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --poster-s3 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --poster-s4 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --poster-s5 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --poster-s6 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+.theater .s-poster {
+  --poster-accent: var(--app-seed, var(--ember)); --poster-on: #fff; --poster-ink: var(--text); --poster-muted: var(--text-muted);
+  --poster-paper: var(--surface); --poster-raised: var(--surface-raised); --poster-rule: var(--line); --poster-head: var(--font-sans); --poster-body: var(--font-sans);
+  --poster-s1: var(--app-seed, var(--ember)); --poster-s2: color-mix(in oklab, var(--app-seed, var(--ember)) 55%, var(--ink)); --poster-s3: var(--text);
+  --poster-s4: var(--text-muted); --poster-s5: var(--line-strong); --poster-s6: var(--line);
+  /* (the look's drawings paint with it: theater/brand-mark.tsx) */
+  --intro-accent: var(--poster-accent);
+  transition: --poster-accent var(--film-wash) var(--ease-cool), --poster-on var(--film-wash) var(--ease-cool), --poster-ink var(--film-wash) var(--ease-cool),
+    --poster-muted var(--film-wash) var(--ease-cool), --poster-s1 var(--film-wash) var(--ease-cool), --poster-s2 var(--film-wash) var(--ease-cool),
+    --poster-s3 var(--film-wash) var(--ease-cool), --poster-s4 var(--film-wash) var(--ease-cool), --poster-s5 var(--film-wash) var(--ease-cool), --poster-s6 var(--film-wash) var(--ease-cool);
+}
+.theater .s-poster[data-kind="app"][data-look] {
+  --poster-accent: var(--app-primary, var(--app-seed, var(--ember))); --poster-on: var(--app-on, #fff); --poster-ink: var(--app-ink, var(--text)); --poster-muted: var(--app-muted-ink, var(--text-muted));
+  --poster-paper: var(--app-bg, var(--surface)); --poster-raised: var(--app-card, var(--surface-raised)); --poster-rule: var(--app-border, var(--line));
+  --poster-head: var(--app-font-head, var(--font-sans)); --poster-body: var(--app-font-body, var(--font-sans));
+  --poster-s1: var(--app-primary, var(--app-seed, var(--ember))); --poster-s2: var(--app-accent, var(--app-primary, var(--ember))); --poster-s3: var(--app-ink, var(--text));
+  --poster-s4: var(--app-muted-ink, var(--text-muted)); --poster-s5: var(--app-muted, var(--line-strong)); --poster-s6: var(--app-border, var(--line));
+}
+/* (a soft gradient that fades out before its box's edges: no blur filter for the camera to carry) */
+.theater .s-poster__glow { background: radial-gradient(50% 55% at 30% 34%, color-mix(in oklab, var(--poster-accent) 18%, transparent), color-mix(in oklab, var(--poster-accent) 6%, transparent) 45%, transparent 70%); }
+/* the band: its ground (Studio's ink with a breath of the accent from the mark's corner), the project's own paint fading in over it once its look is worn */
+.theater .s-poster__band { position: relative; isolation: isolate; color: var(--poster-ink); }
+.theater .s-poster__ground, .theater .s-poster__paint { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.theater .s-poster__ground {
+  background: radial-gradient(110% 150% at 0% 0%, color-mix(in oklab, var(--poster-accent) 22%, transparent), transparent 58%),
     linear-gradient(180deg, color-mix(in oklab, var(--ink) 5%, transparent), color-mix(in oklab, var(--ink) 2%, transparent));
 }
-.theater .s-intro-band__paint {
-  background: radial-gradient(85% 150% at 0% 0%, color-mix(in oklab, var(--app-primary, var(--intro-accent)) 30%, transparent), transparent 62%),
-    radial-gradient(70% 120% at 100% 100%, color-mix(in oklab, var(--app-accent, var(--intro-accent)) 16%, transparent), transparent 70%),
-    var(--app-bg, var(--surface));
+.theater .s-poster__paint {
+  opacity: 0; transition: opacity var(--film-wash) var(--ease-cool);
+  background: radial-gradient(85% 150% at 0% 0%, color-mix(in oklab, var(--poster-accent) 30%, transparent), transparent 62%),
+    radial-gradient(70% 120% at 100% 100%, color-mix(in oklab, var(--poster-s2) 16%, transparent), transparent 70%), var(--poster-paper);
 }
-.theater .s-intro-band__kicker { color: var(--text-muted); }
-.theater .s-intro-band[data-branded] { color: var(--app-ink, var(--text)); }
-.theater .s-intro-band[data-branded] .s-intro-band__kicker { color: var(--app-muted-ink, var(--text-muted)); }
-.theater .s-intro-band[data-branded] .s-intro-tagline { color: var(--app-muted-ink, var(--text-muted)); }
-/* the app's faces, once they are loaded (film-nodes.tsx `useFaces`: the name turns into its face once, under a blur) */
-.theater .s-intro[data-face] .s-intro-name { font-family: var(--app-font-head, var(--font-sans)); }
-.theater .s-intro[data-face] .s-intro-tagline { font-family: var(--app-font-body, var(--font-sans)); }
-.theater .s-intro-band :is(.s-intro-name, .s-intro-tagline, .s-intro-band__kicker) { transition: color 900ms var(--ease-quiet); }
-/* the swatch rule along the band's foot: the app's palette (its primary, accent, ink, muted ink, muted ground, border); Studio's ink and the accent before */
-.theater .s-swatches { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; display: flex; pointer-events: none; }
-.theater .s-swatches__s:nth-child(1) { flex: 32; background: var(--intro-accent); }
-.theater .s-swatches__s:nth-child(2) { flex: 16; background: color-mix(in oklab, var(--intro-accent) 55%, var(--ink)); }
-.theater .s-swatches__s:nth-child(3) { flex: 14; background: var(--text); }
-.theater .s-swatches__s:nth-child(4) { flex: 12; background: var(--text-muted); }
-.theater .s-swatches__s:nth-child(5) { flex: 14; background: var(--line-strong); }
-.theater .s-swatches__s:nth-child(6) { flex: 12; background: var(--line); }
-.theater .s-intro-band[data-branded] .s-swatches__s:nth-child(1) { background: var(--app-primary, var(--intro-accent)); }
-.theater .s-intro-band[data-branded] .s-swatches__s:nth-child(2) { background: var(--app-accent, var(--intro-accent)); }
-.theater .s-intro-band[data-branded] .s-swatches__s:nth-child(3) { background: var(--app-ink, var(--text)); }
-.theater .s-intro-band[data-branded] .s-swatches__s:nth-child(4) { background: var(--app-muted-ink, var(--text-muted)); }
-.theater .s-intro-band[data-branded] .s-swatches__s:nth-child(5) { background: var(--app-muted, var(--line-strong)); }
-.theater .s-intro-band[data-branded] .s-swatches__s:nth-child(6) { background: var(--app-border, var(--line)); }
-/* the app's mark on its tile (theater/brand-mark.tsx): its monogram on the project's accent (the app's primary once its look is made), its icon on its
-   primary, its drawing on its card */
+.theater .s-poster[data-look] .s-poster__paint { opacity: 1; }
+.theater .s-poster__step, .theater .s-poster__designing { color: var(--poster-muted); }
+.theater .s-poster__tick { background: var(--poster-accent); }
+.theater .s-poster__dot { background: var(--poster-accent); animation: studio-dot 1.6s ease-in-out infinite both; }
+.theater .s-poster__sheen {
+  background: linear-gradient(90deg, var(--poster-muted) 0%, var(--poster-muted) 35%, var(--poster-ink) 50%, var(--poster-muted) 65%, var(--poster-muted) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: world-shimmer 2.4s linear infinite;
+}
+.theater .s-poster[data-face] .s-poster__name { font-family: var(--poster-head); }
+.theater .s-poster[data-face] .s-poster__action { font-family: var(--poster-body); }
+/* the swatch rule along the band's foot: the look's palette (the project's accent and Studio's ink before it) */
+.theater .s-poster__swatches { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; display: flex; pointer-events: none; }
+.theater .s-poster__swatch { transform-origin: left center; }
+.theater .s-poster__swatch:nth-child(1) { flex: 32; background: var(--poster-s1); }
+.theater .s-poster__swatch:nth-child(2) { flex: 16; background: var(--poster-s2); }
+.theater .s-poster__swatch:nth-child(3) { flex: 14; background: var(--poster-s3); }
+.theater .s-poster__swatch:nth-child(4) { flex: 12; background: var(--poster-s4); }
+.theater .s-poster__swatch:nth-child(5) { flex: 14; background: var(--poster-s5); }
+.theater .s-poster__swatch:nth-child(6) { flex: 12; background: var(--poster-s6); }
+/* the mark on its tile (theater/brand-mark.tsx): the monogram on the poster's accent, the look's icon on it, the look's drawing on its card */
 .theater .s-mark { display: grid; place-items: center; flex-shrink: 0; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
-.theater .s-mark--mono { background: var(--intro-accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 14px 30px -14px color-mix(in oklab, var(--intro-accent) 70%, transparent); }
-.theater .s-mark--mono[data-branded] { background: var(--app-primary, var(--intro-accent)); color: var(--app-on, #fff); font-family: var(--app-font-head, var(--font-sans)); }
-.theater .s-mark--icon { background: var(--app-primary, var(--intro-accent)); color: var(--app-on, #fff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 14px 30px -14px color-mix(in oklab, var(--app-primary, var(--intro-accent)) 70%, transparent); }
-.theater .s-mark--drawing { background: var(--app-card, var(--surface-raised)); box-shadow: inset 0 0 0 1px var(--app-border, var(--line)), 0 16px 32px -18px color-mix(in oklab, var(--app-primary, var(--intro-accent)) 70%, transparent); }
-/* the body: the facts' icon wells and the counts in the card's tint (the counts in the app's heading face once its look is made), a hairline between counts */
-.theater .s-intro .s-tint {
-  background: color-mix(in oklab, var(--intro-accent) 15%, var(--glass-pane)); color: var(--intro-ink);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--intro-accent) 30%, transparent), inset 0 1px 0 0 var(--glass-shine);
-  transition: background-color 900ms var(--ease-quiet), color 900ms var(--ease-quiet), box-shadow 900ms var(--ease-quiet);
+.theater .s-mark--mono { background: var(--poster-accent, var(--ember)); color: var(--poster-on, #fff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 14px 30px -14px color-mix(in oklab, var(--poster-accent, var(--ember)) 70%, transparent); }
+.theater .s-poster[data-face] .s-mark--mono { font-family: var(--poster-head); }
+.theater .s-mark--icon { background: var(--poster-accent, var(--ember)); color: var(--poster-on, #fff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 14px 30px -14px color-mix(in oklab, var(--poster-accent, var(--ember)) 70%, transparent); }
+.theater .s-mark--drawing { background: var(--poster-raised, var(--surface-raised)); box-shadow: inset 0 0 0 1px var(--app-border, var(--line)), 0 16px 32px -18px color-mix(in oklab, var(--poster-accent, var(--ember)) 70%, transparent); }
+/* the body: the facts' icon wells in the poster's accent (readable on Studio's glass: towards Studio's ink); a website's main action, its own button */
+.theater .s-poster .s-tint {
+  background: color-mix(in oklab, var(--poster-accent) 15%, var(--glass-pane)); color: color-mix(in oklab, var(--poster-accent) 62%, var(--ink));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--poster-accent) 30%, transparent), inset 0 1px 0 0 var(--glass-shine);
 }
-.theater .s-glance__row { column-gap: calc(2 * var(--g, 22px) + 1px); border-block: 1px solid var(--line); }
-.theater .s-glance__row.grid > .s-glance__cell { min-width: 0; }
-.theater .s-glance__n { color: var(--intro-ink); transition: color 900ms var(--ease-quiet); }
-.theater .s-intro[data-face] .s-glance__n { font-family: var(--app-font-head, var(--font-sans)); }
-.theater .s-glance__cell[data-rule]::before { content: ""; position: absolute; left: calc(-1 * var(--g, 22px) - 1px); top: 8px; bottom: 8px; width: 1px; background: var(--line-strong); }
-/* the look's design idea at the card's foot, in the app's own colours as its band is at its head */
-.theater .s-design {
-  color: var(--app-ink, var(--text)); box-shadow: inset 0 0 0 1px var(--app-border, var(--line));
-  background: radial-gradient(110% 160% at 0% 0%, color-mix(in oklab, var(--app-primary, var(--intro-accent)) 16%, transparent), transparent 60%), var(--app-bg, var(--glass-pane));
+.theater .s-poster__action {
+  background: var(--poster-accent); color: var(--poster-on);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 16px 32px -18px color-mix(in oklab, var(--poster-accent) 75%, transparent);
 }
-.theater .s-design__tile { background: var(--app-card, var(--surface-raised)); box-shadow: inset 0 0 0 1px var(--app-border, var(--line)); color: var(--app-ink, var(--text)); }
-.theater .s-design__label { color: var(--app-muted-ink, var(--text-muted)); }
-.theater .s-intro[data-face] .s-design__idea { font-family: var(--app-font-body, var(--font-sans)); }
+.theater[data-motion='reduce'] :is(.s-poster, .s-poster__paint) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .theater :is(.s-poster, .s-poster__paint) { transition: none; } }
 
-/* A person's profile card (theater/film-nodes.tsx RoleNode), in the role's colour (lib/studio/theater/roles.ts: --role, --role-chip, --role-ink, set on the
-   card): its head washed in it under an edge of it, the avatar filled with it, the kind's pill tinted (a customer) or ringed (on the team); the chips of what
-   they do in the film's glass, a module's number on a small well as Step 3's cards have it; its foot of counts on a breath of the colour */
+/* A person's card (theater/film-nodes.tsx RoleNode), the chat's role chip at a card's size: in the role's colour (lib/studio/theater/roles.ts: --role,
+   --role-chip, --role-ink, set on the card), a thin edge of it along the card's top and a breath of it behind the head, the avatar filled with it, the badge
+   tinted ("From outside") or ringed ("On the team") */
 .theater .s-role { --role: var(--line-strong); --role-chip: var(--surface-active); --role-ink: var(--text-secondary); }
-.theater .s-role__head {
-  position: relative; border-bottom: 1px solid color-mix(in oklab, var(--role) 26%, transparent);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--role) 24%, transparent), color-mix(in oklab, var(--role) 7%, transparent));
-}
-.theater .s-role__head::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--role); }
-.theater .s-role__avatar { background: var(--role); color: var(--canvas); box-shadow: 0 0 0 4px color-mix(in oklab, var(--role) 22%, transparent), 0 10px 22px -12px var(--role); }
+.theater .s-role__head { position: relative; background: linear-gradient(180deg, color-mix(in oklab, var(--role) 9%, transparent), transparent); }
+.theater .s-role__head::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--role); }
+.theater .s-role__avatar { background: var(--role); color: var(--canvas); box-shadow: 0 0 0 4px color-mix(in oklab, var(--role) 20%, transparent); }
 .theater .s-role__kind { color: var(--role-ink); background: color-mix(in oklab, var(--role) 20%, transparent); }
 .theater .s-role__kind--team { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--role) 60%, transparent); }
-.theater .s-role-chip { color: var(--text); background: var(--glass-pane); box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 0 var(--glass-shine); }
-.theater .s-role-chip--more { color: var(--text-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
-.theater .s-role-chip__n { color: var(--text-muted); background: color-mix(in oklab, var(--ink) 7%, transparent); box-shadow: inset 0 0 0 1px var(--glass-edge); }
-.theater .s-role-badge { color: var(--text-secondary); background: color-mix(in oklab, var(--ink) 6%, transparent); box-shadow: inset 0 0 0 1px var(--glass-edge); }
-.theater .s-role__foot { border-top: 1px solid var(--line); background: color-mix(in oklab, var(--role) 5%, transparent); }
-.theater .s-role__n { color: var(--role-ink); }
-.theater .s-role__stat + .s-role__stat { border-left: 1px solid var(--line); padding-left: 16px; }

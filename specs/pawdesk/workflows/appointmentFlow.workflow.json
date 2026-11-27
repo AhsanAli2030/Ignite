@@ -1,0 +1,40 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment lifecycle", "subject": "Appointment", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "COMPLETED", "DECLINED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "DECLINED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "RECEPTION", "input": {"vetName": {"type": "string", "required": true, "label": "Vet"}}, "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"set": {"vetName": "$input.vetName"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your appointment is confirmed", "kind": "appointments"}}
+  ]},
+  {"action": "decline", "label": "Decline", "from": ["REQUESTED"], "to": "DECLINED", "roles": "RECEPTION", "pre": {"requireNote": true}, "effects": [
+    {"set": {"declinedAt": "$now", "stateNote": "$note"}},
+    {"notify": {
+      "to": {"roles": ["OWNER"]},
+      "title": "We could not take your appointment request",
+      "kind": "appointments"
+    }}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|RECEPTION",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.owner.user": "$actor.id"}, {"$actor.role": {"in": ["RECEPTION"]}}]},
+        "message": "Only the owner on this appointment can do this."
+      }
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now"}}],
+    "ui": {"confirm": "Cancel this appointment?"}
+  },
+  {"action": "complete", "label": "Finish visit", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "VET|RECEPTION", "effects": [
+    {"set": {"completedAt": "$now"}},
+    {"create": "Invoice", "data": {"owner": "$row.owner", "appointment": "$row.id"}, "as": "made"},
+    {"notify": {
+      "to": {"roles": ["RECEPTION"]},
+      "title": "A visit is finished and ready to invoice",
+      "kind": "appointments"
+    }}
+  ]},
+  {"action": "noShow", "label": "Mark no-show", "from": ["CONFIRMED"], "to": "NO_SHOW", "roles": "RECEPTION", "effects": [{"set": {"noShowAt": "$now"}}]}
+]}

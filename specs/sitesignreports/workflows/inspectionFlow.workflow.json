@@ -1,0 +1,38 @@
+{"kind": "stateMachine", "name": "inspectionFlow", "label": "Inspection lifecycle", "subject": "Inspection", "initial": "DRAFT", "states": ["DRAFT", "AWAITING_SIGNATURE", "SIGNED", "RETURNED", "APPROVED", "REPORT_SENT"], "final": ["REPORT_SENT"], "transitions": [
+  {
+    "action": "requestSignature",
+    "label": "Ask site manager to sign",
+    "from": ["DRAFT"],
+    "to": "AWAITING_SIGNATURE",
+    "roles": "INSPECTOR",
+    "pre": {"exists": [
+      {"entity": "ChecklistItem", "where": {"inspection": "$row.id"}, "message": "Add checklist items first."}
+    ]},
+    "effects": [
+      {"set": {"awaitingSignatureAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["SITE_MANAGER"]},
+        "title": "Inspection is ready for your signature",
+        "kind": "inspections"
+      }}
+    ]
+  },
+  {"action": "sign", "label": "Sign", "from": ["AWAITING_SIGNATURE"], "to": "SIGNED", "roles": "SITE_MANAGER", "pre": {"requireFields": ["signature", "signedByName"]}, "effects": [
+    {"set": {"signedAt": "$now"}},
+    {"notify": {"to": {"roles": ["OFFICE"]}, "title": "An inspection has been signed", "kind": "inspections"}}
+  ]},
+  {"action": "returnToInspector", "label": "Send back", "from": ["SIGNED"], "to": "RETURNED", "roles": "OFFICE", "pre": {"requireNote": true}, "effects": [
+    {"set": {"returnedAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["INSPECTOR"]}, "title": "An inspection was sent back", "kind": "inspections"}}
+  ]},
+  {"action": "resubmit", "label": "Fix and resubmit for signature", "from": ["RETURNED"], "to": "AWAITING_SIGNATURE", "roles": "INSPECTOR", "effects": [
+    {"set": {"awaitingSignatureAt": "$now"}},
+    {"notify": {"to": {"roles": ["SITE_MANAGER"]}, "title": "Inspection is ready to sign again", "kind": "inspections"}}
+  ]},
+  {"action": "approve", "label": "Approve", "from": ["SIGNED"], "to": "APPROVED", "roles": "OFFICE", "effects": [{"set": {"approvedAt": "$now"}}]},
+  {"action": "sendReport", "label": "Send report to client", "from": ["APPROVED"], "to": "REPORT_SENT", "roles": "OFFICE", "effects": [
+    {"set": {"reportSentAt": "$now"}},
+    {"find": "Site", "id": "$row.site", "as": "s"},
+    {"create": "Report", "data": {"sentTo": "$s.clientEmail", "inspection": "$row.id"}, "as": "made"}
+  ]}
+]}

@@ -1,5 +1,7 @@
 # Websites in plan mode: the interview, the website film, the build film, saved looks
 
+> **2026-11-27:** the motion, the poster, the scene grammar, the role cards, Approve → Build and the app Ready card are now set by `2026-11-27-studio-motion-and-variety-design.md` §3 (UI Contract); where this note differs, that one wins.
+
 Date: 2026-11-26. Branch: `ahsan/2026-11-26-websites-flow-correction` (a replica worktree forked from `ahsan/2026-11-24-studio-canvas` @ f9c49e91).
 Plan: `~/.claude/plans/i-wanted-you-to-iridescent-pebble-of-eb5bf94e-26d8-432d-b6a3-7c5dee15b508.md`.
 Extends `2026-11-24-plan-mode-interview-and-film-design.md` (the app's plan mode, film and build film) and

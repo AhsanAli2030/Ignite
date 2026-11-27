@@ -364,7 +364,7 @@ test.describe('the Build view', () => {
     // the project turns live under it (App opens up): the view stays Build
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'App' })).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: 'Open the app' }).click();
+    await page.locator('.s-build-head').getByRole('button', { name: 'Open the app', exact: true }).click();   // the head's (the Ready card has one too, and one per demo person)
     await expect.poll(() => params(page)).toEqual({ view: 'app' });
     expect(errors).toEqual([]);
   });
@@ -375,7 +375,7 @@ test.describe('the Build view', () => {
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages');
     await expect(thread(page).locator('ol.k-steps:not([aria-label="Pages"])')).toHaveCount(1);   // the plan's four steps fold into it (building.html); the pages' own list is folded in the build's
     await expect(state(page)).toHaveAttribute('data-state', 'done');
-    await expect(page.getByRole('button', { name: 'Open the app' })).toBeVisible();
+    await expect(page.locator('.s-build-head').getByRole('button', { name: 'Open the app', exact: true })).toBeVisible();
     for (const id of PAGES) await expect(card(page, id)).toHaveAttribute('data-state', 'ready');
     await expect(busy(page)).toHaveCount(0);
     await expect(scene(page, 'Launch')).toContainText('Live');

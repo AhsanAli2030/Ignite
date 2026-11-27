@@ -83,6 +83,8 @@ const PLAIN = rx([
   '(?:just|only) (?:plain )?text', 'text[- ]?only',
   '(?:keep it|make it|completely|totally|fully|purely) static',
   'plain (?:and simple )?(?:site|website|page)',
+  // the movement question's own answer: "Completely plain and static" (picked or typed)
+  '(?:completely|totally|entirely|purely) plain', 'plain and (?:static|still)', '(?:static|still) and plain',
 ]);
 /** "Go all out": nothing held back, so a plain site said earlier no longer holds. */
 const FULL = rx([
@@ -283,12 +285,16 @@ export function kitWhy(parts: readonly Style[], heard: Pick<KitHeardLike, 'plain
   return `${roles.join(' ')}${asked.length ? ` As you asked: ${asked.join(', ')}.` : ''}`;
 }
 
-/** The person's answers to a round, as text to read: picked options (parts only) and typed words (everything). */
-export function answerUtterances(questions: { id: string }[], answers: { id: string; selected?: string[]; other?: string }[], note = ''): KitUtterance[] {
+/**
+ * The person's answers to a round, as text to read: typed words (everything) and picked options (parts only), except an option picked on the question
+ * about movement (`dimension` motion): that is the person's own choice of how much the site moves, so "Completely plain and static" makes a plain site
+ * (2026-11-27: a law firm picked it and still got depth, because a pick never counted as plain).
+ */
+export function answerUtterances(questions: { id: string; dimension?: string }[], answers: { id: string; selected?: string[]; other?: string }[], note = ''): KitUtterance[] {
   const out: KitUtterance[] = [];
   for (const q of questions) {
     const a = answers.find((x) => x.id === q.id);
-    for (const label of a?.selected ?? []) out.push({ text: label, plain: false });
+    for (const label of a?.selected ?? []) out.push(q.dimension === 'motion' ? { text: label } : { text: label, plain: false });
     if (a?.other?.trim()) out.push({ text: a.other });
   }
   if (note.trim()) out.push({ text: note });

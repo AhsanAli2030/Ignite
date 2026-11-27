@@ -1,5 +1,7 @@
 # One canvas: Ahsan's theater replaces our map
 
+> **2026-11-27:** the motion, the poster, the scene grammar, the role cards, Approve → Build and the app Ready card are now set by `2026-11-27-studio-motion-and-variety-design.md` §3 (UI Contract); where this note differs, that one wins.
+
 Date: 2026-11-23. Branch: `abdulrehman/2026-11-23-one-canvas`, cut from the brief-to-build line at `8b22aab1`
 (`2026-11-23-brief-to-build-design.md` is what it builds on).
 

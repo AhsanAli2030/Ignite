@@ -11,12 +11,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { Brief, PageMapSection, RawEntity, RawWorkflow, ScreenPage, ScreensPlan } from 'studio-shared';
+import { COMPONENTS, componentEls, type Brief, type ComponentSpec, type PageMapSection, type RawEntity, type RawWorkflow, type ScreenPage, type ScreensPlan } from 'studio-shared';
 import { abort, def, reply, run, zodWhy, type Agent } from './agent.ts';
 import { effort, model } from './models.ts';
 import { compactEntities, compactWorkflows } from './context.ts';
 import { log } from './events.ts';
-import { ScreensSchema } from './screens-file.ts';
+import { elementDigest, usesProblems } from './pack.ts';
+import { SCREEN_ELEMENTS, ScreensSchema, screenKinds } from './screens-file.ts';
+import { appIndustryNotes } from './site/industry.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Mappers at once (STUDIO_MAPPERS, 1–16): the pages are spread evenly over them, so most apps map in one wave. */
@@ -37,12 +39,32 @@ function actionsOf(workflows: RawWorkflow[]): Set<string> {
   return out;
 }
 
-/** Everything wrong with a page's map, in the words the mapper fixes it from (empty: it fits). */
-export function mapProblems(page: ScreenPage, map: PageMap, plan: ScreensPlan, entities: RawEntity[], workflows: RawWorkflow[]): string[] {
+/**
+ * Everything wrong with a page's map, in the words the mapper fixes it from (empty: it fits). `usable`: the kit elements this
+ * app can use (pack.ts usableElements); a section's `uses` names only those, never a chrome block. `screen`: the page is the
+ * brief's board or calendar screen (screens-file.ts screenKinds), built with that element.
+ */
+export function mapProblems(page: ScreenPage, map: PageMap, plan: ScreensPlan, entities: RawEntity[], workflows: RawWorkflow[], o: { usable?: (el: string) => boolean; screen?: { kind: string; title: string } } = {}): string[] {
+  const usable = o.usable ?? (() => true);
   const out: string[] = [];
   const ids = new Set<string>();
   const actions = actionsOf(workflows);
   const pages = new Set(plan.pages.map((p) => p.id));
+  const staff = plan.surfaces[page.surface]?.layout === 'console';
+  // what the person asked for on this page is fine on it, wherever it is (before-and-after photos on a staff page)
+  const allow = (page.components ?? []).flatMap((id) => componentEls(id));
+  for (const s of map.sections) out.push(...usesProblems(s.id, s.uses ?? [], usable, { staff, allow }));
+  // a component the person asked for on this page, delivered by an element: the section that does it names the element
+  for (const id of page.components ?? []) {
+    const c = (COMPONENTS as Record<string, ComponentSpec>)[id];
+    if (!c || c.via !== 'element') continue;
+    const els = componentEls(id);
+    if (!map.sections.some((s) => s.uses?.some((u) => els.includes(u)))) out.push(`the page holds "${id}" (${c.label}): name ${els.map((e) => `"${e}"`).join(' or ')} in the "uses" of the section that does it`);
+  }
+  // the brief's board or calendar screen is that element (unless the person asked for another one on it, which is then its own)
+  const want = (o.screen ? SCREEN_ELEMENTS[o.screen.kind] ?? [] : []).filter(usable);
+  const placed = (page.components ?? []).some((id) => (COMPONENTS as Record<string, ComponentSpec>)[id]?.via === 'element');
+  if (o.screen && want.length && !placed && !map.sections.some((s) => s.uses?.some((u) => want.includes(u)))) out.push(`the page is the brief's "${o.screen.title}" screen, a ${o.screen.kind}: build the section that shows it with ${want.map((e) => `"${e}"`).join(' or ')} (its "uses")`);
   for (const s of map.sections) {
     if (ids.has(s.id)) out.push(`two sections are called "${s.id}"`);
     ids.add(s.id);
@@ -75,7 +97,18 @@ function ordered(plan: ScreensPlan): ScreenPage[] {
   return [...first, ...plan.pages.filter((p) => !first.includes(p))];
 }
 
-const frameLine = (p: ScreenPage) => `- \`${p.id}\` ${p.path} · ${p.surface}${p.roles ? ` · ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}${p.components?.length ? ` · holds: ${p.components.join(', ')}` : ''}`;
+/** A page of the frame in one line; `screen`: it is the brief's board or calendar screen. */
+const frameLine = (p: ScreenPage, screen?: { kind: string }) => `- \`${p.id}\` ${p.path} · ${p.surface}${p.roles ? ` · ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}${p.components?.length ? ` · holds: ${p.components.join(', ')}` : ''}${screen ? ` · the brief's ${screen.kind}` : ''}`;
+
+/**
+ * Every mapper's system prompt: how to map, then this app — its brief, what systems of its kind usually lead with, its data
+ * model and workflows, the kit elements it can use by job, and the site map's frame.
+ */
+export function mapperSystem(o: { brief: Brief; plan: ScreensPlan; entities: RawEntity[]; workflows: RawWorkflow[]; usable?: (el: string) => boolean }): string {
+  const notes = appIndustryNotes(o.brief.context.industry, o.brief.app.oneLiner);
+  const kinds = screenKinds(o.plan, o.brief.screens);
+  return `${readFileSync(path.join(HERE, '..', 'prompt', 'spec-map.md'), 'utf8').replace(/^<!--.*?-->\n/, '')}\n\n---\n\n<brief_app>${JSON.stringify({ app: o.brief.app, roles: o.brief.roles, rules: o.brief.rules })}</brief_app>${notes ? `\n\n${notes}` : ''}\n\n<data_model>\n${JSON.stringify(compactEntities(o.entities))}\n</data_model>\n\n<workflows>\n${JSON.stringify(compactWorkflows(o.workflows))}\n</workflows>\n\n<elements>\n${elementDigest(o.usable)}\n</elements>\n\n<site_map>\n${o.plan.pages.map((p) => frameLine(p, kinds.get(p.id))).join('\n')}\n</site_map>`;
+}
 
 /**
  * Maps every page of the plan, several mappers at once; `onMap` hears each page's map the moment it passes. Pages
@@ -88,11 +121,16 @@ export async function mapSite(o: {
   onLane?: (lane: { id: string; label: string; state: 'working' | 'done' | 'failed'; text: string; pages: string[] }) => void;
   /** the pages a writer designs (the rest are built straight from the plan, and need no map) */
   only?: (p: ScreenPage) => boolean;
+  /** the kit elements this app can use (pack.ts usableElements, from the manifest and the plan): the digest, and what `uses` may name */
+  usable?: (el: string) => boolean;
 }): Promise<number> {
   const mapped = new Set<string>();
   const all = ordered(o.plan).filter((p) => !o.only || o.only(p));
+  const usable = o.usable ?? (() => true);
   // one prompt for every mapper: written once to the cache, read by the rest
-  const system = `${readFileSync(path.join(HERE, '..', 'prompt', 'spec-map.md'), 'utf8').replace(/^<!--.*?-->\n/, '')}\n\n---\n\n<brief_app>${JSON.stringify({ app: o.brief.app, roles: o.brief.roles, rules: o.brief.rules })}</brief_app>\n\n<data_model>\n${JSON.stringify(compactEntities(o.entities))}\n</data_model>\n\n<workflows>\n${JSON.stringify(compactWorkflows(o.workflows))}\n</workflows>\n\n<site_map>\n${o.plan.pages.map(frameLine).join('\n')}\n</site_map>`;
+  const system = mapperSystem({ ...o, usable });
+  // the brief's board and calendar screens, by page: built with that element
+  const kinds = screenKinds(o.plan, o.brief.screens);
   const mapper = (pages: ScreenPage[], n: string): Promise<void> => {
     const mine = new Set(pages.map((p) => p.id));
     const laneId = `map-${n}`;
@@ -109,7 +147,7 @@ export async function mapSite(o: {
       tools: [
         def(tool(
           'map_page',
-          'Map one page: { id, sections: [{ id, title, intent, shows?: { entity, fields, filter? }, actions?, links? }] } in the order they appear. Returns what to fix, or ok.',
+          'Map one page: { id, sections: [{ id, title, intent, shows?: { entity, fields, filter? }, actions?, links?, uses? }] } in the order they appear. uses: the kit elements the section is built with (names from <elements>, at most 4), for a section whose job one of them does; a plain list, record or form has none. Returns what to fix, or ok.',
           { id: z.string(), sections: z.array(z.record(z.string(), z.unknown())) },
           async ({ id, sections }) => {
             if (!mine.has(id)) return reply(`"${id}" isn't one of your pages (${[...mine].join(', ')}).`, true);
@@ -117,7 +155,7 @@ export async function mapSite(o: {
             const r = MapSchema.safeParse({ sections });
             if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that and map it again.`, true);
             const map = r.data as PageMap;
-            const problems = mapProblems(page, map, o.plan, o.entities, o.workflows);
+            const problems = mapProblems(page, map, o.plan, o.entities, o.workflows, { usable, screen: kinds.get(id) });
             if (problems.length) return reply(`Not yet:\n${problems.slice(0, 15).map((x) => `- ${x}`).join('\n')}\nFix exactly these and map it again.`, true);
             mapped.add(id);
             o.onMap(id, map);
@@ -129,7 +167,7 @@ export async function mapSite(o: {
       ],
       endAfter: () => [...mine].every((x) => mapped.has(x)),
     };
-    const task = `Map these pages, each with one map_page call (several calls in one message are fine):\n${pages.map(frameLine).join('\n')}`;
+    const task = `Map these pages, each with one map_page call (several calls in one message are fine):\n${pages.map((p) => frameLine(p, kinds.get(p.id))).join('\n')}`;
     return run(agent, task, `map-${n}`).then(() => undefined).catch((e) => { if (!abort.signal.aborted) log(`mapper ${n}: ${(e as Error).message}`); }).finally(finish);
   };
   const pool = async (groups: ScreenPage[][], tag: string) => {

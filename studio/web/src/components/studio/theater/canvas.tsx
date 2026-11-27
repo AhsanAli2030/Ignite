@@ -138,8 +138,9 @@ export type CanvasProps = {
  * `zoom`: how close it may be framed, and how far (`floorOf`): `scene` is a scene of the interview's film, read whole from further than a region is.
  * `stay`: `alt` is where a play left the camera (`rest`): framed at rest even when the whole world fits (a new project's app alone is not framed closer once
  * its scene has played).
+ * `rest`: this is that place: at rest a card's or a lane's head is never cut, so what does not fit is framed from its head (its top left), never on a change.
  */
-type Target = { key: string; rect: Rect; zoom: 'fit' | 'storyboard' | 'region' | 'scene' | 'cards' | 'item' | 'whole'; alt?: Target; zones?: Target[]; lead?: Rect; stay?: boolean };
+type Target = { key: string; rect: Rect; zoom: 'fit' | 'storyboard' | 'region' | 'scene' | 'cards' | 'item' | 'whole'; alt?: Target; zones?: Target[]; lead?: Rect; stay?: boolean; rest?: boolean };
 const MAX_ZOOM: Record<Target['zoom'], number> = { fit: 1, storyboard: 0.55, region: 0.9, scene: 0.9, cards: 0.9, item: 1.25, whole: 0.9 };
 /** The zoom the camera is never further than at rest (Overview apart): a 15 px word (a state's name, a table's field) is 12 px on screen. */
 export const FLOOR = 0.8;
@@ -150,7 +151,19 @@ export const CARDS_FLOOR = 0.7;
 /** The same for a region taken in whole (the Build's overview of its schema, its demo data, its look): seen at once, not read word by word. */
 export const WHOLE_FLOOR = 0.3;
 /** The zoom a target is never framed further than: Overview's (small on purpose), a film scene's, the modules' cards', a region taken in whole, else `FLOOR`. */
-const floorOf = (t: Target, cards = CARDS_FLOOR) => (t.zoom === 'storyboard' ? 0.02 : t.zoom === 'scene' ? SCENE_FLOOR : t.zoom === 'cards' ? cards : t.zoom === 'whole' ? WHOLE_FLOOR : FLOOR);
+const baseFloor = (t: Target, cards = CARDS_FLOOR) => (t.zoom === 'storyboard' ? 0.02 : t.zoom === 'scene' ? SCENE_FLOOR : t.zoom === 'cards' ? cards : t.zoom === 'whole' ? WHOLE_FLOOR : FLOOR);
+/** A frame this narrow or less (a phone's pane, inside its insets) never cuts what it frames at its sides. */
+const PHONE_ROOM = 600;
+/** How far a phone's frame may go to show a card whole across (words smaller than the reading floor, but no card cut at its sides). */
+const PHONE_FLOOR = 0.3;
+/**
+ * The floor in a frame `iw` wide: the target's own (`baseFloor`), but in a phone's frame it gives way until the piece the target is about fits across (its
+ * lead, the newest of what it holds, else itself with its margins): a scene's first frame shows its whole card at a phone's width too.
+ */
+const floorOf = (t: Target, cards = CARDS_FLOOR, iw = Infinity) => {
+  const f = baseFloor(t, cards);
+  return iw > PHONE_ROOM ? f : Math.max(Math.min(f, PHONE_FLOOR), Math.min(f, iw / Math.max(1, (t.lead ?? t.rect).width)));
+};
 /** How a region is framed: a scene of the film whole down to its own floor, the film's modules (`cards`: a world with modules' cards in it), any other as a region. */
 const zoomOf = (k: RegionKey | 'storyboard', world?: World): 'scene' | 'cards' | 'region' => (isScene(k) || isSiteScene(k) ? 'scene' : k === 'workflows' && world?.nodes.some((n) => n.type === 'lane') ? 'cards' : 'region');
 const INSETS: Insets = { top: 32, right: 32, bottom: 32, left: 32 };
@@ -243,24 +256,51 @@ function hotIn(t: Target, hots: (Rect | null)[]): Rect | null {
 /** The zoom that fits `t` whole in a pane of `iw` by `ih`, at no more than its kind allows. */
 const fitOf = (t: Target, iw: number, ih: number) => Math.min(MAX_ZOOM[t.zoom], iw / Math.max(1, t.rect.width), ih / Math.max(1, t.rect.height));
 
+/** What is framed from its head keeps this much room (px on screen) between the pane's edge and its head. */
+const AIR = 48;
 /**
  * Where the camera stands to frame `t` in a pane `w` by `h` less `ins`: fitted and centred, no closer than its kind allows, and never further than the
- * floor (but the whole world, Overview's). Along an axis it does not fit at the floor: when the world changed in it lately (`on`: what arrived or changed
- * there), centred on that change where the change fits, else from the change's start; else from `t`'s start (its heading); the frame kept inside `t`.
+ * floor (but the whole world, Overview's). Along an axis it does not fit at the floor it is framed from its head (its heading, its card's top), `AIR` clear
+ * of the pane's edge, unless the world changed in it lately further on (`on`: what arrived or changed there, starting past the first half of the frame):
+ * then centred on that change where the change fits, else from the change's start (with the same air); the frame kept inside `t`.
  */
 function viewOf(t: Target, w: number, h: number, ins: Insets, on: Rect | null, cards = CARDS_FLOOR) {
   const iw = Math.max(1, w - ins.left - ins.right), ih = Math.max(1, h - ins.top - ins.bottom), r = t.rect;
-  const z = Math.max(floorOf(t, cards), fitOf(t, iw, ih));
-  /** The world's edge of the frame (`room / z` long) along one axis, `c` the change's span on it. */
-  const start = (at: number, size: number, room: number, c: [number, number] | null) => {
+  const z = Math.max(floorOf(t, cards, iw), fitOf(t, iw, ih));
+  /** The world's edge of the frame (`room / z` long) along one axis, `c` the change's span on it, `inset` the room the pane keeps at that edge. */
+  const start = (at: number, size: number, room: number, c: [number, number] | null, inset: number) => {
     const span = room / z;
     if (size * z <= room + 0.5) return at + size / 2 - span / 2;
-    const want = !c ? at : c[1] - c[0] <= span ? (c[0] + c[1]) / 2 - span / 2 : c[0];
-    return Math.min(at + size - span, Math.max(at, want));
+    const air = Math.max(0, AIR - inset) / z, head = at - air;
+    if (!c || c[0] - at <= span / 2) return head;
+    const want = c[1] - c[0] <= span ? (c[0] + c[1]) / 2 - span / 2 : c[0] - air;
+    return Math.min(at + size - span, Math.max(head, want));
   };
-  const x0 = start(r.x, r.width, iw, on && [on.x, on.x + on.width]), y0 = start(r.y, r.height, ih, on && [on.y, on.y + on.height]);
+  // (the air is over its head: across, a target's own margins are its room)
+  const x0 = start(r.x, r.width, iw, on && [on.x, on.x + on.width], AIR), y0 = start(r.y, r.height, ih, on && [on.y, on.y + on.height], ins.top);
   return { x: ins.left - x0 * z, y: ins.top - y0 * z, zoom: z };
 }
+
+/**
+ * A cubic Bézier easing as a function of time (CSS's `cubic-bezier(x1, y1, x2, y2)`), for the camera's glides: the film's ease-out where a glide takes over
+ * from a flight under way (it leaves at speed), the drawer's own curve where the camera makes room for the drawer.
+ */
+function bezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
+  const at = (a: number, b: number, s: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
+  const slope = (a: number, b: number, s: number) => 3 * a * (1 - s) ** 2 + 6 * (b - a) * s * (1 - s) + 3 * (1 - b) * s * s;
+  return (t) => {
+    if (t <= 0 || t >= 1) return Math.min(1, Math.max(0, t));
+    let s = t;
+    for (let i = 0; i < 6; i++) { const d = slope(x1, x2, s); if (Math.abs(d) < 1e-6) break; s -= (at(x1, x2, s) - t) / d; s = Math.min(1, Math.max(0, s)); }
+    return at(y1, y2, s);
+  };
+}
+/** The film's ease-out (app/globals.css `--ease-film`) and the drawer's (Kiln's `--ease-drawer`). */
+const EASE_FILM = bezier(0.2, 0.8, 0.2, 1), EASE_DRAWER = bezier(0.32, 0.72, 0, 1);
+/** The camera makes room for the Brief drawer in about the drawer's own time (it slides over `--dur-base`, 200 ms). */
+const DRAWER_MS = 240;
+/** A frame that moves by less than this (px on screen), and zooms by less than 3%, is where the camera is already: no flight for it. */
+const NUDGE = 24;
 
 function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, onFitted, ready, still, cut = false, cardsFloor = CARDS_FLOOR, flewAt }: {
   target: Target | null; hots: (Rect | null)[]; follow: boolean; insets: Insets; reduced: boolean; box: React.RefObject<HTMLDivElement | null>; size: { w: number; h: number }; onFlying: (on: boolean) => void; onFitted: () => void; ready: boolean; still: boolean;
@@ -277,6 +317,11 @@ function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, on
   const flight = useRef(0);
   const lastRect = useRef<Rect | null>(null);
   const lastAt = useRef(0);
+  // when the flight under way lands (the page's clock; 0 for none): a change that comes meanwhile glides on from where the camera is, never cut to a snap
+  const landsAt = useRef(0);
+  // the flight's end, told to the canvas (cleared with the camera)
+  const ending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (ending.current) clearTimeout(ending.current); }, []);
   // following again flies back even to the same place (the person may have moved away from it)
   const lastOf = useRef<{ key: string; w: number; h: number; spot: string; ins: string } | null>(null);
   useEffect(() => { if (!follow) { last.current = ''; lastOf.current = null; lastRect.current = null; } }, [follow]);
@@ -288,45 +333,66 @@ function Camera({ target, hots, follow, insets, reduced, box, size, onFlying, on
     if (!w || !h) return;
     // too big to read whole (the whole world, a region with a piece in focus): what matters now instead (a preview: the region it changes); at rest where a
     // play left the camera, whatever fits (`stay`)
-    const fits = fitOf(target, w - insets.left - insets.right, h - insets.top - insets.bottom) >= floorOf(target, cardsFloor), newest = hots[0];
+    const iw = w - insets.left - insets.right;
+    const fits = fitOf(target, iw, h - insets.top - insets.bottom) >= floorOf(target, cardsFloor, iw), newest = hots[0];
     const zone = still && newest ? target.zones?.find((z) => meets(z.rect, newest)) : undefined;
     const t = fits && !target.stay ? target : zone ?? target.alt ?? target;
-    // (where the world last changed, else the lead, counts only for what is too big to read whole)
-    const on = fitOf(t, w - insets.left - insets.right, h - insets.top - insets.bottom) < floorOf(t, cardsFloor) ? hotIn(t, hots) ?? t.lead ?? null : null;
+    // (where the world last changed, else the lead, counts only for what is too big to read whole; at rest, never: what the play left the camera on is
+    // framed from its head, `viewOf`)
+    const on = !t.rest && fitOf(t, iw, h - insets.top - insets.bottom) < floorOf(t, cardsFloor, iw) ? hotIn(t, hots) ?? t.lead ?? null : null;
     const spot = on ? `${Math.round(on.x)},${Math.round(on.y)}` : '';
     const ins = [insets.left, insets.right, insets.top, insets.bottom].join(',');
     const sig = [t.key, ...[t.rect.x, t.rect.y, t.rect.width, t.rect.height].map(Math.round), w, h, ins, spot].join('|');
     if (sig === last.current) return;
     const was = lastOf.current, r0 = lastRect.current;
-    const held = !!was && !!r0 && !still && was.key === t.key && was.ins === ins;
+    const same = !!was && !!r0 && !still && was.key === t.key;
+    const moved = r0 ? Math.max(...[t.rect.x - r0.x, t.rect.y - r0.y, t.rect.width - r0.width, t.rect.height - r0.height].map(Math.abs)) : Infinity;
+    const paneMoved = !!was && (was.w !== w || was.h !== h), insMoved = !!was && was.ins !== ins;
     // the pane alone changed size (a split dragged or folded, a panel opened beside it, the window): the same thing framed again at once, where it was,
     // frame by frame as the pane moves (a flight would trail behind it)
-    const resized = held && (was.w !== w || was.h !== h) && [t.rect.x - r0.x, t.rect.y - r0.y, t.rect.width - r0.width, t.rect.height - r0.height].every((d) => Math.abs(d) < 0.5);
-    // the same place, a little bigger (a page drafted, a row added): fly again only now and then, and only for a real change
-    if (held && was.w === w && was.h === h && was.spot === spot) {
+    const resized = same && paneMoved && !insMoved && moved < 0.5;
+    // what is drawn over the canvas changed (the Brief drawer opened or closed: the frame beside it): the camera makes room in the drawer's own time
+    const drawer = same && insMoved && !paneMoved && moved < 0.5;
+    // the same place, a little bigger (a page drafted, a row added): a few pixels never fly (`NUDGE`); more fly again only now and then, for a real change
+    if (same && !paneMoved && !insMoved && was.spot === spot) {
+      if (moved < NUDGE) return;
       const grew = Math.max(Math.abs(t.rect.width - r0.width) / Math.max(1, r0.width), Math.abs(t.rect.height - r0.height) / Math.max(1, r0.height));
       if (grew < 0.15 && Date.now() - lastAt.current < 3500) return;
     }
     const first = !flown.current;
+    const vp = viewOf(t, w, h, insets, on, cardsFloor);
+    const cur = rf.getViewport();
+    const now = performance.now(), flying = landsAt.current > now;
+    // already there (within a nudge): no flight, the frame kept as it is (a later change measures from what was framed then)
+    if (!first && !resized && !drawer && !flying && Math.abs(vp.x - cur.x) < NUDGE && Math.abs(vp.y - cur.y) < NUDGE && Math.abs(Math.log((vp.zoom || 1) / (cur.zoom || 1))) < 0.03) {
+      last.current = sig;
+      lastOf.current = { key: t.key, w, h, spot, ins };
+      return;
+    }
     flown.current = true;
     last.current = sig;
     lastOf.current = { key: t.key, w, h, spot, ins };
     lastRect.current = t.rect;
     lastAt.current = Date.now();
-    const vp = viewOf(t, w, h, insets, on, cardsFloor);
-    const cur = rf.getViewport();
     // longer for farther: across the canvas, or a big change of zoom
     const far = Math.hypot(vp.x - cur.x, vp.y - cur.y) / Math.max(w, h) + Math.abs(Math.log((vp.zoom || 1) / (cur.zoom || 1)));
-    const duration = first || reduced || still || cut || resized ? 0 : Math.round(Math.min(PACE.fly[1], PACE.fly[0] + far * 420));
+    const flightMs = Math.round(Math.min(PACE.fly[1], PACE.fly[0] + far * 420));
+    // how it moves: cut (the first frame, reduced motion, a preview, a replay from nothing); a pane resized follows it at once, unless a flight is under way:
+    // then that flight glides on to the new frame in the time it had left (never cut to a snap); the drawer's room in the drawer's time; else a flight
+    const cutNow = first || reduced || still || cut;
+    const mode: 'cut' | 'glide' | 'drawer' | 'fly' = cutNow ? 'cut' : resized ? (flying ? 'glide' : 'cut') : drawer ? (flying ? 'glide' : 'drawer') : 'fly';
+    const duration = mode === 'cut' ? 0 : mode === 'glide' ? Math.max(DRAWER_MS, Math.round(landsAt.current - now)) : mode === 'drawer' ? DRAWER_MS : flightMs;
     const id = ++flight.current;
     // reduced motion: a cut, under a short crossfade
     if (reduced && !first && !resized) { el.classList.remove('world-cut'); void el.offsetWidth; el.classList.add('world-cut'); }
     if (first) onFitted();
     // (a cut ends any flight it interrupts)
     onFlying(!!duration);
-    flewAt.current = performance.now();
-    void rf.setViewport(vp, { duration, interpolate: 'smooth' });
-    if (duration) setTimeout(() => { if (flight.current === id) onFlying(false); }, duration + 60);
+    flewAt.current = now;
+    landsAt.current = duration ? now + duration : 0;
+    void rf.setViewport(vp, mode === 'fly' ? { duration, interpolate: 'smooth' } : { duration, interpolate: 'linear', ease: mode === 'drawer' ? EASE_DRAWER : EASE_FILM });
+    if (ending.current) clearTimeout(ending.current);
+    ending.current = duration ? setTimeout(() => { ending.current = null; if (flight.current === id) onFlying(false); }, duration + 60) : null;
   });
   return null;
 }
@@ -335,7 +401,8 @@ function targetOf(world: World, aim: CameraAim, rest?: CameraAim, keep = false):
   if (aim === 'fit') {
     // (the first region, when nothing matters more: the film's first scene, framed as a scene)
     const first = ROWS.find((k) => world.regions[k]);
-    const alt = rest && rest !== 'fit' ? targetOf(world, rest) : first ? { key: first, rect: world.regions[first]!, zoom: zoomOf(first, world) } : null;
+    const kept = rest && rest !== 'fit' ? targetOf(world, rest) : null;
+    const alt = kept ? { ...kept, rest: true } : first ? { key: first, rect: world.regions[first]!, zoom: zoomOf(first, world) } : null;
     const zones = ROWS.flatMap((k) => (world.regions[k] ? [{ key: k, rect: world.regions[k]!, zoom: zoomOf(k, world) }] : []));
     // (where a play left the camera, while it is in the world: the camera stays there at rest)
     const stay = !!rest && rest !== 'fit' && !!alt && alt.key !== 'fit';
@@ -480,10 +547,14 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, ke
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` stands for what changes the layout
   }, [shape]);
 
-  // the page's own clock runs while something arrives, changes, walks or leaves
+  // the page's own clock runs while something arrives, changes, walks or leaves: it wakes when the next reveal is due (a piece lands on its time, and a
+  // stagger stays even), else every 100 ms (a token walking, an entrance ending)
+  const due = useRef<number[]>([]);
   useEffect(() => {
     if (t !== undefined || own >= until.current) return;
-    const id = setTimeout(() => setOwn(performance.now()), 100);
+    let next = Infinity;
+    for (const at of due.current) if (at > own && at < next) next = at;
+    const id = setTimeout(() => setOwn(performance.now()), Math.min(100, Math.max(0, next - performance.now())));
     return () => clearTimeout(id);
   }, [t, own]);
   // a piece `reveal` times for later is something that moves too: the clock runs until it has drawn in (a token, until it has walked)
@@ -507,9 +578,12 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, ke
   const roleOf = useMemo(() => (world ? roleIndex(world) : null), [world]);
   const design = live?.design ?? input.spec.look?.design ?? (input.brief?.look?.tokens as DesignTokens | undefined) ?? null;
   useEffect(() => {
+    const shown = { ...arrived, ...(reveal === 'shown' ? {} : reveal) };
+    // (what the clock wakes for: every reveal still to come)
+    due.current = Object.values(shown).filter((at) => Number.isFinite(at) && at > clock);
     useStage.setState({
       t: clock,
-      reveal: { ...arrived, ...(reveal === 'shown' ? {} : reveal) },
+      reveal: shown,
       changed,
       leaving: Object.fromEntries(leaving.map((g) => [g.piece.type === 'region' ? `region:${g.piece.data.region}` : g.piece.data.key, g.at])),
       reduced,
@@ -584,7 +658,7 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, ke
   return (
     <div
       ref={box}
-      className={cn('theater relative isolate h-full w-full overflow-hidden bg-background', flying && 'world-flying', still && 'world-still', className)}
+      className={cn('theater relative isolate h-full w-full overflow-hidden', flying && 'world-flying', still && 'world-still', className)}
       data-cinder-whole
       onPointerOver={onPointerOver} onPointerLeave={() => useStage.setState({ hover: null })} onClick={onClick}
       data-accent={live?.accent ? 'app' : 'studio'}
@@ -625,7 +699,8 @@ function CanvasIn({ input, detail, reveal = 'shown', t, camera = 'fit', rest, ke
           <PiecePopover world={world} spec={input.spec} box={box} kbd={kbd} room={frame} onOpen={onOpen} />
         </ReactFlow>
       ) : (
-        <div className="grid h-full place-items-center text-[14px] text-muted-foreground">Laying out the canvas</div>
+        // the first world is laid out a frame or two from now: until then the canvas's own ground, dots and all (app/globals.css `.world-ground`), no words
+        <div aria-hidden className="world-ground h-full w-full" />
       )}
     </div>
   );

@@ -1,0 +1,21 @@
+{"kind": "stateMachine", "name": "submissionFlow", "label": "Hand-in lifecycle", "subject": "Submission", "initial": "HANDED_IN", "states": ["HANDED_IN", "MARKED"], "final": ["MARKED"], "transitions": [
+  {
+    "action": "mark",
+    "label": "Mark and give sticker",
+    "from": ["HANDED_IN"],
+    "to": "MARKED",
+    "roles": "TEACHER",
+    "input": {"mark": {"type": "int", "required": true, "label": "Mark"}, "comment": {"type": "string", "required": true, "label": "Comment"}, "sticker": {"type": "ref", "entity": "Sticker", "required": true, "label": "Sticker"}},
+    "pre": {"requireFields": ["mark"]},
+    "effects": [
+      {"set": {"markedAt": "$now"}},
+      {"set": {"mark": "$input.mark", "comment": "$input.comment"}},
+      {"create": "AwardedSticker", "data": {"pupil": "$row.pupil", "sticker": "$input.sticker", "submission": "$row.id"}},
+      {"notify": {
+        "to": {"roles": ["PUPIL"]},
+        "title": "Your work was marked and you got a sticker!",
+        "kind": "submissions"
+      }}
+    ]
+  }
+]}

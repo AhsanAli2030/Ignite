@@ -6,10 +6,12 @@
  * waits for its answers, Studio writes, a change asked for is being made, or a new look is being made: the server would refuse it then. Pressed (or ⌘↵ from
  * anywhere on the page) it approves the brief and the build takes the screen (`enterBuild`: the Build view at once, the conversation sliding away as the canvas
  * widens); its words turn to a check and "Approved" meanwhile. A refusal says why in a toast (`approveFailed`: a 409 says the brief moved on, or that Studio is
- * reading) and the button is the person's again. When the plan becomes ready while the person is on the page, the button arrives rather than appearing:
- * it grows in, the head's other buttons making room, and a soft ring goes out from it once (`data-arrive`, brief-view.css; a fade under reduced motion).
+ * reading) and the button is the person's again. When the plan becomes ready while the person is on the page, the button arrives rather than appearing, in the
+ * same beat as the conversation's ready line typing in (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.3): it grows in (a scale from
+ * 96% and a fade, never its width), the head's other buttons glide over to make its room, and a soft ring goes out from it once (`data-arrive`, brief-view.css;
+ * a fade under reduced motion).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Kbds } from '@/components/kiln/kbd';
 import { toast } from '@/components/kiln/toast';
@@ -20,6 +22,7 @@ import { approveHold, planMode } from '@/components/studio/thread/batch-host';
 import { useApproveBrief, useJobs } from '@/lib/studio/api';
 import { lookAgainOf } from '@/lib/studio/brief-prep';
 import { approveFailed } from '@/lib/studio/failure';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** How long the button's arrival lasts (its growth, then its ring: brief-view.css). */
 const ARRIVE_MS = 1800;
@@ -44,6 +47,17 @@ export function ApproveButton({ slug }: { slug: string }) {
     const t = setTimeout(() => setArrive(false), ARRIVE_MS);
     return () => clearTimeout(t);
   }, [arrive]);
+  // its room is taken at once (it is never drawn narrower than it is): the buttons before it in the head, back to the part that gives up the room (the
+  // head's flexible state), glide over from where they were, on `translate` (a press's scale is their `transform`)
+  const btn = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const el = btn.current, head = el?.parentElement;
+    if (!arrive || !el || !head || reducedMotion()) return;
+    const room = el.offsetWidth + (parseFloat(getComputedStyle(head).columnGap) || 0);
+    for (let n = el.previousElementSibling; n instanceof HTMLElement && parseFloat(getComputedStyle(n).flexGrow) === 0; n = n.previousElementSibling) {
+      n.animate([{ translate: `${room}px 0` }, { translate: '0 0' }], { duration: 280, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    }
+  }, [arrive]);
   const go = () => {
     if (!shown || held || busy) return;
     approve.mutate(undefined, { onSuccess: (r) => enterBuild({ job: r.job, project: { briefApproved: true, status: 'SPECCING' } }), onError: (e) => toast.error(approveFailed(e)) });
@@ -63,7 +77,7 @@ export function ApproveButton({ slug }: { slug: string }) {
   if (!shown) return null;
   return (
     <button
-      type="button" className="k-btn k-btn--primary k-btn--sm s-brief-approve" aria-disabled={held || busy ? true : undefined} aria-busy={approve.isPending || undefined}
+      ref={btn} type="button" className="k-btn k-btn--primary k-btn--sm s-brief-approve" aria-disabled={held || busy ? true : undefined} aria-busy={approve.isPending || undefined}
       data-held={held ? '' : undefined} data-arrive={arrive ? '' : undefined} {...tip(held)} onClick={go}
     >
       <span className="k-btn__label">

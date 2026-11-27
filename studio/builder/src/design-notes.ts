@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { accountProps, seedIdsOf, type SeedIds } from './design-seed.ts';
-import { accountSig, chromeSig, cliches, frameSig, homeTokens, otherStructures, structureIssues, structureOf, type Issue, type OtherStructure } from './distinct.ts';
+import { accountSig, chromeSig, cliches, frameSig, headingOf, homeTokens, otherStructures, structureIssues, structureOf, type Issue, type OtherStructure } from './distinct.ts';
 import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { handRolledRail, offsetMain } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 
@@ -39,6 +39,8 @@ export class DesignNotes {
     slug: string,
     look: LookFile,
     private readonly log: (line: string) => void = () => {},
+    /** the person's own words about the look (brief.design.direction when they described it): what they asked for is never a habit */
+    private readonly theirWords = '',
   ) {
     this.on = PARTS && (look?.v ?? 1) >= 2;
     this.ids = look?.seedIds ?? (look?.seed ? seedIdsOf(look.seed) : {});
@@ -77,12 +79,22 @@ export class DesignNotes {
     return this.note(writer, `chrome:${surface}`, issues);
   }
 
-  /** H1 for the home page and a staff dashboard (against other apps' own) and H2 (the house clichés) for it and the public content pages. */
+  /**
+   * H1 for the home page and a staff dashboard (against other apps' own), H4 for a first screen headed "Today …" like the last
+   * apps' (unless the person asked for it), and H2 (the house clichés) for it and the public content pages.
+   */
   page(writer: string, page: Json, isHome: boolean, views: Json, isDashboard = false): string[] {
     if (!this.on || !page?.view) return [];
     const issues: Issue[] = [];
     if (isHome) issues.push(...structureIssues({ home: homeTokens(page.view, views) }, this.others));
-    if (isDashboard) issues.push(...structureIssues({ dashboard: homeTokens(page.view, views) }, this.others));
+    if (isDashboard) {
+      issues.push(...structureIssues({ dashboard: homeTokens(page.view, views) }, this.others));
+      const heading = headingOf(page, views);
+      const today = this.others.filter((o) => (o.structure.headings ?? []).some((h) => /^today\b/i.test(h)));
+      if (/^today\b/i.test(heading) && today.length >= 2 && !/\btoday\b/i.test(this.theirWords)) {
+        issues.push({ rule: 'H4', text: `the heading “${heading}” opens with “Today”, as the first screens of ${today.length} of the last ${this.others.length} apps do (${today.slice(0, 3).map((o) => o.slug).join(', ')}${today.length > 3 ? ' …' : ''}): head this page in this business's own words — give its pageHeader a title of its own` });
+      }
+    }
     issues.push(...cliches(page.view, views).map((text) => ({ rule: 'H2', text: `${text} — say it in this business's own words and shape` })));
     return this.note(writer, `page:${page.id}`, issues);
   }

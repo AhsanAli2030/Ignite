@@ -1,0 +1,1354 @@
+{
+  "version": 2,
+  "app": {"name": "greenshaheens", "title": "Green Shaheens", "description": "A team hub for the Pakistan cricket side to manage players, coaches and squad records, styled in the Pakistani flag and its colours.", "currency": "USD", "locale": "en-GB", "timezone": "Asia/Karachi", "dev": {"webPort": 5980, "apiPort": 5981}},
+  "backend": {
+    "roles": [
+      {"name": "COACH", "label": "Coach", "staff": true, "description": "Reviews players and keeps notes on their form and fitness."},
+      {"name": "PLAYER", "label": "Player", "staff": false, "description": "Views their own profile, stats and squad information."}
+    ],
+    "scopes": [
+      {"role": "PLAYER", "principal": "PlayerProfile", "userField": "user", "entities": [
+        {"entity": "Fixture", "via": "squad"},
+        {"entity": "PlayerMatchStat", "via": "player"},
+        {"entity": "Injury", "via": "player"},
+        {"entity": "FitnessCheck", "via": "player"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "PlayerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "fullName": "string", "email": "email!unique", "phone": "phone?", "photo": "image?", "dateOfBirth": "date?", "role": {"values": ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKETKEEPER"]}, "battingStyle": {"values": ["RIGHT_HAND", "LEFT_HAND"], "optional": true}, "bowlingStyle": "string?", "shirtNumber": "int?", "homeCity": "string?", "totalRuns": {"sum": "stats.runs"}, "totalWickets": {"sum": "stats.wickets"}, "activeAt": "datetime?", "rejectedAt": "datetime?", "retiredAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "activeAt", "rejectedAt", "retiredAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "PLR-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|COACH|PLAYER", "detail": "ADMIN|COACH|PLAYER", "create": "ADMIN|COACH", "update": "ADMIN|COACH|PLAYER", "delete": "ADMIN|COACH"},
+        "attachments": true,
+        "ui": {
+          "list": ["fullName", "role", "shirtNumber", "homeCity", "state"],
+          "form": ["fullName", "email", "phone", "photo", "dateOfBirth", "role", "battingStyle", "bowlingStyle", "shirtNumber", "homeCity", "user"],
+          "search": ["fullName", "email", "homeCity"],
+          "filters": {"roleFilter": {"field": "role", "op": "in"}}
+        },
+        "detail": {"include": {
+          "stats": ["fixture", "runs", "wickets"],
+          "injuries": ["bodyPart", "severity", "state"],
+          "fitnessChecks": ["checkedOn", "yoyoScore", "result"]
+        }}
+      },
+      {
+        "model": "CoachProfile",
+        "label": ["fullName"],
+        "fields": {
+          "reference": "string!unique",
+          "fullName": "string",
+          "email": "email",
+          "phone": "phone?",
+          "photo": "image?",
+          "specialty": {"values": ["HEAD_COACH", "BATTING", "BOWLING", "FIELDING", "FITNESS", "ANALYST"]},
+          "joinedOn": "date?",
+          "bio": "text?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "CCH-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|COACH", "detail": "ADMIN|COACH", "create": "ADMIN|COACH", "update": "ADMIN|COACH", "delete": "ADMIN|COACH"},
+        "attachments": true,
+        "ui": {"list": ["fullName", "specialty", "email", "joinedOn"], "form": ["fullName", "email", "phone", "photo", "specialty", "joinedOn", "bio"], "search": ["fullName", "email"], "filters": {"specialtyFilter": {"field": "specialty", "op": "in"}}}
+      },
+      {
+        "model": "Fixture",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "title": "string", "opponent": "string", "format": {"values": ["TEST", "ODI", "T20_I"]}, "tour": "string?", "venue": "string", "startsAt": "datetime", "ourScore": "string?", "theirScore": "string?", "outcome": {"values": ["WON", "LOST", "DRAWN", "NO_RESULT"], "optional": true}, "squad": {"relation": "PlayerProfile", "many": true}, "squadNamedAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "squadNamedAt", "completedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "FIX-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|COACH|PLAYER", "detail": "ADMIN|COACH|PLAYER", "create": "ADMIN|COACH", "update": "ADMIN|COACH", "delete": "ADMIN|COACH"},
+        "ui": {"list": ["title", "opponent", "format", "venue", "startsAt", "state"], "form": ["title", "opponent", "format", "tour", "venue", "startsAt", "ourScore", "theirScore", "outcome", "squad"], "search": ["title", "opponent", "tour", "venue"], "dateField": "startsAt", "public": ["title", "opponent", "format", "tour", "venue", "startsAt"], "filters": {
+          "formatFilter": {"field": "format", "op": "in"}
+        }},
+        "publicWhere": {"state": ["SCHEDULED", "SQUAD_NAMED"]},
+        "detail": {"include": {"stats": ["player", "runs", "wickets"]}}
+      },
+      {
+        "model": "PlayerMatchStat",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "fixture": {"relation": "Fixture", "onDelete": "Cascade", "inverse": "stats"}, "player": {"relation": "PlayerProfile", "onDelete": "Restrict", "inverse": "stats"}, "runs": "int=0", "ballsFaced": "int=0", "wickets": "int=0", "oversBowled": "decimal=0", "runsConceded": "int=0"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "STA-", "pad": 5, "start": 1},
+        "unique": [["fixture", "player"]],
+        "api": {"list": "ADMIN|COACH|PLAYER", "detail": "ADMIN|COACH|PLAYER", "create": "ADMIN|COACH", "update": "ADMIN|COACH", "delete": "ADMIN|COACH"},
+        "invariants": [{"test": {"$row.runs": {"gte": 0}}, "message": "Runs cannot be negative."}],
+        "ui": {"list": ["fixture", "player", "runs", "ballsFaced", "wickets", "oversBowled", "runsConceded"], "form": ["fixture", "player", "runs", "ballsFaced", "wickets", "oversBowled", "runsConceded"], "search": [
+          "reference"
+        ]}
+      },
+      {
+        "model": "Injury",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "player": {"relation": "PlayerProfile", "onDelete": "Restrict", "inverse": "injuries"}, "bodyPart": "string", "severity": {"values": ["MINOR", "MODERATE", "SERIOUS"]}, "reportedOn": "date=now", "details": "text?", "expectedReturn": "date?", "underTreatmentAt": "datetime?", "clearedAt": "datetime?"},
+        "system": ["reference", "underTreatmentAt", "clearedAt"],
+        "numbering": {"field": "reference", "prefix": "INJ-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|COACH|PLAYER", "detail": "ADMIN|COACH|PLAYER", "create": "ADMIN|COACH|PLAYER", "update": "ADMIN|COACH|PLAYER", "delete": "ADMIN|COACH"},
+        "ui": {"list": ["player", "bodyPart", "severity", "reportedOn", "expectedReturn", "state"], "form": ["player", "bodyPart", "severity", "reportedOn", "details", "expectedReturn"], "search": ["bodyPart", "reference"], "filters": {"severityFilter": {"field": "severity", "op": "in"}}}
+      },
+      {
+        "model": "FitnessCheck",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "player": {"relation": "PlayerProfile", "onDelete": "Restrict", "inverse": "fitnessChecks"},
+          "checkedOn": "date=now",
+          "yoyoScore": "decimal?",
+          "weightKg": "decimal?",
+          "result": {"values": ["FIT", "NEEDS_WORK", "UNFIT"]},
+          "notes": "text?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "FIT-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|COACH|PLAYER", "detail": "ADMIN|COACH|PLAYER", "create": "ADMIN|COACH", "update": "ADMIN|COACH", "delete": "ADMIN|COACH"},
+        "ui": {"list": ["player", "checkedOn", "yoyoScore", "weightKg", "result"], "form": ["player", "checkedOn", "yoyoScore", "weightKg", "result", "notes"], "search": ["reference"], "dateField": "checkedOn", "filters": {"resultFilter": {"field": "result", "op": "in"}}}
+      }
+    ],
+    "auth": {"reset": true, "verify": "PLAYER", "invite": {"by": "ADMIN", "roles": "COACH|ADMIN"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "public-sans", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Green Shaheens", "tagline": "One squad. One record. One flag.", "logoIcon": "Shield"},
+    "design": {
+      "colors": {"background": "#F6F8F7", "foreground": "#0D1F14", "primary": "#00481F", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E4EAE7", "mutedForeground": "#4A5A4F", "accent": "#C8231A", "border": "#C9D3CE", "dark": {
+        "background": "#07170E",
+        "foreground": "#EEF3EC",
+        "primary": "#7FD6A0",
+        "primaryForeground": "#052112",
+        "card": "#0D2216",
+        "muted": "#14301F",
+        "mutedForeground": "#A5B8AA",
+        "accent": "#FF7D5E",
+        "border": "#234030"
+      }},
+      "typography": {"heading": "quicksand", "body": "public-sans", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "crisp"},
+      "spacing": "airy",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"scorecardCell": "flex items-center px-5 border-r border-border", "inningsGrid": "grid grid-cols-[5rem_1fr] border-t border-border", "overStamp": "text-xs font-bold tabular-nums tracking-tight text-muted-foreground", "fixtureRow": "grid grid-cols-[5rem_1fr_auto] items-center gap-4 border-b border-border py-4", "benchSlot": "border border-dashed border-border text-muted-foreground font-mono text-xs uppercase tracking-[0.12em] px-3 py-2", "boundaryNote": "text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground", "wicketCount": "text-xs font-bold text-accent tabular-nums", "pavilionBleed": "relative overflow-hidden min-h-[60vh] bg-muted", "pavilionVeil": "absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent", "outfieldPhoto": "ds-drift h-full w-full object-cover", "capFacts": "divide-y divide-border border-y border-border", "statLine": "grid grid-cols-[10rem_1fr] gap-6 py-4", "selectorsNote": "border-l-4 border-primary pl-5 text-sm text-muted-foreground", "managerStatement": "max-w-xl text-lede tracking-tight text-foreground", "dressingRoomStrip": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground border-t border-border px-6 py-2", "playerPortrait": "aspect-[3/4] overflow-hidden bg-muted", "squadFormSheet": "border border-border bg-card p-6 lg:p-8", "tourNote": "text-sm text-muted-foreground border-t border-border pt-6"},
+      "elements": {
+        "pageHeader": {
+          "variant": "split",
+          "parts": {"eyebrow": "text-[11px] font-bold uppercase tracking-[0.18em] text-accent", "title": "text-title tracking-tight text-primary", "lead": "text-muted-foreground max-w-xl", "row": "border-b border-border pb-6"},
+          "size": "md"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "control": "bg-card border-border"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "border border-border bg-card",
+          "media": "aspect-[4/3] overflow-hidden",
+          "title": "font-bold tracking-tight",
+          "meta": "text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "font-mono text-xs uppercase tracking-[0.12em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border",
+          "title": "tracking-tight",
+          "text": "text-muted-foreground",
+          "icon": "text-accent"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "py-4 tabular-nums"
+        }},
+        "tabs": {"variant": "pills", "parts": {
+          "tab": "text-xs font-bold uppercase tracking-[0.14em] data-[state=active]:bg-foreground data-[state=active]:text-background",
+          "count": "text-accent"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "chip": "border border-border data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "day": "data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+        }},
+        "gallery": {"variant": "grid", "parts": {
+          "tile": "border border-border bg-muted",
+          "image": "aspect-[3/4] object-cover",
+          "caption": "text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "hours": "font-mono text-[11px] text-muted-foreground",
+          "event": "border-l-4 border-primary bg-muted",
+          "now": "bg-accent",
+          "laneHead": "text-xs font-bold uppercase tracking-[0.12em]"
+        }},
+        "filters": {"variant": "bar", "parts": {
+          "pill": "border border-border data-[state=on]:bg-foreground data-[state=on]:text-background"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "tabular-nums tracking-tight text-primary",
+          "label": "text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-primary", "mark": "text-primary"}},
+        "navLinks": {"variant": "pill", "parts": {
+          "link": "text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground data-[active=true]:bg-foreground data-[active=true]:text-background",
+          "badge": "text-accent"
+        }},
+        "accountMenu": {"variant": "text", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {
+          "link": "text-2xl tracking-tight text-foreground",
+          "account": "text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "columnTitle": "text-xs font-bold uppercase tracking-[0.14em]",
+          "count": "text-accent",
+          "card": "border border-border bg-card"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary",
+          "today": "bg-accent",
+          "tick": "text-[11px] text-muted-foreground",
+          "milestone": "bg-accent"
+        }},
+        "attachments": {"variant": "dropzone", "parts": {"name": "text-sm", "meta": "text-xs text-muted-foreground"}},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "border border-border bg-card",
+          "time": "text-xs text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background border-border text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-card border-border text-foreground"}}
+      },
+      "page": {"wide": "max-w-5xl mx-auto px-6 py-12 lg:px-10", "narrow": "max-w-2xl mx-auto px-6 py-12"},
+      "customCss": [".ds-stamp{box-shadow:4px 4px 0 0 var(--foreground,#0D1F14)}"],
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"ADMIN": "admin-dashboard", "COACH": "injury-board", "PLAYER": "my-profile"}, "registerPage": "join"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto max-w-5xl px-6 pt-8 pb-3 flex flex-col items-center gap-4", "children": [
+              {"el": "brand", "variant": "name", "class": "text-title text-primary"},
+              {"el": "div", "class": "flex w-full items-center justify-center gap-6 border-t border-border pt-3 relative", "children": [
+                {"el": "navLinks", "variant": "pill", "phone": "scroll", "label": "Main", "links": [
+                  {"label": "The side", "to": "home", "exact": true},
+                  {"label": "Join the squad", "to": "join"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4 md:absolute md:right-0", "children": [
+                  {"el": "themeToggle", "variant": "icon"},
+                  {"el": "accountMenu", "variant": "text", "label": "Your dressing room", "panel": "dropdown", "signedOut": "links"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "band", "tone": "ink", "pad": "lg", "width": "default", "label": "Footer", "children": [
+            {"el": "div", "class": "grid gap-10 md:grid-cols-2 md:min-h-[16rem]", "children": [
+              {"el": "div", "class": "flex flex-col gap-4", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-sm text-lede", "text": "One squad. One record. One flag. The team hub for Pakistan's cricketers, coaches and management."},
+                {"el": "smallPrint", "note": "Green Shaheens team management"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-4 md:items-end", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "The squad", "lines": [
+                    {"label": "Upcoming fixtures", "to": "home"},
+                    {"label": "Join the squad", "to": "join", "when": "signedOut"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "ADMIN|COACH", "basePath": "/desk", "home": "injury-board", "menu": "desk", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-3xl mx-auto px-6 py-10",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-6 pt-4 pb-3 border-b border-border", "children": [
+              {"el": "div", "class": "flex justify-end items-center gap-4", "children": [
+                {"el": "accountMenu", "variant": "text", "label": "Your desk", "panel": "dropdown"}
+              ]},
+              {"el": "div", "class": "flex justify-center py-2", "children": [{"el": "brand", "variant": "inline", "label": "Desk"}]},
+              {"el": "div", "class": "flex justify-center pt-2", "children": [
+                {"el": "navLinks", "variant": "pill", "menu": "desk", "phone": "scroll", "label": "Desk"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-3xl mx-auto px-6 py-4 flex items-center justify-between gap-4 border-t border-border font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "One squad. One record."},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "me": {"layout": "account", "access": "PLAYER", "basePath": "/me", "home": "my-profile", "menu": "me", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 border-b border-border bg-background px-4 py-2 lg:px-8", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "menu": "me"},
+                {"el": "brand", "variant": "inline", "label": "Squad room"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "text", "label": "My kit", "panel": "dropdown"}
+              ]}
+            ]},
+            {"el": "div", "class": "border-b border-border bg-background px-4 lg:px-8", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "me", "label": "My pages", "phone": "scroll"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 border-t border-border px-4 py-3 text-xs lg:px-8", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "One squad. One record. One flag."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Shield"},
+        {"label": "Join the squad", "page": "join", "icon": "Flag"}
+      ],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Notifications", "page": "desk-notifications", "icon": "Bell"},
+          {"label": "Account settings", "page": "desk-settings", "icon": "KeyRound"}
+        ],
+        "COACH": [
+          {"label": "Notifications", "page": "desk-notifications", "icon": "Bell"},
+          {"label": "Account settings", "page": "desk-settings", "icon": "KeyRound"}
+        ],
+        "PLAYER": [
+          {"label": "Your details", "page": "my-profile-edit", "icon": "IdCard"},
+          {"label": "Notifications", "page": "me-notifications", "icon": "Bell"},
+          {"label": "Account settings", "page": "me-settings", "icon": "KeyRound"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Green Shaheens", "about": "The team hub of the Pakistan cricket side."},
+    "menus": {
+      "desk": [
+        {"label": "Team", "items": [
+          {"label": "Squad overview", "page": "admin-dashboard", "icon": "LayoutGrid", "roles": "ADMIN"},
+          {"label": "Injuries", "page": "injury-board", "icon": "HeartPulse", "badge": {"entity": "Injury", "states": ["REPORTED"]}},
+          {"label": "Players", "page": "players", "icon": "Users", "badge": {"entity": "PlayerProfile", "states": ["PENDING"]}},
+          {"label": "Fixtures", "page": "fixtures", "icon": "CalendarDays"},
+          {"label": "Fitness", "page": "fitness", "icon": "Activity", "roles": "COACH"},
+          {"label": "Figures", "page": "figures", "icon": "BarChart3", "roles": "COACH"},
+          {"label": "Coaches", "page": "coaches", "icon": "ClipboardList"},
+          {"label": "People", "page": "people", "icon": "UserCog", "roles": "ADMIN"}
+        ]}
+      ],
+      "me": [
+        {"label": "My game", "items": [
+          {"label": "My profile", "page": "my-profile", "icon": "Shirt"},
+          {"label": "Fixtures", "page": "my-fixtures", "icon": "CalendarDays"},
+          {"label": "My figures", "page": "my-figures", "icon": "BarChart3"},
+          {"label": "My fitness", "page": "my-fitness", "icon": "Activity"},
+          {"label": "My injuries", "page": "my-injuries", "icon": "HeartPulse"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"PlayerProfile": {"name": "Player", "plural": "Players", "icon": "Shirt"}, "CoachProfile": {"name": "Coach", "plural": "Coaches", "icon": "ClipboardList"}, "Fixture": {"name": "Fixture", "plural": "Fixtures", "icon": "CalendarDays"}, "PlayerMatchStat": {"name": "Match figures", "plural": "Player figures", "icon": "BarChart3"}, "Injury": {"name": "Injury", "plural": "Injuries", "icon": "HeartPulse"}, "FitnessCheck": {"name": "Fitness check", "plural": "Fitness checks", "icon": "Activity"}},
+      "states": {
+        "playerProfileFlow": {"PENDING": {"text": "Awaiting approval", "tone": "warning", "icon": "Hourglass"}, "ACTIVE": {"text": "In squad", "tone": "success", "icon": "BadgeCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "XCircle"}, "RETIRED": {"text": "Retired", "tone": "muted", "icon": "Archive"}},
+        "fixtureFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "Calendar"}, "SQUAD_NAMED": {"text": "Squad named", "tone": "primary", "icon": "Users"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "Trophy"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "injuryFlow": {"REPORTED": {"text": "Reported", "tone": "warning", "icon": "AlertCircle"}, "UNDER_TREATMENT": {"text": "Under treatment", "tone": "info", "icon": "Stethoscope"}, "CLEARED": {"text": "Cleared to play", "tone": "success", "icon": "CheckCircle"}}
+      },
+      "enums": {"Fixture.format": {"T20_I": {"text": "T20I"}}, "PlayerProfile.role": {"ALL_ROUNDER": {"text": "All-rounder"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "entry", "path": "/", "title": "Green Shaheens", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[1fr_16rem] items-center pb-14", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "p", "class": "boundaryNote text-accent", "text": "Pakistan cricket squad"},
+            {"el": "h1", "class": "ds-display text-display text-primary", "text": "One squad. One record. One flag."},
+            {"el": "p", "class": "managerStatement", "text": "Players, coaches, fixtures and fitness for the national side, kept in one place by the people who run it."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-6 pt-2", "children": [
+              {"el": "a", "to": "join", "class": "bg-primary text-primary-foreground px-6 py-3 text-sm font-bold uppercase tracking-[0.12em]", "text": "Join the squad"},
+              {"el": "a", "to": "sign-in", "class": "text-sm font-semibold underline underline-offset-4 text-foreground", "text": "Already in the squad? Sign in"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex justify-center lg:justify-end", "children": [{"el": "use", "view": "crescentStar"}]}
+        ]},
+        {"el": "section", "class": "border-t border-border pt-10 pb-14", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 pb-4", "children": [
+            {"el": "h2", "class": "ds-display text-title text-primary", "text": "Next on the fixture list"},
+            {"el": "p", "class": "boundaryNote", "text": "Soonest first"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Fixture", "public": true, "sort": "startsAt:asc", "limit": 5},
+            "as": "f",
+            "empty": [
+              {"el": "p", "class": "tourNote", "text": "No matches on the list yet. The next series will appear here as soon as it is scheduled."}
+            ],
+            "children": [
+              {"el": "div", "class": "@fixtureRow", "children": [
+                {"el": "time", "class": "overStamp", "text": "{date:$f.startsAt}"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-semibold text-foreground", "text": "{$f.title} v {$f.opponent}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$f.venue}"}
+                ]},
+                {"el": "span", "class": "wicketCount", "text": "{$f.format}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "ctaBand", "variant": "split", "tone": "ink", "heading": "Wear the green. Start with your profile.", "body": "Register as a player. Team management reviews every profile and approves it before you appear in the squad.", "cta": {"label": "Join the squad", "to": "join"}}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-10 px-6 py-16", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "crescentStar"},
+            {"el": "span", "class": "boundaryNote @boundaryNote", "text": "Green Shaheens"}
+          ]},
+          {"el": "h1", "class": "ds-display text-display text-primary", "text": "Sign in to Green Shaheens"},
+          {"el": "p", "class": "managerStatement @managerStatement", "text": "Management, coaches and players enter their email and password to reach their own area."},
+          {"el": "div", "class": "squadFormSheet @squadFormSheet", "children": [
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Sign in", "pendingText": "Signing in…"}
+            ]}
+          ]},
+          {"el": "div", "class": "selectorsNote @selectorsNote", "children": [
+            {"el": "strong", "text": "New to the squad? "},
+            "Players without an account register first; team management approves the profile afterwards. ",
+            {"el": "a", "to": "join", "class": "font-bold text-primary underline underline-offset-4", "text": "Join the squad"}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Join the squad", "layout": "auth", "view": [
+        {"el": "main", "class": "mx-auto grid min-h-screen max-w-5xl gap-10 px-6 py-16 lg:grid-cols-[1fr_18rem] lg:px-10", "children": [
+          {"el": "div", "class": "flex flex-col gap-8", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "hoistBand"},
+              {"el": "span", "class": "boundaryNote @boundaryNote", "text": "New player"}
+            ]},
+            {"el": "h1", "class": "ds-display text-title text-primary", "text": "Your playing details"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Tell us who you are, how you play and where you are from. Choose a password to finish."},
+            {"el": "div", "class": "squadFormSheet @squadFormSheet", "children": [
+              {"el": "form", "action": {"auth": "register"}, "columns": 2, "submit": "Send my profile", "onDone": {
+                "to": "my-profile",
+                "toast": "Welcome to the squad. Management will approve your profile."
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8 lg:pt-28", "children": [
+            {"el": "div", "class": "selectorsNote @selectorsNote", "children": [
+              {"el": "h2", "class": "boundaryNote @boundaryNote mb-2", "text": "What happens next"},
+              {"el": "p", "text": "Your profile starts as awaiting approval. Team management reviews it and, once approved, you appear in the squad with your figures, fitness and fixtures."}
+            ]},
+            {"el": "div", "class": "tourNote @tourNote", "children": [
+              {"el": "strong", "text": "Already registered? "},
+              {"el": "a", "to": "sign-in", "class": "font-bold text-primary underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-dashboard", "surface": "desk", "path": "/desk/overview", "title": "Squad overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Squad overview", "title": "Who needs your decision first", "lead": "The next player to approve, the matches coming up and the injuries still open."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "section", "class": "@squadFormSheet shadow-[6px_6px_0_0_hsl(var(--foreground))]", "children": [
+            {"el": "p", "class": "@boundaryNote", "text": "Awaiting approval · oldest first"},
+            {
+              "el": "each",
+              "source": {"entity": "PlayerProfile", "filter": {"state": ["PENDING"]}, "sort": "createdAt:asc", "limit": 1},
+              "as": "p",
+              "empty": [
+                {"el": "use", "view": "crescentStar"},
+                {"el": "emptyState", "title": "No players waiting", "text": "New sign-ups appear here for approval. Meanwhile, look over the squad.", "action": {"label": "Open the players", "to": "players"}}
+              ],
+              "children": [
+                {"el": "h2", "class": "ds-display text-display text-primary mt-3", "text": "{$p.fullName}"},
+                {"el": "p", "class": "text-muted-foreground mt-1", "text": "{$p.reference} · {$p.homeCity}"},
+                {"el": "dl", "class": "@capFacts mt-6", "children": [
+                  {"el": "div", "class": "@statLine", "children": [
+                    {"el": "dt", "class": "@boundaryNote", "text": "Playing role"},
+                    {"el": "dd", "text": "{$p.role}"}
+                  ]},
+                  {"el": "div", "class": "@statLine", "children": [
+                    {"el": "dt", "class": "@boundaryNote", "text": "Home city"},
+                    {"el": "dd", "text": "{$p.homeCity}"}
+                  ]},
+                  {"el": "div", "class": "@statLine", "children": [
+                    {"el": "dt", "class": "@boundaryNote", "text": "Email"},
+                    {"el": "dd", "text": "{$p.email}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4", "children": [
+                  {"el": "rowActions", "record": "$p", "variant": "inline", "shown": 2},
+                  {"el": "a", "to": {"page": "player-detail", "params": {"id": "$p.id"}}, "class": "text-sm underline underline-offset-4", "text": "Open full profile"}
+                ]}
+              ]
+            },
+            {"el": "p", "class": "@tourNote mt-8", "children": [
+              {"el": "a", "to": "players", "class": "underline underline-offset-4", "text": "All players and their approval state"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "@boundaryNote", "text": "Open injuries"},
+                {"el": "a", "to": "injury-board", "class": "text-xs underline underline-offset-4", "text": "Board"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "Injury", "filter": {"state": ["REPORTED", "UNDER_TREATMENT"]}, "sort": "severity:desc", "limit": 6},
+                "as": "i",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground py-4", "text": "Nobody is injured. Every player is cleared."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "injury-detail", "params": {"id": "$i.id"}}, "class": "block border-b border-border py-3", "children": [
+                    {"el": "strong", "class": "block", "text": "{$i.player.fullName}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$i.bodyPart} · {$i.severity} · back {date:$i.expectedReturn}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@boundaryNote", "text": "Squad form"},
+              {"el": "chart", "type": "donut", "source": {"entity": "Fixture", "limit": 100}, "group": "outcome", "field": "count", "title": "Results so far"},
+              {"el": "a", "to": "squad-form", "class": "mt-2 inline-block text-sm font-semibold underline underline-offset-4", "text": "See the squad's form"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 border-t-4 border-primary pt-6", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "ds-display text-title text-primary", "text": "Next fixtures"},
+            {"el": "a", "to": "fixtures", "class": "text-sm underline underline-offset-4", "text": "All fixtures"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED"]}, "sort": "startsAt:asc", "limit": 5},
+            "as": "f",
+            "empty": [
+              {"el": "emptyState", "title": "No fixtures on the calendar", "text": "Schedule the next match or tour.", "action": {"label": "Fixtures", "to": "fixtures"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "fixture-detail", "params": {"id": "$f.id"}}, "class": "@fixtureRow", "children": [
+                {"el": "span", "class": "@overStamp", "text": "{date:$f.startsAt}"},
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$f.title} vs {$f.opponent}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$f.format} · {$f.venue}"}
+                ]},
+                {"el": "span", "class": "@boundaryNote", "children": ["{$f.state}"]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "squad-form", "surface": "desk", "path": "/desk/squad-form", "title": "Squad form", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Squad", "title": "Squad form", "lead": "Runs, wickets and results across every recorded match, so you can see who is in form.", "actions": [{"label": "All figures", "to": "figures", "icon": "BarChart3"}]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Runs scored by the squad", "entity": "PlayerMatchStat", "metric": "sum.runs", "to": {"page": "figures"}},
+          {"label": "Wickets taken", "entity": "PlayerMatchStat", "metric": "sum.wickets"},
+          {"label": "Matches completed", "entity": "Fixture", "state": ["COMPLETED"], "to": {"page": "fixtures"}}
+        ]},
+        {"el": "section", "class": "@squadFormSheet mt-10 grid gap-8 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@boundaryNote mb-3", "text": "Results by format"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Fixture", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "group": "format", "field": "count", "title": "Completed matches by format"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@boundaryNote mb-3", "text": "Wins, losses and draws"},
+            {"el": "chart", "type": "donut", "source": {"entity": "Fixture", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "group": "outcome", "field": "count", "title": "Outcomes"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@boundaryNote mb-3", "text": "Runs by player"},
+          {"el": "chart", "type": "bars", "source": {"entity": "PlayerMatchStat", "limit": 100}, "group": "player", "field": "runs", "title": "Runs by player"},
+          {"el": "h2", "class": "@boundaryNote mb-3 mt-8", "text": "Wickets by player"},
+          {"el": "chart", "type": "bars", "source": {"entity": "PlayerMatchStat", "limit": 100}, "group": "player", "field": "wickets", "title": "Wickets by player"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@boundaryNote mb-3", "text": "Player form"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "PlayerMatchStat", "sort": "runs:desc", "limit": 100},
+            "as": "r",
+            "caption": "Player form",
+            "search": true,
+            "pageSize": 15,
+            "columns": [
+              {"label": "Player", "value": "{$r.player.fullName}", "sort": "runs"},
+              {"label": "Match", "value": "{$r.fixture.title}", "hide": "sm"},
+              {"label": "Runs", "value": "{$r.runs}", "align": "end", "sort": "runs"},
+              {"label": "Balls", "value": "{$r.ballsFaced}", "align": "end", "hide": "md"},
+              {"label": "Wkts", "value": "{$r.wickets}", "align": "end", "sort": "wickets"},
+              {"label": "Overs", "value": "{$r.oversBowled}", "align": "end", "hide": "md"},
+              {"label": "Conceded", "value": "{$r.runsConceded}", "align": "end", "hide": "md"}
+            ],
+            "to": {"page": "player-detail", "params": {"id": "$r.player.id"}},
+            "empty": "No match figures recorded yet. Add them from Player figures."
+          },
+          {"el": "p", "class": "@tourNote mt-6", "children": [
+            "Open a row to see the player. ",
+            {"el": "a", "to": "figures", "class": "underline", "text": "See every figure by match"}
+          ]}
+        ]}
+      ]},
+      {"id": "injury-board", "surface": "desk", "path": "/desk/injuries", "title": "Injuries", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Fitness", "title": "Who is hurt, and who is next to clear", "lead": "The longest-waiting report sits first. Start treatment or clear it here, or move any card across the board.", "actions": [{"label": "Report an injury", "to": "injury-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_16rem] items-start py-6", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Injury", "filter": {"state": ["REPORTED"]}, "sort": "reportedOn:asc", "limit": 1},
+            "as": "i",
+            "live": 20,
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-start gap-4", "children": [
+                {"el": "use", "view": "crescentStar"},
+                {"el": "emptyState", "icon": "CheckCircle", "title": "Nothing waiting on a first look", "text": "Every report has been picked up. Report a new injury when a player comes off hurt.", "action": {"label": "Report an injury", "to": "injury-new"}}
+              ]}
+            ],
+            "children": [
+              {"el": "article", "class": "@squadFormSheet shadow-[6px_6px_0_0_var(--foreground)] grid gap-6", "children": [
+                {"el": "p", "class": "@wicketCount", "text": "Next to look at"},
+                {"el": "h2", "class": "text-display text-primary", "text": "{$i.player}"},
+                {"el": "p", "class": "text-lede", "text": "{$i.bodyPart}, {$i.severity}. Reported {date:$i.reportedOn}; expected back {date:$i.expectedReturn}."},
+                {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                  {"el": "button", "action": {"transition": "injuryFlow.startTreatment", "record": "$i"}, "text": "Start treatment", "pendingText": "Starting…"},
+                  {"el": "button", "action": {"transition": "injuryFlow.clear", "record": "$i"}, "text": "Clear to play", "pendingText": "Clearing…"},
+                  {"el": "a", "to": {"page": "injury-detail", "params": {"id": "$i.id"}}, "class": "text-sm underline", "text": "Open the record"},
+                  {"el": "rowActions", "record": "$i", "variant": "menu"}
+                ]}
+              ]}
+            ]
+          },
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "@capFacts",
+            "source": {"entity": "Injury", "filter": {"state": ["REPORTED", "UNDER_TREATMENT"]}, "sort": "reportedOn:asc", "limit": 8},
+            "as": "o",
+            "live": 20,
+            "empty": [{"el": "li", "class": "@benchSlot", "text": "No open injuries"}],
+            "children": [
+              {"el": "li", "class": "py-3", "children": [
+                {"el": "a", "to": {"page": "injury-detail", "params": {"id": "$o.id"}}, "class": "flex flex-col", "children": [
+                  {"el": "strong", "text": "{$o.player}"},
+                  {"el": "span", "class": "@overStamp", "text": "{$o.bodyPart} · {$o.state}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "h2", "class": "text-title text-primary mt-8 mb-4", "text": "Injuries by stage"},
+        {"el": "board", "variant": "columns", "source": {"entity": "Injury"}, "as": "i", "title": "{$i.player}", "subtitle": "{$i.bodyPart}", "meta": "Reported {date:$i.reportedOn}", "tag": "severity", "due": "$i.expectedReturn", "to": {"page": "injury-detail", "params": {"id": "$i.id"}}, "add": "injury-new", "live": 20},
+        {"el": "a", "to": "injury-new", "class": "mt-6 inline-block font-bold underline", "text": "Report an injury"}
+      ]},
+      {"id": "injury-detail", "surface": "desk", "path": "/desk/injuries/[id]", "title": "Injury", "roles": "ADMIN|COACH", "layout": "wide", "load": {"r": {"entity": "Injury", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "injury-board", "label": "Injuries"}, "title": "{$page.r.reference}", "lead": "Where this injury stands and when the player is due back", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "injuryFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "injuryFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "injury-new", "surface": "desk", "path": "/desk/injuries/new", "title": "Report an injury", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "injury-board", "label": "Injuries"}, "lead": "Record who is hurt and how badly"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record who is hurt and how badly"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Injury",
+              "mode": "create",
+              "fields": ["player", "bodyPart", "severity", "reportedOn", "details", "expectedReturn"],
+              "onSuccess": {"page": "injury-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "players", "surface": "desk", "path": "/desk/players", "title": "Players", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone in or applying to the squad", "actions": [{"label": "New player profile", "to": "player-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlayerProfile",
+          "search": true,
+          "rowLink": {"page": "player-detail"},
+          "empty": "No players yet. Players appear when they sign up, or add one.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Awaiting approval", "state": ["PENDING"]},
+            {"label": "In squad", "state": ["ACTIVE"]},
+            {"label": "Rejected", "state": ["REJECTED"]},
+            {"label": "Retired", "state": ["RETIRED"]}
+          ],
+          "facets": ["role", "battingStyle"]
+        }}
+      ]},
+      {"id": "player-detail", "surface": "desk", "path": "/desk/players/[id]", "title": "Player", "roles": "ADMIN|COACH", "layout": "wide", "load": {"r": {"entity": "PlayerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "players", "label": "Players"}, "title": "{$page.r.fullName}", "lead": "Profile, figures and fitness in one place", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "playerProfileFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "stats",
+            "columns": ["fixture", "runs", "wickets"],
+            "title": "Stats"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "injuries",
+            "columns": ["bodyPart", "severity", "state"],
+            "title": "Injuries"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "fitnessChecks",
+            "columns": ["checkedOn", "yoyoScore", "result"],
+            "title": "Fitness checks"
+          }},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "playerProfileFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "player-new", "surface": "desk", "path": "/desk/players/new", "title": "Add a player", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "players", "label": "Players"}, "lead": "Add a player's details to the squad"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a player's details to the squad"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PlayerProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "phone", "photo", "dateOfBirth", "role", "battingStyle", "bowlingStyle", "shirtNumber", "homeCity", "user"],
+              "onSuccess": {"page": "players"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "coaches", "surface": "desk", "path": "/desk/coaches", "title": "Coaches", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The coaching and support team", "actions": [{"label": "New coach profile", "to": "coach-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CoachProfile",
+          "search": true,
+          "rowLink": {"page": "coach-detail"},
+          "empty": "No coaching staff recorded yet. Add the first one.",
+          "facets": ["specialty"]
+        }}
+      ]},
+      {"id": "coach-detail", "surface": "desk", "path": "/desk/coaches/[id]", "title": "Coach", "roles": "ADMIN|COACH", "layout": "wide", "load": {"r": {"entity": "CoachProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "coaches", "label": "Coaches"}, "title": "{$page.r.fullName}", "lead": "Who they are and what they coach"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"}
+        ]}
+      ]},
+      {"id": "coach-new", "surface": "desk", "path": "/desk/coaches/new", "title": "Add a coach", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "coaches", "label": "Coaches"}, "lead": "Add a member of the coaching staff"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a member of the coaching staff"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "CoachProfile",
+              "mode": "create",
+              "fields": ["fullName", "email", "phone", "photo", "specialty", "joinedOn", "bio"],
+              "onSuccess": {"page": "coaches"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "fixtures", "surface": "desk", "path": "/desk/fixtures", "title": "Fixtures and results", "roles": "ADMIN|COACH", "layout": "wide", "query": {"format": {"of": "Fixture.format", "multiple": true}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Matches", "title": "Fixtures and tours", "lead": "Every match and tour by start date. Open one for its squad and result.", "actions": [{"label": "Schedule a fixture", "to": "fixture-new", "icon": "Plus"}]},
+        {"el": "schedule", "variant": "cards", "view": "week", "source": {"entity": "Fixture"}, "start": "startsAt", "minutes": 300, "as": "f", "title": "{$f.title}", "subtitle": "{$f.opponent} · {$f.venue}", "to": {"page": "fixture-detail", "params": {"id": "$f.id"}}, "live": 60},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title text-primary mb-4", "text": "Fixture list"},
+          {"el": "tabs", "variant": "pills", "param": "tab", "tabs": [
+            {"id": "soon", "label": "Upcoming", "count": {"entity": "Fixture", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED"]}}, "children": [
+              {"el": "filters", "variant": "bar", "page": "fixtures", "sections": [
+                {"kind": "choice", "title": "Format", "param": "format", "of": "Fixture.format", "multiple": true}
+              ]},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED"], "where": {"format": "$query.format"}}, "sort": "startsAt:asc", "limit": 50},
+                "as": "f",
+                "search": true,
+                "columns": [
+                  {"label": "Ref", "value": "{$f.reference}", "hide": "sm"},
+                  {"label": "Match", "value": "{$f.title} v {$f.opponent}"},
+                  {"label": "Format", "value": "{$f.format}", "hide": "md"},
+                  {"label": "Venue", "value": "{$f.venue}", "hide": "md"},
+                  {"label": "Starts", "value": "{datetime:$f.startsAt}"},
+                  {"label": "State", "status": "$f.state"}
+                ],
+                "to": {"page": "fixture-detail", "params": {"id": "$f.id"}},
+                "empty": "No upcoming fixtures. Schedule one to fill the calendar."
+              }
+            ]},
+            {"id": "done", "label": "Results", "count": {"entity": "Fixture", "filter": {"state": ["COMPLETED", "CANCELLED"]}}, "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Fixture", "filter": {"state": ["COMPLETED", "CANCELLED"]}, "sort": "startsAt:desc", "limit": 50},
+                "as": "f",
+                "columns": [
+                  {"label": "Ref", "value": "{$f.reference}", "hide": "sm"},
+                  {"label": "Match", "value": "{$f.title} v {$f.opponent}"},
+                  {"label": "Format", "value": "{$f.format}", "hide": "md"},
+                  {"label": "Score", "value": "{$f.ourScore} – {$f.theirScore}", "hide": "sm"},
+                  {"label": "Outcome", "value": "{$f.outcome}"},
+                  {"label": "State", "status": "$f.state"}
+                ],
+                "to": {"page": "fixture-detail", "params": {"id": "$f.id"}},
+                "empty": "No results recorded yet."
+              }
+            ]}
+          ]},
+          {"el": "p", "class": "@tourNote mt-8", "children": [
+            "Not on the calendar yet? ",
+            {"el": "a", "to": "fixture-new", "class": "font-bold underline", "text": "Schedule a fixture"}
+          ]}
+        ]}
+      ]},
+      {"id": "fixture-detail", "surface": "desk", "path": "/desk/fixtures/[id]", "title": "Match", "roles": "ADMIN|COACH", "layout": "wide", "load": {"r": {"entity": "Fixture", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "fixtures", "label": "Fixtures and results"}, "title": "{$page.r.title}", "lead": "Squad, score and figures for this match", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "fixtureFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "stats",
+            "columns": ["player", "runs", "wickets"],
+            "title": "Stats"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "fixtureFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "fixture-new", "surface": "desk", "path": "/desk/fixtures/new", "title": "Schedule a fixture", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "fixtures", "label": "Fixtures and results"}, "lead": "Set the opponent, venue, date and squad"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set the opponent, venue, date and squad"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Fixture",
+              "mode": "create",
+              "fields": ["title", "opponent", "format", "tour", "venue", "startsAt", "ourScore", "theirScore", "outcome", "squad"],
+              "onSuccess": {"page": "fixtures"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "figures", "surface": "desk", "path": "/desk/figures", "title": "Player figures", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Runs and wickets, match by match", "actions": [{"label": "New player match stat", "to": "figure-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlayerMatchStat",
+          "search": true,
+          "empty": "No figures yet. Add them after a match."
+        }}
+      ]},
+      {"id": "figure-new", "surface": "desk", "path": "/desk/figures/new", "title": "Add match figures", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "figures", "label": "Player figures"}, "lead": "One player, one match"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "One player, one match"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PlayerMatchStat",
+              "mode": "create",
+              "fields": ["fixture", "player", "runs", "ballsFaced", "wickets", "oversBowled", "runsConceded"],
+              "onSuccess": {"page": "figures"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "fitness", "surface": "desk", "path": "/desk/fitness", "title": "Fitness checks", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is fit, who needs work", "actions": [{"label": "New fitness check", "to": "fitness-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "FitnessCheck",
+          "search": true,
+          "sort": "checkedOn:desc",
+          "rowLink": {"page": "fitness-detail"},
+          "empty": "No fitness checks logged yet.",
+          "facets": ["result"]
+        }}
+      ]},
+      {"id": "fitness-detail", "surface": "desk", "path": "/desk/fitness/[id]", "title": "Fitness check", "roles": "ADMIN|COACH", "layout": "wide", "load": {"r": {"entity": "FitnessCheck", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "fitness", "label": "Fitness checks"}, "title": "{$page.r.reference}", "lead": "The result of one fitness test"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "fitness-new", "surface": "desk", "path": "/desk/fitness/new", "title": "Log a fitness check", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "fitness", "label": "Fitness checks"}, "lead": "Record a player's test result"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record a player's test result"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "FitnessCheck",
+              "mode": "create",
+              "fields": ["player", "checkedOn", "yoyoScore", "weightKg", "result", "notes"],
+              "onSuccess": {"page": "fitness"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Team", "title": "People", "lead": "Everyone who signs in to run the squad: management and coaches. Invite someone, change a role or pause an account."},
+        {"el": "section", "class": "mt-8", "children": [{"el": "userAdmin", "variant": "table"}]}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "ADMIN|COACH", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Your settings", "roles": "ADMIN|COACH", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Your settings", "lead": "Your name, email and password, and how you sign in."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title text-primary", "text": "Signed-in devices"},
+          {"el": "p", "class": "boundaryNote mt-2 mb-4", "text": "Where you are signed in now"},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title text-primary", "text": "Close your account"},
+          {"el": "p", "class": "text-sm text-muted-foreground mt-2 mb-4 max-w-xl", "text": "Closing removes your access to the desk. You will be asked to confirm first."},
+          {"el": "dialog", "title": "Close your account?", "description": "This signs you out everywhere and closes your account.", "trigger": [{"el": "span", "text": "Close my account"}], "children": [{"el": "accountSettings", "variant": "stacked", "sections": ["data"]}]}
+        ]}
+      ]},
+      {"id": "my-profile", "surface": "me", "path": "/me", "title": "My profile", "roles": "PLAYER", "layout": "wide", "load": {"me": {"principal": "PlayerProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "My profile", "title": "Your place in the squad", "lead": "Your details, your numbers and how fit you are to play.", "actions": [{"label": "Edit my details", "to": "my-profile-edit", "icon": "Pencil"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "space-y-12", "children": [
+            {"el": "section", "class": "@squadFormSheet space-y-6", "children": [
+              {"el": "div", "class": "flex items-center gap-5", "children": [
+                {"el": "avatar", "name": "{$page.me.fullName}", "size": "xl"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@boundaryNote", "text": "{$page.me.reference} · {$page.me.role}"},
+                  {"el": "h2", "class": "text-title ds-display", "text": "{$page.me.fullName}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.me.state"}]}
+                ]}
+              ]},
+              {"el": "figures", "variant": "ruled", "items": [
+                {"label": "Runs", "value": "$page.me.totalRuns"},
+                {"label": "Wickets", "value": "$page.me.totalWickets"},
+                {"label": "Shirt number", "value": "$page.me.shirtNumber"}
+              ]},
+              {"el": "keyValue", "value": "$page.me", "variant": "table", "label": "Details"}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-xl ds-display", "text": "Recent match figures"},
+                {"el": "a", "to": "my-figures", "class": "@boundaryNote underline", "text": "All my figures"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "PlayerMatchStat", "sort": "createdAt:desc", "limit": 5},
+                "as": "s",
+                "empty": [
+                  {"el": "emptyState", "icon": "BarChart3", "title": "No figures yet", "text": "Once you play a match, your runs and wickets appear here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@fixtureRow", "children": [
+                    {"el": "span", "class": "@overStamp", "text": "{$s.runs} runs"},
+                    {"el": "span", "text": "{$s.fixture} · {$s.ballsFaced} balls faced"},
+                    {"el": "span", "class": "@wicketCount", "text": "{$s.wickets} wkts · {decimal:$s.oversBowled} ov · {$s.runsConceded} conceded"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-xl ds-display", "text": "Fitness checks"},
+                {"el": "a", "to": "my-fitness", "class": "@boundaryNote underline", "text": "All my checks"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "FitnessCheck", "sort": "checkedOn:desc", "limit": 4},
+                "as": "f",
+                "empty": [
+                  {"el": "emptyState", "icon": "Activity", "title": "No fitness checks yet", "text": "Your coach will log your first test."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@fixtureRow", "children": [
+                    {"el": "span", "class": "@overStamp", "text": "{date:$f.checkedOn}"},
+                    {"el": "span", "text": "Yo-yo {decimal:$f.yoyoScore} · {decimal:$f.weightKg} kg {$f.notes}"},
+                    {"el": "span", "class": "@boundaryNote", "text": "{$f.result}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "@selectorsNote space-y-4 self-start", "children": [
+            {"el": "h2", "class": "text-xl ds-display", "text": "Injuries"},
+            {"el": "each", "source": {"entity": "Injury", "sort": "reportedOn:desc", "limit": 5}, "as": "i", "empty": [{"el": "p", "class": "text-sm", "text": "No injuries on record. Keep it that way."}], "children": [
+              {"el": "div", "class": "border-b border-border py-3", "children": [
+                {"el": "p", "class": "font-semibold", "text": "{$i.bodyPart} · {$i.severity}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Reported {date:$i.reportedOn}"},
+                {"el": "div", "children": [{"el": "status", "value": "$i.state"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-2 text-sm", "children": [
+              {"el": "a", "to": "my-injury-new", "class": "font-semibold underline", "text": "Report an injury"},
+              {"el": "a", "to": "my-injuries", "class": "underline", "text": "All my injuries"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-profile-edit", "surface": "me", "path": "/me/edit", "title": "Edit my profile", "roles": "PLAYER", "layout": "wide", "load": {"me": {"principal": "PlayerProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "My game", "title": "Edit my profile", "lead": "Keep your photo, contact and playing details current so management and coaches see the right information."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_16rem]", "children": [
+          {"el": "div", "class": "space-y-12", "children": [
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "boundaryNote @boundaryNote", "text": "Your photo"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change your profile photo."},
+              {"el": "fileInput", "record": "$page.me", "field": "photo", "label": "Photo", "hint": "A clear head-and-shoulders picture works best."}
+            ]},
+            {"el": "section", "class": "space-y-4 border-t border-border pt-8", "children": [
+              {"el": "h2", "class": "@boundaryNote", "text": "Contact details"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update your name, email, phone and home city."},
+              {"el": "form", "edit": "$page.me", "columns": 2, "fields": ["fullName", "email", "phone", "homeCity", "dateOfBirth"], "submit": "Save contact details", "onDone": {"to": "my-profile-edit", "toast": "Contact details saved."}}
+            ]},
+            {"el": "section", "class": "space-y-4 border-t border-border pt-8", "children": [
+              {"el": "h2", "class": "@boundaryNote", "text": "Playing details"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update your role, batting style, bowling style and shirt number, then save."},
+              {"el": "form", "edit": "$page.me", "columns": 2, "fields": ["role", "battingStyle", "bowlingStyle", "shirtNumber"], "submit": "Save playing details", "onDone": {"to": "my-profile", "toast": "Profile updated."}}
+            ]}
+          ]},
+          {"el": "aside", "class": "@selectorsNote self-start", "children": [
+            {"el": "p", "class": "font-bold text-foreground", "text": "What happens next"},
+            {"el": "p", "class": "mt-2", "text": "Each section saves on its own and shows on your profile straight away."},
+            {"el": "p", "class": "mt-4", "text": "Your shirt number and role are what coaches see when naming a squad."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-fixtures", "surface": "me", "path": "/me/fixtures", "title": "Fixtures and results", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My game", "title": "Fixtures and results", "lead": "Every match and tour by start date, with the result once it is played."},
+        {"el": "schedule", "source": {"entity": "Fixture", "limit": 100}, "start": "startsAt", "minutes": 180, "as": "f", "title": "{$f.title} v {$f.opponent}", "subtitle": "{$f.venue}", "to": {"page": "my-fixture", "params": {"id": "$f.id"}}, "view": "month"},
+        {"el": "section", "class": "mt-14 space-y-4", "children": [
+          {"el": "h2", "class": "text-title", "text": "Fixture list"},
+          {"el": "h3", "class": "@boundaryNote", "text": "Coming up"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED", "SQUAD_NAMED"]}, "sort": "startsAt:asc", "limit": 50},
+            "as": "f",
+            "columns": [
+              {"label": "Date", "value": "{date:$f.startsAt}"},
+              {"label": "Match", "value": "{$f.title} v {$f.opponent}"},
+              {"label": "Format", "value": "{$f.format}", "hide": "sm"},
+              {"label": "Venue", "value": "{$f.venue}", "hide": "md"},
+              {"label": "Status", "status": "$f.state"}
+            ],
+            "to": {"page": "my-fixture", "params": {"id": "$f.id"}},
+            "empty": "No matches are scheduled yet. Check back once management adds the next fixture."
+          },
+          {"el": "h3", "class": "@boundaryNote pt-6", "text": "Results"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Fixture", "filter": {"state": ["COMPLETED", "CANCELLED"]}, "sort": "startsAt:desc", "limit": 50},
+            "as": "f",
+            "columns": [
+              {"label": "Date", "value": "{date:$f.startsAt}"},
+              {"label": "Match", "value": "{$f.title} v {$f.opponent}"},
+              {"label": "Score", "value": "{$f.ourScore} – {$f.theirScore}", "hide": "sm"},
+              {"label": "Outcome", "value": "{$f.outcome}"},
+              {"label": "Status", "status": "$f.state"}
+            ],
+            "to": {"page": "my-fixture", "params": {"id": "$f.id"}},
+            "empty": "No results yet. Scores appear here once a match is completed."
+          }
+        ]}
+      ]},
+      {"id": "my-fixture", "surface": "me", "path": "/me/fixtures/[id]", "title": "{$page.fixture.title}", "roles": "PLAYER", "layout": "wide", "load": {"fixture": {"entity": "Fixture", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-fixtures", "label": "All fixtures"}, "eyebrow": "{$page.fixture.format} · {$page.fixture.tour}", "title": "{$page.fixture.title}", "lead": "Against {$page.fixture.opponent} at {$page.fixture.venue}"},
+        {"el": "section", "class": "@squadFormSheet", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 pb-4", "children": [
+            {"el": "p", "class": "@boundaryNote", "text": "The match"},
+            {"el": "status", "value": "$page.fixture.state"}
+          ]},
+          {"el": "facts", "class": "@capFacts", "record": "$page.fixture", "fields": ["opponent", "format", "tour", "venue", "startsAt"]},
+          {"el": "div", "class": "@statLine", "when": {"$page.fixture.outcome": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@boundaryNote", "text": "Result"},
+            {"el": "p", "class": "text-title font-bold tabular-nums text-primary", "text": "{$page.fixture.outcome}: {$page.fixture.ourScore} to {$page.fixture.theirScore}"}
+          ]},
+          {"el": "p", "class": "@tourNote mt-4", "when": {"$page.fixture.outcome": {"isNull": true}}, "text": "No result yet. The score appears here once management records it."}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "p", "class": "@boundaryNote", "text": "Selected squad"},
+          {"el": "p", "class": "@selectorsNote mt-3", "when": {"$page.fixture.squadNamedAt": {"isNull": true}}, "text": "The squad has not been named for this match yet. You will be notified when it is."},
+          {"el": "p", "class": "@selectorsNote mt-3", "when": {"$page.fixture.squadNamedAt": {"isNull": false}}, "text": "Squad named {datetime:$page.fixture.squadNamedAt}."},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "avatars", "items": "$page.fixture.squad", "name": "{$p.fullName}", "max": 8, "size": "md"}
+          ]},
+          {"el": "each", "tag": "ul", "class": "mt-6 @capFacts", "source": "$page.fixture.squad", "as": "p", "empty": [{"el": "li", "class": "@benchSlot", "text": "No players selected yet"}], "children": [{"el": "li", "class": "py-3 text-sm font-semibold", "text": "{$p.fullName}"}]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "p", "class": "@boundaryNote", "text": "My figures in this match"},
+            {"el": "a", "to": "my-figures", "class": "text-sm font-semibold text-primary underline-offset-4 hover:underline", "text": "All my figures"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4",
+            "source": {"entity": "PlayerMatchStat", "filter": {"where": {"fixture": "$page.fixture.id"}}, "limit": 1},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "BarChart3", "title": "No figures yet", "text": "Your runs and wickets for this match show up here once they are entered."}
+            ],
+            "children": [
+              {"el": "div", "class": "@capFacts", "children": [
+                {"el": "div", "class": "@statLine", "children": [
+                  {"el": "p", "class": "@boundaryNote", "text": "Runs"},
+                  {"el": "p", "class": "text-title font-bold tabular-nums", "text": "{$s.runs} off {$s.ballsFaced} balls"}
+                ]},
+                {"el": "div", "class": "@statLine", "children": [
+                  {"el": "p", "class": "@boundaryNote", "text": "Wickets"},
+                  {"el": "p", "class": "text-title font-bold tabular-nums", "text": "{$s.wickets}"}
+                ]},
+                {"el": "div", "class": "@statLine", "children": [
+                  {"el": "p", "class": "@boundaryNote", "text": "Bowling"},
+                  {"el": "p", "class": "text-lede tabular-nums", "text": "{$s.oversBowled} overs, {$s.runsConceded} runs conceded"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-figures", "surface": "me", "path": "/me/figures", "title": "My figures", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My game", "title": "My figures", "lead": "Every run and wicket you have taken in a Pakistan shirt, match by match."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Runs scored", "entity": "PlayerMatchStat", "metric": "sum.runs"},
+          {"label": "Wickets taken", "entity": "PlayerMatchStat", "metric": "sum.wickets"},
+          {"label": "Balls faced", "entity": "PlayerMatchStat", "metric": "sum.ballsFaced"},
+          {"label": "Runs conceded", "entity": "PlayerMatchStat", "metric": "sum.runsConceded"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "boundaryNote mb-4", "text": "Form over matches"},
+          {"el": "chart", "source": {"entity": "PlayerMatchStat", "limit": 100}, "type": "bars", "group": "fixture", "field": "runs", "title": "Runs by match"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "boundaryNote mb-4", "text": "Figures by match"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "PlayerMatchStat", "sort": "createdAt:desc", "limit": 100},
+            "as": "s",
+            "caption": "Figures by match",
+            "columns": [
+              {"label": "Match", "value": "{$s.fixture}"},
+              {"label": "Runs", "value": "{$s.runs}", "align": "end"},
+              {"label": "Balls", "value": "{$s.ballsFaced}", "align": "end", "hide": "sm"},
+              {"label": "Wickets", "value": "{$s.wickets}", "align": "end"},
+              {"label": "Overs", "value": "{$s.oversBowled}", "align": "end", "hide": "sm"},
+              {"label": "Conceded", "value": "{$s.runsConceded}", "align": "end", "hide": "md"}
+            ],
+            "to": {"page": "my-fixture", "params": {"id": "$s.fixture.id"}},
+            "empty": "No figures have been recorded for you yet. They appear here once management enters them after a match."
+          }
+        ]}
+      ]},
+      {"id": "my-fitness", "surface": "me", "path": "/me/fitness", "title": "My fitness", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My game", "title": "My fitness", "lead": "Your yo-yo scores and fitness results, as your coaches have logged them."},
+        {
+          "el": "each",
+          "source": {"entity": "FitnessCheck", "sort": "checkedOn:desc", "limit": 1},
+          "as": "c",
+          "empty": [
+            {"el": "emptyState", "icon": "Activity", "title": "No fitness checks yet", "text": "Your coaches will log your first test soon.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "section", "class": "@squadFormSheet grid gap-6 sm:grid-cols-[1fr_auto] items-end", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "boundaryNote", "text": "Where my fitness stands · {date:$c.checkedOn}"},
+                {"el": "p", "class": "text-display font-bold tabular-nums text-primary", "text": "{$c.yoyoScore}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Yo-yo score · weight {$c.weightKg} kg"}
+              ]},
+              {"el": "div", "children": [{"el": "strong", "text": "{$c.result}"}]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "boundaryNote mb-4", "text": "Fitness checks over time"},
+          {"el": "chart", "source": {"entity": "FitnessCheck", "limit": 100}, "field": "count", "date": "checkedOn", "by": "week", "periods": 26, "mark": "line", "title": "Fitness checks logged"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "boundaryNote mb-4", "text": "My fitness checks"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "FitnessCheck", "sort": "checkedOn:desc", "limit": 100},
+            "as": "c",
+            "caption": "My fitness checks",
+            "filters": ["result"],
+            "columns": [
+              {"label": "Date", "value": "{date:$c.checkedOn}"},
+              {"label": "Yo-yo", "value": "{$c.yoyoScore}", "align": "end"},
+              {"label": "Weight (kg)", "value": "{$c.weightKg}", "align": "end", "hide": "sm"},
+              {"label": "Result", "value": "{$c.result}"},
+              {"label": "Coach's notes", "value": "{$c.notes}", "hide": "md"}
+            ],
+            "empty": "No fitness checks on record yet."
+          }
+        ]}
+      ]},
+      {"id": "my-injuries", "surface": "me", "path": "/me/injuries", "title": "My injuries", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My game", "title": "Fit to play?", "lead": "Anything still open with the medical staff shows first. Once every injury is cleared, you're good to go.", "actions": [{"label": "Report an injury", "to": "my-injury-new", "icon": "Plus"}]},
+        {"el": "section", "class": "@squadFormSheet mt-8", "children": [
+          {"el": "h2", "class": "@boundaryNote", "text": "Still open"},
+          {
+            "el": "each",
+            "source": {"entity": "Injury", "filter": {"state": ["REPORTED", "UNDER_TREATMENT"]}, "sort": "expectedReturn:asc", "limit": 20},
+            "as": "i",
+            "tag": "div",
+            "class": "mt-3",
+            "live": 30,
+            "empty": [
+              {"el": "emptyState", "icon": "BadgeCheck", "title": "You're cleared to play", "text": "No open injuries on your record. If something hurts, tell the medical staff early.", "action": {"label": "Report an injury", "to": "my-injury-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@fixtureRow", "children": [
+                {"el": "span", "class": "@overStamp", "text": "{date:$i.expectedReturn}"},
+                {"el": "div", "children": [
+                  {"el": "strong", "text": "{$i.bodyPart}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$i.severity} · back around {date:$i.expectedReturn}"}
+                ]},
+                {"el": "status", "value": "$i.state"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title text-primary mb-4", "text": "Every injury on file"},
+          {"el": "tabs", "param": "tab", "variant": "pills", "tabs": [
+            {"id": "open", "label": "Open", "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Injury", "filter": {"state": ["REPORTED", "UNDER_TREATMENT"]}, "sort": "reportedOn:desc", "limit": 50},
+                "as": "i",
+                "empty": "Nothing open right now.",
+                "columns": [
+                  {"label": "Reported", "value": "{date:$i.reportedOn}"},
+                  {"label": "Body part", "value": "{$i.bodyPart}"},
+                  {"label": "Severity", "value": "{$i.severity}", "hide": "sm"},
+                  {"label": "Details", "value": "{$i.details}", "hide": "md"},
+                  {"label": "Treatment began", "value": "{date:$i.underTreatmentAt}", "hide": "md"},
+                  {"label": "Expected back", "value": "{date:$i.expectedReturn}", "hide": "sm"},
+                  {"label": "State", "status": "$i.state"}
+                ]
+              }
+            ]},
+            {"id": "cleared", "label": "Cleared", "children": [
+              {"el": "dataTable", "source": {"entity": "Injury", "filter": {"state": ["CLEARED"]}, "sort": "reportedOn:desc", "limit": 50}, "as": "i", "empty": "No cleared injuries yet.", "columns": [
+                {"label": "Reported", "value": "{date:$i.reportedOn}"},
+                {"label": "Body part", "value": "{$i.bodyPart}"},
+                {"label": "Severity", "value": "{$i.severity}", "hide": "sm"},
+                {"label": "Details", "value": "{$i.details}", "hide": "md"},
+                {"label": "Cleared", "value": "{date:$i.clearedAt}"},
+                {"label": "State", "status": "$i.state"}
+              ]}
+            ]},
+            {"id": "all", "label": "All", "children": [
+              {"el": "dataTable", "source": {"entity": "Injury", "sort": "reportedOn:desc", "limit": 100}, "as": "i", "empty": "You have no injuries on record.", "columns": [
+                {"label": "Reported", "value": "{date:$i.reportedOn}"},
+                {"label": "Body part", "value": "{$i.bodyPart}"},
+                {"label": "Severity", "value": "{$i.severity}", "hide": "sm"},
+                {"label": "Expected back", "value": "{date:$i.expectedReturn}", "hide": "md"},
+                {"label": "State", "status": "$i.state"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-injury-new", "surface": "me", "path": "/me/injuries/new", "title": "Report an injury", "roles": "PLAYER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My game", "title": "Report an injury", "lead": "Tell the medical staff what happened as soon as you know."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_16rem] mt-8", "children": [
+          {"el": "div", "class": "@squadFormSheet", "children": [
+            {"el": "h2", "class": "@boundaryNote mb-4", "text": "What happened"},
+            {
+              "el": "form",
+              "create": "Injury",
+              "columns": 2,
+              "fields": [
+                "bodyPart",
+                "severity",
+                {"name": "reportedOn"},
+                {"name": "details", "wide": true, "rows": 5},
+                {"name": "expectedReturn", "hint": "Leave empty if you don't know yet."}
+              ],
+              "submit": "Send report",
+              "onDone": {"to": "my-injuries", "toast": "Injury reported. The medical staff will pick it up."}
+            },
+            {"el": "div", "class": "mt-6 border-t border-border pt-4", "children": [
+              {"el": "a", "to": "my-injuries", "class": "text-sm text-muted-foreground underline", "text": "Cancel and go back"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@selectorsNote self-start", "children": [
+            {"el": "h2", "class": "@boundaryNote mb-2", "text": "What happens next"},
+            {"el": "p", "text": "Your report goes to the coaches and team management. A coach starts treatment and clears you to play when you're ready."},
+            {"el": "p", "class": "mt-3", "text": "You need the body part and how serious it feels. A return date is optional."}
+          ]}
+        ]}
+      ]},
+      {"id": "me-notifications", "surface": "me", "path": "/me/notifications", "title": "Notifications", "roles": "PLAYER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "me-settings", "surface": "me", "path": "/me/settings", "title": "Your settings", "roles": "PLAYER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "My game", "title": "Your settings", "lead": "Keep your name, email and password current."},
+        {"el": "section", "class": "space-y-12", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "boundaryNote mb-4", "text": "Your account"},
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "boundaryNote mb-2", "text": "Where you're signed in"},
+            {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Sign out any device you don't recognise."},
+            {"el": "sessions", "variant": "list"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "crescentStar": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 44, "cy": 48, "r": 30, "fill": "primary"},
+          {"kind": "circle", "cx": 54, "cy": 44, "r": 24, "fill": "background"},
+          {"kind": "polygon", "points": "68,26 75,50 55,35 80,35 61,50", "fill": "mark"}
+        ]}
+      ],
+      "hoistBand": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 16, "width": 80, "height": 64, "fill": "primary"},
+          {"kind": "rect", "x": 8, "y": 16, "width": 20, "height": 64, "fill": "background"},
+          {"kind": "line", "x1": 28, "y1": 16, "x2": 28, "y2": 80, "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 58, "cy": 48, "r": 10, "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-2xl px-6 py-24 text-center flex flex-col gap-4 items-center", "children": [
+        {"el": "p", "class": "boundaryNote text-accent", "text": "Not out, just lost"},
+        {"el": "h1", "class": "text-display text-primary", "text": "This page isn't on the team sheet"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page you wanted has moved or never existed. Head back to the pavilion."},
+        {"el": "a", "to": "home", "class": "font-bold underline", "text": "Back to the home page"}
+      ]}
+    ]
+  }
+}

@@ -5,7 +5,7 @@
  */
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import type { AnswerPick, AnswersBody, AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, Note, StoredJobEvent, Style, Target } from 'studio-shared';
@@ -202,14 +202,36 @@ export const useJobQa = (id: string, enabled: boolean, endedAt: string | null) =
 /** Each project as the screen shows it (views.ts `shown`: a plan that has just passed is still on its way to its build), read again every 5 seconds. */
 // `shown` is applied as the list is read, not in `select`: a list that comes back the same keeps its old reference, `select` would not run again, and a plan
 // whose build was refused would read "Building" until some other project changed
-export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked).map((p) => shown(p, Date.now())), refetchInterval: 5000 });
+/**
+ * Every project, read again every 5 s while `live` (Home's tiles, a menu that lists them while it is open). The top bar's switcher is mounted on every
+ * project page and reads the list only while it is open: polled always, a 24 KB list re-rendered the switcher's tree every 5 s while a build played.
+ */
+export const useProjects = (o: { live?: boolean } = {}) => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked).map((p) => shown(p, Date.now())), refetchInterval: o.live === false ? false : 5000 });
 /** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */
 export const isWorking = (p?: Project) => !!p && (p.status === 'EXPLORING' || p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
+/**
+ * The fields of a project that move with every read while a job runs (its spend, when it last changed; the mock's seeded `createdAt`, which moves with the
+ * time it is read): nothing the workspace draws reads them from this read (Home has its list, the Usage sheet its own read).
+ */
+const RESTLESS: ReadonlySet<string> = new Set(['costUsd', 'updatedAt', 'createdAt']);
+/**
+ * A read of the project that changed only its restless fields keeps the project as it was (the same object): the whole workspace is drawn from the project
+ * (frame/workspace-frame.tsx), and was drawn again, synchronously, on every poll of a build for nothing (2026-11-27 motion audit: frames of 400–900 ms in the
+ * build film). Any other change is the new project, shared with the old where it is the same.
+ */
+function quietProject(prev: unknown, next: unknown): unknown {
+  const shared = replaceEqualDeep(prev, next);
+  if (shared === prev || !prev || !shared || typeof prev !== 'object' || typeof shared !== 'object') return shared;
+  const a = prev as Record<string, unknown>, b = shared as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!RESTLESS.has(k) && a[k] !== b[k]) return shared;
+  return prev;
+}
 export const useProject = (slug: string) =>
   useQuery({
     queryKey: keys.project(slug),
     queryFn: async () => projectChecked(await call<Project>(`/projects/${slug}`)),
     refetchInterval: (q) => (q.state.data?.thinking ? 1500 : isWorking(q.state.data) ? 2000 : 4000),
+    structuralSharing: quietProject,
   });
 /** `live`: read again every 2 seconds, while a run that Studio started on its own (the one run) writes the thread. */
 export const useMessages = (slug: string, live = false) =>
@@ -393,9 +415,13 @@ export const useContainers = (enabled = true) =>
 
 /** The start of a project is one mutation under this key: what asks "is one on its way?" (Home, opened again) reads the mutation cache, which outlives the page. */
 export const createProjectKey = ['studio', 'create-project'] as const;
+/** How long a new project's conversation and brief are waited for before it is opened (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.3). */
+const OPEN_READS_MS = 500;
 /**
  * `arrive`: what is done with the project once it is made (Home opens it, or says it was started): the mutation stays pending until that has finished, so the guard against
  * a second start, and a Home that shows the start under way, last until the page has left, not only until Studio answered.
+ * Before that the project is put in the cache as Studio answered it, and its conversation and brief are read while Home is still there (at most `OPEN_READS_MS`): its
+ * workspace then draws as it will stay from its first frame (plan mode, its head, its first message), not a page that fills in and swaps its interview after.
  */
 export function useCreateProject(arrive?: (p: Project) => Promise<void>) {
   const qc = useQueryClient();
@@ -404,6 +430,17 @@ export function useCreateProject(arrive?: (p: Project) => Promise<void>) {
     mutationFn: async ({ line, depth, kind = 'APP', hint, source }: { line: string; depth?: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; hint?: FirstRead; source?: { url: string; request: string; permission: boolean } }) => {
       // `hint`: the first read the person saw beside the composer, so the interview's first question does not contradict it; `source`: a website started from a URL (Studio reads that site first)
       const p = await call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind, hint, ...(source ? { source } : {}) }) });
+      if (projectShape.safeParse(p).success) {   // (one that does not read is the workspace's to say, as it reads the project itself)
+        qc.setQueryData(keys.project(p.slug), p);
+        const slug = p.slug;
+        await Promise.race([
+          Promise.allSettled([
+            qc.prefetchQuery({ queryKey: keys.messages(p.slug), queryFn: () => callList<Message>(`/projects/${slug}/messages`) }),
+            qc.prefetchQuery({ queryKey: keys.brief(p.slug), queryFn: () => callObject<BriefView>(`/projects/${slug}/brief`, ['data', 'version']) }),
+          ]),
+          new Promise((done) => setTimeout(done, OPEN_READS_MS)),
+        ]);
+      }
       try { await arrive?.(p); } catch { /* the project is made: what was to be done with it is the page's concern */ }
       return p;
     },

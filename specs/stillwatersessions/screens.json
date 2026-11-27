@@ -1,0 +1,1383 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Stillwater Sessions with email and password; members can reach sign-up from here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "A member, teacher or owner enters email and password to reach their own area."
+          },
+          {
+            "id": "new-member",
+            "title": "New to Stillwater?",
+            "intent": "A first-time member goes to create an account.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the studio",
+      "kind": "auth",
+      "about": "A new member creates their own account and member profile.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Join Stillwater Sessions",
+            "intent": "A new member enters their name, email and password to create an account and member profile.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ],
+              "filter": "the new member's own profile being created"
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "timetable",
+      "surface": "member",
+      "path": "/member",
+      "title": "Timetable",
+      "kind": "home",
+      "about": "The weekly timetable as a schedule element (eventCalendar): every class with its teacher, level, time and places left, with Book or Join waiting list buttons on each; opens a class for detail.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "week-timetable",
+            "title": "This week's classes",
+            "intent": "Members browse the weekly timetable, see places left on each class and book it or join the waiting list.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "title",
+                "teacherName",
+                "level",
+                "startsAt",
+                "durationMinutes",
+                "placesLeft"
+              ],
+              "filter": "upcoming, not cancelled classes this week by start time"
+            },
+            "actions": [
+              "bookClass",
+              "joinWaitlist"
+            ],
+            "links": [
+              "class-detail"
+            ],
+            "uses": [
+              "schedule"
+            ]
+          },
+          {
+            "id": "find-class",
+            "title": "Find a class",
+            "intent": "Narrow the timetable by level or day.",
+            "uses": [
+              "filters"
+            ]
+          },
+          {
+            "id": "credits-left",
+            "title": "Your credits",
+            "intent": "Show the member how many credits they have left, with a way to buy a pass.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "creditsLeft"
+              ],
+              "filter": "the signed-in member"
+            },
+            "links": [
+              "buy-pass",
+              "my-passes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "class-detail",
+      "surface": "member",
+      "path": "/member/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One class: teacher, level, time, length and places left, with Book or Join waiting list.",
+      "lead": "When, who teaches and how many places are left",
+      "map": {
+        "sections": [
+          {
+            "id": "class-summary",
+            "title": "About this class",
+            "intent": "The member reads who teaches, the level, when it starts and how long it runs, and sees how many places are left.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "title",
+                "teacherName",
+                "level",
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "capacity",
+                "placesLeft"
+              ],
+              "filter": "the class opened from the timetable"
+            },
+            "links": [
+              "timetable"
+            ],
+            "uses": [
+              "keyValue",
+              "meter"
+            ]
+          },
+          {
+            "id": "book-this-class",
+            "title": "Book your place",
+            "intent": "The member books the class with a credit from their pass, or joins the waiting list when the class is full.",
+            "actions": [
+              "bookClass",
+              "joinWaitlist"
+            ],
+            "links": [
+              "my-passes",
+              "buy-pass",
+              "my-bookings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-bookings",
+      "surface": "member",
+      "path": "/member/bookings",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own bookings and waiting-list spots, filter by state, open one or cancel.",
+      "lead": "Your classes coming up and any waiting-list spots",
+      "empty": "You have not booked a class yet. Open the timetable and pick one.",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-filters",
+            "title": "Show bookings",
+            "intent": "Member narrows their bookings by state: booked, waiting list, attended, no-show, cancelled.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "my-bookings-list",
+            "title": "My bookings and waiting-list spots",
+            "intent": "Member reads their bookings, opens one, or cancels a booked or waiting-list spot.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "classSession.title",
+                "classSession.teacherName",
+                "classSession.startsAt",
+                "classSession.level",
+                "bookedAt"
+              ],
+              "filter": "this member's own bookings, upcoming first, narrowed by the chosen state"
+            },
+            "actions": [
+              "cancelBooking"
+            ],
+            "links": [
+              "my-booking"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "no-bookings",
+            "title": "Nothing booked yet",
+            "intent": "When the member has no bookings in this view, point them to the timetable to book a class.",
+            "links": [
+              "timetable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-booking",
+      "surface": "member",
+      "path": "/member/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with its class, pass used and state; the member may cancel it.",
+      "lead": "Your place in this class",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "Member sees the booking's state, reference and when it was made, and cancels it if still allowed.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "bookedAt",
+                "cancelledAt",
+                "attendedAt",
+                "noShowAt"
+              ],
+              "filter": "this one booking"
+            },
+            "actions": [
+              "cancelBooking"
+            ]
+          },
+          {
+            "id": "booking-class",
+            "title": "The class",
+            "intent": "Member reads which class this booking is for and opens it for detail.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "title",
+                "teacherName",
+                "level",
+                "startsAt",
+                "durationMinutes",
+                "placesLeft"
+              ],
+              "filter": "the class of this booking"
+            },
+            "links": [
+              "class-detail"
+            ],
+            "uses": [
+              "keyValue"
+            ]
+          },
+          {
+            "id": "booking-pass",
+            "title": "Pass used",
+            "intent": "Member sees which pass paid for this booking and its credits left.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "passType.name",
+                "creditsLeft",
+                "expiresAt"
+              ],
+              "filter": "the pass on this booking"
+            },
+            "links": [
+              "my-pass"
+            ],
+            "uses": [
+              "keyValue"
+            ]
+          },
+          {
+            "id": "booking-history",
+            "title": "Booking history",
+            "intent": "Member follows the booking's steps from waiting list or booked to its current state.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "bookedAt",
+                "attendedAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "this one booking"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-passes",
+      "surface": "member",
+      "path": "/member/passes",
+      "title": "My passes",
+      "kind": "list",
+      "entity": "MemberPass",
+      "about": "Passes the member holds with credits left and expiry, and a link to buy a new pass.",
+      "lead": "Passes you hold and credits left on each",
+      "empty": "You hold no pass yet. Buy one to start booking classes.",
+      "map": {
+        "sections": [
+          {
+            "id": "held-passes",
+            "title": "Your passes",
+            "intent": "See each pass you hold with credits left and expiry, and open one.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "passType.name",
+                "creditsLeft",
+                "purchasedAt",
+                "expiresAt"
+              ],
+              "filter": "this member's passes, soonest expiry first"
+            },
+            "links": [
+              "my-pass",
+              "buy-pass"
+            ]
+          },
+          {
+            "id": "no-passes",
+            "title": "No passes yet",
+            "intent": "When the member holds no pass, explain a pass is needed to book and lead them to buy one.",
+            "links": [
+              "buy-pass"
+            ]
+          },
+          {
+            "id": "buy-new",
+            "title": "Need more credits?",
+            "intent": "Lead the member to the pass types to buy a new pass.",
+            "links": [
+              "buy-pass"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-pass",
+      "surface": "member",
+      "path": "/member/passes/[id]",
+      "title": "Pass",
+      "kind": "record",
+      "entity": "MemberPass",
+      "about": "One held pass: type, credits left, bought and expiry dates.",
+      "lead": "Credits left and when this pass expires",
+      "map": {
+        "sections": [
+          {
+            "id": "pass-summary",
+            "title": "Pass details",
+            "intent": "Read the pass type, credits left, bought and expiry dates.",
+            "shows": {
+              "entity": "MemberPass",
+              "fields": [
+                "reference",
+                "passType.name",
+                "passType.credits",
+                "creditsLeft",
+                "purchasedAt",
+                "expiresAt"
+              ],
+              "filter": "this pass"
+            },
+            "links": [
+              "my-passes",
+              "buy-pass"
+            ],
+            "uses": [
+              "keyValue",
+              "meter"
+            ]
+          },
+          {
+            "id": "pass-bookings",
+            "title": "Bookings made with this pass",
+            "intent": "See which classes used a credit from this pass and open one.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "classSession.title",
+                "classSession.startsAt",
+                "bookedAt"
+              ],
+              "filter": "bookings by this member using this pass, newest first"
+            },
+            "links": [
+              "my-booking"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "buy-pass",
+      "surface": "member",
+      "path": "/member/passes/buy",
+      "title": "Buy a pass",
+      "kind": "list",
+      "entity": "PassType",
+      "about": "Pass types with credits, price and validity, each with a Buy button (demo payment).",
+      "lead": "The passes the studio sells",
+      "empty": "No passes are on sale right now.",
+      "map": {
+        "sections": [
+          {
+            "id": "pass-types",
+            "title": "Choose a pass",
+            "intent": "Member compares pass types by credits, price and validity and buys one (demo payment).",
+            "shows": {
+              "entity": "PassType",
+              "fields": [
+                "name",
+                "credits",
+                "price",
+                "validDays"
+              ],
+              "filter": "all pass types, by price"
+            },
+            "actions": [
+              "buyPass"
+            ],
+            "links": [
+              "my-passes"
+            ]
+          },
+          {
+            "id": "pass-types-empty",
+            "title": "No passes on sale",
+            "intent": "Shown when no pass types exist; tells the member to check back and links to their own passes.",
+            "links": [
+              "my-passes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/member/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "The member edits their profile; account settings (password, email, two-step, close account) and sessions.",
+      "lead": "Your name, contact details and sign-in security"
+    },
+    {
+      "id": "member-notifications",
+      "surface": "member",
+      "path": "/member/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications: a place opened up from the waiting list, a class cancelled."
+    },
+    {
+      "id": "todays-classes",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "My classes",
+      "roles": "TEACHER",
+      "kind": "home",
+      "about": "Upcoming classes in time order, each with who is booked and on the waiting list, and Mark attended / Mark no-show buttons per booked member; Close class when finished.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-classes",
+            "title": "Upcoming classes",
+            "intent": "Teacher sees the classes coming up in time order and opens one to work through.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "title",
+                "teacherName",
+                "level",
+                "startsAt",
+                "durationMinutes",
+                "bookedCount",
+                "placesLeft"
+              ],
+              "filter": "scheduled classes from today onward, by start time"
+            },
+            "actions": [
+              "classSessionFlow.complete"
+            ],
+            "links": [
+              "teacher-class",
+              "teacher-classes"
+            ]
+          },
+          {
+            "id": "class-roster",
+            "title": "Who is coming",
+            "intent": "For each class, the booked members to mark attended or no-show, and the waiting list behind them.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "member.displayName",
+                "classSession.title",
+                "bookedAt"
+              ],
+              "filter": "booked and waitlisted bookings for the listed classes, booked first then waiting list in order"
+            },
+            "actions": [
+              "bookingFlow.markAttended",
+              "bookingFlow.markNoShow",
+              "bookingFlow.promote"
+            ],
+            "links": [
+              "teacher-booking"
+            ],
+            "uses": [
+              "avatars"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-classes",
+      "surface": "teach",
+      "path": "/teach/classes",
+      "title": "Timetable",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "Every class by start time, filter by state and level, search by title or teacher, open one or add a class.",
+      "lead": "The weekly timetable of classes",
+      "empty": "No classes are scheduled. Add the first one."
+    },
+    {
+      "id": "teacher-class",
+      "surface": "teach",
+      "path": "/teach/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One class with its bookings and waiting list; close the class, edit it.",
+      "lead": "Who is coming and how it went"
+    },
+    {
+      "id": "teacher-class-new",
+      "surface": "teach",
+      "path": "/teach/classes/new",
+      "title": "Add a class",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Create a class: title, teacher, level, start, length and places.",
+      "lead": "Put a class on the timetable"
+    },
+    {
+      "id": "teacher-class-edit",
+      "surface": "teach",
+      "path": "/teach/classes/[id]/edit",
+      "title": "Edit class",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Edit a class's title, teacher, level, start, length and places.",
+      "lead": "Change this class's details"
+    },
+    {
+      "id": "teacher-bookings",
+      "surface": "teach",
+      "path": "/teach/bookings",
+      "title": "Bookings and attendance",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings, filter by state, search by member or class; move a waiting member in, mark attended or no-show.",
+      "lead": "Everyone booked or waiting, and who came",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "teacher-booking",
+      "surface": "teach",
+      "path": "/teach/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "A booking with member, class, pass and state, and the moves the teacher may make.",
+      "lead": "One member's place in a class"
+    },
+    {
+      "id": "teacher-profile",
+      "surface": "teach",
+      "path": "/teach/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step, close account) and sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Teacher changes their name, password and email, turns on two-step sign-in, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Teacher reviews the devices signed in and signs out the ones they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teacher-notifications",
+      "surface": "teach",
+      "path": "/teach/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "The teacher's notifications."
+    },
+    {
+      "id": "attendance-dashboard",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "This month",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Monthly attendance: figures for attended, no-shows, cancellations and fill rate, a chart by week and a breakdown by class, from bookings and classes.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "month-figures",
+            "title": "This month at a glance",
+            "intent": "The owner reads the month's attended, no-show, cancelled and fill-rate numbers first.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "attendedAt",
+                "noShowAt",
+                "cancelledAt",
+                "classSession.placesLeft"
+              ],
+              "filter": "bookings for classes starting this month"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "attendance-by-week",
+            "title": "Attendance by week",
+            "intent": "The owner sees how attended, no-shows and cancellations move week by week through the month.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "classSession.startsAt",
+                "attendedAt",
+                "noShowAt",
+                "cancelledAt"
+              ],
+              "filter": "this month's bookings grouped by week of the class"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "fill-by-class",
+            "title": "Fill by class",
+            "intent": "The owner compares how full each class was, to see which classes fill and which stay empty.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "title",
+                "teacherName",
+                "startsAt",
+                "capacity",
+                "bookedCount",
+                "placesLeft"
+              ],
+              "filter": "this month's classes, fullest first"
+            },
+            "links": [
+              "owner-class"
+            ],
+            "uses": [
+              "chart",
+              "meter"
+            ]
+          },
+          {
+            "id": "class-breakdown",
+            "title": "Classes this month",
+            "intent": "A table of this month's classes with their numbers; the owner opens one to see its bookings.",
+            "shows": {
+              "entity": "ClassSession",
+              "fields": [
+                "title",
+                "teacherName",
+                "level",
+                "startsAt",
+                "bookedCount",
+                "capacity",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "this month's classes by start time"
+            },
+            "links": [
+              "owner-class",
+              "owner-classes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-classes",
+      "surface": "studio",
+      "path": "/studio/classes",
+      "title": "Timetable",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "All classes by start time, filter by state and level, search; open, add or cancel.",
+      "lead": "Every class on the weekly timetable",
+      "empty": "No classes yet. Add the first one."
+    },
+    {
+      "id": "owner-class",
+      "surface": "studio",
+      "path": "/studio/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One class with bookings; close it, or cancel it with a note.",
+      "lead": "Bookings, waiting list and attendance"
+    },
+    {
+      "id": "owner-class-new",
+      "surface": "studio",
+      "path": "/studio/classes/new",
+      "title": "Add a class",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Create a class.",
+      "lead": "Put a class on the timetable"
+    },
+    {
+      "id": "owner-class-edit",
+      "surface": "studio",
+      "path": "/studio/classes/[id]/edit",
+      "title": "Edit class",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Edit a class.",
+      "lead": "Change this class"
+    },
+    {
+      "id": "owner-bookings",
+      "surface": "studio",
+      "path": "/studio/bookings",
+      "title": "Bookings and attendance",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings with filters by state; promote, mark attended or no-show, cancel.",
+      "lead": "Everyone booked, waiting or attended",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "owner-booking",
+      "surface": "studio",
+      "path": "/studio/bookings/[id]",
+      "title": "Booking",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking detail with moves.",
+      "lead": "One booking"
+    },
+    {
+      "id": "owner-members",
+      "surface": "studio",
+      "path": "/studio/members",
+      "title": "Members",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Members with email, phone and credits left; search and open one.",
+      "lead": "Everyone who has joined, with credits left",
+      "empty": "No members have joined yet."
+    },
+    {
+      "id": "owner-member",
+      "surface": "studio",
+      "path": "/studio/members/[id]",
+      "title": "Member",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "One member with passes held and bookings.",
+      "lead": "Their passes and bookings"
+    },
+    {
+      "id": "owner-pass-types",
+      "surface": "studio",
+      "path": "/studio/pass-types",
+      "title": "Pass types",
+      "kind": "list",
+      "entity": "PassType",
+      "about": "Pass types with credits, price and validity; add or edit.",
+      "lead": "The passes the studio sells and their prices",
+      "empty": "No passes yet. Add one to sell."
+    },
+    {
+      "id": "owner-pass-type-new",
+      "surface": "studio",
+      "path": "/studio/pass-types/new",
+      "title": "New pass type",
+      "kind": "form",
+      "entity": "PassType",
+      "about": "Create a pass type: name, credits, price, validity.",
+      "lead": "A pass members can buy"
+    },
+    {
+      "id": "owner-pass-type-edit",
+      "surface": "studio",
+      "path": "/studio/pass-types/[id]/edit",
+      "title": "Edit pass type",
+      "kind": "form",
+      "entity": "PassType",
+      "about": "Edit a pass type.",
+      "lead": "Change this pass"
+    },
+    {
+      "id": "owner-member-passes",
+      "surface": "studio",
+      "path": "/studio/passes",
+      "title": "Passes held",
+      "kind": "list",
+      "entity": "MemberPass",
+      "about": "All member passes with credits left and expiry; search by member.",
+      "lead": "Every pass members hold",
+      "empty": "No passes sold yet."
+    },
+    {
+      "id": "owner-people",
+      "surface": "studio",
+      "path": "/studio/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Accounts and invitations for teachers and the owner, with userAdmin.",
+      "lead": "Accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "people-accounts",
+            "title": "Teacher and owner accounts",
+            "intent": "The owner searches the studio's staff accounts, sees who has access, and manages them.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite a teacher or owner",
+            "intent": "The owner invites a new teacher or owner by email and picks their role.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-profile",
+      "surface": "studio",
+      "path": "/studio/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step, close account) and sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "The owner changes their name, email and password, sets up two-step sign-in, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "The owner reviews signed-in devices and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-notifications",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "The owner's notifications."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/member",
+      "home": "timetable",
+      "menu": "member"
+    },
+    "teach": {
+      "layout": "console",
+      "access": "TEACHER",
+      "basePath": "/teach",
+      "home": "todays-classes",
+      "menu": "teach"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/studio",
+      "home": "attendance-dashboard",
+      "menu": "studio"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "DoorOpen"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "member-profile",
+            "icon": "HeartHandshake"
+          },
+          {
+            "label": "Updates",
+            "page": "member-notifications",
+            "icon": "Bell"
+          }
+        ],
+        "TEACHER": [
+          {
+            "label": "Your details",
+            "page": "teacher-profile",
+            "icon": "Flower2"
+          },
+          {
+            "label": "Updates",
+            "page": "teacher-notifications",
+            "icon": "Bell"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "owner-profile",
+            "icon": "Leaf"
+          },
+          {
+            "label": "Updates",
+            "page": "owner-notifications",
+            "icon": "Bell"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Stillwater Yoga"
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Timetable",
+            "page": "timetable",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "Passes",
+        "items": [
+          {
+            "label": "My passes",
+            "page": "my-passes",
+            "icon": "Wallet"
+          },
+          {
+            "label": "Buy a pass",
+            "page": "buy-pass",
+            "icon": "ShoppingBag"
+          }
+        ]
+      }
+    ],
+    "teach": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My classes",
+            "page": "todays-classes",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Timetable",
+            "page": "teacher-classes",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings and attendance",
+            "page": "teacher-bookings",
+            "icon": "ClipboardCheck"
+          }
+        ]
+      }
+    ],
+    "studio": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "This month",
+            "page": "attendance-dashboard",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Classes",
+        "items": [
+          {
+            "label": "Timetable",
+            "page": "owner-classes",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bookings and attendance",
+            "page": "owner-bookings",
+            "icon": "ClipboardCheck"
+          }
+        ]
+      },
+      {
+        "label": "Members",
+        "items": [
+          {
+            "label": "Members",
+            "page": "owner-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Passes held",
+            "page": "owner-member-passes",
+            "icon": "Wallet"
+          },
+          {
+            "label": "Pass types",
+            "page": "owner-pass-types",
+            "icon": "Tags"
+          },
+          {
+            "label": "People",
+            "page": "owner-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ClassSession": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "CalendarDays"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "PassType": {
+        "name": "Pass type",
+        "plural": "Pass types",
+        "icon": "Tags"
+      },
+      "MemberPass": {
+        "name": "Pass",
+        "plural": "Passes",
+        "icon": "Wallet"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "classSessionFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      },
+      "bookingFlow": {
+        "WAITLISTED": {
+          "text": "On waiting list",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "Ticket"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "ClassSession.level": {
+        "ALL_LEVELS": {
+          "text": "All levels"
+        },
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MEMBER": "timetable",
+      "TEACHER": "todays-classes",
+      "OWNER": "attendance-dashboard"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "ClassSession": {
+      "api": {
+        "list": "TEACHER|OWNER|MEMBER",
+        "detail": "TEACHER|OWNER|MEMBER",
+        "create": "TEACHER|OWNER",
+        "update": "TEACHER|OWNER",
+        "delete": "TEACHER|OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "teacherName",
+          "level",
+          "startsAt",
+          "capacity",
+          "placesLeft",
+          "state"
+        ],
+        "form": [
+          "title",
+          "teacherName",
+          "level",
+          "startsAt",
+          "durationMinutes",
+          "capacity"
+        ],
+        "search": [
+          "title",
+          "teacherName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "member",
+            "state",
+            "bookedAt"
+          ]
+        }
+      }
+    },
+    "MemberProfile": {
+      "api": {
+        "list": "TEACHER|OWNER|MEMBER",
+        "detail": "TEACHER|OWNER|MEMBER",
+        "create": "TEACHER|OWNER",
+        "update": "TEACHER|OWNER|MEMBER",
+        "delete": "TEACHER|OWNER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone",
+          "creditsLeft"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "passes": [
+            "passType",
+            "creditsLeft",
+            "expiresAt"
+          ],
+          "bookings": [
+            "classSession",
+            "state"
+          ]
+        }
+      }
+    },
+    "PassType": {
+      "api": {
+        "list": "TEACHER|OWNER|MEMBER",
+        "detail": "TEACHER|OWNER|MEMBER",
+        "create": "TEACHER|OWNER",
+        "update": "TEACHER|OWNER",
+        "delete": "TEACHER|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "credits",
+          "price",
+          "validDays"
+        ],
+        "form": [
+          "name",
+          "credits",
+          "price",
+          "validDays"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "MemberPass": {
+      "api": {
+        "list": "TEACHER|OWNER|MEMBER",
+        "detail": "TEACHER|OWNER|MEMBER",
+        "create": "MEMBER",
+        "update": "MEMBER",
+        "delete": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "member",
+          "passType",
+          "creditsLeft",
+          "expiresAt"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "TEACHER|OWNER|MEMBER",
+        "detail": "TEACHER|OWNER|MEMBER",
+        "update": "MEMBER",
+        "delete": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "classSession",
+          "member",
+          "state",
+          "bookedAt"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "timetable",
+    "because": "because members open the timetable first to see places left and book"
+  }
+}

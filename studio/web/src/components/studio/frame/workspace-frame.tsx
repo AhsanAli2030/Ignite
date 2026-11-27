@@ -5,7 +5,8 @@ import { seen } from '@/components/studio/home/since';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { flushSync } from 'react-dom';
 import { TARGET_LABEL_CAP, TARGET_TEXT_CAP, type Note, type Target } from 'studio-shared';
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
@@ -23,7 +24,7 @@ import { ThreadHead } from '@/components/studio/thread/head';
 import { Thread } from '@/components/studio/thread/thread';
 import { useCinder, type CinderApi } from '@/hooks/use-cinder';
 import { useKeptWords } from '@/lib/use-kept-words';
-import { minInside, splitOf, useSplits } from '@/hooks/use-split';
+import { minInside } from '@/hooks/use-split';
 import type { Job, Project, ProjectStatus } from '@/lib/mock/studio/schemas';
 import { isWorking, keys, useJobs, useProject } from '@/lib/studio/api';
 import { lookAgainOf } from '@/lib/studio/brief-prep';
@@ -41,7 +42,9 @@ import { usePointing } from '../workspace/use-pointing';
 import { TopBar } from './top-bar';
 import { UsageSheet } from './usage-sheet';
 import { RestoreDialog } from './versions';
+import { enterStage } from './enter-build';
 import './frame.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** The page of the plan that is zoomed into on the Build view (views/plan-page-zoom.tsx; `id`: its node), and the part or step of it that was pressed. */
 type About = { id: string; title: string; sec?: string; part?: string };
@@ -86,16 +89,11 @@ type Workspace = {
   dock: HTMLElement | null;
   /**
    * An app's way into its build, once Approve has been answered (the canvas head's Approve and build and ⌘↵, ⌘K, an old plan's card): the Build view at once (the
-   * project and the jobs as the approval left them, seeded, so nothing waits for them to be read again), and the stage takes the screen: once the view is
-   * drawn the conversation slides away and the canvas widens to the whole width (folded for this visit, never saved); a phone shows the panel's tab.
+   * project and the jobs as the approval left them, seeded, so nothing waits for them to be read again), and the stage takes the whole width (the Build view
+   * shows no conversation); a phone shows the panel's tab.
    * `job`: the job the approval made; `project`: what it changed of the project.
    */
   enterBuild: (after?: { job?: Job; project?: Partial<Project> }) => void;
-  /**
-   * The conversation beside the panel: `hidden` while it is folded away (on a phone: while the panel's tab is shown); `show` and `hide` for this visit only
-   * (never saved: the Build stage's "Show chat"). Leaving the Build view gives back a conversation the stage folded.
-   */
-  chat: { hidden: boolean; show: () => void; hide: () => void };
   /** Stop, as the composer's: the plan and the build of this turn, else a change being made; null while nothing can be stopped. */
   stop: (() => void) | null;
 };
@@ -132,11 +130,6 @@ const PANELS: Record<View, ComponentType<PanelProps>> = {
   build: BUILD_PANEL,
   app: dynamic(() => import('../views/app-view')),
 };
-/** The width from which the conversation and the panel are two columns (hooks/use-split.ts `DESK`): below it they are two tabs. */
-const DESK = '(min-width: 761px)';
-const onDeskChange = (cb: () => void) => { const mq = matchMedia(DESK); mq.addEventListener('change', cb); return () => mq.removeEventListener('change', cb); };
-const useDesk = () => useSyncExternalStore(onDeskChange, () => matchMedia(DESK).matches, () => true);
-
 const SWAP_KEY = 'studio-swapped';
 /** Cinder's home: the composer; while an app's round is docked over it, the question box's top edge (the first of these in the page's order), so it never sits on the box's buttons. */
 const CINDER_HOME = '.s-dock > .k-batch, .k-composer, .s-body > .k-rail .k-rail__foot';
@@ -274,19 +267,30 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     replace({ view: 'brief', job: null, watch: null, speed: null, from: null, ...(drawer ? { sheet: 'brief' } : {}) });
     setTab('panel');   // (a phone: the panel's tab; nothing on a desk)
   }, [replace, drawer]);
-  // the Build stage (`enterBuild`): what the approval changed is put in the cache, so the Build view opens on the approved project at once (its lock, and the
-  // Brief, never show for the round trip a read would take), and the view changes; the conversation is folded once the Build view is drawn (below)
-  const [staging, setStaging] = useState(0);
-  const stagedAt = useRef(0);   // (when Approve asked for the stage: one asked a while ago, its view left before it was drawn, is not made later)
+  // the Build stage (`enterBuild`, Approve's way in, 2026-11-27 motion design §3.5): what the approval changed is put in the cache, so the Build view opens on
+  // the approved project at once (its lock, and the Brief, never show for the round trip a read would take); then, in one view transition (enter-build.ts),
+  // the Build view is drawn at once (`goTo`, before the address says so: the address changes in the same moment, through the History API, with no round trip),
+  // the body's picture dissolves into the stage at its full width (the Build view shows no conversation). A phone shows the panel's tab
+  const [goTo, setGoTo] = useState<{ view: View; from: View | null } | null>(null);
   const enterBuild = useCallback((after?: { job?: Job; project?: Partial<Project> }) => {
     const job = after?.job, seed = after?.project;
     if (job) qc.setQueryData<Job[]>(keys.jobs(slug), (old) => [job, ...(old ?? []).filter((j) => j.id !== job.id)]);
     if (seed) qc.setQueryData<Project>(keys.project(slug), (x) => (x ? { ...x, ...seed } : x));
-    setTab('panel');   // (a phone: the panel's tab; nothing on a desk)
-    setView('build');
-    stagedAt.current = Date.now();
-    setStaging((n) => n + 1);
-  }, [qc, slug, setView]);
+    const go = () => {
+      const q = new URLSearchParams(window.location.search);
+      const from = askedView(q.get('view')) ?? (q.get('sheet') === 'brief' ? 'brief' : null);
+      flushSync(() => { setTab('panel'); setGoTo({ view: 'build', from }); });   // (a phone: the panel's tab; nothing on a desk)
+      // the address, as `setView('build')` would leave it
+      q.set('view', 'build');
+      for (const k of ['job', 'watch', 'speed', 'from']) q.delete(k);
+      if (q.get('sheet') === 'brief') q.delete('sheet');
+      window.history.replaceState(null, '', `${window.location.pathname}?${q}`);
+    };
+    // (the stage is drawn: its head, and an app's canvas laid out, ready to be framed)
+    const drawn = () => !!document.querySelector('.s-body > .s-panel .s-build-panel .s-bh')
+      && (site || !!document.querySelector('.s-body > .s-panel .s-build-panel .react-flow'));
+    enterStage(go, drawn);
+  }, [qc, slug, site]);
   const buildable = planMode(p) && p?.status === 'DRAFTING' && !!p.briefReady;
   useEffect(() => {   // the Build view's code, while the brief waits for Approve (when the page is idle): Approve opens it with nothing to load
     if (!buildable) return;
@@ -314,7 +318,10 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // the first build ends on Build (the pages light, Open the app): a build that turns live while you watch it keeps its view
   const [kept, setKept] = useState<{ status?: ProjectStatus; build: boolean }>({ status: p?.status, build: false });
   if (p?.status !== kept.status) setKept({ status: p?.status, build: kept.build || (kept.status === 'BUILDING' && p?.status === 'LIVE' && !asked) });
-  const view: View = !p ? asked ?? 'brief' : asked && !viewLocks(p)[asked] ? asked : kept.build && p.status === 'LIVE' ? 'build' : defaultView(p);
+  // (Approve's Build view, drawn before the address says so: once the address changes, whatever it says, it is the address's again)
+  if (goTo && goTo.from !== asked) setGoTo(null);
+  const view: View = goTo && !(p && viewLocks(p)[goTo.view]) ? goTo.view
+    : !p ? asked ?? 'brief' : asked && !viewLocks(p)[asked] ? asked : kept.build && p.status === 'LIVE' ? 'build' : defaultView(p);
   // a page of the plan zoomed into on Build is what the words change: a live app's plan, about that page (a change to the running app is asked anywhere else)
   const mode: ComposerMode = !p ? 'none' : view === 'build' && about && composerMode(p) === 'change' ? 'edit-plan' : composerMode(p);
   // the images attached go with a message sent in these modes (a website's with any message; an app's only with a change), wherever it is sent from
@@ -328,59 +335,12 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const runningId = change.running?.id, { settle } = pointing;
   useEffect(() => { settle(!!runningId); }, [runningId, settle]);
 
-  // the Build stage takes the screen once the Build view is drawn, its canvas laid out and framed (its first frames are made before the fold moves it, never on
-  // the fold's frames, and nothing pops in while it moves; a view that is slow to draw is not waited for long): the conversation slides away as the canvas
-  // widens, framed again as it goes. A phone shows the panel's tab instead (`enterBuild`)
-  const staged = useRef(false);   // the conversation is folded by the stage, not by the person: leaving the Build view gives it back
-  useEffect(() => {
-    if (!staging || view !== 'build' || Date.now() - stagedAt.current > 8000) return;
-    let raf = 0, n = 0;
-    const go = () => {
-      if (!document.querySelector('.s-body > .s-panel .s-build-panel .theater[data-fitted]') && ++n < 90) { raf = requestAnimationFrame(go); return; }
-      setStaging(0);
-      const s = splitOf('chat');
-      if (!s || s.folded('a') || !matchMedia(DESK).matches) return;
-      staged.current = true;
-      s.fold('a', { keep: true });
-    };
-    raf = requestAnimationFrame(go);
-    return () => cancelAnimationFrame(raf);
-  }, [staging, view]);
-  const shownView = useRef(view);
-  useEffect(() => {
-    const was = shownView.current;
-    shownView.current = view;
-    if (was !== 'build' || view === 'build' || !staged.current) return;
-    // (from the next frame: the split lays out its state at once, which it cannot do while React commits this one)
-    const raf = requestAnimationFrame(() => { staged.current = false; splitOf('chat')?.unfold('a', { keep: true }); });
-    return () => cancelAnimationFrame(raf);
-  }, [view]);
-  // the conversation as it is laid out (the split says when it folds or opens): opened by any hand, it is the person's again
-  const chatFolded = !!useSplits().find((x) => x.key === 'chat')?.folded('a');
-  useEffect(() => { if (!chatFolded) staged.current = false; }, [chatFolded]);
-  const onDesk = useDesk();
-  const onPhoneChat = (tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel')) === 'chat';   // (the phone's tab shown, as `shownTab` below)
-  const showChat = useCallback(() => {
-    if (!matchMedia(DESK).matches) { setTab('chat'); return; }
-    staged.current = false;
-    splitOf('chat')?.unfold('a', { keep: true });
-  }, []);
-  const hideChat = useCallback(() => {
-    if (!matchMedia(DESK).matches) { setTab('panel'); return; }
-    const s = splitOf('chat');
-    if (!s || s.folded('a')) return;
-    staged.current = true;
-    s.fold('a', { keep: true });
-  }, []);
-  const chatHidden = onDesk ? chatFolded : !onPhoneChat;
-  const chat = useMemo(() => ({ hidden: chatHidden, show: showChat, hide: hideChat }), [chatHidden, showChat, hideChat]);
-
   // swap sides: measure where the panes are drawn, swap, then slide them from there (FLIP). A CSS transition on `transform`, not a Web Animation: Cinder
   // sees a transition begin and rides its perch from the first frame, and a second swap in the middle goes on from where the panes are drawn.
   // Nothing slides under reduced motion: the body dips (Kiln.crossfade), the sides swap at the trough, and it comes back. A key asked for it: it is just done.
   const toggleSwap = useCallback(() => {
     const body = document.querySelector('.s-body');
-    if (body && matchMedia('(prefers-reduced-motion: reduce)').matches && !window.Kiln.byKey()) {
+    if (body && reducedMotion() && !window.Kiln.byKey()) {
       window.Kiln.crossfade(() => setSwapped((s) => !s), { regions: [body] });
       return;
     }
@@ -390,7 +350,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   useLayoutEffect(() => {
     const first = flip.current;
     flip.current = null;
-    if (!first || matchMedia('(prefers-reduced-motion: reduce)').matches || window.Kiln.byKey()) return;
+    if (!first || reducedMotion() || window.Kiln.byKey()) return;
     const els = first.map(([k]) => k as HTMLElement);
     clearTimeout(slid.current);
     for (const el of els) { el.style.transition = 'none'; el.style.transform = 'none'; }   // where each is laid out now, not where a slide in progress has it
@@ -445,8 +405,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const canStop = mode === 'stop';
   const stopNow = useMemo(() => (canStop ? () => stopping.current() : null), [canStop]);
-  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, openBrief, cinder, setAbout, focusComposer, say, startPointing, pointApp: pointing.attach, dock, enterBuild, chat, stop: stopNow }),
-    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, openBrief, cinder, focusComposer, say, startPointing, pointing.attach, dock, enterBuild, chat, stopNow]);
+  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, openBrief, cinder, setAbout, focusComposer, say, startPointing, pointApp: pointing.attach, dock, enterBuild, stop: stopNow }),
+    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, openBrief, cinder, focusComposer, say, startPointing, pointing.attach, dock, enterBuild, stopNow]);
   const Panel = PANELS[view];
   const panel = useMemo(() => <Suspense fallback={<Waiting label={`Loading the ${label.toLowerCase()}`} />}><Panel slug={slug} view={view} /></Suspense>, [Panel, slug, view, label]);
   const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);
@@ -521,7 +481,10 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // asleep.html); an app's only where they ask for a change to the running app (the App view: live.html, asleep.html); never while Studio
   // plans or builds, and not on the plan's changes
   const offersImages = site ? asking || mode === 'answer' : asking && view === 'app';
-  const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
+  // the Build view never shows the conversation: the stage has the whole width (frame.css), and a phone has no Conversation tab there. The conversation stays
+  // mounted (its thread, its dock, the words typed), and is back on the Brief and on the running app or site
+  const noChat = view === 'build';
+  const shownTab: Tab = noChat ? 'panel' : tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   useFollowWork(shownTab, setTab);   // the view follows the work: its status region, and a phone's other tab opened by its line
   // no project to work on: it could not be read, or it is not there (deleted while it was open too). The top bar stays, so the person can go elsewhere. While it loads the frame
   // is drawn as it will be (the composer and the panes in their places, each pane waiting in its own words), so nothing moves when the project arrives
@@ -572,7 +535,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           b={{ className: 's-panel', label, children: panel }}
         />
-        <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />
+        <PhoneTabs tab={shownTab} onTab={setTab} panel={label} only={noChat} />
         <PointingHint pointing={pointing} />
         <NotePopover pointing={pointing} />
         </>}

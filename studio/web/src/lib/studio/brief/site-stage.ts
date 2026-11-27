@@ -12,8 +12,8 @@ import { emptySpec } from '@/lib/studio/spec-state';
 import type { RegionKey } from '../theater/types';
 import type { CameraAim } from '@/components/studio/theater/canvas';
 import type { SiteScene } from '../theater/site-film-world';
-import { EMPTY_SITE_FILM, feelShown, feelSig, hasVisitorsCard, siteFilmOf, siteFormSig, siteIntroParts, siteIntroSig, sitePageSig, siteSays, visitorsSig, withDesigning, type SiteFilm, type SiteFilmIntro } from './site-film';
-import { PACE, holdFor, type Act, type Cue, type Stage } from './stage';
+import { EMPTY_SITE_FILM, feelShown, feelSig, hasVisitorsCard, siteChips, siteFilmOf, siteFormSig, siteIntroParts, siteIntroSig, sitePageSig, siteSays, visitorsSig, withDesigning, type SiteFilm, type SiteFilmIntro } from './site-film';
+import { PACE, holdFor, posterBeat, type Act, type Cue, type Stage } from './stage';
 
 /** The regions a website's film draws, in the order it plays them: the site, its pages, what visitors do, how it feels. */
 export const SITE_FILM: RegionKey[] = ['intro', 'sitepages', 'visitors', 'feel'];
@@ -71,7 +71,6 @@ export function siteCanvasPieces(f: SiteFilm): Map<string, string> {
 /* ---------- the film's acts: what plays when the Brief changes ---------- */
 
 const FLY = PACE.fly[0], CARD = PACE.card, ENTER = 1400;
-const wordsOf = (xs: string[]) => xs.reduce((n, x) => n + x.split(/\s+/).filter(Boolean).length, 0);
 
 /** Nothing of the website drawn but, at most, its poster: no page, nothing of what visitors do, nothing of how it feels. */
 const onlyPoster = (f: SiteFilm) => !f.pages.length && !hasVisitorsCard(f.visitors) && !f.visitors.forms.length && !feelShown(f.feel);
@@ -87,8 +86,10 @@ export function siteIntroOnly(a: SiteFilm, b: SiteFilm): boolean {
 /** The same stage with nothing of the film drawn: what a film played from the start starts from. */
 export const siteFilmless = (s: Stage): Stage => ({ ...s, site: EMPTY_SITE_FILM });
 
-/** How long each part of the poster takes to come in (theater/site-film-nodes.tsx plays them so). */
-const introTakes = (i: SiteFilmIntro, k: string) => (k === 'intro:name' ? 900 : k === 'intro:idea' ? 300 + wordsOf([i.idea]) * PACE.word : k === 'intro:line' ? 800 + wordsOf([i.line]) * PACE.word : 450);
+/** What each part of the poster says (theater/poster.tsx plays a website's poster as it plays an app's: ./stage.ts `posterBeat`). */
+const posterWords = (i: SiteFilmIntro) => (k: string) =>
+  k === 'intro:name' ? [i.name] : k === 'intro:idea' ? [i.idea] : k === 'intro:line' ? [i.line] : k === 'intro:action' ? [i.action, i.goal]
+  : k.startsWith('intro:chip:') ? siteChips(i).filter((c) => `intro:chip:${c.i}` === k).map((c) => c.text) : [];
 
 /**
  * The change from `prev` to `next` on a website's film, as one act in the film's order (the camera on each scene in turn): the poster (the parts it gained),
@@ -110,19 +111,18 @@ export function siteActsOf(prev: Stage, next: Stage): Act[] {
   const cue = (at: number, key: string, scene: SiteScene, aim: number, say?: string) => cues.push({ at, key, ...(say && say.length <= 40 ? { say } : {}), scene, aim });
   let at = 0;
 
-  // 1. the poster: what it gained, a part after another (all of it the first time); words only rewritten are drawn in place, said where they are
+  // 1. the poster: what it gained, a part after another in the app poster's order and rhythm (all of it the first time; its brand only with it, or when the
+  // design has just landed: then the camera comes back to it at the end, below); words only rewritten are drawn in place, said where they are
   if (B.intro.name) {
-    const had = a.has('intro') && A.intro.name ? new Set(siteIntroParts(A.intro)) : null;
-    const parts = siteIntroParts(B.intro).filter((k) => !had?.has(k));
+    const had = a.has('intro') && A.intro.name ? new Set(siteIntroParts(A.intro, !!A.feel.look)) : null;
+    const parts = siteIntroParts(B.intro, !!B.feel.look).filter((k) => !had?.has(k) && (k !== 'intro:brand' || !had));
     const changed = !!had && a.get('intro') !== b.get('intro');
     if (parts.length || changed) {
       const n = aimAt(at, { region: 'intro' }), s = startOf(at, n);
-      if (!had) { r['region:intro'] = s; r.intro = s; }
-      let t = s + 150;
-      parts.forEach((k, i) => { r[k] = t; t += introTakes(B.intro, k) + (k.startsWith('intro:chip:') && parts[i + 1]?.startsWith('intro:chip:') ? PACE.chip - 450 : k === 'intro:name' ? 300 : 500); });
+      const { end, hold } = posterBeat(posterWords(B.intro), parts, !had, s, r);
       const renamed = !!had && A.intro.name !== B.intro.name;
       cue(s + 250, 'intro', 'intro', n, !had ? siteSays.intro(B.intro) : renamed ? siteSays.renamed(B.intro.name) : siteSays.changed);
-      at = Math.max(t, s + 600) + holdFor([B.intro.name, B.intro.line || B.intro.idea, B.intro.action].filter(Boolean)) / (parts.length ? 1 : 2);
+      at = parts.length ? end + hold : s + 600 + holdFor([B.intro.name, B.intro.line || B.intro.idea, B.intro.action].filter(Boolean)) / 2;
     }
   }
   // 2. the pages: each new one a card after the last, home first; one that changed shown where it is
@@ -159,8 +159,14 @@ export function siteActsOf(prev: Stage, next: Stage): Act[] {
     cue(s + 450, 'feel', 'feel', n, lookCame && !feelNew ? siteSays.look(B.feel.look!) : feelNew ? siteSays.feel(B.feel) : siteSays.changed);
     if (lookCame && feelNew) cue(s + 1700, 'feel', 'feel', n, siteSays.look(B.feel.look!));
     at = s + (lookCame ? 1500 + 2400 : 300) + Math.min(PACE.holdMax, holdFor([B.feel.voice, B.feel.direction, ...B.feel.kit.map((k) => k.does)]) / 2);
-    // the poster wears the site's own colours from here: the camera goes back to it a moment when the design has just landed (the wash plays there)
-    if (lookCame && B.intro.name) { aimAt(at, { region: 'intro' }); cues.push({ at: at + FLY, key: 'intro', say: siteSays.wash, scene: 'intro', aim: aims.length }); at += FLY + 2200; }
+    // the poster wears the site's own colours from here: the camera goes back to it a moment when the design has just landed, and its band washes in there
+    // (`intro:brand`; a poster played whole here has washed in already, after its name)
+    if (lookCame && B.intro.name && r['intro:brand'] === undefined) {
+      aimAt(at, { region: 'intro' });
+      r['intro:brand'] = at + FLY;
+      cues.push({ at: at + FLY, key: 'intro', say: siteSays.wash, scene: 'intro', aim: aims.length });
+      at += FLY + 2200;
+    }
   }
   if (!own) return [];
   return [{ stage: next, aim: own, reveal: r, aims, ms: Math.max(at, Math.max(0, ...Object.values(r)) + ENTER) + 400, cues }];

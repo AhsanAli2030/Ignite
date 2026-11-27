@@ -177,7 +177,7 @@ describe('the first whole write', () => {
   });
 
   test('a scene is held long enough to be read, at the film’s own pace: 60 ms a word, 1.2 to 6 seconds', () => {
-    expect(PACE).toMatchObject({ word: 35, chip: 110, fact: 110, card: 550, role: 600, state: 260, folded: 1200, open: 500, fly: [700, 1800], perWord: 60, holdMin: 1200, holdMax: 6000 });
+    expect(PACE).toMatchObject({ word: 32, chip: 70, fact: 90, card: 70, role: 70, state: 260, folded: 1200, open: 500, fly: [700, 1800], perWord: 60, holdMin: 1200, holdMax: 6000 });
     expect(holdFor(['Bookings'])).toBe(PACE.holdMin);
     expect(holdFor([Array.from({ length: 40 }, () => 'word').join(' ')])).toBe(40 * PACE.perWord);
     expect(holdFor([Array.from({ length: 200 }, () => 'word').join(' ')])).toBe(PACE.holdMax);
@@ -429,7 +429,7 @@ describe('each app looks like itself: its brand on its poster, its people as pro
     direction: { seed: {}, seedIds: {}, summary: '', fromPerson: false, facets: [], source: { kind: 'new', text: '' } },
   }) as unknown as Brief['look'];
 
-  test('the look lands in place: the poster wears it and nothing plays again; a replay brings the brand in after the name, the glance and the design idea after the chips', () => {
+  test('the look lands in place: the poster wears it and nothing plays again; a replay brings the brand in after the name, the facts and the story after Studio’s line', () => {
     const b = parted(BRIEFS.harbour), was = stageOf(b, undefined), now = stageOf({ ...b, look: lookFor(b) }, undefined);
     expect(was.film!.intro.brand).toBeNull();
     const brand = now.film!.intro.brand!;
@@ -443,24 +443,28 @@ describe('each app looks like itself: its brand on its poster, its people as pro
     // a look made for another version of the Brief is not worn
     expect(stageOf({ ...b, look: { ...lookFor(b)!, key: 'another' } }, undefined).film!.intro.brand).toBeNull();
     const [act] = actsOf(filmless(now), now, NO_LOOK);
-    const order = ['intro:name', 'intro:brand', 'intro:line', 'intro:chip:0', 'intro:chip:2', 'intro:stats', 'intro:design'].map((k) => act.reveal[k]);
+    const order = ['intro:name', 'intro:brand', 'intro:line', 'intro:chip:0', 'intro:chip:2', 'intro:story'].map((k) => act.reveal[k]);
     expect(order.every((t) => Number.isFinite(t))).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
+    // (the poster is every project's: no counts, no design idea on it, 2026-11-27 motion contract §3.4)
+    expect(act.reveal['intro:stats']).toBeUndefined();
+    expect(act.reveal['intro:design']).toBeUndefined();
   });
 
-  test('the app at a glance counts what the Brief has so far, and grows in place once the app is drawn: the people still come first', () => {
+  test('the poster closes on the app’s story, after its facts: the people still come after it, and what the Brief counts grows nothing on it', () => {
     const b = parted(BRIEFS.harbour);
     expect(glanceOf(stageOf(b, undefined).film!.intro).map((g) => `${g.n} ${g.label}`)).toEqual(['3 modules', '4 kinds of people', '1 workflow', '8 pages']);
     expect(glanceOf(stageOf(idea(), undefined).film!.intro)).toEqual([]);
+    // the people written after a poster drawn whole: the camera goes to them (nothing of the poster plays again for what the Brief counts)
     const [first] = actsOf(stageOf(idea(), undefined), stageOf(b, undefined), NO_LOOK);
     expect(first.aim).toEqual({ region: 'roles' });
-    expect(first.reveal['intro:stats']).toBeUndefined();
-    // the first write of a new project, which plays the app's scene anyway (Studio's line, its chips): the glance comes in with them, after the chips
-    const bare = { ...idea(), app: { ...idea().app, audience: '' }, context: { ...idea().context, industry: '', scale: '' } } as Brief;
+    expect(Object.keys(first.reveal).some((k) => k.startsWith('intro'))).toBe(false);
+    // the first write of a new project, which plays the poster anyway (Studio's line, its facts): its story comes in with them, after the facts
+    const bare = { ...idea(), app: { ...idea().app, audience: '' }, context: { ...idea().context, industry: '', scale: '', today: '', goals: '' } } as Brief;
     const [whole] = actsOf(stageOf(bare, undefined, 'clinic bookings'), stageOf(b, undefined, 'clinic bookings'), NO_LOOK);
     expect(whole.aim).toEqual({ region: 'intro' });
-    expect(whole.reveal['intro:stats']).toBeGreaterThan(Math.max(...[0, 1, 2].map((i) => whole.reveal[`intro:chip:${i}`])));
-    expect(whole.reveal['role:patient']).toBeGreaterThan(whole.reveal['intro:stats']);
+    expect(whole.reveal['intro:story']).toBeGreaterThan(Math.max(...[0, 1, 2].map((i) => whole.reveal[`intro:chip:${i}`])));
+    expect(whole.reveal['role:patient']).toBeGreaterThan(whole.reveal['intro:story']);
   });
 
   test('while Studio makes the look, the poster says so (not once it has landed)', () => {

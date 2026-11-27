@@ -9,26 +9,27 @@
 /* the studio's layer is its container: the studio lays itself out by its own width (a narrow pane, a phone) */
 .s-stage__layer[data-layer="studio"] { container: ps / inline-size; }
 .s-stage__layer[data-move="in"] { z-index: 1; }
-/* into the studio: the canvas leans in and lets go (it widens toward the site map), the studio settles into place out of a soft focus */
-.s-stage__layer[data-layer="studio"][data-move="in"] { animation: s-stage-settle 760ms cubic-bezier(.16, 1, .3, 1) both; }
-.s-stage__layer[data-layer="canvas"][data-move="out"] { animation: s-stage-widen 700ms cubic-bezier(.55, 0, .45, 1) both; }
-/* back to the canvas: it comes back from a little nearer, the studio steps back */
-.s-stage__layer[data-layer="canvas"][data-move="in"] { animation: s-stage-return 640ms cubic-bezier(.16, 1, .3, 1) both; }
-.s-stage__layer[data-layer="studio"][data-move="out"] { animation: s-stage-recede 520ms cubic-bezier(.55, 0, .45, 1) both; }
-@keyframes s-stage-settle { from { opacity: 0; transform: scale(.965) translateY(14px); filter: blur(5px); } 60% { filter: blur(0); } }
-@keyframes s-stage-widen { to { opacity: 0; transform: scale(1.07); } }
-@keyframes s-stage-return { from { opacity: 0; transform: scale(1.035); } }
-@keyframes s-stage-recede { to { opacity: 0; transform: scale(.97) translateY(8px); } }
+/* (stage-swap.tsx, an app's and a website's alike; timed by lib/studio/theater/pace.ts `CROSS_MS`, the longest of these: --film-move) transform and opacity only:
+   into the studio, the canvas widens away toward the site map as the studio settles in from a little further; back to the canvas, it comes back from a little
+   nearer as the studio steps back. Moves ease in and out, arrivals ease out. */
+.s-stage__layer[data-layer="studio"][data-move="in"] { animation: s-stage-settle var(--film-move) var(--ease-film) both; }
+.s-stage__layer[data-layer="canvas"][data-move="out"] { animation: s-stage-widen var(--film-enter) var(--ease-in-out) both; }
+.s-stage__layer[data-layer="canvas"][data-move="in"] { animation: s-stage-return var(--film-enter) var(--ease-film) both; }
+.s-stage__layer[data-layer="studio"][data-move="out"] { animation: s-stage-recede 480ms var(--ease-in-out) both; }
+@keyframes s-stage-settle { from { opacity: 0; transform: scale(.975) translateY(12px); } }
+@keyframes s-stage-widen { to { opacity: 0; transform: scale(1.05); } }
+@keyframes s-stage-return { from { opacity: 0; transform: scale(1.03); } }
+@keyframes s-stage-recede { to { opacity: 0; transform: scale(.975) translateY(8px); } }
 @keyframes s-stage-fade-in { from { opacity: 0; } }
 @keyframes s-stage-fade-out { to { opacity: 0; } }
-.s-stage[data-motion="reduce"] .s-stage__layer[data-move="in"] { animation: s-stage-fade-in 260ms ease both; }
-.s-stage[data-motion="reduce"] .s-stage__layer[data-move="out"] { animation: s-stage-fade-out 260ms ease both; }
+.s-stage[data-motion="reduce"] .s-stage__layer[data-move="in"] { animation: s-stage-fade-in 240ms ease both; }
+.s-stage[data-motion="reduce"] .s-stage__layer[data-move="out"] { animation: s-stage-fade-out 240ms ease both; }
 @media (prefers-reduced-motion: reduce) {
-  .s-stage__layer[data-move="in"] { animation: s-stage-fade-in 260ms ease both !important; }
-  .s-stage__layer[data-move="out"] { animation: s-stage-fade-out 260ms ease both !important; }
+  .s-stage__layer[data-move="in"] { animation: s-stage-fade-in 240ms ease both !important; }
+  .s-stage__layer[data-move="out"] { animation: s-stage-fade-out 240ms ease both !important; }
 }
-/* a build that stopped or failed before its pages: its end card over the canvas, above its foot */
-.s-stage__end { position: absolute; left: 0; right: 0; bottom: 72px; z-index: 6; width: min(560px, calc(100% - 32px)); margin: 0 auto; animation: s-ps-rise 520ms var(--ease-out) both; }
+/* a build that stopped or failed before its pages: its end card over the canvas, above its foot (the card's own entrance is the one played: build-end.css) */
+.s-stage__end { position: absolute; left: 0; right: 0; bottom: 72px; z-index: 6; width: min(560px, calc(100% - 32px)); margin: 0 auto; }
 
 /* ---------- the studio ---------- */
 .s-ps {
@@ -88,8 +89,8 @@
 /* the board's column: the end card (once there is one) and the summary, then the board, which scrolls under them */
 .s-ps__board-col { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
 .s-ps__lead { display: grid; gap: 12px; flex: none; min-width: 0; }
-/* the end card (build-end.tsx): at the top of the board, which scrolls on under it */
-.s-ps__end { margin: 0 0 16px; animation: s-ps-rise 600ms var(--ease-out) both; }
+/* the end card (build-end.tsx, site-build-end.tsx): at the top of the board, which scrolls on under it (its entrance is its own, played once: build-end.css) */
+.s-ps__end { margin: 0 0 16px; }
 /* the box the crew stands in: it does not scroll, the board scrolls inside it */
 .s-ps__stage { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; }
 .s-ps__board {
@@ -117,14 +118,19 @@
 .s-ps-catch__i > path { animation: s-ps-catch-run 900ms var(--ease-in-out) infinite; }
 .s-ps-catch__i > path + path { animation-delay: 150ms; }
 .s-ps-summary__line { font: 400 12.5px/17px var(--font-sans); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.s-ps-bar { display: flex; gap: 2px; height: 5px; margin-top: 8px; border-radius: 3px; overflow: hidden; background: var(--ps-track); }
-.s-ps-bar__seg { flex: 0 0 0; min-width: 0; border-radius: 3px; transition: flex-grow 900ms var(--ease-out); }
-.s-ps-bar__seg[data-k="ready"] { background: var(--success); }
-.s-ps-bar__seg[data-k="work"] { background: linear-gradient(90deg, var(--ember), var(--amber)); }
-.s-ps-bar__seg[data-k="fix"] { background: var(--warning); }
-.s-ps-bar__seg[data-k="bad"] { background: var(--danger); }
-.s-ps-bar__seg[data-k="todo"] { background: transparent; }
-.s-ps-bar__seg[data-k="wait"] { background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ink) 16%, transparent), transparent) no-repeat; background-size: 40% 100%; animation: s-ps-sweep 2.2s var(--ease-in-out) infinite; }
+/* (pages-studio.tsx `Bar`: a segment is the bar's width, moved to its place along it, its fill scaled to its share; the 2 px between two segments is the
+   later one's own edge, clipped. Transform only: the segments slide and grow, nothing is laid out again) */
+.s-ps-bar { position: relative; display: block; height: 5px; margin-top: 8px; border-radius: 3px; overflow: hidden; background: var(--ps-track); }
+.s-ps-bar__seg { position: absolute; inset: 0; clip-path: inset(0 0 0 2px); transform: translateX(calc(var(--x, 0) * 100%)); transition: transform 900ms var(--ease-film); }
+.s-ps-bar__seg[data-first] { clip-path: none; }
+.s-ps-bar__seg > b { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--w, 0)); transition: transform 900ms var(--ease-film); }
+.s-ps-bar__seg[data-k="ready"] > b { background: var(--success); }
+.s-ps-bar__seg[data-k="work"] > b { background: linear-gradient(90deg, var(--ember), var(--amber)); }
+.s-ps-bar__seg[data-k="fix"] > b { background: var(--warning); }
+.s-ps-bar__seg[data-k="bad"] > b { background: var(--danger); }
+.s-ps-bar__seg[data-k="todo"] > b { background: transparent; }
+.s-ps-bar__seg[data-k="wait"] { clip-path: none; }
+.s-ps-bar__seg[data-k="wait"] > b { right: auto; width: 40%; transform: none; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ink) 16%, transparent), transparent); animation: s-ps-sweep 2.2s var(--ease-in-out) infinite; }
 .s-ps-summary__crew {
   display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 11px 0 9px; border-radius: var(--radius-pill); white-space: nowrap;
   font: 500 12.5px/16px var(--font-sans); color: var(--text-secondary); background: color-mix(in oklab, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--ps-edge);
@@ -150,7 +156,7 @@
   --area-line: transparent;
   position: relative; margin: 0 0 16px; padding: 0 14px 16px; border-radius: 20px;
   background: var(--ps-area); box-shadow: inset 0 0 0 1px var(--ps-area-edge), inset 0 2px 0 0 var(--area-line);
-  animation: s-ps-frame 640ms var(--ease-out) both;
+  animation: s-ps-frame var(--film-draw) var(--ease-film) both;
 }
 /* the board being revealed (the film's clock): an area, or a page's card, not shown yet is drawn but unseen (the board never jumps), and comes in when its
    time comes (the area's frame drawn in from its left, the card popping in) */
@@ -178,14 +184,15 @@
   list-style: none; margin: 0; padding: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(228px, 100%), 1fr)); gap: 16px 12px;
   align-items: end;
 }
-.s-ps-cell { min-width: 0; padding-top: 0; transition: padding-top 700ms var(--ease-out) 900ms; }
-.s-ps-cell[data-room] { padding-top: calc(var(--ps-room) - 14px); transition-delay: 0ms; }
+/* (the room opens and closes at once: the cards and areas glide to their new places, pages-studio.tsx `useRooms`, transform only) */
+.s-ps-cell { min-width: 0; padding-top: 0; }
+.s-ps-cell[data-room] { padding-top: calc(var(--ps-room) - 14px); }
 .s-ps-cell__card { position: relative; border-radius: 14px; transform-origin: 50% 100%; }
 /* one of the crew landing on it: the card gives under it, a squash then a small spring back (the crew's landing, crew-layer.tsx `onLand`) */
-.s-ps-cell__card[data-landed] { animation: s-ps-landed 520ms cubic-bezier(.3, 1.35, .45, 1) both; }
+.s-ps-cell__card[data-landed] { animation: s-ps-landed 520ms var(--ease-film) both; }
 /* just ready: its glass lit green for a moment, a small lift, a ring of the success colour that opens out round it (on its frame: the card's arrival is never
    played again) */
-.s-ps-cell__card[data-just] { animation: s-ps-done 700ms cubic-bezier(.2, 1.4, .4, 1) both; }
+.s-ps-cell__card[data-just] { animation: s-ps-done var(--film-enter) var(--ease-in-out) both; }
 .s-ps-cell__card[data-just] > .s-pc { --pc-glow: color-mix(in oklab, var(--success) 26%, transparent); --pc-edge: color-mix(in oklab, var(--success) 60%, transparent); }
 .s-ps-cell__card[data-just] > .s-pc .s-pc__glow { opacity: 1; }
 .s-ps-cell__card[data-just]::after {
@@ -204,9 +211,10 @@
 /* (the app starting in the window: the dot in heat, still; asleep: grey, as before it runs) */
 .s-ps__live-dot[data-s="starting"] { background: var(--ember); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ember) 18%, transparent); }
 .s-ps__fold { margin-left: auto; }
-/* the window: as tall as the app at its width (its 1280 × 800 and its bar), less where the column is short */
-/* (it gives way first where the column is short, down to its least: what is under it keeps its whole height) */
-.s-ps__window { position: relative; display: grid; flex: 0 1000 calc(62.5cqw + 92px); min-height: 240px; min-width: 0; }
+/* the window: as tall as the app at its width (its 1280 × 800 and its bar), at most a little over half the column, never under 240 px. Its size is its own:
+   what is under it changing (what is happening now, the launch's steps, the people to sign in as) never resizes it, so the app in it never jumps; that
+   scrolls instead (`.s-ps__below`) */
+.s-ps__window { position: relative; display: grid; flex: none; height: max(240px, min(calc(62.5cqw + 92px), 56%)); min-width: 0; }
 .s-ps__window[hidden] { display: none; }
 .s-ps__app { min-height: 0; min-width: 0; height: 100%; }
 /* under the window: who to sign in as, then what is happening now, each shown whole. It scrolls only once the window is at its least and there is still
@@ -282,14 +290,14 @@
 /* ---------- motion ---------- */
 @keyframes s-ps-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes s-ps-frame { from { opacity: 0; clip-path: inset(0 100% 0 0 round 20px); } 30% { opacity: 1; } to { clip-path: inset(0 0 0 0 round 20px); } }
-@keyframes s-ps-done { 0% { transform: none; } 35% { transform: translateY(-2px) scale(1.035); } }
+@keyframes s-ps-done { 0%, 100% { transform: none; } 45% { transform: translateY(-2px) scale(1.012); } }
 @keyframes s-ps-ring-out { 0% { opacity: 0; transform: scale(.96); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(1.06); } }
 @keyframes s-ps-word { from { opacity: 0; transform: translateY(2px); filter: blur(1.5px); } }
 @keyframes s-ps-feed { from { opacity: 0; transform: translateY(-5px); } }
-@keyframes s-ps-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+@keyframes s-ps-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes s-ps-map { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @keyframes s-ps-pop-dot { from { transform: scale(0); } }
-@keyframes s-ps-landed { 0% { scale: 1; } 22% { scale: 1.018 .962; } 55% { scale: .995 1.012; } 100% { scale: 1; } }
+@keyframes s-ps-landed { 0% { scale: 1; } 28% { scale: 1.012 .976; } 100% { scale: 1; } }
 @keyframes s-ps-catch-in { from { opacity: 0; transform: translateX(-4px); } }
 @keyframes s-ps-catch-out { to { opacity: 0; transform: translateX(4px); } }
 @keyframes s-ps-catch-run { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
@@ -299,12 +307,12 @@
 /* (a page's card holds still on its own: page-card.css) */
 .s-ps[data-motion="reduce"] .s-ps-cell__card[data-just] { animation: none; }
 .s-ps[data-motion="reduce"] .s-ps-cell__card[data-just]::after { animation: s-ps-fade 1300ms ease reverse both; }
-.s-ps[data-motion="reduce"] :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
-.s-ps[data-motion="reduce"] :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i, .s-ps-catch__i > path, .s-ps-cell__card[data-landed]) { animation: none !important; }
-.s-ps[data-motion="reduce"] .s-ps-cell { transition: none; }
+.s-ps[data-motion="reduce"] :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
+.s-ps[data-motion="reduce"] :is(.s-ps__live-dot, .s-ps-bar__seg > b, .s-ps-waiting__grid > i, .s-ps-catch__i > path, .s-ps-cell__card[data-landed]) { animation: none !important; }
+.s-ps[data-motion="reduce"] .s-ps-bar__seg, .s-ps[data-motion="reduce"] .s-ps-bar__seg > b { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .s-ps :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps__end, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
-  .s-ps :is(.s-ps__live-dot, .s-ps-bar__seg, .s-ps-waiting__grid > i, .s-ps-catch__i > path, .s-ps-cell__card[data-landed]) { animation: none !important; }
+  .s-ps :is(.s-ps-area, .s-ps-summary__title, .s-ps-now__item, .s-ps-waiting__area) { animation: s-ps-fade 200ms ease both !important; }
+  .s-ps :is(.s-ps__live-dot, .s-ps-bar__seg > b, .s-ps-waiting__grid > i, .s-ps-catch__i > path, .s-ps-cell__card[data-landed]) { animation: none !important; }
   .s-ps .s-ps-cell__card[data-just] { animation: none; }
-  .s-ps-cell { transition: none; }
+  .s-ps-bar__seg, .s-ps-bar__seg > b { transition: none; }
 }

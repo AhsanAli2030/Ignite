@@ -29,6 +29,7 @@ import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { usePageCloser, type SpecModelView } from '@/lib/studio/api';
 import type { CloserAsk } from '@/lib/studio/closer';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** How the diagram is fitted to its canvas: the least and the most it is scaled, and the air it keeps from the pane's edges. */
 const FIT = { min: 0.7, max: 1.15, pad: 24 };   // a narrow range: the diagram's words stay near one size from page to page
@@ -38,7 +39,7 @@ const KIND: Record<string, string> = { int: 'number', money: 'money', boolean: '
 /** A record's own colour, by its place among the records: the map's six (from-brief.ts `AV`, its example rows' avatars). */
 const HUES = ['#c9b8f0', '#9fd8c4', '#f2c49b', '#a9c7f2', '#e9b8c9', '#b9d39a'];
 const hue = (c: string | undefined) => (c ? { '--c': c } as CSSProperties : undefined);
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 /** A name of the plan's (a column, a state, a field) in words: `CHECKED_IN`, `starts_at`, `dateOfBirth`. */
 const words = (s: string) => s.replace(/_id$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();

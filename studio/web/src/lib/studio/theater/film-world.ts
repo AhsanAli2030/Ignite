@@ -19,7 +19,7 @@
  * (`slots['lane:<key>']`), as a workflow's slot does.
  */
 import { manifestRole, workflowKey, workflowSummary, type Brief, type Machine, type RawWorkflow } from 'studio-shared';
-import { ROLE_STATS, STORY, glanceOf, hasStory, introChips, keyWords, moreOf, morePages, recordKeyOf, roleFacts, roleKind, roleStat, understood, type Film, type FilmIntro, type FilmRole, type RoleFact, type RoleStat } from '@/lib/studio/brief/film';
+import { STORY, hasStory, introChips, keyWords, moreOf, morePages, recordKeyOf, roleFacts, roleKind, understood, type Film, type FilmIntro, type FilmRole, type RoleFact } from '@/lib/studio/brief/film';
 import { lc } from '@/lib/studio/brief/sentences';
 import { rolesIn } from './roles';
 import type { RegionKey } from './types';
@@ -116,206 +116,206 @@ export function chipsH(texts: string[], width: number, c: ChipStyle = ROLE_CHIP)
 /** A role's name as its chip says it: its card's name in the film, else its key in words (film-nodes.tsx: the role's colour's label, the same words). */
 const chipWords = (film: Film) => (r: string) => film.roles.find((x) => roleId(x.key) === roleId(r))?.label ?? keyWords(r.replace(/^@/, ''));
 
-/* ---------- a region's heading ---------- */
+/* ---------- a scene's heading ---------- */
 
-/** The film's regions' headings (theater/nodes.tsx `RegionNode`): an eyebrow with the step, the title, and a line that says what the region shows. */
+/**
+ * Every scene of both films has one grammar (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.4): a band with its step and its name
+ * ("Step 2 of 3 · Who uses it", 20 px), then its title at display size (48 px), a line that says what it shows (22 px), then its cards, in that order. Only
+ * the words change between an app and a website, and between projects. An app's film has three scenes (its modules are cards with their workflows inside),
+ * a website's four (./site-film-world.ts `SITE_HEADINGS`).
+ */
+export const SCENE_SAID = { intro: 'Your app', roles: 'Who uses it', workflows: 'What it covers' } as const;
+/** How many scenes an app's film has. */
+export const APP_STEPS = 3;
+/** A scene's band: its step and its name ("Step 2 of 3 · Who uses it"), the motion contract's words, as the conversation's plan line says its steps. */
+export const stepWords = (n: number, of: number, scene: string) => `Step ${n} of ${of} · ${scene}`;
+/** A count at display size, in words to twelve ("Four kinds of people"), in figures past it. */
+const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+export const countWords = (n: number, one: string, many: string) => `${COUNT[n] ?? String(n)} ${n === 1 ? one : many}`;
+/** The film's regions' headings (theater/nodes.tsx `RegionNode`): the band (`eyebrow`: its step and its name), the title, a line that says what it shows. */
 export const HEADINGS = {
-  intro: { eyebrow: 'Step 1 · Your app' },
+  intro: { eyebrow: stepWords(1, APP_STEPS, SCENE_SAID.intro) },
   roles: {
-    eyebrow: 'Step 2',
-    /** "Who uses Leash Lane" (the app's name, else "it"). */
-    title: (name: string) => `Who uses ${name || 'it'}`,
-    /** How many kinds of people, and who the app is for in the Brief's words ("3 kinds of people · Dog owners, dog walkers and …"). */
-    line: (n: number, audience = '') => `${n === 1 ? 'One kind of person' : `${n} kinds of people`}${audience ? ` · ${audience}` : ': how each gets in, where they start and what they can do'}`,
+    eyebrow: stepWords(2, APP_STEPS, SCENE_SAID.roles),
+    /** "Four kinds of people". */
+    title: (n: number) => countWords(n, 'kind of person', 'kinds of people'),
+    /** Who the app is for, in the Brief's words, else what each card says. */
+    line: (audience = '') => audience || 'How each gets in, where they start and what they can do',
   },
-  workflows: { eyebrow: 'Step 3', title: 'Modules for this app', line: (n: number) => `${n === 1 ? 'One module' : `${n} modules`}, each with the work that moves through it and the quick actions people take` },
+  workflows: {
+    eyebrow: stepWords(3, APP_STEPS, SCENE_SAID.workflows),
+    /** "Three modules". */
+    title: (n: number) => countWords(n, 'module', 'modules'),
+    line: () => 'Each with the work that moves through it and the quick actions people take',
+  },
 } as const;
 /**
- * A heading's band in a region `w` wide: its eyebrow (22 px), its title (48 px, as many lines as it wraps to: one when not given), its line (22 px), the
- * hairline under them and the room under that.
+ * A heading's band in a region `w` wide: its step (20 px on a 28 px line, 10 under it), its title (48 px, as many lines as it wraps to: one when not given),
+ * its line (22 px), the hairline under them and the room under that.
  */
 export function bandOf(line: string, w: number, title = ''): number {
-  return 30 + 8 + Math.max(1, linesOf(title, w, 48, EM.bold)) * 56 + (line ? 10 + linesOf(line, w, 22) * 32 : 0) + 32 + 1 + 48;
+  return 28 + 10 + Math.max(1, linesOf(title, w, 48, EM.bold)) * 56 + (line ? 10 + linesOf(line, w, 22) * 32 : 0) + 32 + 1 + 48;
 }
 
-/* ---------- the app ---------- */
+/* ---------- the poster: every project's first scene ---------- */
 
 /**
- * The app's card is a poster (film-nodes.tsx `IntroNode`): a brand band over its body. The band (`BAND`): its step (a kicker), the app's mark on a tile
- * beside its name at display size and its tagline under it (a phone's mark over them), a thin rule of the app's swatches along its foot; in the app's own
- * colours and faces once its look is made, else in Studio's ink with the project's accent. The body (`BODY`, in Studio's glass and voice): the person's
- * idea and what Studio understood, the app at a glance, its facts as tiles, its design idea.
+ * The poster (theater/poster.tsx), the same for an app and a website, only its words different: a band (its step, the mark on a tile beside the name at
+ * display size, a line while Studio designs the look, a thin rule of the look's swatches along its foot), washed into the project's own look once it is
+ * made, over a body in Studio's glass and voice: the person's idea, what Studio understood (two skeleton lines while Studio writes it), the facts as tiles,
+ * then the closing part (an app's story, Today then With <name>; a website's main action, drawn as its button).
  */
-export const BAND = { padTop: 32, padBottom: 40, kicker: [20, 28], kickerGap: 22, mark: 104, narrowMark: 80, gap: 28, narrowGap: 20, tagline: [24, 34], taglineGap: 10, designing: [22, 34], rule: 6 } as const;
-/** What the band says in its tagline's place while Studio makes the look (its colours and faces wash in when it lands). */
+export const BAND = { padTop: 32, padBottom: 40, kicker: [20, 28], kickerGap: 22, mark: 104, narrowMark: 80, gap: 28, narrowGap: 20, designing: [22, 34], designingGap: 10, rule: 6 } as const;
+/** What the band says under the name while Studio makes the look (its colours and faces wash in when it lands). */
 export const DESIGNING_SAID = 'Studio is designing the look…';
 /** The card's body under its band: its paddings (its sides the card's), the gap between its parts. */
 export const BODY = { padTop: 32, padBottom: 40, gap: 22 } as const;
-/** The app's card's sides (the band's and the body's). */
+/** The poster's sides (the band's and the body's). */
 export const introPad = (narrow: boolean) => (narrow ? HERO.narrowPad : HERO.pad);
 /** The name's column on the band in a card `w` wide: beside the mark (a phone's under it). */
 export const nameColumn = (w: number, narrow: boolean) => w - 2 * introPad(narrow) - 2 - (narrow ? 0 : BAND.mark + BAND.gap);
-/** The app's name size (film-nodes.tsx `IntroNode`): the largest display size at which it fits its column on one line, in the face it is drawn in (the app's, once its look is made: taken wider), else the least, wrapping. */
-export function nameSize(i: Pick<FilmIntro, 'name' | 'brand'>, column: number, narrow: boolean): number {
+/**
+ * The name's size: the largest display size at which it fits its column on one line, in the face it is drawn in (the project's own once its look is made,
+ * `look`: taken wider), else the least, wrapping.
+ */
+export function nameSize(name: string, look: boolean, column: number, narrow: boolean): number {
   const sizes = narrow ? [56, 48, 42] : [76, 68, 60, 52, 46];
-  return sizes.find((px) => linesOf(i.name, column, px, i.brand ? APP_EM.display : EM.bold) <= 1) ?? sizes[sizes.length - 1];
+  return sizes.find((px) => linesOf(name, column, px, look ? APP_EM.display : EM.bold) <= 1) ?? sizes[sizes.length - 1];
 }
 /** The name's line height at a size. */
 export const nameLine = (px: number) => px + 6;
-/** The app's chips' label words, before their words (film-nodes.tsx `IntroNode`). */
+/** An app's facts' labels (a website's: ./site-film-world.ts `SITE_CHIP_SAID`), in sentence case. */
 export const CHIP_SAID = { audience: 'For', industry: 'Field', scale: 'Size' } as const;
-/** The app's hero card (film-nodes.tsx `IntroNode`): its padding, the line's size, the gaps between its parts. */
+/** The poster's paddings, its line's size, its story's padding and the arrow between its two halves. */
 export const HERO = { pad: 48, narrowPad: 32, line: [28, 40], chip: 22, story: 24, arrow: 40 } as const;
 /**
- * The person's idea on the app's card (film-nodes.tsx `IntroNode`): a quote with an ember rule at its left (`rule` px and `indent` to its words), its label
- * over it, and under it, while Studio reads, a line that says so (`reading` tall). Quoted alone its words are the line's size (a long idea smaller); once
- * Studio's line is its own the quote is small (`small`), the label "What Studio understood" (`label`) over Studio's line under it.
+ * The person's idea on the poster: a quote with an ember rule at its left (`rule` px and `indent` to its words), its label over it. Quoted alone its words are
+ * the line's size (a long idea smaller); once Studio's line is its own the quote is small (`small`), "What Studio understood" over Studio's line under it.
  */
-export const IDEA = { rule: 3, indent: 20, label: [20, 28], smallLabel: [18, 24], small: [20, 28], reading: 30, saidLabel: [20, 28] } as const;
+export const IDEA = { rule: 3, indent: 20, label: [20, 28], smallLabel: [18, 24], small: [20, 28], saidLabel: [20, 28] } as const;
 /** The idea's words quoted alone: the line's size, smaller for a long one. */
 export const ideaSize = (idea: string): readonly [number, number] => (idea.length <= 160 ? HERO.line : [24, 34]);
 /** The person's words as the card quotes them. */
 export const quoted = (idea: string) => `“${idea}”`;
-/** What the card says over Studio's line, and while Studio reads the idea. */
-export const IDEA_SAID = { idea: 'Your idea', understood: 'What Studio understood', reading: 'Studio is reading your idea…' } as const;
-/** Studio's line on the app's card, in a soft ember panel with a rule at its left (film-nodes.tsx `IntroNode`). */
-export const SAID_PANEL = { padX: 28, padY: 22, rule: 4 } as const;
-/** A fact of the app (For, Field, Size) as a tile: an icon in a round well (34, tinted in the app's accent) beside its label (16 px, caps), its words (22 px) under them. */
-export const FACT_TILE = { pad: 18, icon: 34, gap: 16, textTop: 10 } as const;
+/** What the poster says over the person's words and over Studio's line. */
+export const IDEA_SAID = { idea: 'Your idea', understood: 'What Studio understood' } as const;
+/** Studio's line on the poster, in a soft ember panel with a rule at its left; while Studio writes it, `skel` skeleton lines in its place. */
+export const SAID_PANEL = { padX: 28, padY: 22, rule: 4, skel: 2 } as const;
+/** A fact as a tile: an icon in a round well (34, tinted in the project's accent) beside its label (18 px), its words (22 px) under them. */
+export const FACT_TILE = { pad: 18, icon: 34, gap: 16, textTop: 10, label: [18, 24] } as const;
 const factTileH = (text: string, w: number) => 2 + 2 * FACT_TILE.pad + FACT_TILE.icon + FACT_TILE.textTop + linesOf(text, w - 2 * FACT_TILE.pad - 2, 22) * 30;
-/**
- * The app at a glance (film-nodes.tsx `Glance`): its label (16 px, caps) over a row of counts between hairlines, each its number (34 px, in the app's heading
- * face once its look is made) beside its words (20 px), `gap` either side of the hairline between two; a row that does not fit wraps.
- */
-export const GLANCE = { label: [16, 22], labelGap: 10, padY: 14, n: 34, nGap: 8, row: 40, rowGap: 10, words: 20, gap: 22 } as const;
-export const GLANCE_SAID = 'At a glance';
-/** How tall the glance is in a card `inner` wide, its counts `cells` (their number and words); a phone's two a row. */
-function glanceH(cells: { n: number; label: string }[], inner: number, narrow: boolean): number {
-  let rows = narrow ? Math.ceil(cells.length / 2) : 1, used = 0;
-  for (const c of narrow ? [] : cells) {
-    const w = String(c.n).length * GLANCE.n * EM.bold * 1.1 + GLANCE.nGap + c.label.length * GLANCE.words * EM.text;
-    if (used && used + 2 * GLANCE.gap + 1 + w > inner) { rows++; used = 0; }
-    used += (used ? 2 * GLANCE.gap + 1 : 0) + w;
-  }
-  return GLANCE.label[1] + GLANCE.labelGap + 2 + 2 * GLANCE.padY + rows * GLANCE.row + (rows - 1) * GLANCE.rowGap;
-}
-/** The look's design idea on the app's card (film-nodes.tsx `DesignLine`): a pane, the look's second drawing on a tile (56) beside its label and its head (24 px, the app's body face). */
-export const DESIGN = { pad: 18, mark: 56, gap: 18, label: [16, 22], words: [24, 32] } as const;
-export const DESIGN_SAID = 'Design idea';
-const designH = (concept: string, inner: number) => 2 + 2 * DESIGN.pad + Math.max(DESIGN.mark, DESIGN.label[1] + 4 + linesOf(concept, inner - 2 * DESIGN.pad - 2 - DESIGN.mark - DESIGN.gap, DESIGN.words[0], APP_EM.text) * DESIGN.words[1]);
-
-/** A story card of the app (film-nodes.tsx `Story`) in `w`: its label (20 px) and its words (22 px). */
+/** A website's main action as its button (24 px words, `h` tall) beside what it is for (20 px). */
+export const ACTION = { h: 72, gap: 20, caption: [20, 28] } as const;
+/** A half of an app's story (theater/poster.tsx) in `w`: its label (20 px) and its words (22 px). */
 const storyH = (title: string, text: string, w: number) => 2 + 2 * HERO.story + linesOf(title, w - 2 * HERO.story - 2, 20, EM.bold) * 28 + 8 + linesOf(text, w - 2 * HERO.story - 2, 22) * 32;
 
-/** How tall the app's band is in a card `w` wide: its kicker, its mark beside its name and tagline (a phone's: over them), its paddings (the swatch rule in its foot). */
-export function bandH(i: FilmIntro, w: number, narrow: boolean): number {
-  const col = nameColumn(w, narrow), size = nameSize(i, col, narrow);
-  const name = linesOf(i.name, col, size, i.brand ? APP_EM.display : EM.bold) * nameLine(size);
-  // (its tagline, or while Studio makes the look a line that says so in its place)
-  const tagline = i.brand?.tagline ? BAND.taglineGap + linesOf(i.brand.tagline, col, BAND.tagline[0], APP_EM.text) * BAND.tagline[1]
-    : !i.brand && i.designing ? BAND.taglineGap + linesOf(DESIGNING_SAID, col, BAND.designing[0]) * BAND.tagline[1] : 0;
-  const lockup = narrow ? BAND.narrowMark + BAND.narrowGap + name + tagline : Math.max(BAND.mark, name + tagline);
+/** What the poster draws, in words (what sizes it): the same parts for an app and a website. */
+export type PosterParts = {
+  name: string; look: boolean; designing: boolean; idea: string; line: string; said: boolean; facts: string[];
+  closing: { kind: 'story'; today: string; goals: string; name: string } | { kind: 'action'; label: string; goal: string } | null;
+};
+/** An app's poster in words. */
+export const appPoster = (i: FilmIntro): PosterParts => ({
+  name: i.name, look: !!i.brand, designing: !i.brand && i.designing, idea: i.idea, line: i.line, said: understood(i), facts: introChips(i).map((c) => c.text),
+  closing: hasStory(i) ? { kind: 'story', today: i.today, goals: i.goals, name: i.name } : null,
+});
+
+/** How tall the poster's band is in a card `w` wide: its step, its mark beside its name (a phone's: over it) and the designing line, its paddings. */
+export function posterBandH(p: PosterParts, w: number, narrow: boolean): number {
+  const col = nameColumn(w, narrow), size = nameSize(p.name, p.look, col, narrow);
+  const name = linesOf(p.name, col, size, p.look ? APP_EM.display : EM.bold) * nameLine(size);
+  const designing = p.designing ? BAND.designingGap + linesOf(DESIGNING_SAID, col, BAND.designing[0]) * BAND.designing[1] : 0;
+  const lockup = narrow ? BAND.narrowMark + BAND.narrowGap + name + designing : Math.max(BAND.mark, name + designing);
   return BAND.padTop + BAND.kicker[1] + BAND.kickerGap + lockup + BAND.padBottom;
 }
 
-/** How tall the app's card is in `w`: its band, then its body (the idea and Studio's line, the glance, the facts, the design idea, the story). */
-function introH(i: FilmIntro, w: number, narrow: boolean): number {
+/** How tall the poster is in `w`: its band, then its body (the idea and Studio's line, the facts, the closing part). */
+export function posterH(p: PosterParts, w: number, narrow: boolean): number {
   const pad = introPad(narrow), inner = w - 2 * pad - 2;
   const parts: number[] = [];
-  const said = understood(i), quote = inner - IDEA.rule - IDEA.indent;
-  if (i.idea && said) {
+  const quote = inner - IDEA.rule - IDEA.indent;
+  const panel = (lines: number) => 2 * SAID_PANEL.padY + IDEA.saidLabel[1] + 8 + lines * HERO.line[1];
+  if (p.idea && p.said) {
     // the idea a small quote (its label over it), then what Studio understood in its own panel: its label, its line
-    parts.push(IDEA.smallLabel[1] + 4 + linesOf(quoted(i.idea), quote, IDEA.small[0]) * IDEA.small[1]);
-    parts.push(2 * SAID_PANEL.padY + IDEA.saidLabel[1] + 8 + linesOf(i.line, inner - 2 * SAID_PANEL.padX - SAID_PANEL.rule, HERO.line[0]) * HERO.line[1]);
-  } else if (i.idea) {
-    // the idea alone, its label over it, and room under it for the line that says Studio is reading
-    const [px, lh] = ideaSize(i.idea);
-    parts.push(IDEA.label[1] + 8 + linesOf(quoted(i.idea), quote, px) * lh + 12 + IDEA.reading);
-  } else if (i.line) parts.push(linesOf(i.line, inner, HERO.line[0]) * HERO.line[1]);
-  const cells = glanceOf(i);
-  if (cells.length) parts.push(glanceH(cells, inner, narrow));
-  const chips = introChips(i);
-  if (chips.length) {
+    parts.push(IDEA.smallLabel[1] + 4 + linesOf(quoted(p.idea), quote, IDEA.small[0]) * IDEA.small[1]);
+    parts.push(panel(linesOf(p.line, inner - 2 * SAID_PANEL.padX - SAID_PANEL.rule, HERO.line[0])));
+  } else if (p.idea) {
+    // the idea alone, its label over it, and room under it for what Studio understood, written as skeleton lines while Studio reads
+    const [px, lh] = ideaSize(p.idea);
+    parts.push(IDEA.label[1] + 8 + linesOf(quoted(p.idea), quote, px) * lh);
+    parts.push(panel(SAID_PANEL.skel));
+  } else if (p.line) parts.push(linesOf(p.line, inner, HERO.line[0]) * HERO.line[1]);
+  if (p.facts.length) {
     // the facts as tiles side by side, as tall as the tallest (a phone's one under another)
-    const cols = narrow ? 1 : chips.length, tw = (inner - (cols - 1) * FACT_TILE.gap) / cols;
-    const hs = chips.map((c) => factTileH(c.text, tw));
+    const cols = narrow ? 1 : p.facts.length, tw = (inner - (cols - 1) * FACT_TILE.gap) / cols;
+    const hs = p.facts.map((t) => factTileH(t, tw));
     parts.push(narrow ? hs.reduce((n, x, k) => n + x + (k ? FACT_TILE.gap : 0), 0) : Math.max(...hs));
   }
-  if (i.brand?.concept) parts.push(designH(i.brand.concept, inner));
-  if (hasStory(i)) {
-    const story = [...(i.today ? [[STORY.today, i.today]] : []), ...(i.goals ? [[STORY.goals(i.name), i.goals]] : [])];
+  const c = p.closing;
+  if (c?.kind === 'story') {
+    const story = [...(c.today ? [[STORY.today, c.today]] : []), ...(c.goals ? [[STORY.goals(c.name), c.goals]] : [])];
     // side by side with an arrow between them (a phone's one under another, the arrow pointing down)
     const two = story.length === 2, cw = narrow || !two ? inner : (inner - HERO.arrow - 32) / 2;
     const hs = story.map(([t, x]) => storyH(t, x, cw));
     parts.push(narrow ? hs.reduce((n, x) => n + x, 0) + (two ? HERO.arrow + 24 : 0) : Math.max(...hs));
+  } else if (c?.kind === 'action') {
+    // the button (its words on one line, or wrapping), then what it is for beside it (a phone's under it)
+    const button = Math.max(ACTION.h, 2 * 20 + linesOf(c.label, Math.min(inner, 560) - 2 * 28 - 40, 24, EM.bold) * 32);
+    const goal = c.goal ? linesOf(c.goal, narrow ? inner : inner - 320, ACTION.caption[0]) * ACTION.caption[1] : 0;
+    parts.push(narrow ? button + (goal ? 12 + goal : 0) : Math.max(button, goal));
   }
   const body = parts.length ? BODY.padTop + parts.reduce((n, x) => n + x, 0) + (parts.length - 1) * BODY.gap + BODY.padBottom : 0;
-  return Math.ceil(2 + bandH(i, w, narrow) + body);
+  return Math.ceil(2 + posterBandH(p, w, narrow) + body);
 }
+
+/** How tall an app's poster is in `w`. */
+const introH = (i: FilmIntro, w: number, narrow: boolean) => posterH(appPoster(i), w, narrow);
 
 /* ---------- the people ---------- */
 
 /**
- * A person's card, a profile (film-nodes.tsx `RoleNode`): its head washed in the role's colour (`headTop`/`headBottom` round it: the avatar with their demo
- * person's initials, their name, their kind as a pill and "e.g. <their demo person>"), its body (their line, then their facts, each a small label over its
- * words or chips), its foot (how many pages they use, things they do and reports they read).
+ * A person's card (film-nodes.tsx `RoleNode`), the same look as the chat's role chips: its head (an avatar of the role's initials in its colour, the name at
+ * 30 px, a badge "On the team" or "From outside"; in Technical the role's key beside it), its one-line description, then three aligned rows, each a small
+ * label with its icon over its words: Gets in · Starts on · Can (at most four things, the rest counted). The rows of a row of cards are at the same heights.
  */
 export const ROLE_CARD = {
-  pad: 24, headTop: 22, headBottom: 20, avatar: 60, gap: 14, label: [28, 34], pill: 30, pillPx: 17, persona: [20, 28], rowGap: 6,
-  descTop: 18, desc: [22, 32], factsTop: 18, factGap: 16, factLabel: 26, factText: [22, 30], badgesTop: 10, bodyBottom: 22,
-  footTop: 14, footBottom: 18, statN: [26, 32], statWords: [20, 26],
+  pad: 24, headTop: 26, avatar: 56, gap: 16, label: [30, 36], badge: 28, badgePx: 16, badgeTop: 8, keyPx: 16,
+  descTop: 16, desc: [22, 32], factsTop: 18, factGap: 14, factLabel: [18, 24], factTextTop: 4, factText: [22, 30], bodyBottom: 24,
 } as const;
-/** What a person can do and what their sign-in asks besides, as chips (film-nodes.tsx `RoleNode`): 20 px words, 32 tall, 8 apart. */
-const CAN_CHIP: ChipStyle = { px: 20, line: 28, padX: 12, padY: 2, gap: 8 };
-/** What their sign-in asks besides, as small badges with an icon: 20 px words, 32 tall. */
-const BADGE_CHIP: ChipStyle = { px: 20, line: 28, padX: 10, padY: 2, gap: 8, extra: () => 26 };
-/** A module a person works in, as a chip: its number on a small well (as Step 3 numbers the cards) and its name. */
-const WORK_CHIP: ChipStyle = { px: 20, line: 28, padX: 10, padY: 3, gap: 8, extra: () => 36 };
-/** The page a person starts on, its kind's icon before it. */
-const START_ICON = 32;
+/** The rows of a person's card, in the order it shows them. */
+export const ROLE_ROWS = ['gets', 'starts', 'can'] as const satisfies readonly RoleFact['kind'][];
+export type RoleRow = (typeof ROLE_ROWS)[number];
+/** A row's words as the card says them: what their sign-in asks besides after how they get in, how many more pages after where they start, what they can do. */
+export const factWords = (f: RoleFact) =>
+  f.kind === 'can' ? [...f.items, ...(f.more ? [moreOf(f.more)] : [])].join(' · ') : f.kind === 'starts' ? `${f.text}${f.more ? ` · ${morePages(f.more)}` : ''}` : [f.text, ...f.items].join(' · ');
 /** What a card says where a fact of the others in its row is not decided for it yet. */
 export const NOT_YET = 'Not decided yet';
-/** The words on a person's card's head after their kind's pill: their demo person ("e.g. Maya Thompson"), or in Technical their key and how they get in. */
-export const personaWords = (r: FilmRole) => (r.persona ? `e.g. ${r.persona.name}` : '');
+/** In Technical, what the card's head says beside its badge: the role's key and how they get in. */
 export const techWords = (r: FilmRole) => `${r.key}${r.gets ? ` · ${r.gets}` : ''}`;
-/** A person's facts' heights in `inner`, by kind. */
-function factH(f: RoleFact, inner: number): number {
-  const C = ROLE_CARD, label = C.factLabel + 6;
-  if (f.kind === 'can') return label + chipsH([...f.items, ...(f.more ? [moreOf(f.more)] : [])], inner, CAN_CHIP);
-  if (f.kind === 'works') return label + chipsH(f.items, inner, WORK_CHIP);
-  if (f.kind === 'starts') return label + linesOf(`${f.text}${f.more ? ` · ${morePages(f.more)}` : ''}`, inner - START_ICON, C.factText[0]) * C.factText[1];
-  return label + linesOf(f.text, inner, C.factText[0]) * C.factText[1] + (f.items.length ? C.badgesTop + chipsH(f.items, inner, BADGE_CHIP) : 0);
-}
-/** The heights of a person's card's parts in `inner` (its head's words, its line, each of its facts). */
-function roleParts(r: FilmRole, inner: number): { head: number; desc: number; facts: Map<RoleFact['kind'], number> } {
+/** A row's height in `inner`: its label, its words. */
+const factH = (words: string, inner: number) => ROLE_CARD.factLabel[1] + ROLE_CARD.factTextTop + Math.max(1, linesOf(words, inner, ROLE_CARD.factText[0])) * ROLE_CARD.factText[1];
+/** The heights of a person's card's parts in `inner` (its head, its line, each of its rows). */
+function roleParts(r: FilmRole, inner: number): { head: number; desc: number; facts: Map<RoleRow, number> } {
   const C = ROLE_CARD, col = inner - C.avatar - C.gap;
-  // the kind's pill and the demo person (or, in Technical, the key) on one row when they fit, else one under the other
-  const pill = roleKind(r).length * C.pillPx * EM.bold + 24, beside = Math.max(personaWords(r).length * C.persona[0] * EM.text, techWords(r).length * 18 * EM.mono);
-  const row = !beside ? C.pill : pill + 10 + beside <= col ? C.pill : C.pill + C.rowGap + Math.max(1, linesOf(personaWords(r) || techWords(r), col, C.persona[0])) * C.persona[1];
-  const head = Math.max(C.avatar, linesOf(r.label, col, C.label[0], EM.bold) * C.label[1] + C.rowGap + row);
+  // the badge, and in Technical the key beside it (under it where it does not fit)
+  const badge = roleKind(r).length * C.badgePx * EM.bold + 28, key = techWords(r).length * C.keyPx * EM.mono;
+  const row = badge + 10 + key <= col ? C.badge : C.badge + 6 + Math.max(1, linesOf(techWords(r), col, C.keyPx, EM.mono)) * 24;
+  const head = Math.max(C.avatar, linesOf(r.label, col, C.label[0], EM.bold) * C.label[1] + C.badgeTop + row);
   const desc = r.description ? C.descTop + linesOf(r.description, inner, C.desc[0]) * C.desc[1] : 0;
-  return { head, desc, facts: new Map(roleFacts(r).map((f) => [f.kind, factH(f, inner)] as const)) };
+  return { head, desc, facts: new Map(roleFacts(r).flatMap((f) => ((ROLE_ROWS as readonly string[]).includes(f.kind) ? [[f.kind as RoleRow, factH(factWords(f), inner)] as const] : []))) };
 }
-/**
- * The parts of a row of people's cards at the same heights: each the row's tallest; a fact any card of the row has, every card has (`NOT_YET` where it is
- * not decided); the counts in the foot that any card of the row has (`foot`: none, no foot).
- */
-export type RoleSlots = { head: number; desc: number; facts: [RoleFact['kind'], number][]; foot: RoleStat[] };
-const KINDS: RoleFact['kind'][] = ['gets', 'starts', 'works', 'can'];
+/** The parts of a row of people's cards at the same heights: each the row's tallest; a row any card of the row has, every card has (`NOT_YET` where it is not decided). */
+export type RoleSlots = { head: number; desc: number; facts: [RoleRow, number][] };
 function rowSlots(rs: FilmRole[], inner: number): RoleSlots {
   const parts = rs.map((r) => roleParts(r, inner));
-  const facts = KINDS.filter((k) => parts.some((p) => p.facts.has(k))).map((k) => [k, Math.max(...parts.map((p) => p.facts.get(k) ?? ROLE_CARD.factLabel + 6 + ROLE_CARD.factText[1]))] as [RoleFact['kind'], number]);
-  // (each count once any card of the row has one: reports only where someone reads one)
-  const foot = ROLE_STATS.map(([k]) => k).filter((k) => rs.some((r) => roleStat(r, k) > 0));
-  return { head: Math.max(...parts.map((p) => p.head)), desc: Math.max(...parts.map((p) => p.desc)), facts, foot };
+  const facts = ROLE_ROWS.filter((k) => parts.some((p) => p.facts.has(k))).map((k) => [k, Math.max(...parts.map((p) => p.facts.get(k) ?? factH(NOT_YET, inner)))] as [RoleRow, number]);
+  return { head: Math.max(...parts.map((p) => p.head)), desc: Math.max(...parts.map((p) => p.desc)), facts };
 }
-/** How tall a person's card's foot is: its hairline, its paddings, a count's number over its words. */
-export const footH = () => 1 + ROLE_CARD.footTop + ROLE_CARD.statN[1] + 2 + ROLE_CARD.statWords[1] + ROLE_CARD.footBottom;
 /** How tall a card is with its row's parts. */
 const slotsH = (s: RoleSlots) => {
   const C = ROLE_CARD;
   const facts = s.facts.length ? C.factsTop + 1 + C.factsTop + s.facts.reduce((n, [, h]) => n + h, 0) + (s.facts.length - 1) * C.factGap : 0;
-  return 2 + C.headTop + s.head + C.headBottom + 1 + s.desc + facts + C.bodyBottom + (s.foot.length ? footH() : 0);
+  return 2 + C.headTop + s.head + s.desc + facts + C.bodyBottom;
 };
 
 /**
@@ -344,8 +344,8 @@ function grid(n: number, narrow: boolean, W: number, band: number, maxW: number,
   };
 }
 
-/** On a phone, the least the app's scene is. */
-const NARROW_INTRO_MIN = 600;
+/** On a phone, the least the poster's scene is (an app's and a website's). */
+export const NARROW_INTRO_MIN = 600;
 
 /** The film's scenes that have something to show (the app once it has a name, the people once there is one), as boxes; `push` adds a piece to the world. */
 export function sceneBoxes(film: Film, narrow: boolean, push: (n: WorldNode) => void): Box[] {
@@ -363,7 +363,7 @@ export function sceneBoxes(film: Film, narrow: boolean, push: (n: WorldNode) => 
   }
   if (film.roles.length) {
     const W = sceneW('roles', narrow), pad = narrow ? NARROW_PAD : SCENE_PAD;
-    const title = HEADINGS.roles.title(film.intro.name), line = HEADINGS.roles.line(film.roles.length, film.intro.audience);
+    const title = HEADINGS.roles.title(film.roles.length), line = HEADINGS.roles.line(film.intro.audience);
     const band = bandOf(line, W - 2 * pad, title);
     const slots = new Map<number, RoleSlots>();
     const g = grid(film.roles.length, narrow, W, band, ROLE_MAX_W, (cards, w) => {
@@ -508,10 +508,10 @@ export function laneBox<T extends { w: RawWorkflow; m: Machine; slot: { w: numbe
     const k = `lane:${l.m.key}`;
     o.slots[k] = { w: laneW, h: Math.max(head.get(l.m.key)! + (l.open ? 2 * LANE_PAD + l.h : 0), o.slots[k]?.h ?? 0) };
   }
-  const line = HEADINGS.workflows.line(lanes.length), band = bandOf(line, laneW);
+  const line = HEADINGS.workflows.line(), title = HEADINGS.workflows.title(lanes.length), band = bandOf(line, laneW, title);
   const H = band + lanes.reduce((n, l) => n + o.slots[`lane:${l.m.key}`].h, 0) + (lanes.length - 1) * LANE_GAP + pad;
   return {
-    key: 'workflows', title: HEADINGS.workflows.title, eyebrow: HEADINGS.workflows.eyebrow, line, w: laneW + 2 * pad, h: H,
+    key: 'workflows', title, eyebrow: HEADINGS.workflows.eyebrow, line, w: laneW + 2 * pad, h: H,
     place: (x, y) => {
       let top = y + band;
       for (const l of lanes) {

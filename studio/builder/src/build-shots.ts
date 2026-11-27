@@ -27,6 +27,8 @@ type Opts = {
   paths?: string[];
   /** The links earlier pictures showed, by who was signed in (linksSeen of the build's own PageShots). */
   links?: Record<string, string[]>;
+  /** How long a picture waits for a page's spinners (SPINNERS_MS while the pages are written; the late pictures, with the app compiled and nothing else to wait for, longer). */
+  spinnersMs?: number;
 };
 
 /** How a picture went: taken; the page still showed the placeholder; its address waits for a link ([id]); failed. */
@@ -106,11 +108,13 @@ export class PageShots {
       if (!ctx || this.closed) return 'failed';
       const t1 = Date.now();
       const file = `page-${p.id}.png`;
-      const r = await shoot(ctx, `http://localhost:${this.o.webPort}${at}`, path.join(this.o.dir, 'shots', file), { settle: 'spinners', spinnersMs: SPINNERS_MS, links: true, stale: opts.stale });
+      const r = await shoot(ctx, `http://localhost:${this.o.webPort}${at}`, path.join(this.o.dir, 'shots', file), { settle: 'spinners', spinnersMs: this.o.spinnersMs ?? SPINNERS_MS, links: true, stale: opts.stale, busy: true });
       if (this.closed) return 'failed';
       // how long it took (and the sign-in, when it was this person's first): what the next picture waits behind
-      log(`shot ${p.id}: ${r.stale ? 'still the placeholder' : 'taken'} in ${((Date.now() - t0) / 1000).toFixed(1)} s${t1 - t0 >= 300 ? ` (${((t1 - t0) / 1000).toFixed(1)} s of it signing in)` : ''}`);
+      log(`shot ${p.id}: ${r.stale ? 'still the placeholder' : r.loading ? 'still loading (a spinner and nothing else): no picture' : 'taken'} in ${((Date.now() - t0) / 1000).toFixed(1)} s${t1 - t0 >= 300 ? ` (${((t1 - t0) / 1000).toFixed(1)} s of it signing in)` : ''}`);
       if (r.stale) return 'stale';
+      // (a page still loading is a picture that didn't come: tried again, SHOT_TRIES times a version, then left to the late pictures)
+      if (r.loading) return 'failed';
       const seen = this.links.get(who) ?? new Set<string>();
       for (const h of r.links) seen.add(h);
       this.links.set(who, seen);
@@ -202,20 +206,27 @@ export const OWED_FILE = 'shots-owed.json';
 export type OwedShots = Omit<Opts, 'rolesFor'> & { pages: (PageShot & { may: string[] })[] };
 
 /** The owed pictures, SHOTS_AT_ONCE at a time; a page whose address waits for a link ([id]) is tried once more after the rest. */
-export async function takeOwed(o: OwedShots, budgetMs = 150_000): Promise<{ taken: number; left: number }> {
+/**
+ * The pictures owed at the launch, taken after `done` (nothing waits on them). A page still loading when its turn comes (its route compiling for the
+ * first time: over 20 s on a loaded machine, measured 2026-11-27, when 28 of 29 late pictures came back as spinners) is tried again in a later round,
+ * by when the dev server has compiled it; three rounds within the budget.
+ */
+export async function takeOwed(o: OwedShots, budgetMs = 300_000): Promise<{ taken: number; left: number }> {
   const may = new Map(o.pages.map((p) => [p.id, p.may]));
-  const shots = new PageShots({ ...o, rolesFor: (p) => may.get(p.id) ?? [] });
+  // (after the launch the app is compiled and nothing else is being pictured: a page's spinners are waited for longer)
+  const shots = new PageShots({ ...o, rolesFor: (p) => may.get(p.id) ?? [], spinnersMs: 20_000 });
   const end = Date.now() + budgetMs;
   let queue = [...o.pages];
   let taken = 0;
-  for (let round = 0; round < 2 && queue.length; round++) {
+  for (let round = 0; round < 3 && queue.length; round++) {
     const later: typeof queue = [];
     await Promise.all(
       Array.from({ length: SHOTS_AT_ONCE }, async () => {
         for (let p = queue.shift(); p && Date.now() < end; p = queue.shift()) {
           const r = await shots.take(p);
           if (r === 'ok') taken++;
-          else if (r === 'later') later.push(p);
+          // (a page that waits for a link, or was still loading: the next round, when more is known and compiled)
+          else if (r === 'later' || r === 'failed') later.push(p);
         }
       }),
     );

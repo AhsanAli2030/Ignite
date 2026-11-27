@@ -7,14 +7,18 @@
  * The follow-up is a step of its own only once a follow-up round exists (being written, waiting, or answered: "Step 4 of 5 · Answer 2 more questions"); a read
  * that stopped says where it stopped. Everything is read from the host's state (batch-host.ts `BatchState`): where the interview stands, the run being read and
  * what it is writing, and the rounds asked and answered. A step back is held a moment before it shows (`useSteady`): a run read again does not make the line
- * jump back a step and on again. Reduced motion: the bar does not glide (Kiln's own).
+ * jump back a step and on again. A step that completes shows so for a moment (`usePassed`: its words with a check that pops, the bar filled to its end) before
+ * the line moves on to the next, whose live dot comes in (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.3); the bar fills by
+ * `scaleX`. Reduced motion: the line moves on at once and the bar does not glide (Kiln's own).
  *
  * The line is pinned with `s-plan` (./plan-steps.css): the conversation's follow of what is live (thread.tsx) leaves it out (`data-plan-steps`), and the rail's
  * rest on an open question keeps the question clear of it.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { StepState } from '@/components/kiln/steps';
+import { Icon } from '@/components/kiln/icon';
+import { Mark, type StepState } from '@/components/kiln/steps';
 import type { Project } from '@/lib/mock/studio/schemas';
+import { reducedMotion } from '@/lib/reduced-motion';
 import type { BatchState } from './batch-host';
 import './plan-steps.css';
 
@@ -23,8 +27,8 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 type Plan = { reading: StepState; questions: StepState; follow: StepState | null; writing: StepState; ready: StepState; asked: number; followed: number };
 
-/** The line: which step of how many, what it says, whether it stopped there, and how much of the bar is filled (0 to 1). */
-export type PlanLine = { at: number; of: number; words: string; state: 'doing' | 'stopped' | 'done'; filled: number };
+/** The line: which step of how many, what it says, whether it stopped there (`passed`: a step that has just been done, shown so a moment), and how much of the bar is filled (0 to 1). */
+export type PlanLine = { at: number; of: number; words: string; state: 'doing' | 'stopped' | 'done' | 'passed'; filled: number };
 
 /**
  * The line, from where the interview stands (`planOf`). None for an interview from before plan mode (legacy: it reads everything at once and is wrapped up by
@@ -113,10 +117,31 @@ function useSteady(line: PlanLine | null): PlanLine | null {
   return back ? shown : line;
 }
 
+/** How long a step that has just been done is shown so, before the line moves on. */
+const PASS_MS = 700;
+/**
+ * The line as it is shown, with a step done shown so a moment: when the line moves on from a step it was doing, it says that step's words with a check (and
+ * the bar filled to that step's end) for `PASS_MS`, then the next step's. Under reduced motion it moves on at once.
+ */
+function usePassed(line: PlanLine | null): PlanLine | null {
+  const [was, setWas] = useState(line);
+  const [passed, setPassed] = useState<PlanLine | null>(null);
+  if (!sameLine(was, line)) {
+    setWas(line);
+    setPassed(was && line && line.at > was.at && was.state === 'doing' && !reducedMotion() ? { ...was, state: 'passed', filled: was.at / was.of } : null);
+  }
+  useEffect(() => {
+    if (!passed) return;
+    const t = setTimeout(() => setPassed(null), PASS_MS);
+    return () => clearTimeout(t);
+  }, [passed]);
+  return passed ?? line;
+}
+
 /** The line itself, pinned at the top of the app's conversation while the brief is drafted (see the header). */
 export function PlanSteps({ batch: b, project: p }: { batch: BatchState; project: Project | undefined }) {
   const approved = !!p?.briefApproved || (!!p && p.status !== 'DRAFTING');
-  const line = useSteady(planLineOf(b, approved));
+  const line = usePassed(useSteady(planLineOf(b, approved)));
   if (!line) return null;
   return (
     <div className="s-plan" data-plan-steps="">
@@ -125,16 +150,21 @@ export function PlanSteps({ batch: b, project: p }: { batch: BatchState; project
   );
 }
 
-/** Kiln's plan line (`k-planline`, parts/ask.css): "Step 2 of 4 · Answer 3 questions" over a thin bar. Also the gallery's specimens. */
+/**
+ * Kiln's plan line (`k-planline`, parts/ask.css): "Step 2 of 4 · Answer 3 questions" over a thin bar, led by its mark: the live dot while a step is under way, a
+ * check that pops once one is done (the last, Ready to approve, in success), a grey square where it stopped. Also the gallery's specimens.
+ */
 export function PlanLineView({ line }: { line: PlanLine }) {
+  const done = line.state === 'done' || line.state === 'passed';
   return (
     <div className="k-planline" data-s={line.state}>
       <p className="k-planline__words">
+        <span key={`${line.at}:${line.state}`} className="k-planline__mark" aria-hidden="true">{done ? <Icon name="check" size="sm" /> : <Mark s={line.state === 'stopped' ? 'stopped' : 'live'} />}</span>
         <span className="k-planline__step">Step <span className="k-num">{line.at}</span> of <span className="k-num">{line.of}</span></span>
         <span className="k-planline__sep" aria-hidden="true">·</span>
         <span className="k-planline__now">{line.words}</span>
       </p>
-      <div className="k-planline__bar" role="progressbar" aria-label="Your progress" aria-valuemin={0} aria-valuemax={line.of} aria-valuenow={line.state === 'done' ? line.of : line.at - 1} aria-valuetext={`Step ${line.at} of ${line.of}: ${line.words}`}>
+      <div className="k-planline__bar" role="progressbar" aria-label="Your progress" aria-valuemin={0} aria-valuemax={line.of} aria-valuenow={line.state === 'done' ? line.of : line.state === 'passed' ? line.at : line.at - 1} aria-valuetext={`Step ${line.at} of ${line.of}: ${line.words}`}>
         <span className="k-planline__fill" style={{ '--filled': line.filled } as CSSProperties} />
       </div>
     </div>

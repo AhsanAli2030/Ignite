@@ -392,11 +392,14 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
    ===================================================================== */
 .k-msg { display: block; padding: 0 8px; color: var(--text); }
 .k-msg__text { margin: 0; font: 400 15px/23px var(--font-sans); text-wrap: pretty; }
-/* a word arrives fading up into place out of a slight blur (a relative offset: the words around it do not move); the spans exist only while the message streams.
-   `data-had`: a word that was there when the message was first shown does not come in again */
-.k-msg--streaming .k-msg__w { position: relative; animation: k-msg-word 340ms var(--ease-out) both; }
-.k-msg--streaming .k-msg__w[data-had] { animation: none; }
-@keyframes k-msg-word { from { opacity: 0; top: .32em; filter: blur(2px); } }
+/* Words being written ("fresh ink", 2026-11-27): each word is a box of its own (the space after it is text between the boxes, so lines wrap as words do),
+   and a new one (`data-new`) rises into place out of a slight blur by transform alone (nothing around it moves), arriving warm in the heat colour (being made)
+   and cooling to its ink. The boxes exist only while the line is written and its last words cool; a word that was there when the line was first shown has
+   no `data-new` and does not come in again. Reduced motion: the words are there, cool, at once. */
+.k-msg__w { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.k-msg__w[data-new] { animation: k-msg-word 360ms var(--ease-out) both, k-msg-ink var(--dur-cool) var(--ease-cool) both; }
+@keyframes k-msg-word { from { opacity: 0; transform: translateY(.3em); filter: blur(2px); } }
+@keyframes k-msg-ink { from { color: var(--ember-text); } }
 .k-msg__caret {
   display: inline-block; width: 2px; height: 17px; margin-left: 2px; vertical-align: -3px; border-radius: 1px; background: var(--ember);
   animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate;
@@ -404,8 +407,10 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-msg:not(.k-msg--streaming) .k-msg__caret { display: none; }
 @keyframes k-msg-breathe { from { opacity: 1; } to { opacity: .25; } }
 
-/* the line that names the task: live while it runs, a quiet disclosure once it is done; the two crossfade with a 2px blur */
-.k-msg__think { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: start; min-height: 24px; margin-bottom: 8px; }
+/* the line that names the task: live while it runs, a quiet disclosure once it is done; the two crossfade with a 2px blur. `[data-leaving]`: the thought is over
+   and the words it led stay (a read-back standing as a round's recap): it fades out over them (2026-11-27), and the page then takes it away */
+.k-msg__think { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: start; min-height: 24px; margin-bottom: 8px; transition: opacity var(--dur-base) var(--ease-out); }
+.k-msg__think[data-leaving] { opacity: 0; pointer-events: none; }
 .k-msg__layer { grid-area: 1 / 1; min-width: 0; max-width: 100%; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
 .k-msg__think[data-state="live"] .k-msg__layer--done, .k-msg__think[data-state="done"] .k-msg__layer--live {
   opacity: 0; filter: blur(2px); visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, var(--dur-base);
@@ -460,9 +465,20 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-turn .k-msg__live { align-items: start; }
 .k-turn .k-msg__dot { margin-top: 1px; }
 .k-turn .k-msg__task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
-/* what Studio is doing changes every second or two: the new words come in out of a slight blur, so the line reads as one thing changing, not two swapping */
-@keyframes k-msg-task-in { from { opacity: 0; filter: blur(2px); } }
-.k-turn .k-msg__task { animation: k-msg-task-in 200ms var(--ease-out); }
+/* what Studio is doing changes every second or two: the new words fade in (keyed by their words, so each change plays once), so the line reads as one thing
+   changing, not two swapping. Every thought line, the per-turn rail's and plan mode's alike */
+@keyframes k-msg-task-in { from { opacity: 0; transform: translateY(2px); } }
+.k-msg__task { animation: k-msg-task-in var(--dur-base) var(--ease-out); }
+/* and while Studio works a soft light passes across what it is doing, the chat's "at work" cue (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md
+   §3.3; the canvas's "being written" sheen is its kin): the words are painted by a band of ink through `background-clip: text`, 2.4s a pass, linear. None under
+   reduced motion (the words stay in their own colour), nor where colours are forced */
+.k-msg__think[data-state="live"] .k-msg__task {
+  color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(100deg, var(--text-secondary) 0 40%, var(--ink) 50%, var(--text-secondary) 60% 100%); background-size: 300% 100%; background-position: 100% 0; background-repeat: no-repeat;
+  animation: k-msg-task-in var(--dur-base) var(--ease-out), k-msg-sheen 2.4s linear infinite;
+}
+@keyframes k-msg-sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (forced-colors: active) { .k-msg__think[data-state="live"] .k-msg__task { color: CanvasText; background: none; animation: none; } }
 .k-msg__path { margin-left: 6px; color: var(--text-muted); font: 400 11px/16px var(--font-mono); }
 .k-msg__chip:not(.k-msg__chip--static):active, .k-msg__chip.is-active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .k-msg__chip:not(.k-msg__chip--static):hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
@@ -771,8 +787,8 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
    Reduced motion: movement goes, fades stay
    ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  .k-msg__caret, .k-msg__dot .k-live, .k-mark, .k-msg--streaming .k-msg__w { animation: none; }
-  .k-turn .k-msg__task { animation: none; }
+  .k-msg__caret, .k-msg__dot .k-live, .k-mark, .k-msg__w[data-new] { animation: none; }
+  .k-msg__task, .k-msg__think[data-state="live"] .k-msg__task { animation: none; }
   .k-msg__done .k-i, .k-err__more .k-i { transition: none; }
   .k-msg__sum, .k-err__raw, .k-step__subwrap, .k-change__foot, .k-approval, .k-err, .k-notice-slot { transition-property: opacity, background-color, box-shadow; }
   .k-msg__done:active, .k-msg__chip:active, .k-step__link:active, .k-change__page:active, .k-err__more:active, .k-notice__action:active { transform: none !important; }
@@ -2872,10 +2888,10 @@ button.k-trail__chip:active:not(:focus-visible) { transform: scale(.97); }
 .k-made { display: flex; flex-direction: column; gap: 6px; min-height: 94px; margin-bottom: 32px; }   /* the character stands on the composer: the last row keeps clear of it */
 .k-made:empty::before { content: ""; display: block; height: 44px; border: 1px dashed var(--line-strong); border-radius: var(--radius-xl); }   /* where the first piece will land: what the character stands on meanwhile */
 .k-made__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 44px; padding: 0 14px; border: 0; border-radius: var(--radius-xl); text-align: left;
-button.k-made__row { cursor: pointer; }
   background: var(--ember-soft); box-shadow: inset 0 0 0 1px var(--ember); color: var(--ember-text); font: 500 15px/20px var(--font-sans);
   animation: k-ask-rise var(--dur-enter) var(--ease-out) backwards;
   transition: background-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool); }
+button.k-made__row { cursor: pointer; }
 .k-made__row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-made__kind { font: 400 12px/16px var(--font-mono); color: var(--text-muted); }
 .k-made__row[data-cool] { background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); }
@@ -2907,35 +2923,65 @@ button.k-made__row { cursor: pointer; }
    Custom property: --k-batch-max, the tallest the box is drawn (a page that docks it sets it on the dock).
    Hooks: [data-s="done" | "now" | "todo" | "live"] and [data-mark="studio" | "yours"] on a step · [data-on] on a row or the Other field: it is the answer ·
    [data-multi] on the rows (or the Other field) of a pick-several: boxes, not radios · [data-studio] on a summary row: it keeps Studio's pick ·
-   [data-locked] on the box: the answers are on their way · [data-enter] the box rises in · [data-arriving] the round is being written · [data-open] an
+   [data-locked] on the box: the answers are on their way · [data-enter] the box rises in · [data-leaving] it sinks out (its round was sent) · [data-arriving]
+   the round is being written · [data-settling] its height is settling (ask-batch.tsx `useSettleBox`) · [data-move="on" | "back" | "swap"] on the open question's
+   view (`__view`), on Other, and on the head's words: what came in slides from the side it was moved to (a crossfade from the round being written) · [data-open] an
    answered round is open.
+   How it moves (docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.3): transform and opacity only. The box rises 12px in and sinks 8px out;
+   its plate (`::before`) is what scales when its height settles, so nothing in it is ever squeezed and no height is animated; the bar's steps fill by scaleX.
    ========================================================================================================================================================== */
 /* --k-batch-max: the tallest the box is drawn (none by default; a page that docks it sets it): past it, the panel scrolls and the head, bar and foot stay */
-.k-batch { display: flex; flex-direction: column; min-width: 0; max-height: var(--k-batch-max, none); margin: 0 4px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-raised); }
-.k-batch[data-enter] { animation: k-ask-rise var(--dur-enter) var(--ease-out) backwards; }
+.k-batch { position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; max-height: var(--k-batch-max, none); margin: 0 4px; border-radius: var(--radius-2xl); }
+/* its plate: drawn behind what it holds, held at its foot (the box stands on the composer), so its height can settle by a scale */
+.k-batch::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-raised); transform-origin: 50% 100%; pointer-events: none; }
+.k-batch[data-enter] { animation: k-batch-in var(--dur-enter) var(--ease-out) backwards; }
+.k-batch[data-leaving] { animation: k-batch-out var(--dur-exit) ease forwards; pointer-events: none; }   /* (an even fade: --ease-out would have it gone in its first frames) */
+@keyframes k-batch-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes k-batch-out { to { opacity: 0; transform: translateY(8px); } }
 /* the head: where the person is, and Let Studio decide for the whole round */
 .k-batch__head { display: flex; align-items: center; gap: 8px; min-height: 20px; padding: 12px 12px 0 16px; }
 .k-batch__where { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; color: var(--text-secondary); font: 500 12px/16px var(--font-sans); }
 .k-batch__where > .k-live { flex: none; animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
 .k-batch__now { min-width: 0; overflow-wrap: break-word; text-wrap: pretty; }
+.k-batch__nowin[data-move] { animation: k-batch-now-in var(--dur-base) var(--ease-out) backwards; }   /* "Question 2 of 3 · Sign-in": the words change with a quick fade (never from nothing) */
+@keyframes k-batch-now-in { from { opacity: .35; } }
 .k-batch__header { color: var(--text-muted); font-weight: 400; }   /* " · Sign-in" after the count */
 .k-batch__decide { flex: none; margin: -2px -4px -2px 0; padding: 2px 6px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); font: 500 12px/16px var(--font-sans);
   text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; transition: color var(--dur-hover) ease, text-decoration-color var(--dur-hover) ease; }
 @media (hover: hover) and (pointer: fine) { .k-batch__decide:hover:not(:disabled) { color: var(--ink); text-decoration-color: currentColor; } }
+.k-batch__decide, .k-batch__foot { animation: k-ask-fade var(--dur-base) var(--ease-out) backwards; }   /* they come with the round, as its questions stop being written */
 .k-batch__decide:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .k-batch__decide:disabled { cursor: default; opacity: .5; }
-/* the bar: a step per question, filled once passed, the open one half lit; while the round is written, each step arrives as its question does */
+/* the bar: a step per question, filled once passed (its heat runs in from the left, a scaleX), the open one half lit; while the round is written, each step
+   arrives as its question does */
 .k-batch__steps { display: flex; gap: 4px; margin: 0; padding: 10px 16px 0; list-style: none; }
-.k-batch__step { flex: 1 1 0; min-width: 0; height: 3px; border-radius: var(--radius-pill); background: var(--line-strong); transition: background-color var(--dur-base) ease; }
-.k-batch__step[data-s="done"] { background: var(--ember); }
+.k-batch__step { position: relative; flex: 1 1 0; min-width: 0; height: 3px; overflow: hidden; border-radius: var(--radius-pill); background: var(--line-strong); transition: background-color var(--dur-base) ease; }
+.k-batch__step::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--ember); transform: scaleX(0); transform-origin: 0 50%; transition: transform var(--dur-enter) var(--ease-out); }
+.k-batch__step[data-s="done"]::after { transform: none; }
 .k-batch__step[data-s="now"] { background: color-mix(in srgb, var(--ember) 45%, var(--line-strong)); }
+.k-batch[data-arriving] .k-batch__step::after { transform: scaleX(0); transition: none; }
 .k-batch[data-arriving] .k-batch__step { animation: k-batch-step-in var(--dur-enter) var(--ease-out) backwards; }
 .k-batch[data-arriving] .k-batch__step[data-s="done"] { background: var(--text-subtle); }
 .k-batch__step[data-s="live"] { background: var(--ember); animation: k-batch-step-in var(--dur-enter) var(--ease-out) backwards, k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
 @keyframes k-batch-step-in { from { opacity: 0; transform: scaleX(.4); } }
 
-/* the panel: the open question, or the summary */
-.k-batch__panel { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; padding: 14px 10px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; outline: none; }
+/* the panel: the open question, or the summary, in a view of its own that slides in from the side the box moved to (no sideways scroll for it: overflow-x hidden) */
+.k-batch__panel { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; padding: 14px 10px 12px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; outline: none; }
+.k-batch[data-settling] > .k-batch__panel { overflow-y: hidden; }   /* what it holds glides with the box's top edge: no scrollbar comes and goes meanwhile */
+.k-batch__view { display: flex; flex-direction: column; min-width: 0; }
+.k-batch__view[data-move="on"], .k-batch__opt[data-move="on"] > * { animation: k-batch-on var(--dur-base) var(--ease-out) backwards; }
+.k-batch__view[data-move="back"], .k-batch__opt[data-move="back"] > * { animation: k-batch-back var(--dur-base) var(--ease-out) backwards; }
+.k-batch__view[data-move="swap"] { animation: k-ask-fade var(--dur-base) var(--ease-out) backwards; }
+@keyframes k-batch-on { from { opacity: 0; transform: translateX(24px); } }
+@keyframes k-batch-back { from { opacity: 0; transform: translateX(-24px); } }
+/* the question the box moved away from, crossfading with the next (ask-batch.tsx `Outgoing`): a picture of it laid where it was, outside the box, leaving the
+   way the box moves; nothing in it moves of itself */
+.k-batch-ghost { position: fixed; z-index: 2; overflow: hidden; pointer-events: none; }
+.k-batch-ghost * { animation: none !important; transition: none !important; }
+/* what the panel held, fading over what comes in (the questions as they were written, as the round's first question comes in): laid where they were */
+.k-batch__fading { position: absolute; top: 14px; left: 10px; right: 10px; max-height: calc(100% - 14px); overflow: hidden; pointer-events: none; animation: k-batch-gone var(--dur-base) var(--ease-out) forwards; }
+.k-batch__fading * { animation: none !important; transition: none !important; }   /* drawn as they were: nothing in them comes in again */
+@keyframes k-batch-gone { to { opacity: 0; } }
 .k-batch__ask { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .k-batch__ask > .k-batch__lead { padding: 0 6px; }
 .k-batch__qhead { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 6px; }
@@ -2977,18 +3023,18 @@ button.k-made__row { cursor: pointer; }
 .k-batch__field { width: 100%; min-width: 0; height: 34px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); font: 400 14px/20px var(--font-sans); outline: none; }
 .k-batch__field::placeholder { color: var(--text-muted); }
 /* a number's dial, smaller: the read-out at a line's height, the track closer (its thumb and stops as they are: the dial's own motion measures them) */
-.k-batch .k-dial { gap: 2px; padding: 8px 12px 6px; border-radius: var(--radius-lg); background: transparent; }
-.k-batch .k-dial__read { min-height: 32px; }
-.k-batch .k-dial__read[data-stop] { min-height: 0; }
-.k-batch .k-dial__n { font-size: 26px; line-height: 32px; letter-spacing: -.03em; }
-.k-batch .k-dial__u { font-size: 13px; line-height: 18px; }
-.k-batch .k-dial__t { font-size: 15px; line-height: 22px; letter-spacing: -.005em; }
-.k-batch .k-dial__d { font-size: 12px; line-height: 16px; }
-.k-batch .k-dial__track { height: 36px; }
-.k-batch .k-dial__track::before, .k-batch .k-dial__fill { top: 15px; }
-.k-batch .k-dial__tick { top: 16px; }
-.k-batch .k-dial__thumb { top: 4px; }
-.k-batch .k-dial__mark { font-size: 12px; line-height: 16px; }
+:is(.k-batch, .k-batch-ghost) .k-dial { gap: 2px; padding: 8px 12px 6px; border-radius: var(--radius-lg); background: transparent; }
+:is(.k-batch, .k-batch-ghost) .k-dial__read { min-height: 32px; }
+:is(.k-batch, .k-batch-ghost) .k-dial__read[data-stop] { min-height: 0; }
+:is(.k-batch, .k-batch-ghost) .k-dial__n { font-size: 26px; line-height: 32px; letter-spacing: -.03em; }
+:is(.k-batch, .k-batch-ghost) .k-dial__u { font-size: 13px; line-height: 18px; }
+:is(.k-batch, .k-batch-ghost) .k-dial__t { font-size: 15px; line-height: 22px; letter-spacing: -.005em; }
+:is(.k-batch, .k-batch-ghost) .k-dial__d { font-size: 12px; line-height: 16px; }
+:is(.k-batch, .k-batch-ghost) .k-dial__track { height: 36px; }
+:is(.k-batch, .k-batch-ghost) .k-dial__track::before, :is(.k-batch, .k-batch-ghost) .k-dial__fill { top: 15px; }
+:is(.k-batch, .k-batch-ghost) .k-dial__tick { top: 16px; }
+:is(.k-batch, .k-batch-ghost) .k-dial__thumb { top: 4px; }
+:is(.k-batch, .k-batch-ghost) .k-dial__mark { font-size: 12px; line-height: 16px; }
 .k-batch__pick { margin: -4px 0 0; padding: 0 6px; color: var(--text-muted); font: 400 12px/16px var(--font-sans); text-wrap: pretty; }
 /* the summary: a row per question in one quiet frame, Edit at the end of each */
 .k-batch__review { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-lg); }
@@ -3022,8 +3068,8 @@ button.k-made__row { cursor: pointer; }
 .k-batch__queued { display: flex; flex-direction: column; gap: 2px; min-width: 0; animation: k-batch-q-in var(--dur-enter) var(--ease-out) backwards; }
 .k-batch__qtab { color: var(--text-muted); font: 500 11px/16px var(--font-sans); }
 @keyframes k-batch-q-in { from { opacity: 0; transform: translateY(10px); } }
-.k-batch__arriving { margin: 0; color: var(--text-muted); font: 400 14px/20px var(--font-sans); text-wrap: pretty; overflow-wrap: break-word;
-  transition: color var(--dur-base) ease, font-size var(--dur-base) var(--ease-out), line-height var(--dur-base) var(--ease-out); }
+.k-batch__arriving { margin: 0; color: var(--text-muted); font: 400 14px/20px var(--font-sans); text-wrap: pretty; overflow-wrap: break-word; transform-origin: 0 0;
+  transition: color var(--dur-base) ease; }   /* (its size steps down by a scale from its old one as the next question comes in: ask-batch.tsx BatchQueue) */
 .k-batch__queued[data-live] .k-batch__arriving { color: var(--ink); font: 600 16px/24px var(--font-sans); letter-spacing: -.01em; }
 
 /* ---------- a round once answered: one line, a press opens every question and its answer, whole ---------- */
@@ -3053,6 +3099,9 @@ button.k-made__row { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .k-batch[data-enter], .k-batch__queued, .k-batch[data-arriving] .k-batch__step { animation-name: k-ask-fade; animation-delay: 0s; }
+  .k-batch[data-leaving] { animation-name: k-batch-gone; }
+  .k-batch__view[data-move], .k-batch__opt[data-move] > * { animation-name: k-ask-fade; }
+  .k-batch__step::after { transition: none; }
   .k-answeredround__sum, .k-answeredround__show > .k-i { transition: none; }
   .k-batch__step[data-s="live"], .k-batch__where > .k-live { animation: none; }
   .k-batch__opt:active, .k-answeredround__line:active { transform: none !important; }
@@ -3060,21 +3109,27 @@ button.k-made__row { cursor: pointer; }
 
 /* ==========================================================================================================================================================
    PlanLine: where an app's interview is, in plan mode, as one plain line over a thin bar: "Step 2 of 4 · Answer 3 questions". Kept at the top of the
-   conversation while it scrolls (the screen pins it). The bar fills as the plan is made (--filled, 0 to 1, set on the fill); a read that stopped turns the
-   bar's fill to warning; a plan ready to approve fills it with success.
-   Parts: .k-planline (__words, __step, __sep, __now, __bar, __fill) · Hooks: [data-s="doing" | "stopped" | "done"].
+   conversation while it scrolls (the screen pins it). Its mark leads it: the live dot while a step is under way, a check that pops (scale .9 to 1) when one is
+   done (`passed`, a moment, before the next step's dot comes in), a grey square where a read stopped. The bar fills as the plan is made (--filled, 0 to 1, set on
+   the fill: a scaleX, never a width); a read that stopped turns the bar's fill to warning; a plan ready to approve fills it with success.
+   Parts: .k-planline (__words, __mark, __step, __sep, __now, __bar, __fill) · Hooks: [data-s="doing" | "passed" | "stopped" | "done"].
    ========================================================================================================================================================== */
 .k-planline { display: flex; flex-direction: column; gap: 7px; min-width: 0; margin: 0 4px; padding: 9px 12px 10px; border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--surface) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-control); }
 .k-planline__words { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0; color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.k-planline__mark { flex: none; align-self: center; display: grid; place-items: center; width: 14px; height: 14px; margin-right: 1px; animation: k-ask-fade var(--dur-base) var(--ease-out) backwards; }   /* the live dot comes in */
+.k-planline__mark > .k-i { width: 14px; height: 14px; color: var(--ember-text); }
+.k-planline:is([data-s="passed"], [data-s="done"]) .k-planline__mark { animation: k-planline-pop var(--dur-exit) var(--ease-out) backwards; }   /* a step done: its check pops (180ms) */
+.k-planline[data-s="done"] .k-planline__mark > .k-i { color: var(--success); }
+@keyframes k-planline-pop { from { opacity: 0; transform: scale(.9); } }
 .k-planline__step { flex: none; color: var(--text-muted); font-weight: 400; }
 .k-planline__sep { flex: none; color: var(--text-subtle); }
 .k-planline__now { min-width: 0; overflow-wrap: break-word; text-wrap: pretty; }
 .k-planline__bar { position: relative; height: 3px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
-.k-planline__fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--filled, 0) * 100%); border-radius: inherit; background: var(--ember); transition: width var(--dur-enter) var(--ease-out), background-color var(--dur-base) ease; }
+.k-planline__fill { position: absolute; inset: 0; border-radius: inherit; background: var(--ember); transform: scaleX(var(--filled, 0)); transform-origin: 0 50%; transition: transform var(--dur-enter) var(--ease-out), background-color var(--dur-base) ease; }
 .k-planline[data-s="stopped"] .k-planline__fill { background: var(--warning); }
 .k-planline[data-s="done"] .k-planline__fill { background: var(--success); }
-@media (prefers-reduced-motion: reduce) { .k-planline__fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .k-planline__fill { transition: none; } .k-planline[data-s] .k-planline__mark { animation-name: k-ask-fade; } }
 
 /* ==================== panes ==================== */
 

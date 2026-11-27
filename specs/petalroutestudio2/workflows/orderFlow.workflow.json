@@ -1,0 +1,239 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order lifecycle",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": [
+    "PLACED",
+    "BUILDING",
+    "READY",
+    "OUT_FOR_DELIVERY",
+    "DELIVERED",
+    "FAILED",
+    "CANCELLED"
+  ],
+  "final": [
+    "DELIVERED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "startBuilding",
+      "label": "Start building",
+      "from": [
+        "PLACED"
+      ],
+      "to": "BUILDING",
+      "roles": "FLORIST|OWNER",
+      "effects": [
+        {
+          "set": {
+            "buildingAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": [
+        "BUILDING"
+      ],
+      "to": "READY",
+      "roles": "FLORIST|OWNER",
+      "effects": [
+        {
+          "set": {
+            "readyAt": "$now"
+          }
+        },
+        {
+          "create": "BuildNote",
+          "data": {
+            "order": "$row.id",
+            "photo": "$row.bouquetPhoto"
+          },
+          "as": "made"
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "DRIVER"
+              ]
+            },
+            "title": "An order is ready for delivery",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "takeOut",
+      "label": "Take out for delivery",
+      "from": [
+        "READY"
+      ],
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "DRIVER|OWNER",
+      "effects": [
+        {
+          "set": {
+            "outForDeliveryAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "deliver",
+      "label": "Delivered",
+      "from": [
+        "OUT_FOR_DELIVERY"
+      ],
+      "to": "DELIVERED",
+      "roles": "DRIVER|OWNER",
+      "pre": {
+        "requireFields": [
+          "doorPhoto"
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "deliveredAt": "$now"
+          }
+        },
+        {
+          "create": "DeliveryLog",
+          "data": {
+            "order": "$row.id",
+            "photo": "$row.doorPhoto",
+            "outcome": "DELIVERED"
+          },
+          "as": "made"
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "CUSTOMER"
+              ]
+            },
+            "title": "Your flowers were delivered",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "couldntDeliver",
+      "label": "Couldn't deliver",
+      "from": [
+        "OUT_FOR_DELIVERY"
+      ],
+      "to": "FAILED",
+      "roles": "DRIVER|OWNER",
+      "pre": {
+        "requireNote": true
+      },
+      "effects": [
+        {
+          "set": {
+            "failedAt": "$now",
+            "stateNote": "$note"
+          }
+        },
+        {
+          "create": "DeliveryLog",
+          "data": {
+            "note": "$note",
+            "order": "$row.id",
+            "outcome": "NOT_DELIVERED"
+          },
+          "as": "made"
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OWNER"
+              ]
+            },
+            "title": "An order could not be delivered",
+            "kind": "orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "reschedule",
+      "label": "Send out again",
+      "from": [
+        "FAILED"
+      ],
+      "to": "READY",
+      "roles": "OWNER",
+      "effects": [
+        {
+          "set": {
+            "readyAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel order",
+      "from": [
+        "PLACED",
+        "BUILDING"
+      ],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|OWNER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.customer.user": "$actor.id"
+                },
+                {
+                  "$actor.role": {
+                    "in": [
+                      "OWNER"
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Only the customer on this order can do this."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OWNER"
+              ]
+            },
+            "title": "An order was cancelled",
+            "kind": "orders"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this order?",
+        "danger": true
+      }
+    }
+  ]
+}

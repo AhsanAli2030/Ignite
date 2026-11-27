@@ -313,7 +313,7 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
   const creating = (d: DbFrame) => (d.fresh ? 'Database is being created…' : 'Bringing the database up to date…');
   const caption = ((): Frame['caption'] => {
     switch (scene) {
-      case 'intro': return { title: `Building ${name}`, line: t > 8000 ? 'Starting…' : first === 'workflows' ? 'Approved. First, how the work flows.' : 'Approved. First, where everything is stored.' };
+      case 'intro': return { title: `Building ${name}`, line: t > 8000 ? 'Starting…' : first === 'workflows' ? 'Approved. First, how the work flows.' : 'Approved. First, the database.' };
       case 'data': return {
         title: 'The database',
         line: !db ? (waiting ? 'Turning your brief into tables…' : `${plural(tables, 'table')} and ${plural(links, 'link')} between them, from your brief`)

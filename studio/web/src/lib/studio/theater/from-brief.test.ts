@@ -122,7 +122,7 @@ describe('the Build film after Approve (2026-11-24 plan-mode design §6, its own
     expect(sc.reveal.flows.machines.every((x) => x.at < 0 && x.tokenAt === null)).toBe(true);
     const f = direct({ t: 500, spec, build: null, drafts: NO_DRAFTS, m, name: 'Pawtrim', end: { kind: 'running', at: null } }, sc);
     expect(f.camera).toEqual({ region: 'data', focus: 'db', zoom: 'region' });
-    expect(f.caption.line).toBe('Approved. First, where everything is stored.');
+    expect(f.caption.line).toBe('Approved. First, the database.');
     // the Build's own rail: no Workflows (they are the Brief view's)
     expect(f.rail.map((r) => r.label)).toEqual(['Database', 'Demo data', 'Look', 'Site map', 'Pages', 'Launch']);
     // the schema: the card while the database waits and powers on, then the card with the tables drawn so far, then the whole of it

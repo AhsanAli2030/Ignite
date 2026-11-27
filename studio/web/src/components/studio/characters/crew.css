@@ -34,16 +34,16 @@
    along a flight, round its feet); it drops in, or flies in out of the person's character, lands with a squash as hard as it came down (`--land`) and a ring
    of sparks at its feet, and fades out when it goes */
 .s-crew__flat { position: absolute; left: 0; top: 0; width: 48px; height: 38px; transform-origin: 50% 100%; will-change: transform; }
-.s-crew__mark { display: block; transform-origin: 50% 100%; transition: opacity var(--dur-exit, 180ms) ease; animation: s-crew-drop 300ms cubic-bezier(.5, 0, .9, .6) both; }
+.s-crew__mark { display: block; transform-origin: 50% 100%; transition: opacity var(--dur-exit, 180ms) ease; animation: s-crew-drop var(--film-enter-sm) var(--ease-film) both; }
 .s-crew__flat[data-gone] > .s-crew__mark { opacity: 0; transition-duration: 400ms; }
-@keyframes s-crew-drop { from { opacity: 0; translate: 0 -40px; } 25% { opacity: 1; } }
+@keyframes s-crew-drop { from { opacity: 0; translate: 0 -24px; } 40% { opacity: 1; } }
 /* one that flies in: it grows out of a spark (the layer scales it along the way) */
 .s-crew__flat[data-fly] > .s-crew__mark { animation: s-crew-fly 260ms ease-out both; }
 @keyframes s-crew-fly { from { opacity: 0; filter: brightness(2.2); } }
-.s-crew__flat[data-land] > .s-crew__mark { animation: s-crew-land 460ms cubic-bezier(.3, 1.4, .5, 1) both; }
+/* (a squash as it lands, settling back: no spring past its shape) */
+.s-crew__flat[data-land] > .s-crew__mark { animation: s-crew-land 420ms var(--ease-film) both; }
 @keyframes s-crew-land {
-  0% { scale: calc(1 + var(--land, .6) * .2) calc(1 - var(--land, .6) * .26); }
-  45% { scale: calc(1 - var(--land, .6) * .06) calc(1 + var(--land, .6) * .08); }
+  0% { scale: calc(1 + var(--land, .6) * .14) calc(1 - var(--land, .6) * .18); }
   100% { scale: 1; }
 }
 .s-crew__dust {

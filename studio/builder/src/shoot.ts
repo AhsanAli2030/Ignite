@@ -84,14 +84,17 @@ const FULL_MAX = 4000;
 /** The longest one picture takes; a page that holds it longer is given up on. */
 const SHOT_MAX = 90_000;
 
-type ShotOpts = { settle?: 'idle' | 'spinners'; full?: boolean; links?: boolean; stale?: string; spinnersMs?: number };
+type ShotOpts = { settle?: 'idle' | 'spinners'; full?: boolean; links?: boolean; stale?: string; spinnersMs?: number; busy?: boolean };
 
 /**
  * `links`: the same-site addresses the page links to (pathnames, no query), returned. `stale`: a text that means the page
  * isn't the one wanted yet (a placeholder): when it shows, nothing is written and `stale` comes back true. `spinnersMs`: the
- * longest `spinners` waits for them to go (quiet's default otherwise).
+ * longest `spinners` waits for them to go (quiet's default otherwise). `busy`: a page that, after that wait, still shows only a
+ * spinner (an app compiling the page or answering its first requests under a build's load) is not pictured either: `loading`
+ * comes back true and nothing is written. A blank page with a spinner in it is not the page (2026-11-27: every picture of 11
+ * builds in a row was one, taken after the 6 s wait, and the Build's page cards showed them).
  */
-export async function shoot(ctx: BrowserContext, url: string, out: string, opts: ShotOpts = {}): Promise<{ links: string[]; stale: boolean }> {
+export async function shoot(ctx: BrowserContext, url: string, out: string, opts: ShotOpts = {}): Promise<{ links: string[]; stale: boolean; loading?: boolean }> {
   const page = await ctx.newPage();
   // A page whose renderer died answers some calls (a locator's count) with nothing at all: no value, no error. So the
   // picture ends by itself when the page crashes, and after SHOT_MAX whatever else holds it.
@@ -106,11 +109,12 @@ export async function shoot(ctx: BrowserContext, url: string, out: string, opts:
     return await Promise.race([taken, dead]);
   } finally {
     clearTimeout(timer);
-    await page.close();
+    // a hung renderer can leave close() waiting forever (a campaign's driver sat 25 min on one, 2026-11-27): 5 s, then go on without it
+    await Promise.race([page.close().catch(() => undefined), new Promise((r) => setTimeout(r, 5000))]);
   }
 }
 
-async function picture(page: Page, url: string, out: string, opts: ShotOpts): Promise<{ links: string[]; stale: boolean }> {
+async function picture(page: Page, url: string, out: string, opts: ShotOpts): Promise<{ links: string[]; stale: boolean; loading?: boolean }> {
   if (opts.settle === 'spinners') {
     await page.goto(url, { waitUntil: 'load', timeout: 30_000 }).catch((e: Error) => {
       if (!/timeout/i.test(e.message)) throw e;
@@ -131,6 +135,7 @@ async function picture(page: Page, url: string, out: string, opts: ShotOpts): Pr
     }, FULL_MAX).catch(() => {});
   }
   if (opts.stale && (await page.getByText(opts.stale).count().catch(() => 0)) > 0) return { links: [], stale: true };
+  if (opts.busy && (await stillLoading(page))) return { links: [], stale: false, loading: true };
   const origin = new URL(url).origin;
   const links = opts.links
     ? [...new Set(((await page.$$eval('a[href]', (as) => as.map((a) => (a as HTMLAnchorElement).href)).catch(() => [])) as string[]).flatMap((h) => {
@@ -157,6 +162,14 @@ async function picture(page: Page, url: string, out: string, opts: ShotOpts): Pr
   }
   renameSync(tmp, out);
   return { links, stale: false };
+}
+
+/** The page shows a spinner and next to nothing else (fewer than 40 characters of text): it is still loading, not drawn. */
+async function stillLoading(p: Page): Promise<boolean> {
+  return p.evaluate(() => {
+    const spinning = [...document.querySelectorAll('.animate-spin, [role="progressbar"], [aria-busy="true"]')].some((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    return spinning && (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().length < 40;
+  }).catch(() => false);
 }
 
 /** Until no spinner has shown for about 750 ms (at most `maxMs`: 12 s unless the caller says). */

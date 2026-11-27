@@ -149,9 +149,21 @@ function accessOf(b: Brief, r: BriefRecord): Record<string, string> {
 }
 
 /** The fields a row is shown by: its own name, else the first text field. */
+/** Records whose number is how people name them: an invoice is "INV-00012", a collection slot is never "SLT-00009". */
+const NAMED_BY_NUMBER = /invoice|order|payment|receipt|report|quote|estimate|ticket|claim|refund|purchase|payout|statement|contract|bill|requisition/i;
+/** A record's own moment: when a slot, session or visit happens (not a stamp a move writes, as paidAt is). */
+const OWN_TIME = /^(starts?(?:At|On)?|begins?(?:At|On)?|date|day|when|time|scheduled(?:For|At|On)?|visit(?:Date|On|At)?|held(?:At|On)|slot(?:At|Time)?|session(?:At|Date)?)$/i;
+
 function labelOf(r: BriefRecord, fields: Record<string, RawField>): string[] | undefined {
   for (const pair of [['firstName', 'lastName']]) if (pair.every((k) => k in fields)) return pair;
-  for (const k of ['name', 'fullName', 'displayName', 'title', 'code', 'reference', 'number']) if (k in fields) return [k];
+  for (const k of ['name', 'fullName', 'displayName', 'title']) if (k in fields) return [k];
+  // a numbered record that is a moment, not a document, reads as its time: lists, pickers and references show
+  // "Fri 4 Dec, 12:30" where they showed "SLT-00009" (2026-11-27, a food truck's customers)
+  if (r.ref && !NAMED_BY_NUMBER.test(r.key)) {
+    const when = r.fields.find((f) => (f.type === 'datetime' || f.type === 'date') && !f.system && (f.required || f.unique) && OWN_TIME.test(f.key) && f.key in fields);
+    if (when) return [when.key];
+  }
+  for (const k of ['code', 'reference', 'number']) if (k in fields) return [k];
   if (typeof r.ref === 'string' && r.ref in fields) return [r.ref];
   if (r.ref && typeof r.ref === 'object') return ['reference'];
   return undefined;

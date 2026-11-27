@@ -1,0 +1,21 @@
+{"kind": "stateMachine", "name": "handInFlow", "label": "Hand-in lifecycle", "subject": "HandIn", "initial": "HANDED_IN", "states": ["HANDED_IN", "MARKED", "REDO"], "final": ["MARKED"], "transitions": [
+  {
+    "action": "mark",
+    "label": "Mark and give sticker",
+    "from": ["HANDED_IN"],
+    "to": "MARKED",
+    "roles": "TEACHER",
+    "input": {"sticker": {"type": "ref", "entity": "Sticker", "required": true, "label": "Sticker"}, "comment": {"type": "text", "required": true, "label": "Comment"}},
+    "effects": [
+      {"set": {"markedAt": "$now"}},
+      {"set": {"comment": "$input.comment", "sticker": "$input.sticker"}},
+      {"create": "StickerAward", "data": {"pupil": "$row.pupil", "handIn": "$row.id", "sticker": "$input.sticker"}},
+      {"notify": {"to": {"roles": ["PUPIL"]}, "title": "Your homework is marked! New sticker!", "kind": "handIns"}}
+    ]
+  },
+  {"action": "askRedo", "label": "Ask to try again", "from": ["HANDED_IN"], "to": "REDO", "roles": "TEACHER", "pre": {"requireNote": true}, "effects": [
+    {"set": {"redoAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["PUPIL"]}, "title": "Please have another go", "kind": "handIns"}}
+  ]},
+  {"action": "resubmit", "label": "Hand in again", "from": ["REDO"], "to": "HANDED_IN", "roles": "PUPIL", "effects": [{"set": {"handedInAt": "$now"}}]}
+]}

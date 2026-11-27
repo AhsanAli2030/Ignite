@@ -1,0 +1,1842 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "entry",
+      "path": "/",
+      "title": "Green Shaheens",
+      "kind": "home",
+      "about": "Public page with the crescent-and-star emblem, the upcoming fixtures and a link for players to join the squad",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "emblem-hero",
+            "title": "Green Shaheens",
+            "intent": "Welcome visitors with the crescent-and-star emblem and a call for players to join the squad.",
+            "links": [
+              "join",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "upcoming-fixtures",
+            "title": "Upcoming fixtures",
+            "intent": "Show the next scheduled matches so visitors see when the team plays next.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "title",
+                "opponent",
+                "format",
+                "venue",
+                "startsAt"
+              ],
+              "filter": "upcoming fixtures not cancelled, soonest first, next few only"
+            }
+          },
+          {
+            "id": "join-the-squad",
+            "title": "Join the squad",
+            "intent": "Invite players to register; management approves the profile afterwards.",
+            "links": [
+              "join"
+            ],
+            "uses": [
+              "ctaBand"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for management, coaches and players",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Green Shaheens",
+            "intent": "Management, coaches and players enter their email and password to reach their own area.",
+            "links": [
+              "join"
+            ]
+          },
+          {
+            "id": "new-player",
+            "title": "New to the squad?",
+            "intent": "Players without an account are pointed to register; management approves the profile afterwards.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the squad",
+      "kind": "auth",
+      "about": "Players register themselves; management approves the profile afterwards",
+      "map": {
+        "sections": [
+          {
+            "id": "player-details",
+            "title": "Your playing details",
+            "intent": "A player registers by filling in their name, email, role and playing style.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth",
+                "role",
+                "battingStyle",
+                "bowlingStyle",
+                "shirtNumber",
+                "homeCity"
+              ],
+              "filter": "the new player's own profile being created"
+            }
+          },
+          {
+            "id": "approval-note",
+            "title": "What happens next",
+            "intent": "Explains that the profile starts as pending and team management approves it before the player appears in the squad."
+          },
+          {
+            "id": "have-account",
+            "title": "Already registered?",
+            "intent": "Returning players go to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "desk",
+      "path": "/desk/overview",
+      "title": "Squad overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Players awaiting approval with approve/reject, the next fixtures, and open injuries; links to the squad form page",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "awaiting-approval",
+            "title": "Players awaiting approval",
+            "intent": "Review newly registered players and approve or reject them; rejecting needs a note.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "reference",
+                "role",
+                "homeCity",
+                "email"
+              ],
+              "filter": "players in the pending state, oldest first"
+            },
+            "actions": [
+              "playerProfileFlow.approve",
+              "playerProfileFlow.reject"
+            ],
+            "links": [
+              "player-detail",
+              "players"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "next-fixtures",
+            "title": "Next fixtures",
+            "intent": "See the coming matches and whether each squad has been named.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "title",
+                "opponent",
+                "format",
+                "venue",
+                "startsAt",
+                "squadNamedAt"
+              ],
+              "filter": "scheduled or squad-named fixtures, soonest first"
+            },
+            "links": [
+              "fixture-detail",
+              "fixtures"
+            ]
+          },
+          {
+            "id": "open-injuries",
+            "title": "Open injuries",
+            "intent": "Keep track of injuries not yet cleared and open one to act on it.",
+            "shows": {
+              "entity": "Injury",
+              "fields": [
+                "player.fullName",
+                "bodyPart",
+                "severity",
+                "reportedOn",
+                "expectedReturn"
+              ],
+              "filter": "injuries reported or under treatment, most severe first"
+            },
+            "links": [
+              "injury-detail",
+              "injury-board"
+            ]
+          },
+          {
+            "id": "squad-form-link",
+            "title": "Squad form",
+            "intent": "Lead to runs, wickets and results by format.",
+            "links": [
+              "squad-form"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "squad-form",
+      "surface": "desk",
+      "path": "/desk/squad-form",
+      "title": "Squad form",
+      "roles": "ADMIN|COACH",
+      "kind": "dashboard",
+      "about": "Runs, wickets and matches per player, and results by format, as figures and charts",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "squad-key-numbers",
+            "title": "Squad at a glance",
+            "intent": "Lead with the squad's headline numbers so management and coaches see form in one look.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "runs",
+                "wickets",
+                "fixture.title"
+              ],
+              "filter": "all recorded match figures: total runs, total wickets and matches played"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "results-by-format",
+            "title": "Results by format",
+            "intent": "Show how the side has done in Tests, ODIs and T20Is, and pick out wins, losses and draws.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "format",
+                "outcome"
+              ],
+              "filter": "completed fixtures, grouped by format and outcome"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "runs-and-wickets-by-player",
+            "title": "Runs and wickets by player",
+            "intent": "Compare players' runs and wickets over time to see who is in form.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "player.fullName",
+                "runs",
+                "wickets"
+              ],
+              "filter": "totals per player, highest first"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "player-form-table",
+            "title": "Player form",
+            "intent": "A table of each player's matches, runs, wickets and bowling figures. Open a player from it.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "player.fullName",
+                "player.role",
+                "fixture.title",
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "oversBowled",
+                "runsConceded"
+              ],
+              "filter": "per-player figures, most runs first"
+            },
+            "links": [
+              "player-detail",
+              "figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "injury-board",
+      "surface": "desk",
+      "path": "/desk/injuries",
+      "title": "Injuries",
+      "roles": "ADMIN|COACH",
+      "kind": "list",
+      "entity": "Injury",
+      "about": "The board element: injury cards in columns Reported, Under treatment, Cleared to play; start treatment or clear from a card; open one; report a new one",
+      "lead": "Every injury from report to clearance",
+      "empty": "No injuries reported. Report one when a player is hurt.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "injury-board",
+            "title": "Injuries by stage",
+            "intent": "Move injuries across Reported, Under treatment and Cleared to play. Start treatment or clear from a card, or open one.",
+            "shows": {
+              "entity": "Injury",
+              "fields": [
+                "player.fullName",
+                "bodyPart",
+                "severity",
+                "reportedOn",
+                "expectedReturn"
+              ],
+              "filter": "all injuries, in columns by state: Reported, Under treatment, Cleared"
+            },
+            "actions": [
+              "injuryFlow.startTreatment",
+              "injuryFlow.clear"
+            ],
+            "links": [
+              "injury-detail",
+              "injury-new"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "report-injury",
+            "title": "Report an injury",
+            "intent": "Start a new injury report for a player.",
+            "links": [
+              "injury-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "injury-detail",
+      "surface": "desk",
+      "path": "/desk/injuries/[id]",
+      "title": "Injury",
+      "roles": "ADMIN|COACH",
+      "kind": "record",
+      "entity": "Injury",
+      "about": "One injury with severity, details, expected return and the moves start treatment and clear to play",
+      "lead": "Where this injury stands and when the player is due back"
+    },
+    {
+      "id": "injury-new",
+      "surface": "desk",
+      "path": "/desk/injuries/new",
+      "title": "Report an injury",
+      "roles": "ADMIN|COACH",
+      "kind": "form",
+      "entity": "Injury",
+      "about": "Report a player's injury: body part, severity, details, expected return",
+      "lead": "Record who is hurt and how badly"
+    },
+    {
+      "id": "players",
+      "surface": "desk",
+      "path": "/desk/players",
+      "title": "Players",
+      "roles": "ADMIN|COACH",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "All squad players with approval state; search by name, filter by role and state; open one",
+      "lead": "Everyone in or applying to the squad",
+      "empty": "No players yet. Players appear when they sign up, or add one."
+    },
+    {
+      "id": "player-detail",
+      "surface": "desk",
+      "path": "/desk/players/[id]",
+      "title": "Player",
+      "roles": "ADMIN|COACH",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "A player's profile with totals, match figures, fitness checks and injuries; approve, reject or retire; links to log a fitness check",
+      "lead": "Profile, figures and fitness in one place"
+    },
+    {
+      "id": "player-new",
+      "surface": "desk",
+      "path": "/desk/players/new",
+      "title": "Add a player",
+      "roles": "ADMIN|COACH",
+      "kind": "form",
+      "entity": "PlayerProfile",
+      "about": "Create or edit a player profile",
+      "lead": "Add a player's details to the squad"
+    },
+    {
+      "id": "coaches",
+      "surface": "desk",
+      "path": "/desk/coaches",
+      "title": "Coaches",
+      "roles": "ADMIN|COACH",
+      "kind": "list",
+      "entity": "CoachProfile",
+      "about": "Coaching and support staff by specialty; search and open one",
+      "lead": "The coaching and support team",
+      "empty": "No coaching staff recorded yet. Add the first one."
+    },
+    {
+      "id": "coach-detail",
+      "surface": "desk",
+      "path": "/desk/coaches/[id]",
+      "title": "Coach",
+      "roles": "ADMIN|COACH",
+      "kind": "record",
+      "entity": "CoachProfile",
+      "about": "A coach's contact details, specialty, join date and bio",
+      "lead": "Who they are and what they coach"
+    },
+    {
+      "id": "coach-new",
+      "surface": "desk",
+      "path": "/desk/coaches/new",
+      "title": "Add a coach",
+      "roles": "ADMIN|COACH",
+      "kind": "form",
+      "entity": "CoachProfile",
+      "about": "Create or edit a coach or support staff profile",
+      "lead": "Add a member of the coaching staff"
+    },
+    {
+      "id": "fixtures",
+      "surface": "desk",
+      "path": "/desk/fixtures",
+      "title": "Fixtures and results",
+      "roles": "ADMIN|COACH",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "The schedule element: a calendar of fixtures and tours by start date, with a list toggle; open a match or schedule a new one",
+      "lead": "Upcoming matches, tours and results",
+      "empty": "No fixtures scheduled. Schedule the next match.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "fixture-calendar",
+            "title": "Fixtures and tours",
+            "intent": "See the month of matches and tours by start date, and open a match or schedule a new one.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "title",
+                "opponent",
+                "format",
+                "tour",
+                "venue",
+                "startsAt",
+                "outcome"
+              ],
+              "filter": "all fixtures by start date, cancelled ones marked"
+            },
+            "links": [
+              "fixture-detail",
+              "fixture-new"
+            ],
+            "uses": [
+              "calendar"
+            ]
+          },
+          {
+            "id": "fixture-list",
+            "title": "Fixture list",
+            "intent": "Switch to a list to scan the schedule with scores and state, and open a match.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "reference",
+                "title",
+                "opponent",
+                "format",
+                "venue",
+                "startsAt",
+                "ourScore",
+                "theirScore",
+                "outcome"
+              ],
+              "filter": "all fixtures, soonest first, filterable by format"
+            },
+            "links": [
+              "fixture-detail",
+              "fixture-new"
+            ],
+            "uses": [
+              "tabs",
+              "filters"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixture-detail",
+      "surface": "desk",
+      "path": "/desk/fixtures/[id]",
+      "title": "Match",
+      "roles": "ADMIN|COACH",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "Selected squad, result and player figures for a match; name squad, record result or cancel",
+      "lead": "Squad, score and figures for this match"
+    },
+    {
+      "id": "fixture-new",
+      "surface": "desk",
+      "path": "/desk/fixtures/new",
+      "title": "Schedule a fixture",
+      "roles": "ADMIN|COACH",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Schedule or edit a match or tour fixture and select the squad",
+      "lead": "Set the opponent, venue, date and squad"
+    },
+    {
+      "id": "figures",
+      "surface": "desk",
+      "path": "/desk/figures",
+      "title": "Player figures",
+      "roles": "ADMIN|COACH",
+      "kind": "list",
+      "entity": "PlayerMatchStat",
+      "about": "Batting and bowling figures by match and player; filter by match",
+      "lead": "Runs and wickets, match by match",
+      "empty": "No figures yet. Add them after a match."
+    },
+    {
+      "id": "figure-new",
+      "surface": "desk",
+      "path": "/desk/figures/new",
+      "title": "Add match figures",
+      "roles": "ADMIN|COACH",
+      "kind": "form",
+      "entity": "PlayerMatchStat",
+      "about": "Enter one player's batting and bowling figures for a match",
+      "lead": "One player, one match"
+    },
+    {
+      "id": "fitness",
+      "surface": "desk",
+      "path": "/desk/fitness",
+      "title": "Fitness checks",
+      "roles": "ADMIN|COACH",
+      "kind": "list",
+      "entity": "FitnessCheck",
+      "about": "Fitness test results by player and date; filter by result; open one",
+      "lead": "Who is fit, who needs work",
+      "empty": "No fitness checks logged yet."
+    },
+    {
+      "id": "fitness-detail",
+      "surface": "desk",
+      "path": "/desk/fitness/[id]",
+      "title": "Fitness check",
+      "roles": "ADMIN|COACH",
+      "kind": "record",
+      "entity": "FitnessCheck",
+      "about": "One check: yo-yo score, weight, result and notes",
+      "lead": "The result of one fitness test"
+    },
+    {
+      "id": "fitness-new",
+      "surface": "desk",
+      "path": "/desk/fitness/new",
+      "title": "Log a fitness check",
+      "roles": "ADMIN|COACH",
+      "kind": "form",
+      "entity": "FitnessCheck",
+      "about": "Log a player's fitness test",
+      "lead": "Record a player's test result"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Accounts and invitations for coaches and management (userAdmin)",
+      "lead": "Who can sign in, and who has been invited",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Search the accounts of management and coaches, and invite new people or manage existing ones.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|COACH",
+      "kind": "inbox",
+      "about": "The person's notifications (notificationCenter)"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "ADMIN|COACH",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, and manage two-step sign-in.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out of other devices.",
+            "uses": [
+              "sessions"
+            ]
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your account after confirming in a dialog.",
+            "uses": [
+              "dialog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "me",
+      "path": "/me",
+      "title": "My profile",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "The player's own profile with totals, recent figures, fitness checks and injuries; edit details",
+      "lead": "Your details, figures and fitness",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-summary",
+            "title": "My profile",
+            "intent": "The player sees their own details and squad status at a glance, and can open the edit form.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "photo",
+                "fullName",
+                "reference",
+                "role",
+                "shirtNumber",
+                "battingStyle",
+                "bowlingStyle",
+                "homeCity",
+                "dateOfBirth",
+                "email",
+                "phone",
+                "totalRuns",
+                "totalWickets"
+              ],
+              "filter": "the signed-in player's own profile"
+            },
+            "links": [
+              "my-profile-edit"
+            ],
+            "uses": [
+              "keyValue",
+              "figures"
+            ]
+          },
+          {
+            "id": "recent-figures",
+            "title": "Recent match figures",
+            "intent": "The player reads their latest batting and bowling figures and can go to the full list.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "fixture.title",
+                "fixture.startsAt",
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "oversBowled",
+                "runsConceded"
+              ],
+              "filter": "this player's own figures, latest matches first"
+            },
+            "links": [
+              "my-figures"
+            ]
+          },
+          {
+            "id": "my-fitness-checks",
+            "title": "Fitness checks",
+            "intent": "The player reviews their recent fitness test results.",
+            "shows": {
+              "entity": "FitnessCheck",
+              "fields": [
+                "checkedOn",
+                "yoyoScore",
+                "weightKg",
+                "result",
+                "notes"
+              ],
+              "filter": "this player's own checks, newest first"
+            },
+            "links": [
+              "my-fitness"
+            ]
+          },
+          {
+            "id": "my-injuries",
+            "title": "Injuries",
+            "intent": "The player sees their injuries and whether they are cleared to play, and can report a new one.",
+            "shows": {
+              "entity": "Injury",
+              "fields": [
+                "bodyPart",
+                "severity",
+                "reportedOn",
+                "expectedReturn",
+                "underTreatmentAt",
+                "clearedAt"
+              ],
+              "filter": "this player's own injuries, newest first"
+            },
+            "links": [
+              "my-injuries",
+              "my-injury-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile-edit",
+      "surface": "me",
+      "path": "/me/edit",
+      "title": "Edit my profile",
+      "roles": "PLAYER",
+      "kind": "form",
+      "entity": "PlayerProfile",
+      "about": "Update own contact details, photo and playing details",
+      "lead": "Keep your details up to date",
+      "map": {
+        "sections": [
+          {
+            "id": "photo",
+            "title": "Your photo",
+            "intent": "Change your profile photo.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "photo"
+              ],
+              "filter": "the signed-in player's own profile"
+            },
+            "uses": [
+              "fileInput"
+            ]
+          },
+          {
+            "id": "contact-details",
+            "title": "Contact details",
+            "intent": "Update your name, email, phone and home city.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "homeCity",
+                "dateOfBirth"
+              ],
+              "filter": "the signed-in player's own profile"
+            }
+          },
+          {
+            "id": "playing-details",
+            "title": "Playing details",
+            "intent": "Update your role, batting style, bowling style and shirt number, then save.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "role",
+                "battingStyle",
+                "bowlingStyle",
+                "shirtNumber"
+              ],
+              "filter": "the signed-in player's own profile"
+            },
+            "links": [
+              "my-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-fixtures",
+      "surface": "me",
+      "path": "/me/fixtures",
+      "title": "Fixtures and results",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "The schedule element: calendar of fixtures and tours, with results",
+      "lead": "Where we play next and how we did",
+      "empty": "No fixtures yet.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "fixture-calendar",
+            "title": "Fixtures and tours",
+            "intent": "The player browses matches and tours by start date on a calendar, with results shown on completed ones, and opens a match.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "title",
+                "opponent",
+                "format",
+                "tour",
+                "venue",
+                "startsAt",
+                "outcome",
+                "ourScore",
+                "theirScore"
+              ],
+              "filter": "all fixtures by start date, cancelled ones marked"
+            },
+            "links": [
+              "my-fixture"
+            ],
+            "uses": [
+              "calendar"
+            ]
+          },
+          {
+            "id": "fixture-list",
+            "title": "Fixture list",
+            "intent": "The list view of the same fixtures, with the next match first, for opening one; shows a message when there are none.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "title",
+                "opponent",
+                "format",
+                "venue",
+                "startsAt",
+                "outcome",
+                "ourScore",
+                "theirScore"
+              ],
+              "filter": "upcoming fixtures first, then past results"
+            },
+            "links": [
+              "my-fixture"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-fixture",
+      "surface": "me",
+      "path": "/me/fixtures/[id]",
+      "title": "Match",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "Selected squad, score and figures for one match",
+      "lead": "Squad and result for this match",
+      "map": {
+        "sections": [
+          {
+            "id": "match-summary",
+            "title": "The match",
+            "intent": "See which match this is: opponent, format, venue, start time, status and the result once played.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "title",
+                "opponent",
+                "format",
+                "tour",
+                "venue",
+                "startsAt",
+                "outcome",
+                "ourScore",
+                "theirScore"
+              ],
+              "filter": "the fixture being opened"
+            },
+            "links": [
+              "my-fixtures"
+            ]
+          },
+          {
+            "id": "selected-squad",
+            "title": "Selected squad",
+            "intent": "See who was picked for this match, and whether the squad has been named yet.",
+            "shows": {
+              "entity": "Fixture",
+              "fields": [
+                "squad.fullName",
+                "squad.role",
+                "squad.shirtNumber",
+                "squadNamedAt"
+              ],
+              "filter": "the squad selected for this fixture"
+            },
+            "uses": [
+              "avatars"
+            ]
+          },
+          {
+            "id": "my-match-figures",
+            "title": "My figures in this match",
+            "intent": "Read my own runs, balls faced, wickets, overs and runs conceded for this match; empty until figures are entered.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "oversBowled",
+                "runsConceded"
+              ],
+              "filter": "this fixture, only the signed-in player's own row"
+            },
+            "links": [
+              "my-figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-figures",
+      "surface": "me",
+      "path": "/me/figures",
+      "title": "My figures",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "PlayerMatchStat",
+      "about": "Own batting and bowling figures by match",
+      "lead": "Your runs and wickets",
+      "empty": "No figures recorded for you yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-totals",
+            "title": "My career so far",
+            "intent": "Lead with the player's own totals across all matches.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "runs",
+                "wickets",
+                "ballsFaced",
+                "oversBowled",
+                "runsConceded"
+              ],
+              "filter": "the signed-in player's own figures, summed"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "runs-by-match",
+            "title": "Form over matches",
+            "intent": "See how runs and wickets have moved from match to match.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "fixture.startsAt",
+                "runs",
+                "wickets"
+              ],
+              "filter": "own figures, by match date"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "figures-by-match",
+            "title": "Figures by match",
+            "intent": "Read batting and bowling figures for each match and open the match; an empty state says no figures have been recorded yet.",
+            "shows": {
+              "entity": "PlayerMatchStat",
+              "fields": [
+                "fixture.title",
+                "fixture.opponent",
+                "fixture.format",
+                "fixture.startsAt",
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "oversBowled",
+                "runsConceded"
+              ],
+              "filter": "own figures only, newest match first"
+            },
+            "links": [
+              "my-fixture"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-fitness",
+      "surface": "me",
+      "path": "/me/fitness",
+      "title": "My fitness",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "FitnessCheck",
+      "about": "Own fitness check results over time",
+      "lead": "Your fitness test results",
+      "empty": "No fitness checks yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "latest-form",
+            "title": "Where my fitness stands",
+            "intent": "Shows the player's latest yo-yo score and result so they see their current standing at a glance.",
+            "shows": {
+              "entity": "FitnessCheck",
+              "fields": [
+                "checkedOn",
+                "yoyoScore",
+                "weightKg",
+                "result"
+              ],
+              "filter": "my most recent check"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "yoyo-trend",
+            "title": "Yo-yo score over time",
+            "intent": "Shows how the player's yo-yo score has moved across their checks.",
+            "shows": {
+              "entity": "FitnessCheck",
+              "fields": [
+                "checkedOn",
+                "yoyoScore",
+                "weightKg"
+              ],
+              "filter": "my checks, oldest to newest"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "my-checks",
+            "title": "My fitness checks",
+            "intent": "Lists every fitness check of the player, newest first; they filter by result and read the coach's notes.",
+            "shows": {
+              "entity": "FitnessCheck",
+              "fields": [
+                "checkedOn",
+                "yoyoScore",
+                "weightKg",
+                "result",
+                "notes"
+              ],
+              "filter": "only my checks, newest first, filterable by result"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-injuries",
+      "surface": "me",
+      "path": "/me/injuries",
+      "title": "My injuries",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Injury",
+      "about": "Own injuries and whether cleared to play; report a new one",
+      "lead": "What is hurting and when you are cleared",
+      "empty": "No injuries. Report one if you are hurt.",
+      "map": {
+        "sections": [
+          {
+            "id": "clearance",
+            "title": "Am I cleared to play?",
+            "intent": "Tells the player at a glance whether any injury is still open or all are cleared.",
+            "shows": {
+              "entity": "Injury",
+              "fields": [
+                "bodyPart",
+                "severity",
+                "expectedReturn"
+              ],
+              "filter": "my injuries not yet cleared, soonest expected return first"
+            },
+            "links": [
+              "my-injury-new"
+            ]
+          },
+          {
+            "id": "my-injuries-list",
+            "title": "My injuries",
+            "intent": "Lists all of the player's injuries with their state; they open details or report a new one.",
+            "shows": {
+              "entity": "Injury",
+              "fields": [
+                "reportedOn",
+                "bodyPart",
+                "severity",
+                "details",
+                "expectedReturn",
+                "underTreatmentAt",
+                "clearedAt"
+              ],
+              "filter": "only my injuries, newest reported first, filterable by open or cleared"
+            },
+            "actions": [],
+            "links": [
+              "my-injury-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-injury-new",
+      "surface": "me",
+      "path": "/me/injuries/new",
+      "title": "Report an injury",
+      "roles": "PLAYER",
+      "kind": "form",
+      "entity": "Injury",
+      "about": "Report your own injury",
+      "lead": "Tell the coaches what happened",
+      "map": {
+        "sections": [
+          {
+            "id": "injury-details",
+            "title": "What happened",
+            "intent": "The player describes their own injury: which body part, how serious it is and what happened.",
+            "shows": {
+              "entity": "Injury",
+              "fields": [
+                "bodyPart",
+                "severity",
+                "reportedOn",
+                "details"
+              ],
+              "filter": "a new injury for the signed-in player; the player is set automatically"
+            }
+          },
+          {
+            "id": "expected-return",
+            "title": "When you expect to be back",
+            "intent": "The player adds an expected return date if they have one, then submits the report or cancels.",
+            "shows": {
+              "entity": "Injury",
+              "fields": [
+                "expectedReturn"
+              ],
+              "filter": "a new injury for the signed-in player"
+            },
+            "links": [
+              "my-injuries"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "me-notifications",
+      "surface": "me",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "PLAYER",
+      "kind": "inbox",
+      "about": "Squad named, cancellations and clearances (notificationCenter)"
+    },
+    {
+      "id": "me-settings",
+      "surface": "me",
+      "path": "/me/settings",
+      "title": "Your settings",
+      "roles": "PLAYER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, closing the account (accountSettings) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-details",
+            "title": "Your account",
+            "intent": "Player updates their name, email and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Player reviews devices signed in to their account and signs out the ones they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "ADMIN|COACH",
+      "basePath": "/desk",
+      "home": "injury-board",
+      "menu": "desk"
+    },
+    "me": {
+      "layout": "account",
+      "access": "PLAYER",
+      "basePath": "/me",
+      "home": "my-profile",
+      "menu": "me"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Shield"
+        },
+        {
+          "label": "Join the squad",
+          "page": "join",
+          "icon": "Flag"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell"
+          },
+          {
+            "label": "Account settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "COACH": [
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell"
+          },
+          {
+            "label": "Account settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "PLAYER": [
+          {
+            "label": "Your details",
+            "page": "my-profile-edit",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "me-notifications",
+            "icon": "Bell"
+          },
+          {
+            "label": "Account settings",
+            "page": "me-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Green Shaheens",
+    "about": "The team hub of the Pakistan cricket side."
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "Squad overview",
+            "page": "admin-dashboard",
+            "icon": "LayoutGrid",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Injuries",
+            "page": "injury-board",
+            "icon": "HeartPulse",
+            "badge": {
+              "entity": "Injury",
+              "states": [
+                "REPORTED"
+              ]
+            }
+          },
+          {
+            "label": "Players",
+            "page": "players",
+            "icon": "Users",
+            "badge": {
+              "entity": "PlayerProfile",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Fixtures",
+            "page": "fixtures",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Fitness",
+            "page": "fitness",
+            "icon": "Activity",
+            "roles": "COACH"
+          },
+          {
+            "label": "Figures",
+            "page": "figures",
+            "icon": "BarChart3",
+            "roles": "COACH"
+          },
+          {
+            "label": "Coaches",
+            "page": "coaches",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "ADMIN"
+          }
+        ]
+      }
+    ],
+    "me": [
+      {
+        "label": "My game",
+        "items": [
+          {
+            "label": "My profile",
+            "page": "my-profile",
+            "icon": "Shirt"
+          },
+          {
+            "label": "Fixtures",
+            "page": "my-fixtures",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My figures",
+            "page": "my-figures",
+            "icon": "BarChart3"
+          },
+          {
+            "label": "My fitness",
+            "page": "my-fitness",
+            "icon": "Activity"
+          },
+          {
+            "label": "My injuries",
+            "page": "my-injuries",
+            "icon": "HeartPulse"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PlayerProfile": {
+        "name": "Player",
+        "plural": "Players",
+        "icon": "Shirt"
+      },
+      "CoachProfile": {
+        "name": "Coach",
+        "plural": "Coaches",
+        "icon": "ClipboardList"
+      },
+      "Fixture": {
+        "name": "Fixture",
+        "plural": "Fixtures",
+        "icon": "CalendarDays"
+      },
+      "PlayerMatchStat": {
+        "name": "Match figures",
+        "plural": "Player figures",
+        "icon": "BarChart3"
+      },
+      "Injury": {
+        "name": "Injury",
+        "plural": "Injuries",
+        "icon": "HeartPulse"
+      },
+      "FitnessCheck": {
+        "name": "Fitness check",
+        "plural": "Fitness checks",
+        "icon": "Activity"
+      }
+    },
+    "states": {
+      "playerProfileFlow": {
+        "PENDING": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "ACTIVE": {
+          "text": "In squad",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "XCircle"
+        },
+        "RETIRED": {
+          "text": "Retired",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      },
+      "fixtureFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "Calendar"
+        },
+        "SQUAD_NAMED": {
+          "text": "Squad named",
+          "tone": "primary",
+          "icon": "Users"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "Trophy"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "injuryFlow": {
+        "REPORTED": {
+          "text": "Reported",
+          "tone": "warning",
+          "icon": "AlertCircle"
+        },
+        "UNDER_TREATMENT": {
+          "text": "Under treatment",
+          "tone": "info",
+          "icon": "Stethoscope"
+        },
+        "CLEARED": {
+          "text": "Cleared to play",
+          "tone": "success",
+          "icon": "CheckCircle"
+        }
+      }
+    },
+    "enums": {
+      "Fixture.format": {
+        "T20_I": {
+          "text": "T20I"
+        }
+      },
+      "PlayerProfile.role": {
+        "ALL_ROUNDER": {
+          "text": "All-rounder"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ADMIN": "admin-dashboard",
+      "COACH": "injury-board",
+      "PLAYER": "my-profile"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "PlayerProfile": {
+      "api": {
+        "list": "ADMIN|COACH|PLAYER",
+        "detail": "ADMIN|COACH|PLAYER",
+        "create": "ADMIN|COACH",
+        "update": "ADMIN|COACH|PLAYER",
+        "delete": "ADMIN|COACH"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "role",
+          "shirtNumber",
+          "homeCity",
+          "state"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "photo",
+          "dateOfBirth",
+          "role",
+          "battingStyle",
+          "bowlingStyle",
+          "shirtNumber",
+          "homeCity",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "homeCity"
+        ],
+        "filters": {
+          "roleFilter": {
+            "field": "role",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "stats": [
+            "fixture",
+            "runs",
+            "wickets"
+          ],
+          "injuries": [
+            "bodyPart",
+            "severity",
+            "state"
+          ],
+          "fitnessChecks": [
+            "checkedOn",
+            "yoyoScore",
+            "result"
+          ]
+        }
+      }
+    },
+    "CoachProfile": {
+      "api": {
+        "list": "ADMIN|COACH",
+        "detail": "ADMIN|COACH",
+        "create": "ADMIN|COACH",
+        "update": "ADMIN|COACH",
+        "delete": "ADMIN|COACH"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "specialty",
+          "email",
+          "joinedOn"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "photo",
+          "specialty",
+          "joinedOn",
+          "bio"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ],
+        "filters": {
+          "specialtyFilter": {
+            "field": "specialty",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Fixture": {
+      "api": {
+        "list": "ADMIN|COACH|PLAYER",
+        "detail": "ADMIN|COACH|PLAYER",
+        "create": "ADMIN|COACH",
+        "update": "ADMIN|COACH",
+        "delete": "ADMIN|COACH"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "opponent",
+          "format",
+          "venue",
+          "startsAt",
+          "state"
+        ],
+        "form": [
+          "title",
+          "opponent",
+          "format",
+          "tour",
+          "venue",
+          "startsAt",
+          "ourScore",
+          "theirScore",
+          "outcome",
+          "squad"
+        ],
+        "search": [
+          "title",
+          "opponent",
+          "tour",
+          "venue"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "title",
+          "opponent",
+          "format",
+          "tour",
+          "venue",
+          "startsAt"
+        ],
+        "filters": {
+          "formatFilter": {
+            "field": "format",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED",
+          "SQUAD_NAMED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "stats": [
+            "player",
+            "runs",
+            "wickets"
+          ]
+        }
+      }
+    },
+    "PlayerMatchStat": {
+      "api": {
+        "list": "ADMIN|COACH|PLAYER",
+        "detail": "ADMIN|COACH|PLAYER",
+        "create": "ADMIN|COACH",
+        "update": "ADMIN|COACH",
+        "delete": "ADMIN|COACH"
+      },
+      "ui": {
+        "list": [
+          "fixture",
+          "player",
+          "runs",
+          "ballsFaced",
+          "wickets",
+          "oversBowled",
+          "runsConceded"
+        ],
+        "form": [
+          "fixture",
+          "player",
+          "runs",
+          "ballsFaced",
+          "wickets",
+          "oversBowled",
+          "runsConceded"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "Injury": {
+      "api": {
+        "list": "ADMIN|COACH|PLAYER",
+        "detail": "ADMIN|COACH|PLAYER",
+        "create": "ADMIN|COACH|PLAYER",
+        "update": "ADMIN|COACH|PLAYER",
+        "delete": "ADMIN|COACH"
+      },
+      "ui": {
+        "list": [
+          "player",
+          "bodyPart",
+          "severity",
+          "reportedOn",
+          "expectedReturn",
+          "state"
+        ],
+        "form": [
+          "player",
+          "bodyPart",
+          "severity",
+          "reportedOn",
+          "details",
+          "expectedReturn"
+        ],
+        "search": [
+          "bodyPart",
+          "reference"
+        ],
+        "filters": {
+          "severityFilter": {
+            "field": "severity",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "FitnessCheck": {
+      "api": {
+        "list": "ADMIN|COACH|PLAYER",
+        "detail": "ADMIN|COACH|PLAYER",
+        "create": "ADMIN|COACH",
+        "update": "ADMIN|COACH",
+        "delete": "ADMIN|COACH"
+      },
+      "ui": {
+        "list": [
+          "player",
+          "checkedOn",
+          "yoyoScore",
+          "weightKg",
+          "result"
+        ],
+        "form": [
+          "player",
+          "checkedOn",
+          "yoyoScore",
+          "weightKg",
+          "result",
+          "notes"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "checkedOn",
+        "filters": {
+          "resultFilter": {
+            "field": "result",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "admin-dashboard",
+    "because": "because management starts each day with approvals, fixtures and injuries"
+  }
+}

@@ -23,6 +23,7 @@ import { STAGGER, useFirstRead, type Group, type Part } from './first-read';
 import { glass, type Glass } from './glass';
 import { markOf } from './marks';
 import './forming.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /* a page's picture is 112 by 84 and its name 13px (forming.css): the fit below counts in the same numbers */
 const PIC_W = 112, GAP = 10, FRAME = 2 * (16 + 1.5), MIN_INNER = 150, ROW_MAX = 280, NAME_PX = 13;   // (the sheet is as wide as its pages, or as a row of its chips up to ROW_MAX, where they wrap)
@@ -40,7 +41,7 @@ const NOTE = 'A rough first read of your words. The interview asks about the res
 export const FAILED = 'Couldn’t read that just now. You can start: the interview asks about everything.';
 const DRAWN = { page: FIRST_READ.drawn.pages, person: FIRST_READ.drawn.people, record: FIRST_READ.drawn.records } as const;
 const GROUP_WORDS: Record<Group, string> = { page: 'Pages', person: 'People', record: 'Records' };
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 
 type Item = Part & { out?: boolean };
 

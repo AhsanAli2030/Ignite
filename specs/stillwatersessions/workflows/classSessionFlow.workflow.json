@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "classSessionFlow", "label": "Class lifecycle", "subject": "ClassSession", "initial": "SCHEDULED", "states": ["SCHEDULED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "complete", "label": "Close class", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TEACHER|OWNER", "effects": [{"set": {"completedAt": "$now"}}]},
+  {"action": "cancelClass", "label": "Cancel class", "from": ["SCHEDULED"], "to": "CANCELLED", "roles": "OWNER", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}], "ui": {"confirm": "Cancel this class? Booked members will be told.", "danger": true}}
+]}

@@ -25,7 +25,7 @@ const words = (role: string) => role.toLowerCase().replace(/_+/g, ' ').replace(/
 export const nameOf = (l: DemoLogin) => l.label.split(' · ')[0] || l.email;
 export const roleOf = (l: DemoLogin) => l.label.split(' · ').slice(1).join(' · ') || (l.role ? words(l.role) : 'Demo person');
 /** Two letters for an avatar: the first and the last name's ("MT"), else the first two of the one name. */
-const initialsOf = (l: DemoLogin) => {
+export const initialsOf = (l: DemoLogin) => {
   const parts = nameOf(l).replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
   const two = parts.length > 1 ? `${parts[0][0]}${parts[parts.length - 1][0]}` : (parts[0] ?? '?').slice(0, 2);
   return two.toUpperCase();
@@ -65,7 +65,7 @@ export function DemoLogins({ live, className }: { live: LiveWindowState; classNa
 }
 
 /** A role's colours on a row or a face: its line, its chip's ground and words. */
-function toneStyle(book: RoleBook, l: DemoLogin, i?: number): CSSProperties {
+export function toneStyle(book: RoleBook, l: DemoLogin, i?: number): CSSProperties {
   const t = l.role ? toneOf(book, l.role) : null;
   const v = t ? roleVars(t) : null;
   return { ...(i !== undefined ? { '--i': i } : {}), ...(v ? { '--dl-role': v.line, '--dl-role-chip': v.chip, '--dl-role-ink': v.ink } : {}) } as CSSProperties;

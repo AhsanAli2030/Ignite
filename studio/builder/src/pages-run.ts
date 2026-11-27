@@ -54,8 +54,8 @@ import { formatSpec, liveDiff as liveFiles, writeLive, type LiveDiff } from './l
 import { classesOf, errorClass, placesOf } from './error-class.ts';
 import { domainOf } from './behaviours.ts';
 import { designTokens, pageTitle } from './live-pages.ts';
-import { pagesPack, usableElements } from './pack.ts';
-import { isTechnicalWork } from './site/industry.ts';
+import { elementReference, pagesPack, usableElements } from './pack.ts';
+import { appIndustryNotes, isTechnicalWork } from './site/industry.ts';
 import { recipeFor, type RecipeFlow } from './recipes.ts';
 import { LIBRARY_WAIT_MS, settleAppLook, prepareAppLook, type StoredLook } from './app-library.ts';
 import { partialJson } from './partial-json.ts';
@@ -2304,9 +2304,12 @@ function areaName(s: string): string {
 function writerTask(w: Writer): string {
   // each page with its site map (the Spec's mappers decided its sections): the writer implements it, top to bottom
   const mapOf = (p: ScreenPage) => (p.map?.sections.length
-    ? `\n   Its sections, in order (the site map — build exactly these):\n${p.map.sections.map((x, j) => `   ${j + 1}. ${x.title} — ${x.intent}${x.shows ? ` · shows ${x.shows.entity}: ${x.shows.fields.join(', ')}${x.shows.filter ? ` (${x.shows.filter})` : ''}` : ''}${x.actions?.length ? ` · actions: ${x.actions.join(', ')}` : ''}${x.links?.length ? ` · leads to: ${x.links.join(', ')}` : ''}`).join('\n')}`
+    ? `\n   Its sections, in order (the site map — build exactly these):\n${p.map.sections.map((x, j) => `   ${j + 1}. ${x.title} — ${x.intent}${x.shows ? ` · shows ${x.shows.entity}: ${x.shows.fields.join(', ')}${x.shows.filter ? ` (${x.shows.filter})` : ''}` : ''}${x.actions?.length ? ` · actions: ${x.actions.join(', ')}` : ''}${x.links?.length ? ` · leads to: ${x.links.join(', ')}` : ''}${x.uses?.length ? ` · built with: ${x.uses.join(', ')}` : ''}`).join('\n')}`
     : '');
   const lines = w.pages.map((p, i) => `${i + 1}. \`${p.id}\` — ${p.title} · ${p.path}${p.roles ? ` · roles ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}${p.components?.length ? ` · holds: ${p.components.join(', ')}` : ''}${mapOf(p)}`);
+  // an element a section is built with that the writers' reference left out (the data model changed after the map): its reference here
+  const unseen = [...new Set(w.pages.flatMap((p) => p.map?.sections.flatMap((x) => x.uses ?? []) ?? []))].filter((el) => !writerUsable(el));
+  const reference = unseen.length ? `\n\nThe reference of ${unseen.map((el) => `\`${el}\``).join(', ')}, which your sections are built with:\n${elementReference(ROOT, unseen)}` : '';
   // the person's components on these pages: each with the element that delivers it, and an example node
   const comps = componentsForPage([...new Set(w.pages.flatMap((p) => p.components ?? []))], planned);
   const area = plan.surfaces[w.surface];
@@ -2333,7 +2336,21 @@ function writerTask(w: Writer): string {
     .map((p) => `\n\`${p.id}\` is where ${Object.entries(plan.auth?.landing ?? {}).filter(([, id]) => id === p.id).map(([r]) => r).join(', ')} land once signed in: build it for their main job${workHome ? ` as the First screen line says — ${workHome}` : ''}. Never a row of KPI tiles by habit.`)
     .join('');
   if (!w.pages.length) return `You write no pages — only the header and footer of the "${w.surface}" area.${chromeWithMenu}\nSet them now, then call done.`;
-  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chromeWithMenu}${home}${landing}${comps}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
+  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chromeWithMenu}${home}${landing}${comps}${reference}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
+}
+
+/** The kit elements whose full reference the writers' pack holds (set with the pack): what the app can use, by the mappers' rule. */
+let writerUsable: (el: string) => boolean = () => true;
+
+/**
+ * The kit elements the writers get the full reference of: what this app's data model and plan can show (the rule its mappers
+ * were held to: the plan's areas and labels with the manifest's records), what the person asked for, and the blocks of the
+ * frames its signed-in areas are drawn in (a `dualSide`, a `tabBar`, breadcrumbs and a launcher home).
+ */
+function writerElements(m: Manifest): (el: string) => boolean {
+  const frames = Object.keys(plan.surfaces).map((id) => frameOf(id)?.id).filter((f): f is string => !!f);
+  const frameEls = frames.flatMap((f) => [...((FRAMES as Record<string, FrameSpec>)[f]?.needs ?? []).map((n) => n.el), ...(f === 'launcher' ? ['launcher'] : [])]);
+  return usableElements(planManifest(m, plan, []), [...planned.flatMap((c) => componentEls(c.id)), ...frameEls]);
 }
 
 /** Each writer's page in hand, from its streamed put_page: the Build page shows it filling in. */
@@ -2415,6 +2432,7 @@ function directionText(look: (LookFile & { seed?: Record<string, string> | null 
     line('Lists', seed.list),
     line('Record pages', seed.record),
     line('Forms', seed.form),
+    line('Page headings', seed.pageHeader && `${seed.pageHeader} — the app's pageHeader preset carries it: leave variant and size off each pageHeader`),
     line('Conversations', seed.chat),
     line('Boards', seed.board),
     line('Plans with dates', seed.plan),
@@ -2424,13 +2442,18 @@ function directionText(look: (LookFile & { seed?: Record<string, string> | null 
   ].filter(Boolean).join('\n');
 }
 
-/** Other Studio apps' headers, footers and home pages, one line each: a new app never repeats an arrangement. */
+/** Other Studio apps' headers, footers, home pages and first screens' headings, one line each: a new app never repeats an arrangement. */
 function takenStructures(): string {
   const others = otherStructures(ROOT, brief.app?.slug ?? '', 12);
   if (!others.length) return '';
+  const heads = (o: (typeof others)[number]) => o.structure.headings ?? [];
+  // "Today's kitchen", "Today at the desk", "Today's jobs": the habit every staff home fell into, unless the person asked for it
+  const today = others.filter((o) => heads(o).some((h) => /^today\b/i.test(h))).length;
+  const asked = brief.design.fromPerson && /\btoday\b/i.test(brief.design.direction ?? '');
   return [
     '## Frames, chrome and first screens other Studio apps already have — never the same arrangement',
-    ...others.map((o) => `- ${o.slug}: ${Object.entries(o.structure.frames ?? {}).map(([k, v]) => `${k === 'console' ? 'staff' : 'customer'} frame ${v}`).join(' · ')}${o.structure.frames && Object.keys(o.structure.frames).length ? ' · ' : ''}header ${o.labels.header ?? o.structure.header} · account ${o.labels.account ?? o.structure.account} · footer ${o.labels.footer ?? o.structure.footer} · home ${o.labels.home ?? o.structure.home.join(' / ')}${o.structure.dashboard.length ? ` · first screen ${o.structure.dashboard.join(' / ')}` : ''}`),
+    ...others.map((o) => `- ${o.slug}: ${Object.entries(o.structure.frames ?? {}).map(([k, v]) => `${k === 'console' ? 'staff' : 'customer'} frame ${v}`).join(' · ')}${o.structure.frames && Object.keys(o.structure.frames).length ? ' · ' : ''}header ${o.labels.header ?? o.structure.header} · account ${o.labels.account ?? o.structure.account} · footer ${o.labels.footer ?? o.structure.footer} · home ${o.labels.home ?? o.structure.home.join(' / ')}${o.structure.dashboard.length ? ` · first screen ${o.structure.dashboard.join(' / ')}` : ''}${heads(o).length ? ` · first screens headed ${heads(o).map((h) => `“${h}”`).join(', ')}` : ''}`),
+    `A first screen's heading (the pageHeader or h1 of the page a role lands on) is in this business's own words, never one of those above${today >= 2 && !asked ? `, and it doesn't open with “Today” (${today} of these ${others.length} apps' first screens do): where the plan's title does, give the pageHeader a title of its own` : ''}.`,
   ].join('\n');
 }
 
@@ -3118,7 +3141,7 @@ async function change(a: Args) {
   let system = existsSync(saved) ? readFileSync(saved, 'utf8') : '';
   if (!system) {
     const look = readJson(path.join(spec.dir, 'look.json')) as { seed?: Record<string, string>; fromPerson?: boolean } | null;
-    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT, usableElements(spec.manifest, planned.flatMap((c) => componentEls(c.id))), domainOf(brief))}\n\n---\n\n${appContext(spec, look)}`;
+    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT, writerElements(spec.manifest), domainOf(brief))}\n\n---\n\n${appContext(spec, look)}`;
     mkdirSync(path.dirname(saved), { recursive: true });
     writeFileSync(saved, system);
   }
@@ -3134,7 +3157,7 @@ async function change(a: Args) {
   log(`change: ${history.length} earlier exchange(s)${lookingAt ? ` · looking at ${lookingAt.id}` : at ? ` · at ${at}` : ''}${attached.length ? ` · ${attached.length} image(s), ${pictures.images.length} shown` : ''}`);
   shots = new ChangeShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(original) });
 
-  designNotes = new DesignNotes(ROOT, a.slug, readJson(path.join(spec.dir, 'look.json')) as LookFile, log);
+  designNotes = new DesignNotes(ROOT, a.slug, readJson(path.join(spec.dir, 'look.json')) as LookFile, log, brief.design.fromPerson ? brief.design.direction : '');
   const w: Writer = { id: 'change', label: 'Change', surface: '*', pages: plan.pages, chrome: true, done: false };
   const tools = [...writerTools(w).filter((t) => t.name !== 'done'), ...changeTools(w)].map(stepped);
   await run({
@@ -3472,7 +3495,7 @@ async function main() {
     look = { ...look, v: 2, seed: done.seed, seedIds: done.ids };
     writeFileSync(path.join(spec.dir, 'look.json'), `${JSON.stringify(look, null, 2)}\n`);
   }
-  designNotes = new DesignNotes(ROOT, a.slug, look, log);
+  designNotes = new DesignNotes(ROOT, a.slug, look, log, brief.design.fromPerson ? brief.design.direction : '');
   seedIds = { ...seedIdsOf(look?.seed ?? {}), ...((look?.seedIds ?? {}) as SeedIds) };
   if (seedIds.navigation && !(seedIds.navigation in FRAMES)) seedIds = { ...seedIds, ...seedIdsOf({ navigation: seedIds.navigation }) };
   checker = new Checker(ROOT, a.slug, a.dir);
@@ -3516,8 +3539,11 @@ async function main() {
 
   // one prompt for every writer, and one for every fixer: each is cached once and read by the rest
   const context = appContext(spec, look);
-  const pack = pagesPack(ROOT, usableElements(spec.manifest, planned.flatMap((c) => componentEls(c.id))), domainOf(brief));
-  const writerSystem = `${prompt('build-pages.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`;
+  writerUsable = writerElements(spec.manifest);
+  const pack = pagesPack(ROOT, writerUsable, domainOf(brief));
+  // what systems of this kind usually lead with (the interview's and the look's notes), after the app itself
+  const industry = appIndustryNotes(brief.context.industry, brief.app.oneLiner);
+  const writerSystem = `${prompt('build-pages.md')}\n\n---\n\n${pack}\n\n---\n\n${context}${industry ? `\n\n${industry}` : ''}`;
   setFixPrompts(`${pack}\n\n---\n\n${context}`);
   log(`writer prompt: ${writerSystem.length.toLocaleString()} characters`);
   // the Preview's page changes start from this prompt, byte for byte, so their first request reads this cache

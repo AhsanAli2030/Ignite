@@ -1,0 +1,135 @@
+{
+  "v": 1,
+  "id": "soft-panel-boxes-adec",
+  "status": "proven",
+  "origin": "09b8c4100b0c",
+  "createdAt": "2026-11-26",
+  "card": {
+    "summary": "Rounded pastel panels of unequal widths on a white page, each with a doodle poking over its edge, soft tiles, pebble-shaped pictures and a floating pill header.",
+    "suits": "Friendly, welcoming organisations with a handful of things to show and a few clear tasks for visitors: cafés, shops, studios, family-run businesses, childcare and community venues.",
+    "avoid": "Formal, corporate, technical or high-security organisations that need a serious, dense or authoritative tone, such as law firms, banks and engineering firms.",
+    "mood": "Warm, soft, playful and quiet",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "cafe",
+      "bakery",
+      "shop",
+      "boutique",
+      "studio",
+      "family business",
+      "community venue",
+      "nursery",
+      "restaurant",
+      "florist",
+      "gift shop",
+      "small business"
+    ],
+    "experience": "cinematic"
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "inset-panels",
+    "lists": "tiles",
+    "pictures": "framed-shapes",
+    "opening": "task-panels",
+    "ending": "form-first",
+    "header": "floating-pill",
+    "footer": "panels",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Soft Panel Boxes",
+    "idea": "Each section is a rounded pastel box on a clean white page, topped with one small hand-drawn doodle, and visitors choose a box for what they came to do.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is a rounded panel laid on the white page: `Section pad=\"sm\"` holding `Container width=\"wide\"` with a `rounded-site p-6 md:p-12` panel inside, gap `space-y-4 md:space-y-6` between panels. No full-width bands.",
+      "Asymmetry: panels sit at unequal widths, `md:grid-cols-[1.4fr_1fr]` or `md:grid-cols-[1fr_1.6fr]`, flipping each section; heading block on the narrow side, content in the wider side. Never a mirrored pair.",
+      "Generous white space: `gap-6 md:gap-10`, headings capped at `max-w-[18ch]` and body at `max-w-prose`.",
+      "Doodles: each panel carries one small hand-drawn inline SVG (leaf, star, cloud, speck, bowl) in `stroke-ink fill-none stroke-2` with round caps, placed `absolute -top-4 right-6 h-14 w-14 -rotate-6` so it pokes over the panel edge. Drawn from words on the site only.",
+      "Nothing is square; at 390px panels go full width minus gutter and stack, nothing fixed wider than 340px."
+    ],
+    "headings": "Section headings `h2` `text-title font-semibold` in sentence case, short and friendly, `max-w-[18ch]`, left aligned inside the panel. `h1` `text-display font-semibold`. Small text is a pill: `inline-flex rounded-full bg-canvas px-3 py-1 text-sm text-ink`, sentence case, for a tag or a day, one at most above a heading.",
+    "lists": "Solid soft tiles: `grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4`, each tile `rounded-site p-5 min-h-40` on alternating `canvas`, `surface` and `accent` fills, with a doodle, a `font-heading text-xl` name, a `text-sm` line and an optional pill for a price or tag. Tiles have unequal span (`col-span-2` on one in five). No hairlines, no shadows.",
+    "pictures": "Film clips and any picture sit inside soft shapes: a pebble, an arch or a wide rounded box, `rounded-[28px]` or `rounded-t-full`, `aspect-[4/5]` or `aspect-[5/4]`, inside a panel and never full-bleed. Beside them, chunky hand-drawn SVG doodles in flat pastel fills. Stock photos are avoided; illustration and film are the voice.",
+    "tones": [
+      "canvas",
+      "surface",
+      "accent",
+      "ink"
+    ],
+    "toneRule": "The page is `canvas`; panels inside use `surface` and `accent` in turn, so neighbours differ; `ink` appears once, for the enquiry panel. Sections are `Section tone=\\\"canvas\\\"` with coloured panels inside.",
+    "scales": [
+      "calm"
+    ],
+    "radius": [
+      16,
+      28
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "`LinkButton` pill, `size=\"lg\"`, solid on surface panels and `outline` on accent panels, one per panel, gentle `magnetic`. No arrows. Text links are `underline decoration-2 underline-offset-4`.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "parallax",
+      "magnetic"
+    ],
+    "fonts": [
+      [
+        "fredoka",
+        "nunito"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet white field, surface and accent fill the rounded panels and tiles in turn so neighbours differ, ink is the line colour of the doodles and appears as a deep panel once for the enquiry, and the accent softly marks the panel that carries the action."
+    ],
+    "heroes": [
+      "Task panels: under the floating pill, `grid gap-4 md:grid-cols-[1.5fr_1fr]` of rounded panels; the large peach panel holds the `h1` at `text-display`, one gentle line and a doodle, and the side column stacks three task panels (three common tasks) as `rounded-site p-6` links. It stacks to fit the first screen at 390px."
+    ],
+    "innerOpenings": [
+      "One rounded `surface` panel `rounded-site p-8 md:p-14` with a single pill tag, the `h1` at `text-title` at `max-w-[18ch]`, a short sentence and a doodle poking over the edge; the page's first tiles follow directly."
+    ],
+    "closings": [
+      "The form itself: an `ink` or peach panel `rounded-site p-6 md:p-12` in `md:grid-cols-[1fr_1.2fr]`, a short heading, a line and a doodle on the left, `SiteForm` ready to use on the right, no extra button."
+    ],
+    "headers": [
+      "`ScrollHeader` floating pill: `fixed inset-x-3 top-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 rounded-full bg-canvas/90 backdrop-blur px-5 h-14 flex items-center gap-6 border`, `Logo` left, links inside and the CTA as a small solid pill; on phone the logo and `MobileMenu`."
+    ],
+    "footers": [
+      "Rounded panels on `canvas`: `grid gap-4 md:grid-cols-[1.4fr_1fr_1fr] px-[var(--gutter)] py-8`, a peach panel with `Logo` and note, a mint panel with address, phone and hours, a `surface` panel with links; each `rounded-site p-6`."
+    ],
+    "rhythms": [
+      "Panel, breath of white, panel: wide-narrow, then narrow-wide, a tile grid every second section and a quiet doodle-only panel now and then."
+    ],
+    "pageShape": "Home leads with the task-panel opening (three tasks), then a film or illustrated panel of the place's feel, the main offerings as tiles, a featured offer panel, hours and location panel, a short story panel, then the enquiry form. Items are `{ title, text, price? }`.",
+    "example": "`Section pad=\"sm\"` with `Container width=\"wide\"`: a `rounded-site bg-surface p-6 md:p-12` panel in `grid md:grid-cols-[1fr_1.6fr] gap-8`. Left: a pill tag, `h2` at `text-title` in `max-w-[18ch]`, one sentence in `text-muted`, and a star doodle poking over the top edge. Right: tiles `grid grid-cols-2 gap-3` in canvas, accent and surface fills, arriving with `Stagger`; on a phone the panel stacks and tiles stay two across."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section panels come from SoftPanel on Section tone=\"canvas\" pad=\"sm\" and Container width=\"wide\", with space-y-4 md:space-y-6 between them, unequal widths md:grid-cols-[1.4fr_1fr] or md:grid-cols-[1fr_1.6fr] flipping each section, the heading on the narrow side. h1 is text-display font-semibold, h2 is text-title font-semibold in sentence case, max-w-[18ch], body max-w-prose; small text is one pill (inline-flex rounded-full bg-canvas px-3 py-1 text-sm) above a heading at most. Repeated things are SoftTile in grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4, alternating canvas, surface and accent fills, one in five col-span-2, no hairlines and no shadows; prices and times are set in font-heading, tabular, in a pill. Pictures and clips sit in PebbleFrame (pebble, arch or wide), never full-bleed, with film grain and vignette very light. Buttons are LinkButton pill size lg, solid on peach panels and outline on mint panels, one per panel, magnetic, no arrows; on hover they bounce gently; text links are underline decoration-2 underline-offset-4. Sections breathe with white space: gap-6 md:gap-10 inside panels, and the tones move canvas, surface, accent in turn so neighbours differ, with ink only for the enquiry panel, where light words sit on a deep ground. The site speaks quietly in short friendly sentences, muted text and one small doodle; at its strongest it lets one big rounded h1 and a slow warm clip sit in a pebble with a lot of white around. A page's memorable moment may break a rule, such as a doodle-only panel or one oversized tile."
+  },
+  "chrome": {
+    "header": "A ScrollHeader floating pill: fixed inset-x-3 top-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2, rounded-full bg-canvas/90 backdrop-blur border, h-14 px-5. On desktop the wordmark Logo sits left, the nav links (ActiveLink, text-muted hover:text-ink) in the middle and the site.nav.cta as a small solid pill on the right; on a phone only the Logo and MobileMenu show. It stays put on scroll and never hides, and over a clip it stays light and quiet.",
+    "footer": "Three rounded panels on canvas: grid gap-4 md:grid-cols-[1.4fr_1fr_1fr] px-[var(--gutter)] py-8, each rounded-site p-6. A peach panel holds the Logo and site.footer.note, a mint panel holds the address, phone and email from site.contact (only those that exist), and a surface panel holds the footer columns' links with underline decoration-2 underline-offset-4 on hover. On a phone the panels stack full width; one small IdeaMark pokes over the peach panel's edge."
+  },
+  "pieces": [
+    {
+      "file": "pebble-frame.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "soft-tile.tsx",
+      "role": "device"
+    },
+    {
+      "file": "soft-panel.tsx",
+      "role": "device"
+    }
+  ]
+}

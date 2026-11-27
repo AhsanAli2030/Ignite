@@ -24,6 +24,7 @@
  * Pure: the same run, the same moment and the same choices always give the same schedule.
  */
 import type { Beat, Intro, Milestones, Reveal, RevealPlan, SceneKey, Schedule, Sizes } from './types';
+import { AREA_IN, AREA_STEP, END_IN, LAUNCH_IN, RELEASE, REVEAL_HOLD, REVEAL_MAX, TILE_DRAFT, TILE_MIN, TILE_STEP } from './pace';
 
 type Performed = 'data' | 'workflows' | 'look' | 'demo';
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -305,7 +306,11 @@ function revealPlan(beats: Beat[], s: Sizes, o: ScheduleOptions, pace: number, m
     return { id: x.model, at: Math.min(own, held, first) };
   });
   const half = rd ? nat.demo / 2 : null;
-  const people = s.people.slice(0, 6).map((id, i) => ({ id, at: dAt(half ?? dp.people[i]) }));
+  // the people come in together once the summary has landed, a card after another at their own pace: never stretched with a scene that waits for the run
+  // (a long beat spread its four cards over many seconds, the camera on two of them while the caption said four)
+  const countsT = dAt(half ?? dp.countsAt);
+  const personAt = (i: number) => { const t = countsT + DEMO_PEOPLE_IN + i * DEMO_PERSON; return skip !== null && t > skip ? skip : t; };
+  const people = s.people.slice(0, 6).map((id, i) => ({ id, at: half !== null ? dAt(half) : personAt(i) }));
 
   return {
     data: { tables, relations, baseAt, poweredAt, overviewAt },
@@ -324,9 +329,10 @@ function revealPlan(beats: Beat[], s: Sizes, o: ScheduleOptions, pace: number, m
  * (between `K_MIN` and `K_MAX`), until the board meets the build. Pages that turned ready at one moment are shown ready one after another (`RELEASE`
  * apart); the launch after the last of them (`LAUNCH_IN`), and the end card at least `END_IN` after it.
  */
-export const STAGE_IN = 450, AREA_IN = 450, AREA_STEP = 160, TILE_STEP = 100, REVEAL_MAX = 4500, TILE_DRAFT = 260, REVEAL_HOLD = 600;
+export const STAGE_IN = 450;
 export const CATCH_SPAN = 15000, K_MIN = 2, K_MAX = 8;
-export const RELEASE = 110, LAUNCH_IN = 700, END_IN = 1400;
+/** (the board's pace is the website's too: ./pace.ts) */
+export { AREA_IN, AREA_STEP, END_IN, LAUNCH_IN, RELEASE, REVEAL_HOLD, REVEAL_MAX, TILE_DRAFT, TILE_STEP };
 
 /**
  * The Pages Studio's part of the film (types.ts `Intro`), on the same clock as the canvas's (2026-11-26 film plan §A.2, "fast-motion catch-up"): from
@@ -339,7 +345,7 @@ export const RELEASE = 110, LAUNCH_IN = 700, END_IN = 1400;
  */
 export function introOf(sitemap: number, s: Sizes, m: Milestones, o: ScheduleOptions): Intro {
   const rd = o.reduced, n = Math.max(1, s.tiles ?? 0);
-  const step = rd ? 0 : clamp(REVEAL_MAX / n, 30, TILE_STEP);
+  const step = rd ? 0 : clamp(REVEAL_MAX / n, TILE_MIN, TILE_STEP);
   const landed = m.frame;
   const boardAt = !Number.isFinite(sitemap) || landed === null ? null : Math.max(sitemap, landed) + (rd ? 0 : STAGE_IN);
   const revealEnd = boardAt === null ? null : boardAt + (rd ? 400 : AREA_IN + (n - 1) * step + TILE_DRAFT + REVEAL_HOLD);

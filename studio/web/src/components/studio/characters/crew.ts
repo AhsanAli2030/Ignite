@@ -25,6 +25,7 @@ import { disc, glowDisc } from '@/creature/floating';
 import { mixHex } from '@/creature/frost';
 import { bodyOf } from './body-of';
 import { SPARK, flightAt, flightPeak, flightTime, landingSpeed } from './flight';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** How far a body hovers over its shadow, in body heights; how far the eye is above the line it looks along, in radians (lineup.ts, creature/stage.ts). */
 const GAP = .2, TILT = .098, COS = Math.cos(TILT);
@@ -55,7 +56,7 @@ const MAX_DPR = 1.5, MAX_PIXELS = 2.6e6;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 
 /** Where a member stands this frame, in the host's px: the middle of where it stands on its line (x, y), how tall it is drawn, its mood. */
 export type CrewTarget = {

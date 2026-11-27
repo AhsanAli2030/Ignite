@@ -7,9 +7,10 @@
  * projected end lies on the composer is dropped there. Reduced motion: no lean, and a carried idea fades home. A key does what a click does and does not animate.
  */
 import { useEffect, useRef, type RefObject } from 'react';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 const HOLD_MS = 350, START_PX = 6, LEAN = 5, NEAR = 24;
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 
 /** `target`: where it can be dropped (the composer); `drop`: it was dropped there. */
 export function useIdeaHand(ref: RefObject<HTMLElement | null>, o: { target: () => Element | null; drop: () => void }) {

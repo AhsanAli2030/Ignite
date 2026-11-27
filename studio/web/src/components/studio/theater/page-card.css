@@ -20,7 +20,7 @@
   background-image: linear-gradient(180deg, var(--ps-sheen, transparent) 0%, transparent 34%);
   box-shadow: inset 0 1px 0 0 var(--ps-shine, transparent), 0 0 0 3px var(--pc-ring), var(--ps-shadow-sm, var(--shadow-raised));
   transition: border-color 600ms var(--ease-out), box-shadow 600ms var(--ease-out), background-color 600ms var(--ease-out), transform var(--dur-press) var(--ease-out), opacity 600ms ease;
-  animation: s-pc-pop 560ms cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(var(--i, 0) * 36ms);
+  animation: s-pc-pop var(--film-enter) var(--ease-film) both; animation-delay: calc(var(--i, 0) * 36ms);
   container: pc / inline-size;
 }
 [data-theme="light"] .s-pc {
@@ -83,7 +83,7 @@
   background: var(--pc-screen); border-top: 1px solid var(--pc-hair); border-bottom: 1px solid var(--pc-hair);
 }
 .s-pc__view { position: absolute; inset: 0; overflow: hidden; background: var(--pc-screen); }
-.s-pc__view[data-entering] { z-index: 1; animation: s-pc-xfade 460ms var(--ease-out) both; }
+.s-pc__view[data-entering] { z-index: 1; animation: s-pc-xfade 460ms var(--ease-film) both; }
 
 /* planned: its kind, drawn as a page (a bar along its top, then its rows, fields or blocks), and its one line */
 .s-pc-wire { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 0 12px 10px; }
@@ -102,7 +102,7 @@
 .s-pc-sec {
   display: grid; gap: 2px; flex: none; min-width: 0; padding: 5px 8px 6px; border-radius: 6px;
   background: color-mix(in oklab, var(--pc-block) 78%, transparent); box-shadow: inset 0 0 0 1px var(--pc-hair);
-  animation: s-pc-sec-in 440ms var(--ease-out) both; animation-delay: calc(var(--k, 0) * 130ms + 60ms);
+  animation: s-pc-sec-in var(--film-enter-sm) var(--ease-film) both; animation-delay: calc(var(--k, 0) * 110ms + 60ms);
 }
 .s-pc-sec__head { display: flex; align-items: center; gap: 8px; min-width: 0; height: 14px; }
 .s-pc-sec__head > b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10.5px/14px var(--font-sans); color: var(--text-secondary); }
@@ -119,7 +119,7 @@
 /* its buttons, in the app's colour (Kiln's ink until there is one) */
 .s-pc-sec__acts { display: inline-flex; gap: 3px; flex: none; margin-left: auto; }
 .s-pc-sec__acts > i { width: 14px; height: 6px; border-radius: 3px; background: color-mix(in oklab, var(--ink) 55%, transparent); }
-.s-pc-secs__more { flex: none; margin-top: auto; align-self: flex-end; padding: 0 2px; font: 500 10px/13px var(--font-sans); color: var(--text-subtle); animation: s-pc-sec-in 440ms var(--ease-out) both; animation-delay: calc(var(--k, 0) * 130ms + 60ms); }
+.s-pc-secs__more { flex: none; margin-top: auto; align-self: flex-end; padding: 0 2px; font: 500 10px/13px var(--font-sans); color: var(--text-subtle); animation: s-pc-sec-in var(--film-enter-sm) var(--ease-film) both; animation-delay: calc(var(--k, 0) * 110ms + 60ms); }
 
 /* the area's header and footer: what every page of it shares, in the app's colours (theater/sketch.tsx `sketchVars`), round the place where each page goes */
 .s-pc-chrome { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--sk-bg); }
@@ -150,8 +150,8 @@
   animation: s-pc-breathe 1.4s var(--ease-in-out) infinite alternate;
 }
 .s-pc-wait[data-snapping]::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(102deg, transparent 32%, color-mix(in oklab, var(--sk-fg) 9%, transparent) 50%, transparent 68%) no-repeat; background-size: 260% 100%;
+  content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 60%; pointer-events: none;
+  background: linear-gradient(102deg, transparent 0, color-mix(in oklab, var(--sk-fg) 9%, transparent) 50%, transparent 100%);
   animation: s-pc-sheen 2.2s var(--ease-in-out) infinite;
 }
 
@@ -159,28 +159,31 @@
 .s-pc-shot, .s-pc-shot__under { position: absolute; inset: 0; }
 .s-pc-shot__img {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center;
-  opacity: 0; transform: scale(1.015); transition: opacity 620ms var(--ease-out), transform 900ms var(--ease-out);
+  opacity: 0; transform: scale(1.015); transition: opacity var(--film-enter) var(--ease-film), transform var(--film-move) var(--ease-film);
 }
 .s-pc-shot[data-loaded] .s-pc-shot__img { opacity: 1; transform: none; }
 
 /* what moves over it while it is at work: a sheen while it is written (amber while it is fixed), a scan while it is checked, a sweep while it is mapped */
-.s-pc__fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.s-pc__screen[data-fx="sheen"] .s-pc__fx {
-  background: linear-gradient(102deg, transparent 32%, color-mix(in oklab, var(--pc-heat) 16%, transparent) 50%, transparent 68%) no-repeat; background-size: 260% 100%;
+.s-pc__fx { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.s-pc__fx::before { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 60%; }
+.s-pc__screen[data-fx="sheen"] .s-pc__fx::before {
+  background: linear-gradient(102deg, transparent 0, color-mix(in oklab, var(--pc-heat) 16%, transparent) 50%, transparent 100%);
   animation: s-pc-sheen 2.4s var(--ease-in-out) infinite;
 }
-.s-pc__screen[data-fx="scan"] .s-pc__fx {
-  background: linear-gradient(180deg, transparent 0, color-mix(in oklab, var(--amber) 9%, transparent) 70%, color-mix(in oklab, var(--amber) 70%, transparent) 97%, transparent 100%) no-repeat;
-  background-size: 100% 34%; animation: s-pc-scan 1.5s cubic-bezier(.45, 0, .55, 1) infinite;
+/* checked: a line of amber light going down the page, a soft wash behind it */
+.s-pc__screen[data-fx="scan"] .s-pc__fx::before {
+  inset: auto 0 auto 0; top: -34%; left: 0; width: auto; height: 34%;
+  background: linear-gradient(180deg, transparent 0, color-mix(in oklab, var(--amber) 9%, transparent) 70%, color-mix(in oklab, var(--amber) 70%, transparent) 97%, transparent 100%);
+  animation: s-pc-scan 1.5s var(--ease-in-out) infinite;
 }
-.s-pc__screen[data-fx="sweep"] .s-pc__fx {
-  background: linear-gradient(105deg, transparent 30%, color-mix(in oklab, var(--ink) 9%, transparent) 50%, transparent 70%) no-repeat; background-size: 250% 100%;
+.s-pc__screen[data-fx="sweep"] .s-pc__fx::before {
+  background: linear-gradient(105deg, transparent 0, color-mix(in oklab, var(--ink) 9%, transparent) 50%, transparent 100%);
   animation: s-pc-sheen 1.8s var(--ease-in-out) infinite;
 }
 /* written with no draft to show (a replay keeps none): its sections, or its kind, breathing */
 .s-pc[data-phase="writing"]:is([data-view="sections"], [data-view="wire"]) .s-pc__view:not([data-leaving]) > * { animation: s-pc-pulse 1.5s var(--ease-in-out) infinite alternate; }
 /* the board's sweep of Mapping as a card comes in: once, quickly */
-.s-pc[data-state="sweep"] .s-pc__fx { animation-duration: 820ms; animation-iteration-count: 1; }
+.s-pc[data-state="sweep"] .s-pc__fx::before { animation-duration: 820ms; animation-iteration-count: 1; }
 
 /* a press on a live page shows it in the window */
 .s-pc__open {
@@ -270,13 +273,13 @@
 }
 
 /* ---------- motion ---------- */
-@keyframes s-pc-pop { from { opacity: 0; transform: translateY(8px) scale(.95); } 60% { opacity: 1; } }
+@keyframes s-pc-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 @keyframes s-pc-xfade { from { opacity: 0; } }
-@keyframes s-pc-sec-in { from { opacity: 0; transform: translateY(5px); clip-path: inset(0 100% 0 0 round 6px); } 55% { opacity: 1; } to { clip-path: inset(0 0 0 0 round 6px); } }
-@keyframes s-pc-pill { from { opacity: 0; transform: scale(.86); filter: blur(2px); } }
+@keyframes s-pc-sec-in { from { opacity: 0; transform: translateY(5px); } }
+@keyframes s-pc-pill { from { opacity: 0; transform: scale(.92); } }
 @keyframes s-pc-word { from { opacity: 0; transform: translateY(2px); filter: blur(1.5px); } }
-@keyframes s-pc-sheen { from { background-position: 125% 0; } to { background-position: -125% 0; } }
-@keyframes s-pc-scan { from { background-position: 0 -40%; } to { background-position: 0 140%; } }
+@keyframes s-pc-sheen { from { transform: translateX(0); } to { transform: translateX(267%); } }
+@keyframes s-pc-scan { from { transform: translateY(0); } to { transform: translateY(394%); } }
 @keyframes s-pc-pulse { from { opacity: .62; } to { opacity: 1; } }
 @keyframes s-pc-run { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
 @keyframes s-pc-breathe { from { opacity: .45; } to { opacity: 1; } }
@@ -295,7 +298,7 @@
 @media (prefers-reduced-motion: reduce) {
   .s-pc, .s-pc :is(.s-pc-pill, .s-pc__words, .s-pc__line) { animation: s-pc-fade 200ms ease both !important; }
   .s-pc .s-pc-wait::after { animation: none !important; }
-  .s-pc :is(.s-pc-wait__words, .s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc__fx) { animation: none !important; }
+  .s-pc :is(.s-pc-wait__words, .s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc__fx::before) { animation: none !important; }
   .s-pc, .s-pc :is(.s-pc__glow, .s-pc__dots > i, .s-pc-shot__img, .s-pc__line > i) { transition: none !important; }
   .s-pc .s-pc-shot__img { transform: none; }
   .s-pc .s-pc__line:not([data-known]) > i { width: 100%; opacity: .5; }

@@ -18,8 +18,11 @@ const MOTION_SPECS = /\/(motion|cinder)\.spec\.ts$/;
  */
 const asked = process.argv.flatMap((a, i, all) => (a.startsWith('--project=') ? [a.slice('--project='.length)] : a === '--project' || a === '-p' ? [all[i + 1] ?? ''] : []));
 const runs = (...projects: string[]) => !asked.length || asked.some((a) => projects.includes(a));
-// the app under test: an unreachable API makes AuthProvider keep the user fixtures.ts persists, so no backend is needed
-const MOCK_ENV = 'NEXT_PUBLIC_STUDIO_MOCK=1 NEXT_PUBLIC_API_URL=http://127.0.0.1:3299';
+// the app under test: an unreachable API makes AuthProvider keep the user fixtures.ts persists, so no backend is needed. Each server builds into its own
+// folder (next.config.ts `distDir`), so it starts beside a real Studio running from the same checkout (its `next dev` holds `.next/dev/lock`)
+const MOCK_BASE = 'NEXT_PUBLIC_STUDIO_MOCK=1 NEXT_PUBLIC_API_URL=http://127.0.0.1:3299';
+const MOCK_ENV = `${MOCK_BASE} STUDIO_DIST_DIR=.next/dev-mock`;
+const MOCK_PROD_ENV = `${MOCK_BASE} STUDIO_DIST_DIR=.next/dev-mockprod`;
 
 export default defineConfig({
   testDir: './tests',
@@ -58,7 +61,7 @@ export default defineConfig({
     // (A server already up on this port is taken as it is, so a change to the code needs it stopped first.) Not built when `motion-power` is about to refuse the run: it says why at once.
     ...(runs('motion') && !powerProblem(powerNow())
       ? [{
-          command: `${MOCK_ENV} ./node_modules/.bin/next build && ${MOCK_ENV} ./node_modules/.bin/next start --port ${MOTION_PORT}`,
+          command: `${MOCK_PROD_ENV} ./node_modules/.bin/next build && ${MOCK_PROD_ENV} ./node_modules/.bin/next start --port ${MOTION_PORT}`,
           cwd: '..',
           url: MOTION_URL,
           reuseExistingServer: true,

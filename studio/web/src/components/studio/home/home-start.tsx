@@ -32,14 +32,17 @@ import { AboutChip, useAskAbout } from './ask-about';
 import { useIdeaHand } from './idea-hand';
 import { fitKilnPage, useResize } from './measure';
 import './forming.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 type Kind = 'APP' | 'SITE';
 type Depth = 'quick' | 'standard' | 'thorough';
 const DEPTHS: [Depth, string, string][] = [['quick', 'Quick', 'About 5 questions'], ['standard', 'Standard', 'About 10 questions'], ['thorough', 'Thorough', '15 to 20 questions']];
 const HOME = '.k-hstart .k-composer';
 const composer = () => document.querySelector(HOME);
-/** How fast a starter idea writes itself, in ms a character: quickly, so the forming is seen. */
-const TYPE_MS = 14;
+/** A starter idea writes itself a word at a time, at the pace every line Studio writes comes in: the film's `--film-word` (app/globals.css; kiln/msg.tsx `WORD_MS`). */
+const wordMs = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--film-word')) || 32;
+/** The idea's words as they come in: each with the space after it. */
+const wordsOf = (s: string) => s.match(/\S+\s*/g) ?? [];
 
 /* ---------------- the starter ideas: one app, one app for a phone, one site ---------------- */
 const DAYS = ['Mon 9', 'Tue 10', 'Wed 11', 'Thu 12', 'Fri 13'];
@@ -129,9 +132,13 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
   const arrive = async (p: Project) => {
     const open = () => router.push(`/p/${p.slug}`);
     // where the person is when it answers decides: on Home, the project opens (the composer glides into its conversation, and Home is held until it has); anywhere else they are not taken away from it, and a toast says it was started and offers to open it
-    // (the kept words go with the project, in every Home that is open: on Home once the page as it was is pictured for the glide, so the words glide with it)
-    if (window.location.pathname === '/') { await enterProject(() => { setText(''); open(); }, composer()); await leftHome(); }
-    else { setText(''); toast({ text: `Started ${p.name}`, onAct: open }); }
+    // (the kept words go with the project, in every Home that is open: on Home once Home is left, so a project page that is slow to come leaves them in the lifted composer meanwhile, never an empty one)
+    if (window.location.pathname === '/') {
+      await enterProject(open, composer());
+      await leftHome();
+      if (window.location.pathname !== '/') setText('');
+      else composer()?.removeAttribute('data-lift');   // (it never opened: the words stay, to start again)
+    } else { setText(''); toast({ text: `Started ${p.name}`, onAct: open }); }
   };
   const { mutateAsync: create } = useCreateProject(arrive);
   // a start is on its way: asked of the mutation cache, so it is true on a Home opened again while the first goes on, and the second Enter in the same tick sees it too
@@ -178,14 +185,15 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
     if (el) el.focus();
     if (cinder) void cinder.react('nod');
     const end = () => { writing.current = null; setText(full); if (el) { el.setSelectionRange(full.length, full.length); el.scrollTop = el.scrollHeight; } };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
+    if (reducedMotion()) { end(); return; }
     setText('');
+    const words = wordsOf(full), every = wordMs();
     const t0 = performance.now();
     let raf = 0;
     const step = () => {
-      const n = Math.min(full.length, Math.floor((performance.now() - t0) / TYPE_MS) + 1);
-      if (n >= full.length) { end(); return; }
-      setText(full.slice(0, n));
+      const n = Math.min(words.length, Math.floor((performance.now() - t0) / every) + 1);
+      if (n >= words.length) { end(); return; }
+      setText(words.slice(0, n).join(''));
       if (el) el.scrollTop = el.scrollHeight;
       raf = requestAnimationFrame(step);
     };

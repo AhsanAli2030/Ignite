@@ -28,7 +28,9 @@ import { readPictures } from './picture-source.ts';
 import { readVideos } from './video-source.ts';
 import { BELONGS_AT, judgeBlock } from './block-judge.ts';
 import { blockSectionSource } from './block-source.ts';
-import { loadCheckContext } from './checker.ts';
+import { loadCheckContext, missingKit, blockLayoutProblems } from './checker.ts';
+import { kitAsk } from './kit-digest.ts';
+import type { Fingerprint } from './axes.ts';
 import { designRules, familyOf, fingerprintOf, readFullDirection } from './seed.ts';
 import { SiteFiles } from './files.ts';
 import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
@@ -56,6 +58,8 @@ type Part = {
   stub: string; ask: string;
   /** The clips, models and depth pictures it shows (`video:hero`): it waits for them in the one run. */
   media?: string[];
+  /** The kit pieces the plan builds it with (its section's `kit`): the writer is sent back once if its file doesn't use them. */
+  kit?: string[];
 };
 type Ctx = { slug: string; plan: SitePlan; look: SiteLook; brief: SiteBrief; files: SiteFiles; inspector: Inspector; rounds: number; dir: string; judged: { id: string; score: number; why: string }[] };
 
@@ -80,20 +84,38 @@ function systemPrompt(ctx: Ctx, config: string): string {
   ].filter(Boolean).join('\n\n');
 }
 
-function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part {
+/**
+ * The site's structure, read once: its family's fingerprint (how a ready-made section a writer builds with is drawn here) and what its
+ * family requires of every section file (a `must` rule), which a ready-made section's own markup can't show the checker.
+ */
+let familyCache: { slug: string; fp: Fingerprint | null; must: string[] } | null = null;
+function siteFamily(slug: string): { fp: Fingerprint | null; must: string[] } {
+  if (familyCache?.slug !== slug) {
+    const d = readFullDirection(slug);
+    const must = designRules(familyOf(d)).filter((r) => r.must && (!r.files || r.files.test('src/sections/page/section.tsx'))).map((r) => r.why);
+    familyCache = { slug, fp: d && d.from !== 'site' ? fingerprintOf(d) : null, must };
+  }
+  return familyCache;
+}
+
+function sectionPart(p: PlanPage, s: PlanSection, i: number, header = '', slug = ''): Part {
   const near = (x: PlanSection | undefined) => (x ? `${x.kind} on ${x.tone}: ${x.heading.slice(0, 60)}` : 'none');
   const name = componentName(s.id);
+  // a ready-made block is drawn with no writer; a writer who takes one over builds from its composition alone
+  const kit = !s.block && s.kit?.length ? s.kit : undefined;
   const ask = [
     `Write the section "${s.id}" of the page ${p.title} (${p.path}). The file exports \`${name}\`.`,
     i === 0 ? `It is first on the page: its heading is the page's one <h1>.${header ? ` The header above it: ${header}` : ''}` : 'It is not first on the page: its heading is an <h2>.',
     `The section before it: ${near(p.sections[i - 1])}. After it: ${near(p.sections[i + 1])}.`,
+    kit ? kitAsk(s, { first: i === 0, ...(slug ? { fingerprint: siteFamily(slug).fp, must: siteFamily(slug).must } : { fingerprint: null }) }) : '',
     `<section>\n${JSON.stringify((({ block: _block, ...plain }) => plain)(s), null, 1)}\n</section>`,
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
   return {
     page: p.path, id: s.id, title: s.heading.slice(0, 70) || s.kind, file: sectionFile(p.key, s.id), component: name, ask,
     signature: hash(s),
     at: p.path, target: s.id, stub: sectionStubSource(s),
     media: [...s.media.filter((m) => /^(video|model|scene):/.test(m)), ...modelRefs(s), ...sceneRefs(s)],
+    ...(kit ? { kit } : {}),
   };
 }
 
@@ -123,6 +145,9 @@ const exportsIt = (code: string, name: string) => new RegExp(`export\\s+(?:defau
 async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, onStart?: () => void): Promise<boolean> {
   let tries = 0;
   let finished = false;
+  // the pieces the plan builds it with are asked for once: a second file without them stands
+  let kitAsked = false;
+  let layoutAsked = false;
   const putSection = def(tool('put_section', 'Writes your part of the site. Checked at once, on the running site; a problem comes back here.', { code: z.string() }, async ({ code }) => {
     tries++;
     partEvent(t, 'checking');
@@ -140,6 +165,16 @@ async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, o
     const r = ctx.files.put(t.file, code);
     if (!r.ok) return refused(`Not written. ${r.reasons.slice(0, 6).join(' ')}`);
     saved();
+    // the file as it was written (its imports repaired), not as it was sent
+    const lacking = !kitAsked && !last && t.kit?.length ? missingKit(ctx.files.read(t.file) ?? code, t.kit) : [];
+    if (lacking.length) {
+      kitAsked = true;
+      const them = lacking.length === 1 ? 'it' : 'them';
+      return refused(`It landed, but the plan builds this section with ${lacking.map((n) => `\`${n}\``).join(' and ')} from @/kit (its \`kit\`), and the file doesn't use ${them}: import ${them} and build the part of the composition ${lacking.length === 1 ? 'it does' : 'they do'} with ${them}, then put the whole file again.`);
+    }
+    // a ready-made section given grid classes: sent back once (it squeezed headings and quotes to one word a line)
+    const squeezed = !layoutAsked && !last ? blockLayoutProblems(ctx.files.read(t.file) ?? code) : [];
+    if (squeezed.length) { layoutAsked = true; return refused(`It landed, but ${squeezed.join(' ')} Then put the whole file again.`); }
     const issues = await ctx.inspector.section(t.at, t.target, [t.file.replace(/^src\//, ''), t.component]);
     if (issues.length) return refused(`It landed, but the running site shows: ${issues.join(' ')} Fix this and put the whole file again.`);
     finished = true;
@@ -540,7 +575,7 @@ async function main() {
   const ctx: Ctx = { slug, plan, look, brief, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [] };
 
   // the home hero first (it primes the cache), then the header and footer, then everything else in page order
-  const sections = plan.pages.flatMap((p) => p.sections.map((s, i) => sectionPart(p, s, i, plan.chrome.header)));
+  const sections = plan.pages.flatMap((p) => p.sections.map((s, i) => sectionPart(p, s, i, plan.chrome.header, slug)));
   const parts = [...sections.slice(0, 1), ...chromeParts(ctx), ...sections.slice(1)];
   const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/')).map((f) => ctx.files.read(f));
   const design = hash([look.language, pieces]);
@@ -835,7 +870,7 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
       // the old version's sections still waiting for a writer go: a section it no longer has must not be written
       pool.drop(page.path);
       for (const k of [...parts.keys()]) if (parts.get(k)!.page === page.path) { parts.delete(k); drawn.delete(k); }
-      const mine = page.sections.map((sec, i) => sectionPart(page, sec, i, ctx.plan.chrome.header));
+      const mine = page.sections.map((sec, i) => sectionPart(page, sec, i, ctx.plan.chrome.header, slug));
       for (const t of mine) parts.set(partKey(t), t);
       const todo = mine.filter((t, i) => { if (drawBlock(page, t, i)) return false; if (kept(t)) { partEvent(t, 'ready'); return false; } return true; });
       pending.set(page.path, new Set(todo.map((t) => t.id)));

@@ -2,7 +2,7 @@
 
 /**
  * A website's build film, on the Build view's stage (the app's is build-canvas.tsx and pages-studio.tsx; this is its website, on the same clock and parts).
- * Four scenes in order, each on its real moment (lib/studio/theater/site-director.ts): Design, Site map, Pages, Launch, then the Ready card.
+ * Four scenes in order, each on its real moment (lib/studio/theater/site-director.ts): Design, Site map, Pages, Launch.
  *
  *   Design    played whole (about 7 s): where the design came from (a saved design and its score, a new one, or "no saved design fits, so Studio designed
  *             a new one"), the palette dropping in swatch by swatch, a type specimen in the site's own faces, a sample page washed in its colours, and the
@@ -12,7 +12,7 @@
  *             over it (characters/crew-layer.tsx: page writers, layouts, section writers, fixers, bursting out of the person's character), each page going
  *             on as it really is (its words, its layout, n of m sections, checking, fixing, ready with its picture) and the live window beside it showing the
  *             running site at the page that most recently became ready (site-live-window.tsx). Under it what is happening now in plain words.
- *   Launch    types, the production build, every page visited, every form sent (lib/studio/theater/site-director.ts `launchSteps`), then the Ready card at
+ *   Launch    types, the production build, every page visited, every form sent (lib/studio/theater/site-director.ts `launchSteps`). A build that stopped or failed has its card at
  *             the top of the board (site-build-end.tsx).
  * Controls as the app's: Skip, Follow, Overview, Watch the build (`?watch=<plan job>`: a replay with its long waits shortened, 1×/2×/4×) and Done watching;
  * Stop is the head's. Reduced motion: fades only.
@@ -39,7 +39,9 @@ import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import type { SiteFilm } from '@/lib/studio/theater/use-site-film';
 import { SiteBuildEnd } from './site-build-end';
 import { SiteLiveWindow, type SiteWindowShows } from './site-live-window';
-import { JUST_MS, Ring, Waiting, useBusyInView, useJustReady } from './pages-studio';
+import { StageSwap, useStageSwap } from './stage-swap';
+import { CrossText } from './cross-text';
+import { Bar, JUST_MS, Ring, Waiting, useBusyInView, useGlided, useJustReady, useRooms } from './pages-studio';
 import './pages-studio.css';
 import './site-stage.css';
 
@@ -80,7 +82,7 @@ function DesignScene({ film, k, still }: { film: SiteFilm; k: number; still: boo
           {look ? <Icon name={frame.design?.from === 'library' ? 'swatches' : 'palette'} size="sm" /> : <span className="k-spinner k-spinner--heat s-ss-spin" aria-hidden="true" />}
           {o.eyebrow}
         </span>
-        <h2 key={o.title} className="s-ss-design__title world-fade-up" style={look ? { fontFamily: face(look.type.heading) } : undefined}>{o.title}</h2>
+        <CrossText as="h2" className="s-ss-design__title world-fade-up" text={o.title} style={look ? { fontFamily: face(look.type.heading) } : undefined} />
         <p className="s-ss-design__line">{o.line}</p>
         {look && frame.design?.idea && at(0.04) && <p className="s-ss-design__idea world-fade">{frame.design.idea}</p>}
       </header>
@@ -232,9 +234,8 @@ function Summary({ film, crew }: { film: SiteFilm; crew: readonly CrewMember[] }
   const title = !total ? 'Planning the site map' : early ? `${total} page${total === 1 ? '' : 's'} in the site map` : ready === total ? `All ${total} pages ready` : `${ready} of ${total} pages ready`;
   const line = !total ? 'The pages come first, then the words and layout of each'
     : early ? (board.revealing ? 'Laying out the site map' : 'The writers are getting to work')
-    : ready === total ? (frame.scene === 'launch' ? 'Written and checked: the final checks are running' : 'Written, checked and running')
+    : ready === total ? (frame.scene === 'launch' && frame.end !== 'ready' ? 'Written and checked: the final checks are running' : 'Written, checked and running')
     : [c.building ? `${c.building} being made` : '', c.fixing ? `${c.fixing} being fixed` : '', c.toGo ? `${c.toGo} to go` : ''].filter(Boolean).join(' · ');
-  const seg = (k: string, n: number) => (n ? <i key={k} className="s-ps-bar__seg" data-k={k} style={{ flexGrow: n } as CSSProperties} /> : null);
   const agents = crew.length;
   return (
     <div className="s-ps-summary" data-key="site-map">
@@ -242,9 +243,7 @@ function Summary({ film, crew }: { film: SiteFilm; crew: readonly CrewMember[] }
       <span className="s-ps-summary__words">
         <span key={title.replace(/\d+/g, '#')} className="s-ps-summary__title">{title}</span>
         <span className="s-ps-summary__line">{line}</span>
-        <span className="s-ps-bar" aria-hidden="true">
-          {total ? <>{seg('ready', c.ready)}{seg('work', c.building)}{seg('fix', c.fixing)}{seg('todo', c.toGo)}</> : <i className="s-ps-bar__seg" data-k="wait" style={{ flexGrow: 1 }} />}
-        </span>
+        <Bar parts={total ? [['ready', c.ready], ['work', c.building], ['fix', c.fixing], ['todo', c.toGo]] : []} />
       </span>
       <span className="s-ps-summary__crew" data-none={agents ? undefined : ''}>
         <span className="s-ps-summary__heads" aria-hidden="true">{crew.slice(0, 5).map((m) => <i key={m.id} data-kind={m.kind} />)}</span>
@@ -280,10 +279,7 @@ type StageProps = {
   picked: SiteScene | null; setPicked: (s: SiteScene | null) => void;
 };
 
-/** How long the crossfade between the design and the board takes (ms); under reduced motion a fade. */
-const CROSS_MS = 760, CROSS_STILL_MS = 260;
-
-export function SiteStage({ film, project, detail, cinder, picked, setPicked }: StageProps) {
+export function SiteStage({ film, detail, cinder, picked, setPicked }: StageProps) {
   const reduced = useReducedMotion();
   const router = useRouter(), q = useSearchParams();
   const setParams = useCallback((next: Record<string, string | null>) => {
@@ -297,17 +293,9 @@ export function SiteStage({ film, project, detail, cinder, picked, setPicked }: 
   useGoogleFonts([tokens?.fonts.headingFamily, tokens?.fonts.bodyFamily]);
 
   const scene = picked ?? film?.frame.scene ?? 'design';
-  const want: 'design' | 'board' = scene === 'design' ? 'design' : 'board';
-  // what the stage shows: first what the film is at (a finished build opened is the board at once, never the design fading into it), then crossfading
-  const [shown, setShown] = useState<'design' | 'board' | null>(null);
-  const [leaving, setLeaving] = useState<'design' | 'board' | null>(null);
-  if (film && shown === null) setShown(want);
-  else if (shown !== null && want !== shown) { setLeaving(shown); setShown(want); }
-  useEffect(() => {
-    if (!leaving) return;
-    const t = window.setTimeout(() => setLeaving(null), reduced ? CROSS_STILL_MS : CROSS_MS);
-    return () => clearTimeout(t);
-  }, [leaving, shown, reduced]);
+  // what the stage shows (stage-swap.tsx, as an app's): first what the film is at (a finished build opened is the board at once, never the design fading
+  // into it), then crossfading; the design is the stage's canvas, the board its studio
+  const { shown, leaving } = useStageSwap(film ? (scene === 'design' ? 'canvas' : 'studio') : null, reduced);
 
   const [pin, setPin] = useState<string | null>(null);
   const [overview, setOverview] = useState(false);
@@ -315,10 +303,12 @@ export function SiteStage({ film, project, detail, cinder, picked, setPicked }: 
   const onFollow = () => { setPin(null); setOverview(false); setPicked(null); };
   const onDone = () => setParams({ watch: null, sim: null, from: null, speed: null });
 
+  // (before the film's events are on the page: the stage's ground alone; only a wait that goes on is said, fading in after a moment, so Approve never shows
+  // words between the Brief and the design arriving: build-view.css `.s-wait`)
   if (!film || shown === null) {
     return (
-      <div className="s-site" data-motion={reduced ? 'reduce' : undefined}>
-        <div className="s-site__wait" role="status"><span className="k-spinner k-spinner--heat" aria-hidden="true" />Opening the build</div>
+      <div className="s-site" data-motion={reduced ? 'reduce' : undefined} aria-busy="true">
+        <div className="s-site__wait s-wait" role="status"><span className="k-spinner k-spinner--heat" aria-hidden="true" />Opening the build</div>
       </div>
     );
   }
@@ -328,18 +318,11 @@ export function SiteStage({ film, project, detail, cinder, picked, setPicked }: 
   const ended = frame.end !== 'running';
   return (
     <div className="s-site theater" data-accent={frame.accent ? 'app' : undefined} data-motion={reduced ? 'reduce' : undefined} style={look ? ({ '--app-primary': look.palette.light.accent } as CSSProperties) : undefined}>
-      <div className="s-stage s-site__stage" data-showing={shown === 'board' ? 'studio' : 'canvas'} data-motion={reduced ? 'reduce' : undefined}>
-        {(shown === 'design' || leaving === 'design') && (
-          <div className="s-stage__layer" data-layer="canvas" data-move={shown === 'design' ? (leaving ? 'in' : undefined) : 'out'} inert={shown !== 'design' || undefined}>
-            <DesignScene film={film} k={designK} still={reduced || picked === 'design' || frame.scene !== 'design'} />
-          </div>
-        )}
-        {(shown === 'board' || leaving === 'board') && (
-          <div className="s-stage__layer" data-layer="studio" data-move={shown === 'board' ? (leaving ? 'in' : undefined) : 'out'} inert={shown !== 'board' || undefined}>
-            <Board film={film} project={project} detail={detail} cinder={cinder} overview={overview} pin={pin} setPin={setPin} settled={shown === 'board' && !leaving} />
-          </div>
-        )}
-      </div>
+      <StageSwap
+        className="s-site__stage" shown={shown} leaving={leaving} reduced={reduced}
+        canvas={() => <DesignScene film={film} k={designK} still={reduced || picked === 'design' || frame.scene !== 'design'} />}
+        studio={(settled) => <Board film={film} detail={detail} cinder={cinder} overview={overview} pin={pin} setPin={setPin} settled={settled} />}
+      />
       <footer className="s-site__foot">
         <Controls
           follow={follow} onFollow={onFollow} onOverview={() => { setOverview(true); setPicked(scene === 'design' ? 'sitemap' : null); }}
@@ -354,8 +337,8 @@ export function SiteStage({ film, project, detail, cinder, picked, setPicked }: 
 
 /* ---------- the board, with the live window and the crew ---------- */
 
-function Board({ film, project, detail, cinder, overview, pin, setPin, settled }: {
-  film: SiteFilm; project: Project; detail: Detail; cinder: CinderApi | null; overview: boolean; pin: string | null; setPin: (k: string | null) => void; settled: boolean;
+function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
+  film: SiteFilm; detail: Detail; cinder: CinderApi | null; overview: boolean; pin: string | null; setPin: (k: string | null) => void; settled: boolean;
 }) {
   const { state, board: b, frame, crew, schedule: sc, t } = film;
   const tech = detail === 'technical';
@@ -374,6 +357,9 @@ function Board({ film, project, detail, cinder, overview, pin, setPin, settled }
   }, []);
   const size = phone ? SIZE_PHONE : SIZE;
   const standing = useMemo(() => new Set(crew.map((m) => m.on)), [crew]);
+  const rooms = useRooms(boardEl, standing, film.reduced);
+  // a stopped or failed build's card comes in at the top of the board, the cards gliding down to make its room
+  const endIn = useGlided(boardEl, frame.end !== 'running' && frame.end !== 'ready', film.reduced);
   const ended = frame.end !== 'running';
   const epoch = `${film.run.spec.id}:${film.mode}`;
   const tiles = b.tiles;
@@ -423,12 +409,14 @@ function Board({ film, project, detail, cinder, overview, pin, setPin, settled }
   // site is made, and flares when a build that was watched passes
   const runId = film.run.spec.id;
   const burst = useRef<string | null>(null);
+  const delight = useRef(0);
+  useEffect(() => () => clearTimeout(delight.current), []);   // (its delight is not played on a stage that has gone)
   useEffect(() => {
     const key = `${runId}:${sc.burstAt}`;
     if (!cinder || !frame.bursting || reduced || !settled || burst.current === key) return;
     burst.current = key;
     cinder.cue?.('wind');
-    window.setTimeout(() => void cinder.react('delight'), DELIGHT_AFTER);
+    delight.current = window.setTimeout(() => void cinder.react('delight'), DELIGHT_AFTER);
   }, [cinder, frame.bursting, reduced, settled, runId, sc.burstAt]);
   useEffect(() => {
     if (!cinder || ended || !settled || phone && !windowOpen) return;
@@ -460,10 +448,11 @@ function Board({ film, project, detail, cinder, overview, pin, setPin, settled }
     <section ref={root} className="s-ps" data-scene={frame.scene} data-phone={phone || undefined} data-ended={ended || undefined} data-tech={tech || undefined} data-overview={overview || undefined}
       data-motion={reduced ? 'reduce' : undefined} aria-label="The pages being made" style={{ '--ps-size': `${size}px` } as CSSProperties}>
       <div className="s-ps__board-col">
-        {frame.end !== 'ready' && <div className="s-ps__lead"><Summary film={film} crew={crew} /></div>}
+        {/* (the summary stays once the site is live: the board never jumps up) */}
+        <div className="s-ps__lead"><Summary film={film} crew={crew} /></div>
         <div ref={stageBox} className="s-ps__stage">
           <div ref={boardEl} className="s-ps__board" tabIndex={-1}>
-            <SiteBuildEnd film={film} project={project} className="s-ps__end" />
+            {endIn && <SiteBuildEnd film={film} className="s-ps__end" />}
             <SiteNav film={film} />
             {tiles.length ? (
               <section className="s-ps-area" data-key="area:pages" aria-label={`Pages: ${b.ready} of ${b.total} ready`}>
@@ -475,8 +464,8 @@ function Board({ film, project, detail, cinder, overview, pin, setPin, settled }
                   </span>
                 </header>
                 <ul className="s-ps-grid">
-                  {tiles.map((x, i) => <Cell key={x.key} tile={x} design={design} i={b.revealing ? 0 : i} live={live.has(x.id)} showing={shownTile?.id === x.id && !!path} pinned={pin === x.id} why={why?.id === x.id ? why.text : null} tech={tech} wait={b.wait.has(x.key)} just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={standing.has(x.key)} reduced={reduced} onPress={onPress} />)}
-                  {b.chrome && <Cell key={b.chrome.key} tile={b.chrome} design={design} i={tiles.length} live={false} showing={false} pinned={false} why={why?.id === b.chrome.id ? why.text : null} tech={tech} wait={b.wait.has(b.chrome.key)} just={false} room={standing.has(b.chrome.key)} reduced={reduced} onPress={onPress} />}
+                  {tiles.map((x, i) => <Cell key={x.key} tile={x} design={design} i={b.revealing ? 0 : i} live={live.has(x.id)} showing={shownTile?.id === x.id && !!path} pinned={pin === x.id} why={why?.id === x.id ? why.text : null} tech={tech} wait={b.wait.has(x.key)} just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={rooms.has(x.key)} reduced={reduced} onPress={onPress} />)}
+                  {b.chrome && <Cell key={b.chrome.key} tile={b.chrome} design={design} i={tiles.length} live={false} showing={false} pinned={false} why={why?.id === b.chrome.id ? why.text : null} tech={tech} wait={b.wait.has(b.chrome.key)} just={false} room={rooms.has(b.chrome.key)} reduced={reduced} onPress={onPress} />}
                 </ul>
               </section>
             ) : <Waiting />}

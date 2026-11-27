@@ -66,6 +66,7 @@ import '@/components/studio/thread/play.css';
 import '@/components/studio/thread/play-bisque.css';
 import '@/components/studio/thread/fling.css';
 import './brief-view.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 const NO_EXTRAS: Extras = {};
 const NOTHING: ReadonlySet<string> = new Set();
@@ -73,7 +74,7 @@ const SPLIT_AT = 820;   // a website's: a narrower panel (a ~1100px window) open
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shown = (el: Element | null | undefined): el is Element => !!el && el.getClientRects().length > 0;
 const narrow = () => matchMedia('(max-width: 760px)').matches;   // frame.css: the conversation and the panel are tabs
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 /** Something the person can see: drawn, and inside what clips it. */
 const inView = (el: Element | null | undefined): el is Element => {
   if (!shown(el)) return false;
@@ -154,7 +155,7 @@ function Left({ n }: { n: number | null }) {
     const before = was.current;
     was.current = n;
     if (before === null || before < 1 || n === null || n < 1 || before === n || !el.current) return;   // words that were not there are not "changed"
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = reducedMotion();
     el.current.animate(still ? { opacity: [0, 1] } : { opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' });
   }, [n]);
   return (
@@ -569,7 +570,11 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
    * over the drawer). Where the film does not have the character, while Studio thinks or writes the play has it.
    */
   const showing = useRef(0);
+  // (a look again for a piece the canvas has not drawn yet: one at a time, let go with the view)
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (retry.current) clearTimeout(retry.current); }, []);
   const onShow = (key: string | null, spark: boolean, words?: string, n = 0, id = ++showing.current) => {
+    if (retry.current) { clearTimeout(retry.current); retry.current = null; }
     const c = cinderNow(), root = cv.current?.root(), film = filmOwns();
     if (!c || !root || id !== showing.current || (!film && latest.current.hold)) return;
     const on = !!c.state().perch?.closest('.s-brief-canvas') || !!c.state().work?.closest('.s-brief-canvas');
@@ -582,7 +587,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     }
     if (narrow() || latest.current.previewing) return;
     const el = cv.current?.piece(key), at = perchEl(root, standOf(key));
-    if ((!el || !at) && n < 15) { setTimeout(() => onShow(key, spark, words, n + 1, id), 100); return; }   // the canvas draws what landed a frame or two later
+    if ((!el || !at) && n < 15) { retry.current = setTimeout(() => { retry.current = null; onShow(key, spark, words, n + 1, id); }, 100); return; }   // the canvas draws what landed a frame or two later
     if (!el || !at) return;
     // (under reduced motion it fades out and in there: creature/live.ts; out of sight it waits, and goes over as the camera brings the piece in)
     if (!spark) { if (!underDrawer(at)) void c.work(at, { mood: 'working' }); }
@@ -631,7 +636,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const show = () => {
       const place = toldAt(spot, site), el = place?.matches('.k-briefpiece') ? place.querySelector('.k-briefpiece__text') ?? place : place;
       if (!el) return;
-      if (mapped) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (mapped) el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
       else bringIn(el, { centre: true });
       if (flashed.current) { clearTimeout(flashed.current.t); flashed.current.el.classList.remove('is-lit'); }
       el.classList.add('is-lit');
@@ -709,7 +714,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const first = els[0], pane = first.closest<HTMLElement>('.s-brief-body');
       if (pane) holdWork(first);   // the person asked for it (they clicked the screen): Studio scrolls the brief for them, and following does not take it back
-      if (pane) pane.scrollBy({ top: first.getBoundingClientRect().top - pane.getBoundingClientRect().top - 96, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (pane) pane.scrollBy({ top: first.getBoundingClientRect().top - pane.getBoundingClientRect().top - 96, behavior: reducedMotion() ? 'auto' : 'smooth' });
     }));
   };
   useEffect(() => {

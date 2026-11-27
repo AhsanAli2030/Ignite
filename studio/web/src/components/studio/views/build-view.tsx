@@ -7,7 +7,7 @@
  * An app's is performed on the canvas (build-canvas.tsx, one-canvas design §3.8): it starts as the world the Brief view drew at
  * Approve, and plays what is new (the site map landing, the pages written live, the launch); its scenes are the head, in place of
  * the counts. A website's is its own film (site-stage.tsx, on lib/studio/theater/use-site-film.ts): Design, Site map, Pages (a board of page cards with a crew, beside the
- * running site), Launch, then its Ready card; its scenes are the head too. The head says
+ * running site), Launch; its scenes are the head too. The head says
  * what Studio is doing (build-header.tsx: an app's is the stage's progress across the top, its steps, the line of what is happening, the clock, Stop and Show chat;
  * Building, Ready to build for a plan that waits, Stopped, Didn't finish, Live) and offers Open the app once it runs. In Simple a page's Open (in what the canvas says of it when it is pressed) zooms into it (plan-page-zoom.tsx), starting
  * from its card: the page's diagram, and what is said next is about that page; minimized, it is a chip at the canvas's foot. Technical puts a pane beside the canvas in one split (key
@@ -40,6 +40,7 @@ import { PlanPageZoom, type Picked } from './plan-page-zoom';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
 import { SiteStage } from './site-stage';
 import { Unreadable } from './unreadable';
+import { TheaterDebug } from '@/components/studio/theater/debug-panel';
 import './build-view.css';
 import './plan-view.css';
 
@@ -51,7 +52,8 @@ export default function BuildView() {
   const site = project?.kind === 'SITE';   // a website builds on the same map, a tree: each page node fills with its sections as they are written
   const plan = usePlan(), build = useBuild();
   useSiteFonts([plan.look?.type.heading, plan.look?.type.body]);
-  const asked = useSearchParams().get('job');
+  const q = useSearchParams(), asked = q.get('job');
+  const debug = q.get('theater') === 'debug';   // a developer's readout of the film over its stage (theater/debug-panel.tsx)
   const entry = (asked ? build.runs.find((x) => x.job.id === asked) : null) ?? build.newest;
   const turn = (entry && build.turns.find((t) => t.runs.includes(entry))) ?? null;
   // the plan on the map with the build: one made in the same run (the turn's first build follows it, `ref`), or a newer one being
@@ -173,6 +175,7 @@ export default function BuildView() {
         }}
         a={{ className: opened && !drill?.min ? 's-build-map s-build-map--zoom' : 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, live: !!(pr?.live || run?.live), fade: 'veil', children: <>
           {flow}{site && <Unreadable open={plan.unreadable} />}
+          {debug && <TheaterDebug th={app ? stage.th : null} film={site ? film : null} />}
           {opened && drill && <PlanPageZoom slug={slug} data={md} node={opened} model={site ? null : model} picked={drill.pick ?? null} onPick={(p) => { setDrill({ ...drill, pick: p }); if (p) focusComposer(); }} onSay={say} piece={() => pieceOf(opened.id)} mapRoot={() => canvasRoot.current} instant={drill.key} onClose={() => setDrill(null)} onOpen={(id) => setDrill({ id, key: drill.key })} minimized={!!drill.min} onMinimize={(min) => setDrill({ ...drill, min })} />}
         </> }}
         b={tech ? {

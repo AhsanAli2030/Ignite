@@ -1,0 +1,979 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Petal Route with email and password; customers can go on to create an account"
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "A customer registers with name, email and password to start ordering bouquets"
+    },
+    {
+      "id": "bouquets",
+      "surface": "shop",
+      "path": "/shop",
+      "title": "Bouquets",
+      "kind": "list",
+      "entity": "Bouquet",
+      "about": "Home for customers: a photo grid of available bouquets with price, search, and a tile launcher to My orders, Profile and Notifications; opens a bouquet",
+      "lead": "Pick a bouquet and choose the day it should arrive",
+      "empty": "No bouquets are on sale right now. Please check back soon."
+    },
+    {
+      "id": "bouquet-detail",
+      "surface": "shop",
+      "path": "/shop/bouquets/[id]",
+      "title": "Bouquet",
+      "kind": "record",
+      "entity": "Bouquet",
+      "about": "One bouquet with large photo, description, price, its care guide, and an Order this bouquet button",
+      "lead": "Photo, price and how to keep it fresh"
+    },
+    {
+      "id": "order-new",
+      "surface": "shop",
+      "path": "/shop/order",
+      "title": "Place an order",
+      "kind": "form",
+      "entity": "Order",
+      "about": "A step-by-step order flow (steps): choose bouquets and quantities, recipient and address with a spot picked on the map, delivery date and window, card message, then a demo payment with a line-by-line total (priceSummary)",
+      "lead": "Who it is for, where it goes and when",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "shop",
+      "path": "/shop/orders",
+      "title": "My orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders by delivery date with progress state, search, and open one",
+      "lead": "Every bunch you have sent and where it has got to",
+      "empty": "You haven't ordered yet. Browse the bouquets to send your first."
+    },
+    {
+      "id": "my-order",
+      "surface": "shop",
+      "path": "/shop/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders with lines, address, card message, progress, the photo at the door once delivered, and Cancel order while allowed",
+      "lead": "Your bouquets, delivery details and progress"
+    },
+    {
+      "id": "shop-profile",
+      "surface": "shop",
+      "path": "/shop/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "The customer edits name, phone and usual address, plus accountSettings and sessions",
+      "lead": "Your name, phone and usual address"
+    },
+    {
+      "id": "shop-notifications",
+      "surface": "shop",
+      "path": "/shop/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The customer's notifications such as delivered flowers (notificationCenter)"
+    },
+    {
+      "id": "order-map",
+      "surface": "desk",
+      "path": "/owner",
+      "title": "Orders on the map",
+      "kind": "dashboard",
+      "about": "Owner home: a map of Leeds with every order of the day as a pin (mapPins, map element) coloured by progress, figures for orders today, ready and failed, and a tile launcher to every section",
+      "custom": true,
+      "components": [
+        "mapPins"
+      ]
+    },
+    {
+      "id": "owner-orders",
+      "surface": "desk",
+      "path": "/owner/orders",
+      "title": "Orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with filters by state, delivery date and window, search by number or recipient, open one",
+      "lead": "Every order, soonest delivery first",
+      "empty": "No orders yet. They arrive here as customers pay."
+    },
+    {
+      "id": "owner-order",
+      "surface": "desk",
+      "path": "/owner/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order with lines, address, card message, bouquet and door photos, build notes, delivery log, history, and every next step the owner can take including Send out again",
+      "lead": "One order from payment to the door"
+    },
+    {
+      "id": "owner-bouquets",
+      "surface": "desk",
+      "path": "/owner/bouquets",
+      "title": "Bouquets",
+      "kind": "list",
+      "entity": "Bouquet",
+      "about": "Bouquets with photo, price and availability; add and edit them",
+      "lead": "What the shop sells",
+      "empty": "No bouquets yet. Add your first."
+    },
+    {
+      "id": "bouquet-new",
+      "surface": "desk",
+      "path": "/owner/bouquets/new",
+      "title": "New bouquet",
+      "kind": "form",
+      "entity": "Bouquet",
+      "about": "Create a bouquet: name, description, price, photo, care guide, available",
+      "lead": "Add a bouquet to the shop"
+    },
+    {
+      "id": "bouquet-edit",
+      "surface": "desk",
+      "path": "/owner/bouquets/[id]/edit",
+      "title": "Edit bouquet",
+      "kind": "form",
+      "entity": "Bouquet",
+      "about": "Edit a bouquet's details, photo and care guide",
+      "lead": "Change a bouquet's details or hide it"
+    },
+    {
+      "id": "owner-customers",
+      "surface": "desk",
+      "path": "/owner/customers",
+      "title": "Customers",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with email, phone and search",
+      "lead": "Everyone who has ordered",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "owner-customer",
+      "surface": "desk",
+      "path": "/owner/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with usual address and their orders",
+      "lead": "Their details and orders"
+    },
+    {
+      "id": "order-lines",
+      "surface": "desk",
+      "path": "/owner/order-lines",
+      "title": "Order lines",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Bouquets and quantities across all orders with filter by bouquet",
+      "lead": "Which bouquets are going out, and how many",
+      "empty": "No order lines yet."
+    },
+    {
+      "id": "owner-build-notes",
+      "surface": "desk",
+      "path": "/owner/build-notes",
+      "title": "Build notes",
+      "kind": "list",
+      "entity": "BuildNote",
+      "about": "Finished-bouquet photos and notes by order",
+      "lead": "Photos and notes of finished bouquets",
+      "empty": "Nothing built yet."
+    },
+    {
+      "id": "owner-delivery-log",
+      "surface": "desk",
+      "path": "/owner/deliveries",
+      "title": "Delivery log",
+      "kind": "list",
+      "entity": "DeliveryLog",
+      "about": "Every delivery attempt with time, outcome and note; door photos shown as a gallery that opens full screen (lightbox, gallery element)",
+      "lead": "Every delivery attempt with photo proof",
+      "empty": "No deliveries logged yet.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ]
+    },
+    {
+      "id": "takings",
+      "surface": "desk",
+      "path": "/owner/takings",
+      "title": "Orders and takings",
+      "kind": "dashboard",
+      "about": "Figures and charts: orders per day, takings by week, and failed deliveries (figures, chart)",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/owner/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "Accounts and invitations for florists and drivers (userAdmin)"
+    },
+    {
+      "id": "owner-settings",
+      "surface": "desk",
+      "path": "/owner/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings and sessions for the owner",
+      "lead": "Password, two-step sign-in and sessions"
+    },
+    {
+      "id": "owner-notifications",
+      "surface": "desk",
+      "path": "/owner/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Failed deliveries and cancellations (notificationCenter)"
+    },
+    {
+      "id": "shop-board",
+      "surface": "workshop",
+      "path": "/workshop",
+      "title": "Shop board",
+      "kind": "dashboard",
+      "about": "Florist home: the day's orders as cards in columns Placed, Being built, Ready (kanban, board element) with delivery date and window, move a card on with Start building or Mark ready; tile launcher to other sections",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "florist-order",
+      "surface": "workshop",
+      "path": "/workshop/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order lines, recipient, card message, upload of the finished bouquet photo, and Start building or Mark ready",
+      "lead": "What to build and the card to write"
+    },
+    {
+      "id": "florist-bouquets",
+      "surface": "workshop",
+      "path": "/workshop/bouquets",
+      "title": "Bouquets",
+      "kind": "list",
+      "entity": "Bouquet",
+      "about": "Bouquets with photo and care guide to build against",
+      "lead": "The shop's bouquets and how to care for them",
+      "empty": "No bouquets yet."
+    },
+    {
+      "id": "florist-build-notes",
+      "surface": "workshop",
+      "path": "/workshop/build-notes",
+      "title": "Build notes",
+      "kind": "list",
+      "entity": "BuildNote",
+      "about": "Finished-bouquet photos and notes",
+      "lead": "Bouquets you have finished",
+      "empty": "Nothing built yet."
+    },
+    {
+      "id": "build-note",
+      "surface": "workshop",
+      "path": "/workshop/build-notes/[id]",
+      "title": "Build note",
+      "kind": "record",
+      "entity": "BuildNote",
+      "about": "One build note with photo, note, time and its order",
+      "lead": "A finished bouquet"
+    },
+    {
+      "id": "workshop-settings",
+      "surface": "workshop",
+      "path": "/workshop/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings and sessions",
+      "lead": "Password, two-step sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "florist-account",
+            "title": "Your account",
+            "intent": "The florist changes their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "florist-devices",
+            "title": "Signed-in devices",
+            "intent": "The florist sees where they are signed in and signs out devices they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "workshop-notifications",
+      "surface": "workshop",
+      "path": "/workshop/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The florist's notifications (notificationCenter)"
+    },
+    {
+      "id": "my-deliveries",
+      "surface": "rounds",
+      "path": "/rounds",
+      "title": "My deliveries",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Driver home on a phone: big cards of ready and out-for-delivery orders with address, delivery window, map link, Take out, door photo upload (upload), Delivered and Couldn't deliver; tile launcher to log and settings",
+      "lead": "Ready and out for delivery",
+      "empty": "Nothing to deliver right now.",
+      "custom": true
+    },
+    {
+      "id": "driver-order",
+      "surface": "rounds",
+      "path": "/rounds/orders/[id]",
+      "title": "Delivery",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Recipient, phone, address on a map, card message, door photo upload, Delivered or Couldn't deliver with a note",
+      "lead": "Where it goes and who it is for"
+    },
+    {
+      "id": "driver-log",
+      "surface": "rounds",
+      "path": "/rounds/log",
+      "title": "Delivery log",
+      "kind": "list",
+      "entity": "DeliveryLog",
+      "about": "Delivery attempts with time, outcome and photo",
+      "lead": "Your delivery attempts",
+      "empty": "No deliveries logged yet."
+    },
+    {
+      "id": "delivery-log-entry",
+      "surface": "rounds",
+      "path": "/rounds/log/[id]",
+      "title": "Delivery record",
+      "kind": "record",
+      "entity": "DeliveryLog",
+      "about": "One attempt with photo, outcome, note and time",
+      "lead": "What happened at the door"
+    },
+    {
+      "id": "rounds-settings",
+      "surface": "rounds",
+      "path": "/rounds/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings and sessions",
+      "lead": "Password, two-step sign-in and sessions"
+    },
+    {
+      "id": "rounds-notifications",
+      "surface": "rounds",
+      "path": "/rounds/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Orders ready for delivery (notificationCenter)"
+    },
+    {
+      "id": "order-line",
+      "surface": "desk",
+      "path": "/owner/order-lines/[id]",
+      "title": "Order line",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "An order line with its order, bouquet, quantity, unit price and amount",
+      "lead": "One bouquet on an order"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "shop": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/shop",
+      "home": "bouquets",
+      "menu": "shop"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/owner",
+      "home": "order-map",
+      "menu": "desk"
+    },
+    "workshop": {
+      "layout": "console",
+      "access": "FLORIST",
+      "basePath": "/workshop",
+      "home": "shop-board",
+      "menu": "workshop"
+    },
+    "rounds": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/rounds",
+      "home": "my-deliveries",
+      "menu": "rounds"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Flower2"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "shop-profile",
+            "icon": "Contact"
+          },
+          {
+            "label": "Notifications",
+            "page": "shop-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Shop settings",
+            "page": "owner-settings",
+            "icon": "Store"
+          },
+          {
+            "label": "Notifications",
+            "page": "owner-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "FLORIST": [
+          {
+            "label": "Your settings",
+            "page": "workshop-settings",
+            "icon": "Scissors"
+          },
+          {
+            "label": "Notifications",
+            "page": "workshop-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "Your settings",
+            "page": "rounds-settings",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "rounds-notifications",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Petal Route, Leeds"
+  },
+  "menus": {
+    "shop": [
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Bouquets",
+            "page": "bouquets",
+            "icon": "Flower"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Send flowers",
+            "page": "order-new",
+            "icon": "Gift"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Orders on the map",
+            "page": "order-map",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "Orders",
+            "page": "owner-orders",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Delivery log",
+            "page": "owner-delivery-log",
+            "icon": "Camera"
+          }
+        ]
+      },
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Bouquets",
+            "page": "owner-bouquets",
+            "icon": "Flower"
+          },
+          {
+            "label": "Customers",
+            "page": "owner-customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListOrdered"
+          },
+          {
+            "label": "Build notes",
+            "page": "owner-build-notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Orders and takings",
+            "page": "takings",
+            "icon": "PoundSterling"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "workshop": [
+      {
+        "label": "Workshop",
+        "items": [
+          {
+            "label": "Shop board",
+            "page": "shop-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Bouquets",
+            "page": "florist-bouquets",
+            "icon": "Flower"
+          },
+          {
+            "label": "Build notes",
+            "page": "florist-build-notes",
+            "icon": "NotebookPen"
+          }
+        ]
+      }
+    ],
+    "rounds": [
+      {
+        "label": "Rounds",
+        "items": [
+          {
+            "label": "My deliveries",
+            "page": "my-deliveries",
+            "icon": "Truck",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "READY",
+                "OUT_FOR_DELIVERY"
+              ]
+            }
+          },
+          {
+            "label": "Delivery log",
+            "page": "driver-log",
+            "icon": "Camera"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Bouquet": {
+        "name": "Bouquet",
+        "plural": "Bouquets",
+        "icon": "Flower"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Package"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      },
+      "BuildNote": {
+        "name": "Build note",
+        "plural": "Build notes",
+        "icon": "NotebookPen"
+      },
+      "DeliveryLog": {
+        "name": "Delivery",
+        "plural": "Delivery log",
+        "icon": "Camera"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ShoppingBasket"
+        },
+        "BUILDING": {
+          "text": "Being built",
+          "tone": "warning",
+          "customerText": "Being arranged",
+          "icon": "Scissors"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "primary",
+          "customerText": "Ready to go out",
+          "icon": "PackageCheck"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "CheckCheck"
+        },
+        "FAILED": {
+          "text": "Not delivered",
+          "tone": "danger",
+          "customerText": "Couldn't be delivered",
+          "icon": "TriangleAlert"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Order.deliveryWindow": {
+        "MORNING": {
+          "text": "Morning",
+          "icon": "Sunrise"
+        },
+        "AFTERNOON": {
+          "text": "Afternoon",
+          "icon": "Sun"
+        },
+        "EVENING": {
+          "text": "Evening",
+          "icon": "Sunset"
+        }
+      },
+      "DeliveryLog.outcome": {
+        "DELIVERED": {
+          "text": "Delivered",
+          "icon": "CheckCheck"
+        },
+        "NOT_DELIVERED": {
+          "text": "Not delivered",
+          "icon": "TriangleAlert"
+        }
+      }
+    },
+    "formats": {
+      "Bouquet.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "BuildNote.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "DeliveryLog.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CUSTOMER": "bouquets",
+      "OWNER": "order-map",
+      "FLORIST": "shop-board",
+      "DRIVER": "my-deliveries"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Bouquet": {
+      "api": {
+        "list": "CUSTOMER|OWNER|FLORIST",
+        "detail": "CUSTOMER|OWNER|FLORIST",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "price",
+          "photo",
+          "careGuide",
+          "available"
+        ],
+        "search": [
+          "name",
+          "description"
+        ]
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|FLORIST|DRIVER|CUSTOMER",
+        "detail": "OWNER|FLORIST|DRIVER|CUSTOMER",
+        "create": "OWNER|FLORIST|DRIVER",
+        "update": "OWNER|FLORIST|DRIVER|CUSTOMER",
+        "delete": "OWNER|FLORIST|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "phone",
+          "defaultAddress",
+          "user",
+          "email"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "deliveryDate",
+            "recipientName"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|FLORIST|DRIVER|CUSTOMER",
+        "detail": "OWNER|FLORIST|DRIVER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "recipientName",
+          "deliveryDate",
+          "deliveryWindow",
+          "deliveryAddress"
+        ],
+        "form": [
+          "recipientName",
+          "recipientPhone",
+          "deliveryAddress",
+          "location",
+          "deliveryDate",
+          "deliveryWindow",
+          "giftMessage"
+        ],
+        "search": [
+          "reference",
+          "recipientName"
+        ],
+        "dateField": "deliveryDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "bouquet",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ],
+          "buildNotes": [
+            "reference",
+            "note",
+            "builtAt"
+          ],
+          "deliveryLogs": [
+            "reference",
+            "outcome",
+            "note",
+            "loggedAt"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "OWNER|FLORIST|DRIVER",
+        "detail": "OWNER|FLORIST|DRIVER",
+        "create": "OWNER|FLORIST|DRIVER",
+        "update": "OWNER|FLORIST|DRIVER",
+        "delete": "OWNER|FLORIST|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "bouquet",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "form": [
+          "order",
+          "bouquet",
+          "quantity",
+          "unitPrice"
+        ]
+      }
+    },
+    "BuildNote": {
+      "api": {
+        "list": "OWNER|FLORIST|DRIVER",
+        "detail": "OWNER|FLORIST|DRIVER",
+        "create": "OWNER|FLORIST|DRIVER",
+        "update": "OWNER|FLORIST|DRIVER",
+        "delete": "OWNER|FLORIST|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "order",
+          "photo",
+          "builtAt"
+        ],
+        "form": [
+          "order",
+          "photo",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "note"
+        ]
+      }
+    },
+    "DeliveryLog": {
+      "api": {
+        "list": "OWNER|FLORIST|DRIVER",
+        "detail": "OWNER|FLORIST|DRIVER",
+        "create": "OWNER|FLORIST|DRIVER",
+        "update": "OWNER|FLORIST|DRIVER",
+        "delete": "OWNER|FLORIST|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "order",
+          "outcome",
+          "photo",
+          "loggedAt"
+        ],
+        "form": [
+          "order",
+          "outcome",
+          "photo",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "note"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "order-map",
+    "because": "because the owner checks every order on the map each morning"
+  }
+}

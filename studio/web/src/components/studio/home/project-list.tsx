@@ -9,10 +9,12 @@
  * is applied when it is let go. A project that is gone by then goes with a sentence. The tile under the pointer is held the same way: it stays as it
  * was, in its group, until the pointer goes (a build that ends under the pointer does not take the tile from under it).
  */
+import { useIsMutating } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { toast } from '@/components/kiln/toast';
 import type { Project } from '@/lib/mock/studio/schemas';
+import { createProjectKey } from '@/lib/studio/api';
 import { knowList, land, pinnedProject, pendingLanding, useCarried, useReleased } from './carry';
 import { DropTargets } from './drop-targets';
 import { ProjectRow } from './project-row';
@@ -32,12 +34,14 @@ export function ProjectList({ projects: fresh }: { projects: Project[] }) {
   const carried = useCarried();
   const archivedList = useRef<HTMLUListElement>(null);
   const stoppedList = useRef<HTMLUListElement>(null);
-  const [held, setHeld] = useState(fresh);   // the list as it was when a tile was picked up
-  if (!carried && held !== fresh) setHeld(fresh);
+  // while a start is on its way Home is being left: the list holds still under the lifted composer (the new project's tile is not put in under the person)
+  const starting = useIsMutating({ mutationKey: createProjectKey }) > 0;
+  const [held, setHeld] = useState(fresh);   // the list as it was when a tile was picked up, or a start began
+  if (!carried && !starting && held !== fresh) setHeld(fresh);
   useReleased();   // the pointer went off a tile the list had changes for
   useEffect(() => { knowList(fresh); }, [fresh]);
   const pin = pinnedProject();
-  const projects = carried ? held : pin && fresh.some((p) => p.slug === pin.slug) ? fresh.map((p) => (p.slug === pin.slug ? pin : p)) : fresh;
+  const projects = carried || starting ? held : pin && fresh.some((p) => p.slug === pin.slug) ? fresh.map((p) => (p.slug === pin.slug ? pin : p)) : fresh;
   // a tile let go whose project is gone from the list now: it goes, and says so (a tile that is still there has taken its landing)
   useEffect(() => {
     const l = !carried && pendingLanding();

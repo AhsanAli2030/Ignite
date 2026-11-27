@@ -96,12 +96,7 @@ export function Line({ text, stream }: { text: string; stream: boolean }) {
  * are, and only words added later are written in (a turn whose sentence arrives while you watch). `think`: its "Thought for".
  */
 export function Streamed({ text, think, whole, tight }: { text: string; think?: Think; whole?: boolean; tight?: boolean }) {
-  const words = text ? text.split(' ') : [];
-  const [n, setN] = useState(() => (whole || matchMedia('(prefers-reduced-motion: reduce)').matches ? words.length : 0));
-  useEffect(() => {
-    if (n >= words.length) return;
-    const t = window.setTimeout(() => setN(n + 1), 32);
-    return () => clearTimeout(t);
-  }, [n, words.length]);
-  return <StudioLine text={words.slice(0, n).join(' ')} streaming={n < words.length} think={think} tight={tight} />;
+  // (StudioLine paces the words itself, at the one pace of every line, and remembers what this tab has seen: `seen` shows what is there and writes in only what
+  // is added, `fresh` writes the line in from its first word)
+  return <StudioLine text={text} pace={whole ? 'seen' : 'fresh'} think={think} tight={tight} />;
 }

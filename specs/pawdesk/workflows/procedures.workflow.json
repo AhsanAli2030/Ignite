@@ -1,0 +1,22 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "requestAppointment",
+    "label": "Book a visit",
+    "roles": "OWNER",
+    "input": {
+      "pet": {"type": "ref", "entity": "Pet", "required": true, "label": "Pet"},
+      "startsAt": {"type": "datetime", "required": true, "label": "Preferred time"},
+      "reason": {"type": "enum", "values": ["CHECK_UP", "VACCINATION", "ILLNESS_OR_INJURY", "DENTAL", "FOLLOW_UP"], "required": true, "label": "Reason"},
+      "reasonNotes": {"type": "text", "label": "Anything we should know"}
+    },
+    "steps": [
+      {
+        "create": "Appointment",
+        "data": {"pet": "$input.pet", "owner": "$actor.ownerProfile.id", "reason": "$input.reason", "startsAt": "$input.startsAt", "reasonNotes": "$input.reasonNotes"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["RECEPTION"]}, "title": "New appointment request", "kind": "appointments"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

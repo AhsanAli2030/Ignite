@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "injuryFlow", "label": "Injury lifecycle", "subject": "Injury", "initial": "REPORTED", "states": ["REPORTED", "UNDER_TREATMENT", "CLEARED"], "final": ["CLEARED"], "transitions": [
+  {"action": "startTreatment", "label": "Start treatment", "from": ["REPORTED"], "to": "UNDER_TREATMENT", "roles": "COACH|ADMIN", "effects": [{"set": {"underTreatmentAt": "$now"}}]},
+  {"action": "clear", "label": "Clear to play", "from": ["REPORTED", "UNDER_TREATMENT"], "to": "CLEARED", "roles": "COACH|ADMIN", "effects": [
+    {"set": {"clearedAt": "$now"}},
+    {"notify": {"to": {"roles": ["PLAYER"]}, "title": "You are cleared to play", "kind": "injuries"}}
+  ]}
+]}

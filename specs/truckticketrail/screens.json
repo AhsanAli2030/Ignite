@@ -1,0 +1,1335 @@
+{
+  "pages": [
+    {
+      "id": "public-menu",
+      "surface": "entry",
+      "path": "/",
+      "title": "Today's menu",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "Anyone can browse today's dishes grouped by category with photos and prices, and sign in to order ahead",
+      "lead": "Everything the truck is cooking today",
+      "empty": "Nothing on the menu yet. Check back soon.",
+      "map": {
+        "sections": [
+          {
+            "id": "truck-intro",
+            "title": "Order ahead from the truck",
+            "intent": "Tell visitors what the truck serves and let them sign in or join to order ahead and pick a collection time.",
+            "links": [
+              "sign-in",
+              "sign-up",
+              "order-ahead"
+            ]
+          },
+          {
+            "id": "todays-menu",
+            "title": "Today's dishes",
+            "intent": "Browse available dishes grouped by category in menu order, with photo, description and price; a visitor picks a dish to start ordering.",
+            "shows": {
+              "entity": "MenuItem",
+              "fields": [
+                "photo",
+                "name",
+                "description",
+                "price",
+                "category.name"
+              ],
+              "filter": "available dishes only, grouped by category in category sort order (active categories)"
+            },
+            "links": [
+              "order-ahead",
+              "sign-in"
+            ],
+            "uses": [
+              "gallery",
+              "priceTable"
+            ]
+          },
+          {
+            "id": "how-ordering-works",
+            "title": "How ordering ahead works",
+            "intent": "Explain the steps: pick dishes, choose a collection time, pay, collect when ready.",
+            "uses": [
+              "timeline"
+            ]
+          },
+          {
+            "id": "order-cta",
+            "title": "Ready to order?",
+            "intent": "Close the page with one button leading to sign in or sign up to order ahead.",
+            "links": [
+              "sign-up",
+              "sign-in"
+            ],
+            "uses": [
+              "ctaBand"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to order ahead or work the kitchen",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Truck Ticket Rail",
+            "intent": "Customers, kitchen crew and the owner enter their email and password to order ahead or work the kitchen; each lands on their own page.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "email"
+              ]
+            },
+            "links": [
+              "sign-up",
+              "public-menu"
+            ]
+          },
+          {
+            "id": "new-here",
+            "title": "New here?",
+            "intent": "A first-time customer is pointed to create an account to order ahead and pick a collection time; crew are invited by the owner, so they sign in here.",
+            "links": [
+              "sign-up",
+              "public-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the queue",
+      "kind": "auth",
+      "about": "Customers create an account to order ahead and pick a collection time",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new customer enters their name, email and phone to register so they can order ahead.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ],
+              "filter": "the new customer's own registration form"
+            },
+            "links": [
+              "sign-in",
+              "public-menu",
+              "order-ahead"
+            ]
+          },
+          {
+            "id": "already-registered",
+            "title": "Already have an account?",
+            "intent": "A returning customer goes to sign in instead of registering again.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-ahead",
+      "surface": "shop",
+      "path": "/order",
+      "title": "Order ahead",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Pick dishes and quantities from the menu, choose a collection time that still has room with the slotPicker element, add a note for the kitchen, and pay and send the order",
+      "lead": "Pick your food, pick your time, pay and collect",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "choose-dishes",
+            "title": "Choose your dishes",
+            "intent": "Browse today's available dishes by category and set a quantity for each to build the order.",
+            "shows": {
+              "entity": "MenuItem",
+              "fields": [
+                "photo",
+                "name",
+                "category.name",
+                "description",
+                "price"
+              ],
+              "filter": "available dishes in active categories, grouped by category order"
+            },
+            "uses": [
+              "counter"
+            ]
+          },
+          {
+            "id": "collection-time",
+            "title": "Pick a collection time",
+            "intent": "Choose a collection time that still has room; full times cannot be chosen.",
+            "shows": {
+              "entity": "CollectionSlot",
+              "fields": [
+                "startsAt",
+                "capacity",
+                "booked"
+              ],
+              "filter": "upcoming collection times, full ones shown but disabled"
+            },
+            "uses": [
+              "slotPicker"
+            ]
+          },
+          {
+            "id": "kitchen-note",
+            "title": "Note for the kitchen",
+            "intent": "Add an optional note about the order, such as allergies or requests.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "note"
+              ]
+            }
+          },
+          {
+            "id": "your-order",
+            "title": "Your order and payment",
+            "intent": "Review lines, quantities and the total, then pay and send the order to the kitchen once it has at least one dish and a time.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "menuItem.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "lines in the order being built"
+            },
+            "actions": [
+              "orderFlow.pay",
+              "pay"
+            ],
+            "links": [
+              "my-orders"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "shop",
+      "path": "/order/mine",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Your orders with collection time and state from cooking to ready; open one",
+      "lead": "Follow your food from the grill to the window",
+      "empty": "You haven't ordered yet. Head to Order ahead to place your first one.",
+      "map": {
+        "sections": [
+          {
+            "id": "order-tabs",
+            "title": "Your orders",
+            "intent": "Switch between orders still in progress and past ones (collected or cancelled).",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "orders-list",
+            "title": "Orders",
+            "intent": "See each order with its collection time and state from paid to cooking to ready, and open one.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "slot.startsAt",
+                "total",
+                "paidAt",
+                "preparingAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "this customer's orders, newest first, narrowed by the chosen tab"
+            },
+            "links": [
+              "my-order"
+            ]
+          },
+          {
+            "id": "no-orders",
+            "title": "No orders yet",
+            "intent": "When the customer has no orders, invite them to order ahead from the menu.",
+            "links": [
+              "order-ahead"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order",
+      "surface": "shop",
+      "path": "/order/mine/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: its dishes, total, collection time and progress, with a cancel move before cooking starts",
+      "lead": "What you ordered and where it's at",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the order number, its state, collection time and total at a glance.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "slot.startsAt",
+                "total",
+                "note",
+                "paidAt"
+              ],
+              "filter": "this customer's order"
+            }
+          },
+          {
+            "id": "order-progress",
+            "title": "Progress",
+            "intent": "Follow the order from paid through cooking to ready and collected.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "paidAt",
+                "preparingAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt"
+              ],
+              "filter": "this order"
+            },
+            "uses": [
+              "steps"
+            ]
+          },
+          {
+            "id": "order-dishes",
+            "title": "Your dishes",
+            "intent": "Check each dish, quantity and price, with the order total worked out.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "menuItem.name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "lines of this order"
+            },
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "cancel-order",
+            "title": "Cancel this order",
+            "intent": "Cancel the order with a note while cooking has not started.",
+            "actions": [
+              "cancel"
+            ]
+          },
+          {
+            "id": "order-history",
+            "title": "History",
+            "intent": "Read the order's trail of changes.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "paidAt",
+                "preparingAt",
+                "readyAt",
+                "collectedAt",
+                "cancelledAt",
+                "stateNote"
+              ],
+              "filter": "this order"
+            },
+            "links": [
+              "my-orders"
+            ],
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-notifications",
+      "surface": "shop",
+      "path": "/order/notifications",
+      "title": "Updates",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Messages when your order is ready or cancelled"
+    },
+    {
+      "id": "customer-settings",
+      "surface": "shop",
+      "path": "/order/settings",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Your name, email and phone, plus accountSettings and sessions",
+      "lead": "How the truck reaches you"
+    },
+    {
+      "id": "order-board",
+      "surface": "kitchen",
+      "path": "/kitchen",
+      "title": "On the rail",
+      "roles": "CREW|OWNER",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "The board element: live order cards in New, Cooking and Ready columns with collection time and note; move a card on with start cooking, ready, handed over; section tiles lead to the other kitchen pages",
+      "lead": "New, cooking and ready orders as they come in",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "kitchen-board",
+            "title": "Orders on the board",
+            "intent": "The crew sees paid orders as cards in New, Cooking and Ready columns and moves each one on as the food is cooked and handed over.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "slot.startsAt",
+                "customer.displayName",
+                "note",
+                "total"
+              ],
+              "filter": "paid, cooking and ready orders (not draft, collected or cancelled), by collection time earliest first"
+            },
+            "actions": [
+              "orderFlow.start",
+              "orderFlow.ready",
+              "orderFlow.collect"
+            ],
+            "links": [
+              "order"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "kitchen-sections",
+            "title": "Around the kitchen",
+            "intent": "Tiles lead the crew to the other kitchen pages: every order, dish lines and alerts.",
+            "links": [
+              "orders",
+              "order-lines",
+              "kitchen-notifications",
+              "kitchen-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "orders",
+      "surface": "kitchen",
+      "path": "/kitchen/orders",
+      "title": "All orders",
+      "roles": "CREW|OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order, newest first: filter by state, search by number, open one",
+      "lead": "Every ticket the truck has taken",
+      "empty": "No orders yet. They appear here once customers send them."
+    },
+    {
+      "id": "order",
+      "surface": "kitchen",
+      "path": "/kitchen/orders/[id]",
+      "title": "Order",
+      "roles": "CREW|OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its lines, payment, note, collection time, history and the moves the crew may make",
+      "lead": "Everything about this ticket"
+    },
+    {
+      "id": "order-lines",
+      "surface": "kitchen",
+      "path": "/kitchen/lines",
+      "title": "Order lines",
+      "roles": "CREW|OWNER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Dishes and quantities across orders, search by dish",
+      "lead": "What needs cooking, dish by dish",
+      "empty": "No order lines yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "kitchen",
+      "path": "/kitchen/lines/[id]",
+      "title": "Order line",
+      "roles": "CREW|OWNER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One dish line: dish, quantity, price each, line total and its order",
+      "lead": "One dish within an order"
+    },
+    {
+      "id": "kitchen-notifications",
+      "surface": "kitchen",
+      "path": "/kitchen/notifications",
+      "title": "New order alerts",
+      "roles": "CREW|OWNER",
+      "kind": "inbox",
+      "about": "Alerts when a paid order arrives"
+    },
+    {
+      "id": "kitchen-settings",
+      "surface": "kitchen",
+      "path": "/kitchen/settings",
+      "title": "Your settings",
+      "roles": "CREW|OWNER",
+      "kind": "settings",
+      "about": "Your profile plus accountSettings and sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sales-dashboard",
+      "surface": "owner",
+      "path": "/owner",
+      "title": "Daily sales",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Figures for today's takings and orders, a chart element of daily sales from payments over time, best-selling dishes, and section tiles to the menu, times, payments, customers and people",
+      "lead": "How the truck is doing",
+      "custom": true,
+      "components": [
+        "lineChart"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-figures",
+            "title": "Today's takings",
+            "intent": "The owner sees at a glance today's takings, number of orders and paid orders, with change on yesterday.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "amount",
+                "paidAt",
+                "order.reference"
+              ],
+              "filter": "payments taken today, summed for takings and counted for orders"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "daily-sales",
+            "title": "Daily sales",
+            "intent": "The owner reads takings per day from payments over time to spot busy and quiet days.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "paidAt",
+                "amount"
+              ],
+              "filter": "payments over the last 30 days, totalled per day"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "best-sellers",
+            "title": "Best-selling dishes",
+            "intent": "The owner sees which dishes sell most, to decide what to keep, push or mark unavailable.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "menuItem.name",
+                "quantity",
+                "lineTotal"
+              ],
+              "filter": "lines on paid orders, grouped by dish, most sold first, top 5"
+            },
+            "links": [
+              "menu-item"
+            ]
+          },
+          {
+            "id": "manage-tiles",
+            "title": "Run the truck",
+            "intent": "Section tiles lead the owner to the menu, collection times, payments, customers and people.",
+            "links": [
+              "menu-items",
+              "slots",
+              "payments",
+              "customers",
+              "people"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu-items",
+      "surface": "owner",
+      "path": "/owner/menu",
+      "title": "Menu",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "Dishes with category, price and whether available today; search and open one",
+      "lead": "Dishes, prices and what's on today",
+      "empty": "No dishes yet. Add your first dish."
+    },
+    {
+      "id": "menu-item-new",
+      "surface": "owner",
+      "path": "/owner/menu/new",
+      "title": "New dish",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Add a dish with category, description, price and photo",
+      "lead": "Put a new dish on the menu"
+    },
+    {
+      "id": "menu-item",
+      "surface": "owner",
+      "path": "/owner/menu/[id]",
+      "title": "Dish",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One dish: edit price, photo and availability",
+      "lead": "Edit this dish"
+    },
+    {
+      "id": "categories",
+      "surface": "owner",
+      "path": "/owner/categories",
+      "title": "Menu categories",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Menu groups in order, with whether shown",
+      "lead": "Group the menu",
+      "empty": "No categories yet. Add one like Burgers or Sides."
+    },
+    {
+      "id": "category-new",
+      "surface": "owner",
+      "path": "/owner/categories/new",
+      "title": "New category",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Add or edit a menu category",
+      "lead": "A new group for the menu"
+    },
+    {
+      "id": "slots",
+      "surface": "owner",
+      "path": "/owner/times",
+      "title": "Collection times",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CollectionSlot",
+      "about": "Collection times with capacity and orders booked",
+      "lead": "When customers can collect and how many orders each takes",
+      "empty": "No collection times yet. Add the times you'll be serving."
+    },
+    {
+      "id": "slot-new",
+      "surface": "owner",
+      "path": "/owner/times/new",
+      "title": "New collection time",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "CollectionSlot",
+      "about": "Add a time with how many orders it can take (1 to 30)",
+      "lead": "Open a new time for pre-orders"
+    },
+    {
+      "id": "slot",
+      "surface": "owner",
+      "path": "/owner/times/[id]",
+      "title": "Collection time",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CollectionSlot",
+      "about": "One time: capacity, orders booked and the orders in it",
+      "lead": "Who is collecting in this time"
+    },
+    {
+      "id": "payments",
+      "surface": "owner",
+      "path": "/owner/payments",
+      "title": "Payments",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments taken, with order, amount and time",
+      "lead": "Every card payment taken",
+      "empty": "No payments yet. They appear once orders are sent."
+    },
+    {
+      "id": "payment",
+      "surface": "owner",
+      "path": "/owner/payments/[id]",
+      "title": "Payment",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One payment with its order and amount",
+      "lead": "Details of this payment"
+    },
+    {
+      "id": "customers",
+      "surface": "owner",
+      "path": "/owner/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Everyone who orders, with contact details",
+      "lead": "Who orders from the truck",
+      "empty": "No customers yet. They appear when people sign up."
+    },
+    {
+      "id": "customer",
+      "surface": "owner",
+      "path": "/owner/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with contact details and their orders",
+      "lead": "This customer and their orders"
+    },
+    {
+      "id": "people",
+      "surface": "owner",
+      "path": "/owner/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "userAdmin: accounts, and invitations for kitchen crew",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The owner searches everyone with an account (crew, owner, customers), reviews roles and opens an account to manage it.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-crew",
+            "title": "Invite kitchen crew",
+            "intent": "The owner invites a new kitchen crew member by email so they can sign in and work the order board.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "public-menu"
+    },
+    "shop": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/order",
+      "home": "order-ahead",
+      "menu": "shop"
+    },
+    "kitchen": {
+      "layout": "console",
+      "access": "CREW|OWNER",
+      "basePath": "/kitchen",
+      "home": "order-board",
+      "menu": "kitchen"
+    },
+    "owner": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/owner",
+      "home": "sales-dashboard",
+      "menu": "owner"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Ticket"
+        },
+        {
+          "label": "Join the queue",
+          "page": "sign-up",
+          "icon": "Utensils"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [],
+        "CREW": [],
+        "OWNER": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© Truck Ticket Rail"
+  },
+  "menus": {
+    "shop": [
+      {
+        "label": "Order",
+        "items": [
+          {
+            "label": "Order ahead",
+            "page": "order-ahead",
+            "icon": "ShoppingBag"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Updates",
+            "page": "customer-notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "customer-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "kitchen": [
+      {
+        "label": "Kitchen",
+        "items": [
+          {
+            "label": "Kitchen board",
+            "page": "order-board",
+            "icon": "Flame",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PAID"
+              ]
+            }
+          },
+          {
+            "label": "All orders",
+            "page": "orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Order alerts",
+            "page": "kitchen-notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Your settings",
+            "page": "kitchen-settings",
+            "icon": "ChefHat"
+          }
+        ]
+      }
+    ],
+    "owner": [
+      {
+        "label": "Takings",
+        "items": [
+          {
+            "label": "Daily sales",
+            "page": "sales-dashboard",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "Payments",
+            "page": "payments",
+            "icon": "PoundSterling"
+          }
+        ]
+      },
+      {
+        "label": "The menu",
+        "items": [
+          {
+            "label": "Menu",
+            "page": "menu-items",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Menu categories",
+            "page": "categories",
+            "icon": "LayoutList"
+          },
+          {
+            "label": "Collection times",
+            "page": "slots",
+            "icon": "Clock"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Category": {
+        "name": "Menu category",
+        "plural": "Menu categories",
+        "icon": "LayoutList"
+      },
+      "MenuItem": {
+        "name": "Dish",
+        "plural": "Menu",
+        "icon": "UtensilsCrossed"
+      },
+      "CollectionSlot": {
+        "name": "Collection time",
+        "plural": "Collection times",
+        "icon": "Clock"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "CreditCard"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "DRAFT": {
+          "text": "Basket",
+          "tone": "muted",
+          "icon": "ShoppingBasket"
+        },
+        "PAID": {
+          "text": "New",
+          "tone": "info",
+          "customerText": "Sent to the kitchen",
+          "icon": "BadgeCheck"
+        },
+        "PREPARING": {
+          "text": "Cooking",
+          "tone": "warning",
+          "customerText": "Cooking now",
+          "icon": "Flame"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready to collect",
+          "icon": "BellRing"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "neutral",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        }
+      }
+    },
+    "fields": {
+      "MenuItem.available": "Available today",
+      "CollectionSlot.startsAt": "Collection time",
+      "CollectionSlot.capacity": "Orders it can take"
+    },
+    "formats": {
+      "MenuItem.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CUSTOMER": "order-ahead",
+      "CREW": "order-board",
+      "OWNER": "sales-dashboard"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "CREW|OWNER|CUSTOMER",
+        "detail": "CREW|OWNER|CUSTOMER",
+        "create": "CREW|OWNER",
+        "update": "CREW|OWNER|CUSTOMER",
+        "delete": "CREW|OWNER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "slot",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Category": {
+      "api": {
+        "list": "CREW|OWNER",
+        "detail": "CREW|OWNER",
+        "create": "CREW|OWNER",
+        "update": "CREW|OWNER",
+        "delete": "CREW|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "sortOrder",
+          "active"
+        ],
+        "form": [
+          "name",
+          "sortOrder",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "name",
+            "price",
+            "available"
+          ]
+        }
+      }
+    },
+    "MenuItem": {
+      "api": {
+        "list": "CREW|OWNER|CUSTOMER",
+        "detail": "CREW|OWNER|CUSTOMER",
+        "create": "CREW|OWNER",
+        "update": "CREW|OWNER",
+        "delete": "CREW|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "category",
+          "description",
+          "price",
+          "photo",
+          "available"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "name",
+          "category",
+          "description",
+          "price",
+          "photo",
+          "available"
+        ]
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "CollectionSlot": {
+      "api": {
+        "list": "CREW|OWNER|CUSTOMER",
+        "detail": "CREW|OWNER|CUSTOMER",
+        "create": "CREW|OWNER",
+        "update": "CREW|OWNER",
+        "delete": "CREW|OWNER"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "capacity",
+          "booked"
+        ],
+        "form": [
+          "startsAt",
+          "capacity"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "customer",
+            "state"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "CREW|OWNER|CUSTOMER",
+        "detail": "CREW|OWNER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "slot",
+          "total",
+          "state"
+        ],
+        "form": [
+          "slot",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "note"
+        ]
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "menuItem",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ],
+          "payments": [
+            "reference",
+            "amount",
+            "method",
+            "paidAt"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "CREW|OWNER",
+        "detail": "CREW|OWNER",
+        "create": "CREW|OWNER",
+        "update": "CREW|OWNER",
+        "delete": "CREW|OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "menuItem",
+          "quantity",
+          "lineTotal"
+        ],
+        "form": [
+          "order",
+          "menuItem",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "CREW|OWNER",
+        "detail": "CREW|OWNER",
+        "create": "CREW|OWNER",
+        "update": "CREW|OWNER",
+        "delete": "CREW|OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "order",
+          "amount",
+          "method",
+          "paidAt"
+        ],
+        "form": [
+          "order",
+          "amount",
+          "method"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "paidAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "order-board",
+    "because": "because the crew runs every shift from the kitchen board"
+  }
+}

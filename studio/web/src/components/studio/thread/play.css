@@ -1,6 +1,6 @@
-/* The sparks a character plays with while Studio thinks, and throws at what Studio writes (thread/play.ts). The page's own, drawn over everything; the
-   colour is the room's heat, the shape is the character's. Transform and opacity only (set by the script). */
-.s-spark { position: fixed; left: 0; top: 0; z-index: 70; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 1px; background: var(--amber); pointer-events: none; will-change: transform, opacity; }
+/* The sparks a character plays with while Studio thinks, and throws at what Studio writes (thread/play.ts). The page's own, drawn over everything (a
+   tooltip too: one is Kiln's top layer); the colour is the room's heat, the shape is the character's. Transform and opacity only (set by the script). */
+.s-spark { position: fixed; left: 0; top: 0; z-index: calc(var(--layer-tooltip, 70) + 1); width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 1px; background: var(--amber); pointer-events: none; will-change: transform, opacity; }
 .s-spark--head { background: var(--spark); box-shadow: 0 0 0 2px var(--ember), 0 0 14px 3px var(--ember); }
 /* Gather: a drop of molten glass, in its spark blue (`--tint`, set by sparks.ts `sparkEl`: the room's --amber reads teal at its edge; contract-gather §2) */
 .s-spark[data-shape="drop"] { border-radius: 50%; background: var(--tint, var(--amber)); }

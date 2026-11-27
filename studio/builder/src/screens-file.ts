@@ -37,6 +37,8 @@ const PlanPage = z.strictObject({
       shows: z.strictObject({ entity: z.string().min(1), fields: z.array(z.string()).max(14).default([]), filter: z.string().max(160).optional() }).optional(),
       actions: z.array(z.string()).max(8).optional(),
       links: z.array(z.string()).max(8).optional(),
+      // the kit elements the section is built with (sitemap.ts checks the names against the app's usable elements)
+      uses: z.array(z.string()).max(4).optional(),
     })).min(1).max(8),
   }).optional(),
 });
@@ -63,6 +65,26 @@ export const PLAN_ENTITY_KEYS = ['api', 'ui', 'publicWhere', 'detail'];
 /* ---------- reading and writing ---------- */
 
 export const screensFile = (root: string, slug: string) => path.join(root, 'specs', slug, 'screens.json');
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** The page the plan made for one of the brief's screens (by key or title), if any. */
+export function pageForScreen(plan: Pick<ScreensPlan, 'pages'>, screen: { key: string; title: string }): ScreenPage | undefined {
+  return plan.pages.find((p) => norm(p.id) === norm(screen.key)) ?? plan.pages.find((p) => norm(p.title) === norm(screen.title));
+}
+
+/** The kit elements a brief screen of this kind is built with: a board's page is a board, a calendar's a schedule or a calendar. */
+export const SCREEN_ELEMENTS: Partial<Record<string, readonly string[]>> = { board: ['board'], calendar: ['schedule', 'calendar'] };
+
+/** The plan's pages that are the brief's board and calendar screens, with that kind. */
+export function screenKinds(plan: Pick<ScreensPlan, 'pages'>, screens: readonly { key: string; title: string; kind: string }[]): Map<string, { kind: string; title: string }> {
+  const out = new Map<string, { kind: string; title: string }>();
+  for (const s of screens) {
+    const p = SCREEN_ELEMENTS[s.kind] ? pageForScreen(plan, s) : undefined;
+    if (p && !out.has(p.id)) out.set(p.id, { kind: s.kind, title: s.title });
+  }
+  return out;
+}
 
 export function readScreens(root: string, slug: string): ScreensPlan | null {
   const file = screensFile(root, slug);

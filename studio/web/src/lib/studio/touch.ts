@@ -1,3 +1,4 @@
+import { reducedMotion } from '@/lib/reduced-motion';
 /**
  * Light and touch (docs/superpowers/specs/2026-11-22-gather-and-bisque-design.md §4.6, §11.3, §11.4): what a character throws lights what it nears,
  * and what it hits gives a little and springs back. DOM only, no React. Used by the play (thread/play.ts), the throws (thread/fling.ts), the ember
@@ -451,7 +452,7 @@ export function light(color: string, on?: readonly Element[]): Light {
 
 /** An impulse at viewport point (x, y) on `el` by something of `mass` (1: one spark) moving at (vx, vy) px/s, y down; `card`: the element that holds it, which takes 35 % of it. Nothing under reduced motion, and never on an element that is, or holds, a frame. */
 export function hit(el: Element, x: number, y: number, vx: number, vy: number, mass: number, card?: Element | null): void {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (reducedMotion()) return;
   strike(el, x, y, vx, vy, mass, 1, !!card && card !== el);   // a part held by a card is a small part; an element alone is a card
   if (card && card !== el) strike(card, x, y, vx, vy, mass, 0.35, false);
 }

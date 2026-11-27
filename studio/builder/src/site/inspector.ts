@@ -29,8 +29,13 @@ const VIEW: Record<Mode, { width: number; height: number }> = { desktop: { width
 /** What a section may hold on purpose and isn't read for legibility. Runs in the page. */
 export function markDecoration() {
   const faint = (el: Element) => { let o = 1; for (let a: Element | null = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1'); return o < 0.5; };
+  // words drawn for the eye under a name for the ear are words a visitor reads: SplitText names its heading with aria-label and hides its visible words
+  // from the ear (aria-hidden), so skipping everything aria-hidden left every animated hero headline unread (2026-11-27: a farm's pale words on a bright
+  // sky passed every check)
+  const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, '').toLowerCase();
+  const drawnWords = (el: Element) => { const label = squash(el.parentElement?.getAttribute('aria-label')); return !!label && squash(el.textContent) === label; };
   for (const el of document.querySelectorAll<HTMLElement>('[data-section], [data-section] *')) {
-    if (el.getAttribute('aria-hidden') === 'true' || faint(el)) el.setAttribute('data-fit-skip', '');
+    if ((el.getAttribute('aria-hidden') === 'true' && !drawnWords(el)) || faint(el)) el.setAttribute('data-fit-skip', '');
     // a frame pinned to the screen lands across other things only in a full-length picture
     const at = getComputedStyle(el).position;
     if ((at === 'fixed' || at === 'sticky') && !(el.textContent ?? '').trim()) el.style.visibility = 'hidden';
@@ -262,7 +267,21 @@ export class Inspector {
     const found = await Promise.race([limit, this.fit(p.path, ids, true).catch(() => new Map<string, Misfit[]>())]);
     const issues: Issue[] = [];
     for (const [id, misfits] of found) {
-      for (const m of misfits) if (m.check === 'contrast' || m.check === 'overlap' || m.check === 'clipped') issues.push({ level: 'quality', page: p.path, rule: m.check, what: `in section ${id}: ${m.what}.` });
+      // a heading drawn word by word (SplitText) is measured word by word: one line for its words, or a single heading fills the fixer's list
+      const faint = new Map<string, { words: string[]; worst: number; need: string; where: string }>();
+      for (const m of misfits) {
+        if (m.check !== 'contrast' && m.check !== 'overlap' && m.check !== 'clipped') continue;
+        const w = m.check === 'contrast' ? /^"(.+?)" is ([\d.]+):1 against what is behind it, and needs ([\d.]+):1(.*)$/.exec(m.what) : null;
+        if (!w) { issues.push({ level: 'quality', page: p.path, rule: m.check, what: `in section ${id}: ${m.what}.` }); continue; }
+        const g = faint.get(`${w[3]}|${w[4]}`) ?? { words: [], worst: Infinity, need: w[3], where: w[4] };
+        if (!g.words.includes(w[1])) g.words.push(w[1]);
+        g.worst = Math.min(g.worst, Number(w[2]));
+        faint.set(`${w[3]}|${w[4]}`, g);
+      }
+      for (const g of faint.values()) {
+        const said = g.words.length > 1 ? `the words "${g.words.join(' / ').slice(0, 110)}" are, at worst, ${g.worst.toFixed(2)}:1 against what is behind them, and need` : `"${g.words[0]}" is ${g.worst.toFixed(2)}:1 against what is behind it, and needs`;
+        issues.push({ level: 'quality', page: p.path, rule: 'contrast', what: `in section ${id}: ${said} ${g.need}:1${g.where}.` });
+      }
     }
     return [...new Map(issues.map((i) => [i.what, i])).values()].slice(0, MAX_QUALITY);
   }
@@ -308,7 +327,34 @@ export class Inspector {
           .slice(0, 3).map((el) => `${el.closest('[data-section]') ? `[in section ${el.closest('[data-section]')!.getAttribute('data-section')}] ` : ''}${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? `.${el.className.split(/\s+/).slice(0, 3).join('.')}` : ''}`);
         const hidden = [...document.querySelectorAll<HTMLElement>('[data-reveal]')].filter((el) => getComputedStyle(el).opacity === '0' && el.getBoundingClientRect().height > 0).length;
         const brokenImgs = [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.currentSrc || i.src).slice(0, 3);
+        // a word drawn on two lines: words of five letters or more, in the page's visible text (a heading too big for its column breaks inside a word,
+        // as "apartme|nts" and "Hussai|n" did on 2026-11-27); not addresses or links, not words hyphenated on purpose, not text hidden for screen readers
+        const broken: string[] = [];
+        const range = document.createRange();
+        const walk = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n && broken.length < 3; n = walk.nextNode()) {
+          const text = n.textContent ?? '', el = n.parentElement;
+          if (!el || text.trim().length < 5 || /@|:\/\/|www\./.test(text) || el.closest('a[href^="mailto:"], a[href^="tel:"], [data-marquee], script, style, code, pre')) continue;
+          const box = el.getBoundingClientRect(), cs = getComputedStyle(el);
+          if (box.width <= 2 || box.height <= 2 || cs.visibility === 'hidden' || cs.hyphens === 'auto') continue;
+          for (const m of text.matchAll(/\p{L}{5,}/gu)) {
+            range.setStart(n, m.index!); range.setEnd(n, m.index! + m[0].length);
+            const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0).map((r) => Math.round(r.top / 4)));
+            if (lines.size < 2) continue;
+            // not where a visitor sees it: off the screen, or in a box of a pixel or two that clips it (a form's honeypot, text for screen readers)
+            let hidden = box.right < 0 || box.left > vw;
+            for (let a: HTMLElement | null = el; a && !hidden && a !== document.body; a = a.parentElement) {
+              const r = a.getBoundingClientRect(), o = getComputedStyle(a);
+              hidden = (r.width <= 2 || r.height <= 2) && (o.overflow !== 'visible' || o.clip !== 'auto' || o.clipPath !== 'none');
+            }
+            if (hidden) break;
+            const at = el.closest('[data-section]')?.getAttribute('data-section');
+            broken.push(`"${m[0]}"${at ? ` in section ${at}` : ''}`);
+            break;
+          }
+        }
         return {
+          broken,
           overflow: document.documentElement.scrollWidth > vw + 1, wide,
           h1: document.querySelectorAll('h1').length,
           hidden, brokenImgs,
@@ -322,6 +368,7 @@ export class Inspector {
       if (found.hidden && mode === 'desktop') say('warn', `${found.hidden} part${found.hidden === 1 ? '' : 's'} of the page never appeared after scrolling`);
       for (const b of found.brokenImgs) say('warn', `A picture shows nothing: ${b.slice(0, 160)}`);
       if (found.words < 3) say('error', 'The page is empty');
+      if (found.broken.length && mode === 'desktop') say('error', `A word breaks across two lines: ${found.broken.join(', ')}. Give it room (a smaller size or a wider column); a word is never broken inside`);
       if (qualityOn() && mode !== 'dark') {
         const skip = p.sections.filter((s) => s.block).map((s) => s.id);
         const findings = await page.evaluate(readQuality, { phone: mode === 'mobile', skip }).catch((e: Error) => { log(`quality ${p.path}: ${e.message.split('\n')[0]}`); return []; });

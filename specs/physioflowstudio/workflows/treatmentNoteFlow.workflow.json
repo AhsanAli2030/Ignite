@@ -1,0 +1,3 @@
+{"kind": "stateMachine", "name": "treatmentNoteFlow", "label": "Treatment note lifecycle", "subject": "TreatmentNote", "initial": "DRAFT", "states": ["DRAFT", "FINAL"], "final": ["FINAL"], "transitions": [
+  {"action": "finalise", "label": "Finalise note", "from": ["DRAFT"], "to": "FINAL", "roles": "PHYSIO", "pre": {"requireFields": ["assessment", "plan"]}, "effects": [{"set": {"finalisedAt": "$now"}}]}
+]}

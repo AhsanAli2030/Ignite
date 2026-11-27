@@ -178,12 +178,13 @@ export function siteChips(i: SiteFilmIntro): { i: number; field: 'audience' | 'i
   return ([['audience', i.audience], ['industry', i.industry], ['kind', kind]] as const).flatMap(([field, text], n) => (text ? [{ i: n, field, text }] : []));
 }
 /**
- * The parts of the site's poster it has, by the keys they are revealed by (in the order they come in): its name, the person's idea, Studio's line (once it is
- * its own), each chip, the main button.
+ * The parts of the site's poster it has, by the keys they are revealed by, in the order they come in (theater/poster.tsx: an app's poster's parts, ./film.ts
+ * `introParts`): its name, its brand (the band washing into the site's own colours and faces, once its design has landed: `look`), the person's idea, Studio's
+ * line (once it is its own), each fact, the main action.
  */
-export const siteIntroParts = (i: SiteFilmIntro): string[] => [
-  ...(i.name ? ['intro:name'] : []), ...(i.idea ? ['intro:idea'] : []), ...(understood(i) ? ['intro:line'] : []),
-  ...(i.action ? ['intro:action'] : []), ...siteChips(i).map((c) => `intro:chip:${c.i}`),
+export const siteIntroParts = (i: SiteFilmIntro, look = false): string[] => [
+  ...(i.name ? ['intro:name'] : []), ...(i.name && look ? ['intro:brand'] : []), ...(i.idea ? ['intro:idea'] : []), ...(understood(i) ? ['intro:line'] : []),
+  ...siteChips(i).map((c) => `intro:chip:${c.i}`), ...(i.action ? ['intro:action'] : []),
 ];
 /** What visitors do has a card of its own (the main button, how to reach the organisation): once either is known. */
 export const hasVisitorsCard = (v: SiteFilmVisitors) => !!v.action || contactRows(v.contact).length > 0;

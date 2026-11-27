@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { COMPONENTS, autoRoleOf, mentionsAdmin, publicSiteOf, type Brief, type ComponentSpec, type PublicSite, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
+import { COMPONENTS, autoRoleOf, componentEls, mentionsAdmin, publicSiteOf, type Brief, type ComponentSpec, type PublicSite, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
 import { componentsForScreens, plannedComponents } from './components-plan.ts';
 import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
@@ -17,12 +17,13 @@ import { effort, model } from './models.ts';
 import { Checker, pointer, stubPage, type Manifest, type Problem } from './checker.ts';
 import { pageTarget } from './quality.ts';
 import { compactEntities, compactWorkflows, roleWords, type SeedUser } from './context.ts';
-import { screensPack } from './pack.ts';
+import { elementDigest, screensPack, usableElements } from './pack.ts';
 import { partialJson } from './partial-json.ts';
-import { PLAN_ENTITY_KEYS, ScreensSchema } from './screens-file.ts';
+import { PLAN_ENTITY_KEYS, SCREEN_ELEMENTS, ScreensSchema, pageForScreen } from './screens-file.ts';
 import { repairScreens, repairWords } from './screens-repair.ts';
+import { appIndustryNotes } from './site/industry.ts';
 
-export { PLAN_ENTITY_KEYS, ScreensSchema, readScreens, screensFile, screensFromManifest, writeScreens } from './screens-file.ts';
+export { PLAN_ENTITY_KEYS, ScreensSchema, pageForScreen, readScreens, screensFile, screensFromManifest, writeScreens } from './screens-file.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -104,11 +105,6 @@ export function menuLoad(plan: ScreensPlan, surface: string): { role: string; li
   return worst;
 }
 
-/** The page the plan made for one of the brief's screens (by key or title), if any. */
-export function pageForScreen(plan: ScreensPlan, screen: { key: string; title: string }): ScreensPlan['pages'][number] | undefined {
-  return plan.pages.find((p) => norm(p.id) === norm(screen.key)) ?? plan.pages.find((p) => norm(p.title) === norm(screen.title));
-}
-
 /** The areas no one signs in to. */
 const publicAreas = (plan: ScreensPlan) => new Set(Object.entries(plan.surfaces).filter(([, a]) => a.access === 'public').map(([id]) => id));
 
@@ -178,6 +174,13 @@ function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity
     if (!at.length) out.push(`"${c.ask}" (${c.id}) is on no page: add "${c.id}" to the "components" of the page it belongs on`);
     const s = (COMPONENTS as Record<string, ComponentSpec>)[c.id];
     for (const p of at) if (s && s.via === 'element' && !p.custom) out.push(`page "${p.id}" holds ${c.id}, which needs its element placed: set "custom": true on it`);
+  }
+  // a screen the brief calls a board or a calendar is designed with that element, never a plain table from a recipe: its
+  // page is custom (and its map names the element: sitemap.ts)
+  for (const sc of ctx.brief.screens) {
+    const els = SCREEN_ELEMENTS[sc.kind];
+    const p = els ? pageForScreen(plan, sc) : undefined;
+    if (els && p && !p.custom) out.push(`page "${p.id}" is the brief's "${sc.title}" screen, a ${sc.kind}: set "custom": true on it (a writer builds it with the ${els.join(' or ')} element) and say so in its about`);
   }
   // the app's own account elements (the settings page's accountSettings and sessions, the People page's userAdmin, as the
   // screens prompt asks for them) are the platform's, not the brief's: placed by the writers, never refused here
@@ -507,11 +510,15 @@ export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[
     .map((r) => entities.find((e) => norm(e.model) === norm(r.key) || norm(e.model) === norm(r.label))?.model)
     .filter((m): m is string => !!m);
   const groupNames = Object.keys(groups ?? {});
+  // the kit elements this app can use (its data model and the person's components say which), by the job each does
+  const usable = usableElements({ backend: { entities } }, plannedComponents(brief).flatMap((c) => componentEls(c.id)), { stateful: workflows.some((w) => (w as { kind?: string }).kind === 'stateMachine') });
   return [
     `<brief>\n${JSON.stringify(brief)}\n</brief>`,
+    appIndustryNotes(brief.context.industry, brief.app.oneLiner),
     `<roles>\n${JSON.stringify(roleWords(roles, admin))}\n</roles>`,
     `<data_model>\n${JSON.stringify(compactEntities(entities))}\n</data_model>`,
     `<workflows>\n${JSON.stringify(compactWorkflows(workflows))}\n</workflows>`,
+    `<elements>\n${elementDigest(usable, { planning: true })}\n</elements>`,
     `Navigation direction for this app (the frame its signed-in areas are drawn in): ${navigation}`,
     publicLine(brief),
     landingLines(brief),

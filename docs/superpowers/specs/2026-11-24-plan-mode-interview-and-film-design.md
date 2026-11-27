@@ -1,5 +1,7 @@
 # Plan-mode interview, the interview film, the Brief drawer and the build film (apps)
 
+> **2026-11-27:** the motion, the poster, the scene grammar, the role cards, Approve → Build and the app Ready card are now set by `2026-11-27-studio-motion-and-variety-design.md` §3 (UI Contract); where this note differs, that one wins.
+
 Date: 2026-11-24. Branch: `ahsan/2026-11-24-studio-canvas`, on Abdul Rehman's tip `438b249c`
 (`origin/abdulrehman/2026-11-24-studio-canvas`; a backup of the uncommitted tree was taken before the work began).
 Scope: **apps only**. Websites keep today's interviewer (one question a turn), their Brief split (BriefDoc beside the

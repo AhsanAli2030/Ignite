@@ -26,13 +26,13 @@ import { erdDoc } from '@/components/studio/spec/erd-model';
 import { happyPath, machineMoves } from '@/components/studio/spec/workflow-model';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { emptySpec, type SpecState } from '../spec-state';
-import { DESIGN_SAID, SCENES, laneItems } from '../theater/film-world';
+import { SCENES, laneItems } from '../theater/film-world';
 import { lookStateOf } from '../brief-prep';
 import { briefShown, briefSpec } from '../theater/from-brief';
 import type { SiteScene } from '../theater/site-film-world';
 import type { RegionKey } from '../theater/types';
 import { moveKey, worldShape, type WorldInput } from '../theater/world';
-import { EMPTY_FILM, FILM_SCENES, STORY, filmOf, glanceOf, introChips, introParts, introSig, moduleSig, morePages, recordKeyOf, roleFacts, roleKind, roleSig, says, withDesigning, withIdea, type Film, type FilmIntro, type FilmModule, type FilmRole, type FilmScene } from './film';
+import { EMPTY_FILM, FILM_SCENES, STORY, filmOf, introChips, introParts, introSig, moduleSig, morePages, recordKeyOf, roleFacts, roleKind, roleSig, says, withDesigning, withIdea, type Film, type FilmIntro, type FilmModule, type FilmRole, type FilmScene } from './film';
 import { briefThings, linker, refsOf } from './sentences';
 
 /** What the canvas is given (its input, less the detail). */
@@ -77,14 +77,14 @@ export function stageOf(b: Brief, jobs: Job[] | undefined, idea?: string | null)
 
 /**
  * How fast the film plays, in one place (ms), brisk: a scene is read as it plays and the next follows (the pace it had before it was slowed down, kept): a line streaming in a word after another
- * (`word`), the app's chips popping in one after another (`chip`), a person's facts rising in turn (`fact`), the people's cards (`role`) and the modules'
- * (`card`, in a later change) one after another, a workflow's states drawn one by one (`state`), a module's card held folded before it opens (`folded`,
- * then `open`), the camera's flights (`fly`: the least and the most, longer for farther), and a scene held once its last piece is in, to be read: about
- * `perWord` a word it shows, never less than `holdMin` nor more than `holdMax`. The canvas's CSS staggers read the same numbers
- * (`paceVars`, set on the canvas: `--pace-word`, `--pace-chip`, `--pace-fact`).
+ * (`word`), the poster's facts popping in one after another (`chip`), a person's rows rising in turn (`fact`), a scene's cards arriving together, each a
+ * stagger after the last (`role`, `card`: the people's, the modules' in a later change, a website's pages and forms; the motion contract's `--film-stagger`),
+ * a workflow's states drawn one by one (`state`), a module's card held folded before it opens (`folded`, then `open`), the camera's flights (`fly`: the least
+ * and the most, longer for farther), and a scene held once its last piece is in, to be read: about `perWord` a word it shows, never less than `holdMin` nor
+ * more than `holdMax`. The canvas's CSS staggers read the same numbers (`paceVars`, set on the canvas: `--pace-word`, `--pace-chip`, `--pace-fact`).
  */
 export const PACE = {
-  word: 35, chip: 110, fact: 110, role: 600, card: 550, state: 260, folded: 1200, open: 500,
+  word: 32, chip: 70, fact: 90, role: 70, card: 70, state: 260, folded: 1200, open: 500,
   fly: [700, 1800] as const,
   perWord: 60, holdMin: 1200, holdMax: 6000,
 } as const;
@@ -242,14 +242,13 @@ const wordsIn = (xs: string[]) => xs.reduce((n, x) => n + x.split(/\s+/).filter(
 /** How long a scene that shows `texts` is held once its last piece is in, to be read (`PACE`: 60 ms a word, 1.2 to 6 seconds). */
 export const holdFor = (texts: string[]) => Math.min(PACE.holdMax, Math.max(PACE.holdMin, wordsIn(texts) * PACE.perWord));
 /** The words each scene shows: the app's (of the parts it gained), a part's card, a person's. */
-const introWords = (i: FilmIntro, parts: string[]) => parts.flatMap((k) =>
-  k === 'intro:name' ? [i.name] : k === 'intro:brand' ? [i.brand?.tagline ?? ''] : k === 'intro:idea' ? [i.idea] : k === 'intro:line' ? [i.line]
-  : k === 'intro:stats' ? glanceOf(i).map((g) => `${g.n} ${g.label}`) : k === 'intro:design' ? [DESIGN_SAID, i.brand?.concept ?? '']
+const introWords = (i: FilmIntro) => (k: string) =>
+  k === 'intro:name' ? [i.name] : k === 'intro:idea' ? [i.idea] : k === 'intro:line' ? [i.line]
   : k === 'intro:story' ? [STORY.today, i.today, STORY.goals(i.name), i.goals]
-  : k.startsWith('intro:chip:') ? introChips(i).filter((c) => `intro:chip:${c.i}` === k).map((c) => c.text) : []);
+  : k.startsWith('intro:chip:') ? introChips(i).filter((c) => `intro:chip:${c.i}` === k).map((c) => c.text) : [];
 const moduleWords = (m: FilmModule) => [m.label, m.summary, ...m.roles];
-/** A person's card's words: its name, its kind, its demo person, its line, and each fact (what their sign-in asks besides, how many more pages they use). */
-const roleWords = (r: FilmRole) => [r.label, roleKind(r), r.persona?.name ?? '', r.description, ...roleFacts(r).flatMap((f) => [f.label, f.text, ...(f.kind === 'gets' ? f.items : f.more ? [morePages(f.more)] : [])])];
+/** A person's card's words: its name, its badge, its line, and each row (what their sign-in asks besides, how many more pages they use). */
+const roleWords = (r: FilmRole) => [r.label, roleKind(r), r.description, ...roleFacts(r).filter((f) => f.kind !== 'works').flatMap((f) => [f.label, f.text, ...(f.kind === 'gets' ? f.items : f.more ? [morePages(f.more)] : [])])];
 /** What the character says, when it is short enough to be said beside it (40 characters). */
 const said = (s: string | undefined) => (s && s.length <= 40 ? s : undefined);
 /** Each cue says only what it has to say. */
@@ -269,47 +268,50 @@ function drawMachine(w: RawWorkflow, at: number, r: Record<string, number>): num
 }
 
 /**
- * How long each part of the app's scene takes to come in (theater/film-nodes.tsx `IntroNode` plays them so): its name types in; its brand (the mark pops on
- * its tile, the tagline rises, the swatches wipe in one after another); the person's idea, its label then its words streaming (`PACE.word` a word, from
- * 300 ms); Studio's line, the idea shrinking to a small quote over it, its label, then its words (from 800 ms); a chip pops; the app at a glance (its counts
- * pop in `PACE.chip` apart and count up); its design idea rises; the story rises, today then with the app.
+ * How long each part of the poster takes to come in (theater/poster.tsx plays them so, an app's and a website's alike; `n`: its words): the name types in
+ * beside its mark; the brand (the band washing into the project's own colours, its mark popping on its tile); the person's idea, its label then its words
+ * streaming (`PACE.word` a word, from 300 ms); Studio's line, the idea shrinking to a small quote over it, its label, then its words (from 800 ms); a fact
+ * pops; the closing part rises (an app's story, today then with the app; a website's main action, its button then what it is for).
  */
-const introTakes = (i: FilmIntro, k: string) =>
-  k === 'intro:name' ? 900 : k === 'intro:brand' ? 900 : k === 'intro:idea' ? 300 + wordsIn([i.idea]) * PACE.word : k === 'intro:line' ? 800 + wordsIn([i.line]) * PACE.word
-  : k === 'intro:stats' ? 900 + Math.max(0, glanceOf(i).length - 1) * PACE.chip : k === 'intro:design' ? 700 : k === 'intro:story' ? 1200 : 450;
+const posterTakes = (k: string, n: number) =>
+  k === 'intro:name' || k === 'intro:brand' ? 900 : k === 'intro:idea' ? 300 + n * PACE.word : k === 'intro:line' ? 800 + n * PACE.word
+  : k === 'intro:story' || k === 'intro:action' ? 1200 : 450;
 /**
- * Before the next part comes: a moment to read the idea and the line (half their reading time, 0.6 to 2.5 s), the next chip `PACE.chip` after the last, the
+ * Before the next part comes: a moment to read the idea and the line (half their reading time, 0.6 to 2.5 s), the next fact `PACE.chip` after the last, the
  * brand straight after the name has typed in.
  */
-const introGap = (i: FilmIntro, k: string, next: string | undefined) =>
-  k === 'intro:idea' || k === 'intro:line' ? Math.min(2500, Math.max(600, (wordsIn([k === 'intro:idea' ? i.idea : i.line]) * PACE.perWord) / 2))
-  : k.startsWith('intro:chip:') && next?.startsWith('intro:chip:') ? PACE.chip - introTakes(i, k) : k === 'intro:name' ? 300 : k === 'intro:brand' ? 400 : 700;
+const posterGap = (k: string, n: number, next: string | undefined) =>
+  k === 'intro:idea' || k === 'intro:line' ? Math.min(2500, Math.max(600, (n * PACE.perWord) / 2))
+  : k.startsWith('intro:chip:') && next?.startsWith('intro:chip:') ? PACE.chip - posterTakes(k, n) : k === 'intro:name' ? 300 : k === 'intro:brand' ? 400 : 700;
 /**
- * The app's scene from `s`: its box and the app itself when they are new (`whole`), then the parts given one after another, each once the last is in and
- * read (`introTakes`, `introGap`): its name, the person's idea, Studio's line, its chips, its story. Parts added to an app already drawn come in from `s` on,
- * in the same order and rhythm. Returns when the last of them is in, and how long the scene is held then to be read (`holdFor` its words, less the moments
- * its idea and its line were given to be read already, never less than `PACE.holdMin`).
+ * The poster from `s` (an app's, a website's: ./site-stage.ts): its box and the card itself when they are new (`whole`), then the parts given one after another,
+ * each once the last is in and read (`posterTakes`, `posterGap`): its name, its brand, the person's idea, Studio's line, its facts, its closing part. Parts
+ * added to a poster already drawn come in from `s` on, in the same order and rhythm. `words`: what a part says. Returns when the last of them is in, and how
+ * long the scene is held then to be read (`holdFor` its words, less the moments its idea and its line were given to be read already, never less than
+ * `PACE.holdMin`).
  */
-function introBeat(i: FilmIntro, parts: string[], whole: boolean, s: number, r: Record<string, number>): { end: number; hold: number } {
+export function posterBeat(words: (k: string) => string[], parts: string[], whole: boolean, s: number, r: Record<string, number>): { end: number; hold: number } {
   if (whole) { r['region:intro'] = s; r.intro = s; }
   let t = s + 150, end = s, read = 0;
   parts.forEach((k, n) => {
+    const w = wordsIn(words(k));
     r[k] = t;
-    end = t + introTakes(i, k);
-    const gap = introGap(i, k, parts[n + 1]);
+    end = t + posterTakes(k, w);
+    const gap = posterGap(k, w, parts[n + 1]);
     if (n < parts.length - 1 && (k === 'intro:idea' || k === 'intro:line')) read += gap;
     t = end + gap;
   });
-  return { end, hold: Math.max(PACE.holdMin, holdFor(introWords(i, parts)) - read) };
+  return { end, hold: Math.max(PACE.holdMin, holdFor(parts.flatMap(words)) - read) };
 }
+/** The app's poster from `s`. */
+const introBeat = (i: FilmIntro, parts: string[], whole: boolean, s: number, r: Record<string, number>) => posterBeat(introWords(i), parts, whole, s, r);
 
 /**
- * The parts of the app's scene drawn in place once the app is drawn: what grows with the Brief (the app at a glance) or comes with its look (its brand, its
- * design idea). Gained alone, they play nothing (the camera stays where the film is: the people come first once the app is drawn, a look that lands washes
- * the band in place, theater/film-nodes.tsx); gained with words the app's scene plays anyway (its line, a chip: a new project's first write), they come in
- * with them in their order, as they do when the scene is played whole (a replay).
+ * The parts of the app's poster drawn in place once it is drawn: its brand (the band washing into the app's look). Gained alone, it plays nothing (the camera
+ * stays where the film is: a look that lands washes the band in place, theater/poster.tsx); gained with words the poster plays anyway (its line, a fact: a
+ * new project's first write), it comes in with them in its order, as it does when the poster is played whole (a replay).
  */
-const IN_PLACE = new Set(['intro:brand', 'intro:stats', 'intro:design']);
+const IN_PLACE = new Set(['intro:brand']);
 /** The parts the app's scene of `B` has that `A`'s did not (all of them where `A` drew no app); none when all it gained is drawn in place (`IN_PLACE`). */
 const gainedParts = (A: Film | null, a: Sections, B: Film) => {
   const had = a.intro && A ? new Set(introParts(A.intro)) : null;
@@ -473,7 +475,7 @@ function changes(prev: Stage, next: Stage, a: Sections, b: Sections, acts: Act[]
     const renamed = !!A.intro.name && A.intro.name !== B.intro.name;
     const at = parts.length ? Math.min(...parts.map((k) => r[k])) + 100 : 300;
     // held to be read: what it gained, else its line (written again: it streams in again)
-    const ms = Math.max(lasts(r), parts.length ? end + hold : s + introTakes(B.intro, 'intro:line') + holdFor([B.intro.line]));
+    const ms = Math.max(lasts(r), parts.length ? end + hold : s + posterTakes('intro:line', wordsIn([B.intro.line])) + holdFor([B.intro.line]));
     acts.push({ stage: cur, aim: { region: 'intro' }, reveal: r, aims: [], ms, cues: [cue(at, 'intro', 'intro', 0, renamed ? said(`Now called ${B.intro.name}`) ?? 'A new name' : parts.length ? undefined : says.changed)] });
   }
 

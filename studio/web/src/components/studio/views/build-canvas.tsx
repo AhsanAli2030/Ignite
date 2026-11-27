@@ -57,6 +57,7 @@ import { aimWords, useDirector } from './brief-canvas';
 import '@/components/studio/thread/play.css';
 import '@/components/studio/thread/play-bisque.css';
 import '@/components/studio/thread/fling.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** Where a scene of the rail flies the camera (the intro opens on the database; the Build has no workflows of its own: the Brief view's). */
 const REGION: Record<SceneKey, RegionKey | 'storyboard'> = { intro: 'data', workflows: 'data', data: 'data', look: 'look', demo: 'demo', sitemap: 'pages', pages: 'pages', launch: 'storyboard' };
@@ -74,6 +75,8 @@ const AGENTS_KEY = 'studio:build-agents';
 /** The thread asks for a page to be shown (a done step's link): the canvas flies to it. */
 export const SHOW_PAGE = 'studio:show-page';
 
+/** Where the Approve run's film opens: the database's card (director.ts, its intro). */
+const FIRST_FRAME: CameraAim = { region: 'data', focus: 'db', zoom: 'region' };
 /** How long after Approve a run that performs nothing of the Brief's world keeps it framed whole before the camera goes to what is new (ms). */
 const INTRO = 2500;
 const byId = <T extends { id: string }>(xs: T[] | undefined) => Object.fromEntries((xs ?? []).map((x) => [x.id, x]));
@@ -216,7 +219,9 @@ export type BuildStage = ReturnType<typeof useBuildStage>;
 export function aimOf(stage: BuildStage, picked: Picked, current: string | null = null): CameraAim {
   if (picked) return picked === 'overview' ? { region: 'storyboard' } : typeof picked === 'object' ? picked : { region: REGION[picked] };
   const th = stage.th;
-  if (!th) return 'fit';
+  // (Approve's run before its events are on the page: the database's card, where its film opens, so the first framing is its first frame, never the whole
+  // world framed and then flown from)
+  if (!th) return stage.oneRun && stage.fromBrief && !stage.watch ? FIRST_FRAME : 'fit';
   if (stage.fromBrief && !stage.oneRun && th.mode === 'live' && th.t < INTRO) return 'fit';
   const cam = th.frame.camera, page = current ?? th.frame.pagesFocus;
   return th.frame.scene === 'pages' && cam.region === 'pages' && cam.zoom === 'region' && page ? { ...cam, focus: page } : cam;
@@ -338,7 +343,7 @@ function useCharacter(root: RefObject<HTMLElement | null>, stage: BuildStage, ci
     if (!cinder || outcome === 'running' || ended.current === `${runId}:${outcome}`) return;
     ended.current = `${runId}:${outcome}`;
     workOver(runId);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = reducedMotion();
     if (outcome === 'ok') { cinder.mood('idle'); void cinder.home(); if (watched && !still) void cinder.react('done'); return; }
     if (outcome === 'stopped') { cinder.mood('idle'); void cinder.home(); return; }
     cinder.mood('help');
@@ -409,7 +414,9 @@ export function BuildCanvas({ stage, detail, picked, setPicked, follow, setFollo
     router.replace(`?${p.toString()}`, { scroll: false });
   }, [q, router]);
 
-  if (!input || !ch.input) return <div className={cn('s-bc', className)} ref={rootRef}><div className="grid h-full place-items-center text-[14px] text-muted-foreground">Opening the build</div></div>;
+  // (before its world can be laid out: the canvas's ground, the stage's frame and rail drawn around it; only a wait that goes on is said, fading in after a
+  // moment, so Approve never shows words between the Brief and the stage: build-view.css `.s-wait`)
+  if (!input || !ch.input) return <div className={cn('s-bc', className)} ref={rootRef} aria-busy="true"><div className="s-wait grid h-full place-items-center text-[14px] text-muted-foreground" role="status">Opening the build</div></div>;
   const camera = ch.aim ?? aimOf(stage, picked, current);
   const replay = !!th && th.mode !== 'live';
   const ended = !!th && (th.frame.launch === 'ready' || th.frame.launch === 'stopped');

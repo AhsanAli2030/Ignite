@@ -14,7 +14,7 @@
  * answering is asleep (Wake it) or restarting. After the person moves around in the frame themselves, following waits 10 s (the App view's pause).
  * The password goes only to the app's own origin, by postMessage (workspace/bridge.ts): never into an address, never into a log.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { Brief, DemoLogin } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Menu, MenuItem, MenuSep } from '@/components/kiln/menu';
@@ -169,6 +169,7 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
     : over === 'ready' && th.mode === 'live' ? preview?.webUrl ?? null
     : null;
   const run = th ? `${th.mode}:${th.run.spec.id}` : '';
+  const replay = !!th && th.mode !== 'live';
 
   const [follow] = useState(() => new LiveFollow());
   const [frame] = useState(() => new FrameLink());
@@ -183,8 +184,8 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   }, [pages, plan]);
   return useMemo(() => ({
     webUrl, live: ids, showing: snap.showing, pinned: snap.pinned, pin: follow.pin, logins, frame, viewAs: frame.viewAs,
-    pages: live, opening: snap.opening, paused: snap.paused, link, pageOf, over, replay: !!th && th.mode !== 'live', blocked, name: project.name, roles: book,
-  }), [webUrl, ids, snap, follow, logins, frame, live, link, pageOf, over, th, blocked, project.name, book]);
+    pages: live, opening: snap.opening, paused: snap.paused, link, pageOf, over, replay, blocked, name: project.name, roles: book,
+  }), [webUrl, ids, snap, follow, logins, frame, live, link, pageOf, over, replay, blocked, project.name, book]);   // (the same object while the window's state is: the theater's clock moves many times a second)
 }
 
 /* ---------- the window ---------- */
@@ -228,14 +229,14 @@ const toneVars = (book: RoleBook, role?: string): CSSProperties | undefined => {
 /** What the window shows, for what is said over it (the Pages Studio's "Your app, live" only while the app answers there). */
 export type WindowShows = 'none' | 'starting' | 'asleep' | 'live';
 
-export function LiveWindow({ live, stage, project, className, ready: pagesReady = 0, onShows }: {
-  live: LiveWindowState; stage: BuildStage; project: Project; className?: string;
+/** (drawn again only when what it shows changes, never on the theater's every tick) */
+export const LiveWindow = memo(function LiveWindow({ live, project, className, ready: pagesReady = 0, onShows }: {
+  live: LiveWindowState; project: Project; className?: string;
   /** How many pages are ready: before the app answers, the window says it is starting rather than that it waits for the first page. */
   ready?: number;
   /** Told what the window shows, as it changes. */
   onShows?: (s: WindowShows) => void;
 }) {
-  void stage;
   const ch = useChange();
   const base = live.webUrl ?? '';
   const bridge = useBridge(base);
@@ -517,7 +518,7 @@ export function LiveWindow({ live, stage, project, className, ready: pagesReady 
       </div>
     </section>
   );
-}
+});
 
 /**
  * Before the app runs: a calm sketch of a window, the pages to come. Once pages are ready (the app is not answering yet: it starts after them) it says the app

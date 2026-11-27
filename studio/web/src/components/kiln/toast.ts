@@ -14,6 +14,7 @@
  */
 
 import { liveCinderShown } from '@/hooks/use-cinder';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 export type ToastKind = 'neutral' | 'success' | 'error' | 'undo' | 'build';
 export type ToastOptions = {
@@ -31,7 +32,7 @@ const EXIT_MS = 180;   // --dur-exit
 const HYSTERESIS = 10;   // px of travel before a swipe has a direction
 const AWAY = 0.4;   // the share of its width a toast's projected endpoint must pass to go
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 
 function stack(): HTMLElement {
   let s = document.querySelector<HTMLElement>('.k-toast-stack');

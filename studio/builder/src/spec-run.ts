@@ -38,23 +38,24 @@ import { FAMILY_WIDGETS } from '../../../tools/modctl/src/app/views/widgets-fami
 import { componentEls, publicSiteOf } from 'studio-shared';
 import { appIndustryNotes } from './site/industry.ts';
 import { abort, costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
-import { ArtSchema, designSource, keptAxes, matchAppLook, savedLooksOnly, tailorProblems, type Art, type StoredLook } from './app-library.ts';
+import { ArtSchema, designSource, keptAxes, layoutText, matchAppLook, renameStyles, savedLooksOnly, tailorProblems, tailorStart, type Art, type StoredLook } from './app-library.ts';
 import { authProblem } from './auth.ts';
 import { effort, model, modelLabel, modelProblem } from './models.ts';
 import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, domainOf, plannerAgent, tierOf, type AcceptanceCase, type Behaviours, type Tier } from './behaviours.ts';
 import { Checker } from './checker.ts';
 import { compactWorkflows, readJson } from './context.ts';
 import { readTargetFile, targetBlock } from './target-block.ts';
-import { askedFrames, displaced, drawSeed, historyWithLook, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
+import { COLOUR_CANVAS, askedFrames, displaced, drawSeed, habitCanvases, historyWithLook, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, traitsOf, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
 import { dropMislinked, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
 import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './ownership.ts';
-import { behaviourExample, briefElements, dataPack, designPack, workflowPack } from './pack.ts';
+import { behaviourExample, briefElements, dataPack, designPack, usableElements, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
-import { contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentHueBands, takenLooks } from './distinct.ts';
+import { CANVAS_WORDS, GENERIC, contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentCanvases, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, planManifest, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
+import { repairScreens } from './screens-repair.ts';
 import { recipeFor, type RecipeFlow } from './recipes.ts';
 import { compileBrief } from './skeleton-check.ts';
 import { mapSite } from './sitemap.ts';
@@ -476,7 +477,7 @@ const LookSchema = z.strictObject({ theme: FrontendSchema.shape.theme, brand: Fr
 const LookInput = LookSchema.extend({ art: ArtSchema.optional() });
 let lookDone = false;
 /** What the person chose themselves: their colours and their fonts are never sent back for being like another app's. */
-let lookPerson: { colours: boolean; fonts: boolean; named?: string[] } = { colours: false, fonts: false };
+let lookPerson: { colours: boolean; fonts: boolean; named?: string[]; words?: boolean; canvas?: boolean } = { colours: false, fonts: false };
 /** The complex elements the brief's app will show: each needs a preset of its own in the look. */
 let lookUses: string[] = [];
 /** The direction drawn for this app (ids per axis): the checker holds the look to its hue and account control. */
@@ -545,15 +546,16 @@ function signatureViews(existing: unknown): { views?: Record<string, unknown> } 
 
 /** `saved`: a look from the library, for a tailor: it starts there, and is held to changing what makes it this business's own. */
 function lookTools(slug: string, direction: string, saved?: StoredLook): AnyTool[] {
-  // the look as it was last set or adjusted, passed or not: a fix adjusts it instead of writing it all again
-  let last: unknown = saved ? structuredClone({ theme: saved.theme, design: saved.design, art: saved.art }) : spec.look ? structuredClone({ ...spec.look, ...(spec.art ? { art: spec.art } : {}) }) : null;
+  // the look as it was last set or adjusted, passed or not: a fix adjusts it instead of writing it all again. A tailor starts from
+  // the saved look without its layout (header, console, page, account, sections), which is drawn for this app
+  let last: unknown = saved ? tailorStart(saved) : spec.look ? structuredClone({ ...spec.look, ...(spec.art ? { art: spec.art } : {}) }) : null;
   const accept = (value: unknown) => {
     const r = LookInput.safeParse(value);
     if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with adjust_look (only what changes).`, true);
     const { art, ...look } = r.data;
     // a change to an app designed before the design language existed has none to keep; a new look always says what it means
     if (!art && !spec.look) return reply('Not yet:\n- art: the idea, the design language, a direction for each page kind and the signature drawings\nAdd it with adjust_look (only what changes).', true);
-    const problems = [...(art ? signatureProblems(art) : []), ...lookProblems(slug, look), ...(saved ? tailorProblems(saved, look, art) : [])];
+    const problems = [...(art ? signatureProblems(art) : []), ...lookProblems(slug, look), ...(saved ? tailorProblems(saved, look, art, { ids: lookIds, theirWords: lookPerson.words }) : [])];
     if (problems.length) return reply(`Not yet:\n${problems.map((x) => `- ${x}`).join('\n')}\nFix exactly these with adjust_look (only what changes).`, true);
     spec.look = look as Look;
     if (art) spec.art = art;
@@ -574,10 +576,15 @@ function lookTools(slug: string, direction: string, saved?: StoredLook): AnyTool
     ))]),
     def(tool(
       'adjust_look',
-      'Change part of the look as it was last set: { theme?, brand?, design?, art? } with only the keys that change, merged at every depth (null removes a key). Returns what to fix, or ok.',
-      { theme: OBJECT.optional(), brand: OBJECT.optional(), design: OBJECT.optional(), art: OBJECT.optional() },
-      async (change) => {
+      'Change part of the look as it was last set: { theme?, brand?, design?, art? } with only the keys that change, merged at every depth (null removes a key). `renames`: [{ from, to }] named styles to rename, applied first, so every "@name" use follows (send the rest under the new names). Returns what to fix, or ok.',
+      { theme: OBJECT.optional(), brand: OBJECT.optional(), design: OBJECT.optional(), art: OBJECT.optional(), renames: z.array(z.object({ from: z.string(), to: z.string() })).optional() },
+      async ({ renames, ...change }) => {
         if (!last) return reply('There is no look yet: set the whole look with set_look first.', true);
+        if (renames?.length) {
+          const r = renameStyles(last as { design?: unknown }, renames, GENERIC);
+          if (r.problems.length) return reply(`Rejected (nothing was changed): ${r.problems.join('; ')}. Fix exactly that and send the whole call again with adjust_look.`, true);
+          last = r.look;
+        }
         last = deepMerge(last, Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)));
         return accept(last);
       },
@@ -1339,6 +1346,8 @@ async function mapPages(a: Args) {
     // each mapper on the Build page's agents: what it maps, then how many it mapped
     onLane: (l) => emit({ type: 'build.agent', id: l.id, label: l.label, model: modelLabel(model('PLAN')), state: l.state, text: l.text, pages: l.pages }),
     only: designed,
+    // what a section may be built with: the elements this app can use, by the same rule as the writers' reference (pages-run.ts)
+    usable: usableElements(base, planned.flatMap((c) => componentEls(c.id))),
   });
   log(`site map: ${n} of ${total} pages mapped in ${Math.round((Date.now() - started) / 1000)} s`);
   // one run: the frame never changes after this (finishScreens only reports), so the site map is done the moment it is mapped
@@ -1367,6 +1376,7 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
     lane('screens', 'failed', 'Planned when it builds');
     return;
   }
+  let repaired = false;
   for (let round = 0; ; round++) {
     const { problems } = checkScreens(spec.screens, screensCtx(a, brief));
     if (!problems.length) break;
@@ -1374,6 +1384,14 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
     if (a.through) {
       log(`screens: ${problems.length} problem(s) with the final data model, left to the build's checks: ${problems.slice(0, 3).join(' · ')}`);
       break;
+    }
+    // what has one answer is answered in code first (screens-repair.ts), as the screens agent's own checks are
+    const fixed = repaired ? [] : repairScreens(spec.screens as unknown as Record<string, unknown>, problems, [...spec.entities.values()]);
+    repaired = true;
+    if (fixed.length) {
+      log(`screens-repair: ${fixed.join(' · ')}`);
+      round--;
+      continue;
     }
     if (!agent || round >= SCREENS_ROUNDS) {
       log(`screens: ${problems.length} problem(s) left: ${problems.slice(0, 3).join(' · ')}`);
@@ -1634,21 +1652,25 @@ async function main() {
   const pal = brief.design.palette;
   // the complex elements the brief implies, and the family elements its components need (each gets the look's preset)
   lookUses = [...new Set([...briefElements(brief), ...plannedComponents(brief).flatMap((c) => componentEls(c.id)).filter((el) => el in FAMILY_WIDGETS)])];
-  lookPerson = { colours: person.colours, fonts: person.fonts, named: [pal.canvas, pal.ink, pal.accent].map((c) => c.trim()).filter(Boolean) };
+  lookPerson = {
+    colours: person.colours, fonts: person.fonts, named: [pal.canvas, pal.ink, pal.accent].map((c) => c.trim()).filter(Boolean),
+    // their words lead on the layout they speak of; and a ground they named ("cream", "dark") is theirs, never a habit to break
+    words: !!person.words, canvas: person.colours || CANVAS_WORDS.test(person.words),
+  };
   // a fresh direction, away from what the last apps drew (and, for "Try another look", from this app's own last
   // one); a new look keeps the navigation the screens were planned for
   const prev = a.mode === 'look' ? (readJson(path.join(specDir(a), 'look.json')) as { seedIds?: SeedIds; seed?: Record<string, string>; library?: { id: string } } | null) : null;
   const prevIds: SeedIds = prev?.seedIds ?? (prev?.seed ? seedIdsOf(prev.seed) : {});
-  // the library first: a saved look that suits this app keeps its structure and is made this business's own, for much less than
-  // designing one. "Try another look" always gets a new one
+  // the library first: a saved look that suits this app keeps its finish and is made this business's own (its layout drawn for
+  // this app), for much less than designing one. "Try another look" always gets a new one
   // the match is a judge call (9–24 s): it runs beside the data model, the workflows and the rules, which don't need
   // it; only the look and the screens' navigation wait for it
   // the Brief's own look, designed when its interview finished: used as it is while it still fits the Brief
   const briefLook = a.mode === 'build' ? usableBriefLook(brief) : null;
   // before Approve there is no folder to take the app's last draw from: "another look" draws away from the look the Brief has (a library design is not reused)
   const awayFrom = a.another && brief.look ? brief.look.direction.seedIds as SeedIds : null;
-  // Settings' "saved looks only": the best-rated saved look is tailored whatever it scored, "Try another look" included (the next best,
-  // never the one the app has); a new look is designed only when no saved look could be rated
+  // Settings' "saved looks only": a saved look is tailored whatever it scored — of those rated within a point of the best, the one worn
+  // least lately — "Try another look" included (never the one the app has); a new look is designed only when no saved look could be rated
   const savedOnly = savedLooksOnly();
   const anotherTry = a.another || a.mode === 'look';
   const wearing = a.another ? brief.look?.direction.library?.id : prev?.library?.id;
@@ -1657,18 +1679,22 @@ async function main() {
     : (a.mode === 'build' || a.mode === 'prelook') && !a.another ? matchAppLook(a.slug, brief) : Promise.resolve(null));
   const afresh = () => findSaved().then((match) => {
     const reuse = match?.chosen ?? null;
-    if (savedOnly) log(`app design library: saved looks only — ${reuse ? `using the best-rated saved look ${reuse.look.id} (${reuse.score}/10, ${match?.considered} considered): ${reuse.why}` : `no saved look could be rated (${match?.considered ?? 0} considered): designing a new one instead`}`);
+    if (savedOnly) log(`app design library: saved looks only — ${reuse ? `using the saved look ${reuse.look.id} (${reuse.score}/10, best ${match?.closest}/10, ${match?.considered} considered): ${reuse.why}` : `no saved look could be rated (${match?.considered ?? 0} considered): designing a new one instead`}`);
     else if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
     const history = seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug });
+    // fit before novelty: the kinds of business the Brief is drop the frames, first screens, lists … that don't suit it
+    const traits = traitsOf(brief);
     const drawn = drawSeed(
       awayFrom ? historyWithLook(history, a.slug, awayFrom) : history,
-      { hueBands: recentHueBands(ROOT, a.slug) },
+      { hueBands: recentHueBands(ROOT, a.slug), ...(lookPerson.canvas ? {} : { canvases: recentCanvases(ROOT, a.slug) }) },
       // the shape the person asked for in their own words is kept, whatever else is drawn
       { ...(reuse ? keptAxes(reuse.look) : {}), ...(a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
+      undefined,
+      traits,
     );
     const designSeed = drawn.seed;
     lookIds = drawn.ids;   // lookIssues holds the look to no hue when the person named colours (what seedPrompt did not offer), and to the drawn one when they did not
-    log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+    log(`design direction${traits.length ? ` (drawn for ${traits.join(' + ')})` : ''}: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
     const dir = direction(designSeed, person);
     const lookAgent = (saved?: StoredLook): Agent => {
       const agent: Agent = {
@@ -1685,15 +1711,18 @@ async function main() {
       lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
       // the looks other apps already have: a new look avoids them on its first try instead of being sent back
       const taken = takenLooks(ROOT, a.slug);
+      // the canvas the newest apps lean on (cream after cream): this one takes another, unless the person said what the ground is
+      const habit = lookPerson.canvas ? [] : [...habitCanvases(recentCanvases(ROOT, a.slug))].filter((c) => !(COLOUR_CANVAS[drawn.ids.colour ?? ''] ?? []).some((x) => x === c));
       const avoid = taken.length
-        ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest:\n${taken.map((t) => `- ${t}`).join('\n')}`
+        ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest${habit.length ? `; and not a ${habit.join(' or ')} canvas, which the newest apps keep repeating — the canvas's temperature (white, cool, a pale tint of the signal hue, a mid-tone or dark) follows the drawn colour strategy` : ''}:\n${taken.map((t) => `- ${t}`).join('\n')}`
         : '';
       const notes = appIndustryNotes(brief.context.industry, brief.app.oneLiner);
       const uses = lookUses.length ? `\n\n## Complex elements this app shows\n${lookUses.map((el) => `- \`${el}\``).join('\n')}` : '';
       const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, person, publicSiteOf(brief))}${uses}${avoid}`;
       const invent = () => run(lookAgent(), `${task}\n\nDesign the look now with set_look, then call done.`, 'look');
       // a tailor that can't finish costs that attempt, not the app's look: one is designed as if the library had nothing
-      const tailor = (saved: StoredLook) => run(lookAgent(saved), `${task}\n\n<saved_look>\n${JSON.stringify({ theme: saved.theme, design: saved.design, art: saved.art }).replaceAll('</saved_look>', '‹/saved_look>')}\n</saved_look>\n\nMake this look this business's own with adjust_look, then call done.`, 'look-tailor')
+      // it is shown the saved look as it starts from it: without the saved layout, which it draws from this app's direction
+      const tailor = (saved: StoredLook) => run(lookAgent(saved), `${task}\n\n${layoutText(drawn.ids)}\n\n<saved_look>\n${JSON.stringify(tailorStart(saved)).replaceAll('</saved_look>', '‹/saved_look>')}\n</saved_look>\n\nMake this look this business's own with adjust_look, then call done.`, 'look-tailor')
         .catch((e: Error) => { if (abort.signal.aborted) throw e; log(`look tailor: ${e.message}`); })
         .then(() => {
           if (spec.look || costStopped() || abort.signal.aborted) return;

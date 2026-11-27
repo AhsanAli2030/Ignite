@@ -31,9 +31,10 @@ const JOBS = Number(flag('jobs') ?? 3);
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Case = { id: string; size: 'simple' | 'medium' | 'complex'; persona: string; prompt: string };
+/** `design`: the look the client asks for in their own words (voiced in the interview, scored by the rater); `expect`: the kit elements the business should get (fit-check.ts). */
+type Case = { id: string; size: 'simple' | 'medium' | 'complex'; persona: string; prompt: string; design?: string; expect?: string[] };
 
-const CASES: Case[] = [
+const BUILT_IN: Case[] = [
   { id: 'todo', size: 'simple', persona: 'A busy person who keeps it short, picks options mostly, sometimes types a few casual words with typos.', prompt: 'i want a simple to do app for my daily tasks' },
   { id: 'notes', size: 'simple', persona: 'Uses it alone on their laptop and prefers no login at all. Short answers.', prompt: 'a notes app where i can keep my notes and organise them' },
   { id: 'habits', size: 'simple', persona: 'A student who wants to build good habits; friendly, brief, picks the recommended options often.', prompt: 'habit tracker where I tick off my daily habits and see streaks' },
@@ -55,6 +56,8 @@ const CASES: Case[] = [
   { id: 'carhire', size: 'complex', persona: 'Operations manager of a small car rental company; direct and practical.', prompt: 'car rental management: our fleet, customer bookings, pick-up and return checks with damage photos, and pricing per day' },
   { id: 'hr', size: 'complex', persona: 'HR manager of a 60-person company; careful, explains a little.', prompt: 'HR tool for leave requests and expense claims with manager approval and a yearly leave allowance' },
 ];
+/** `--cases=<file.json>`: a campaign's own cases (an array of Case) instead of the built-in ones. */
+const CASES: Case[] = flag('cases') ? JSON.parse(readFileSync(path.resolve(flag('cases')!), 'utf8')) : BUILT_IN;
 
 /* ---------- the Studio API ---------- */
 
@@ -141,7 +144,7 @@ const asked = (q: BatchQuestion) => ({
 
 async function answer(c: Case, history: string, questions: BatchQuestion[]): Promise<{ answers: BatchAnswer[]; note: string }> {
   const system = `You play a client being interviewed by a software consultant about an app they want. Persona: ${c.persona}
-Your original request was: "${c.prompt}"
+Your original request was: "${c.prompt}"${c.design ? `\nYou care how it looks: "${c.design}". Say so whenever a question touches the look, the feel or the style, in your own words (a note is fine if no question asks).` : ''}
 Answer the form like that real person would: mostly pick answers (by their exact label; several only where the kind is "multi"), give a number where the kind is "number", sometimes type your own words instead ("other"), occasionally leave a question out of your answers when you don't care (the consultant keeps their pick), stay consistent with what you said before. Keep typed answers short and natural for the persona (typos are fine if the persona has them). Return ONLY JSON: {"answers":[{"id":"<question id>","selected":["<exact answer label>"],"value":<a number, only for a number question>,"other":"<free text or empty>"}],"note":"<optional extra remark or empty>"}`;
   const prompt = `${history}\n\nThe consultant now asks:\n${JSON.stringify(questions.map(asked))}`;
   let text = '';
@@ -268,7 +271,7 @@ async function one(c: Case) {
   const result: Record<string, any> = { id: c.id, size: c.size, prompt: c.prompt, persona: c.persona };
   const save = () => writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
   try {
-    const p = await api('/studio/projects', { method: 'POST', body: { line: c.prompt, kind: 'APP' } });
+    const p = await api('/studio/projects', { method: 'POST', body: { line: c.design ? `${c.prompt} ${c.design}` : c.prompt, kind: 'APP' } });
     result.slug = p.slug;
     log(`${c.id}: project ${p.slug}`);
     const iv = await interview(c, p.slug);
@@ -281,7 +284,9 @@ async function one(c: Case) {
     result.spec = { status: specJob.status, seconds: specJob.seconds, error: specJob.error ?? null };
     log(`${c.id}: spec ${specJob.status} (${specJob.seconds}s)`);
     if (specJob.status === 'PASSED') {
-      const buildJob = await settle((await api(`/studio/projects/${p.slug}/spec/approve`, { method: 'POST' })).job.id, 'build', c.id);
+      // a one-run Approve (the default) starts the Build beside the Spec, linked by `ref`; only the two-step path asks for it
+      const companion = (await api<any[]>(`/studio/projects/${p.slug}/jobs`)).find((j) => j.kind === 'BUILD' && j.ref === specJob.id)?.id as string | undefined;
+      const buildJob = await settle(companion ?? (await api(`/studio/projects/${p.slug}/spec/approve`, { method: 'POST' })).job.id, 'build', c.id);
       const events = await eventsOf(buildJob.id);
       const doneEv = [...events].reverse().find((e) => e.type === 'done');
       const quality = events.filter((e) => e.type === 'note' && /^Quality:/.test(e.text ?? '')).map((e) => e.text).pop() ?? null;

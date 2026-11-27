@@ -361,13 +361,13 @@ test.describe('an app’s interview in plan mode', () => {
     for (const id of [first.id, second.id]) expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: id, answers: [] } })).status()).toBe(409);
   });
 
-  test('what a round may not be sent: answers that do not fit (400), another round (409), a website (404), a project that is not there (404)', async ({ request }) => {
+  test('what a round may not be sent: answers that do not fit (400), another round (409), another project’s round (409), a project that is not there (404)', async ({ request }) => {
     expect((await interviewAt(request, {})).ok()).toBe(true);
     const id = (await said(request)).at(-1)!.id;
     expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: '', answers: [] } })).status()).toBe(400);
     expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: id, answers: 'all of them' } })).status()).toBe(400);
     expect((await request.post(`${MOCK}/projects/harbour/answers`, { data: { questionsId: 'another', answers: [] } })).status()).toBe(409);
-    expect((await request.post(`${MOCK}/projects/marrowgrain/answers`, { data: { questionsId: id, answers: [] } })).status()).toBe(404);
+    expect((await request.post(`${MOCK}/projects/marrowgrain/answers`, { data: { questionsId: id, answers: [] } })).status()).toBe(409);   // a website from the interview takes answers too, to its own round
     expect((await request.post(`${MOCK}/projects/nothing-here/answers`, { data: { questionsId: id, answers: [] } })).status()).toBe(404);
     expect((await project(request)).interview).toBe('asking');   // nothing was kept
   });
@@ -407,7 +407,7 @@ test.describe('an app’s interview in plan mode', () => {
     expect((await project(request)).interviewError).toBeNull();
     const again = await request.post(`${MOCK}/projects/harbour/interview/retry`);
     expect([again.status(), (await again.json()).message]).toEqual([409, 'Nothing is waiting to be tried again.']);
-    expect((await request.post(`${MOCK}/projects/marrowgrain/interview/retry`)).status()).toBe(404);
+    expect((await request.post(`${MOCK}/projects/marrowgrain/interview/retry`)).status()).toBe(409);   // a website's approved brief: nothing waits to be tried again
     // words added while it is stalled: kept, and a read streamed to the request that sent them
     expect((await interviewAt(request, { interview: 'stalled' })).ok()).toBe(true);
     const events = await streamOf(await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'We also do sports massage' } }));

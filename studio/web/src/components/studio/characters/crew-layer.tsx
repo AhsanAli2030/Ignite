@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import type { Crew, CrewExit, CrewPlace, CrewTarget } from './crew';
 import { LAST_GAP, flightAt, flightPeak, flightTime, landingSpeed, launches } from './flight';
 import './crew.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 export type CrewLayerProps = {
   /** Who is at work now, in the order to draw them (the first `max` are drawn). */
@@ -97,7 +98,7 @@ const WIND_FIRST = 460, WIND_NEXT = 260, WAVE_GAP = 700, FLY_MS = 1300, TAG_STEP
 const FLAT_WAIT: Record<CrewExit, number> = { done: 700, failed: 1100, gone: 0 }, FLAT_FADE = 420, FLAT_TRAIL = 3, FLAT_TRAIL_MS = 240;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const hashOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 /** A member's words once it is going: done, or not. */
 const goneWords = (s: Shown) => (s.leaving === 'done' ? `${s.m.name} · Done` : s.leaving === 'failed' ? `${s.m.name} · Didn’t finish` : s.m.label);
 const sigOf = (crew: readonly CrewMember[]) => crew.map((m) => `${m.id}|${m.on}|${m.label}|${m.mood}|${m.arriving ?? ''}`).join('\n');

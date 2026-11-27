@@ -1,10 +1,10 @@
 import { bad, conflict, mockRoute, notFound, ok, sse, targetOf } from '../../../_lib';
 import { addMessage, db, interviewOf, latestBrief } from '@/lib/mock/studio/store';
-import { isSite, latest as latestSite, siteMessages } from '@/lib/mock/studio/site/store';
+import { addSiteMessage, isSite, latest as latestSite, siteMessages } from '@/lib/mock/studio/site/store';
 import { STUDIO_BUSY } from '@/lib/studio/failure';
 import { paceOf, type Pace } from '@/lib/mock/studio/real-shape';
 import { begin, live } from '@/lib/mock/studio/runs';
-import { BRIEF_ASKING, briefReady, readPick, type InterviewEvent } from 'studio-shared';
+import { BRIEF_ASKING, briefReady, readPick, siteBriefReady, type InterviewEvent } from 'studio-shared';
 import { Abandoned, picked, play, recordAnswer, site, type Kind } from '@/lib/mock/studio/turns';
 import { changeRun, openRun } from '@/lib/mock/studio/batch-runs';
 
@@ -20,8 +20,9 @@ export const GET = mockRoute(async (_: Request, { params }: Ctx) => {
 });
 
 /**
- * A website's interview turn, streamed, as a run (runs.ts): the events go to this request and to a page that follows the run. Refused (409) while another run of the
- * project is under way, as the API refuses it. The turn's script is turns.ts `play`.
+ * A turn of a website read from its address (its per-turn thread: the interview in plan mode is for a website from the interview), streamed, as a run (runs.ts): the
+ * events go to this request and to a page that follows the run. Refused (409) while another run of the project is under way, as the API refuses it. The turn's script
+ * is turns.ts `play`.
  */
 async function turn<B>(k: Kind<B>, slug: string, text: string, raw: unknown, req: Request, pace?: Pace) {
   if (live(slug)) return conflict(STUDIO_BUSY);
@@ -48,18 +49,21 @@ function streamed(req: Request, start: (emit: (e: InterviewEvent) => void) => Pr
 }
 
 /**
- * An app's words, taken by where its interview stands, as the API takes them (`appMessage`): once it is done, or is an older one whose brief can be approved, they are
- * a change to the brief (the person's message, an edit run, Studio's reply, `edit.done`: batch-runs.ts `changeRun`); while it is stalled, or is an older one to wrap up,
- * they are more of what the person wants (kept, and read with the rest: `openRun`). Refused (409) while its round waits for its answers (BRIEF_ASKING: the card is where
- * they go), while Studio reads, and once the brief is approved. `target`: what the words point at.
+ * Words sent to an interview in plan mode (an app's, or a website's from the interview), taken by where it stands, as the API takes them (`appMessage`): once it is
+ * done, or is an older one whose brief can be approved, they are a change to the brief (the person's message, an edit run, Studio's reply, `edit.done`: batch-runs.ts
+ * `changeRun`); while it is stalled, or is an older one to wrap up, they are more of what the person wants (kept, and read with the rest: `openRun`). Refused (409)
+ * while its round waits for its answers (BRIEF_ASKING: the card is where they go), while Studio reads, and once the brief is approved. `target`: what the words point at.
  */
-function appMessage(slug: string, text: string, target: ReturnType<typeof targetOf>, req: Request, pace?: Pace) {
-  const { state } = interviewOf(slug), cur = latestBrief(slug)!;
+function planMessage(slug: string, text: string, target: ReturnType<typeof targetOf>, req: Request, pace?: Pace) {
+  const site_ = isSite(slug), { state } = interviewOf(slug);
+  const cur = site_ ? latestSite(slug)! : latestBrief(slug)!;
   if (state === 'asking') return conflict(BRIEF_ASKING);
   if (state === 'reading' || state === 'working' || live(slug)) return conflict(STUDIO_BUSY);
   if (cur.approvedAt) return conflict(BRIEF_APPROVED);
-  if (state === 'done' || (state === 'legacy' && briefReady(cur.data))) return streamed(req, (emit) => changeRun(slug, text, { pace, emit, target }));
-  addMessage(slug, { role: 'PERSON', text, dimension: null, suggestions: [], label: null, about: null });
+  const ready = site_ ? siteBriefReady(latestSite(slug)!.data) : briefReady(latestBrief(slug)!.data);
+  if (state === 'done' || (state === 'legacy' && ready)) return streamed(req, (emit) => changeRun(slug, text, { pace, emit, target }));
+  const m = { role: 'PERSON' as const, text, dimension: null, suggestions: [], label: null, about: null };
+  if (site_) addSiteMessage(slug, m); else addMessage(slug, m);
   return streamed(req, (emit) => openRun(slug, { pace, emit }));
 }
 
@@ -70,5 +74,6 @@ export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { text: words, pick, target } = (await req.json().catch(() => ({}))) as { text?: string; pick?: unknown; target?: unknown };
   const text = words?.trim().slice(0, 8000);
   if (!text) return bad('Write an answer first');
-  return site_ ? turn(site(slug), slug, text, pick, req, paceOf(slug)) : appMessage(slug, text, targetOf(target), req, paceOf(slug));
+  // a website read from its address keeps its per-turn thread; any other project is interviewed in plan mode
+  return site_ && latestSite(slug)!.data.source ? turn(site(slug), slug, text, pick, req, paceOf(slug)) : planMessage(slug, text, targetOf(target), req, paceOf(slug));
 });

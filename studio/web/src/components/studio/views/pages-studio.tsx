@@ -23,7 +23,7 @@
  * Live), its writer cheering as it goes.
  * Beside it, the live window (live-window.tsx, lane C3): the real app, running, at the page that most recently became live; a press on a live card shows
  * that page there. Under the window, what is happening now in plain words. The person's own character watches from the window's top edge.
- * When the build ends: the ready card with the demo sign-ins at the top of the board (build-end.tsx), the app live beside it.
+ * When a build stops or fails: its card at the top of the board (build-end.tsx). A build that is ready shows no card: the app is live beside the board.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -55,7 +55,9 @@ import { BuildEnd } from './build-end';
 import { filmState, type HeadState } from './build-header';
 import { DemoLogins } from './demo-logins';
 import { LiveWindow, useLiveWindow, type LiveWindowState, type WindowShows } from './live-window';
+import { StageSwap, useStageSwap } from './stage-swap';
 import './pages-studio.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /* ---------- when the stage is the Pages Studio ---------- */
 
@@ -439,6 +441,92 @@ export function useBusyInView(board: React.RefObject<HTMLDivElement | null>, key
   }, [board, room, reduced, over]);
 }
 
+/* ---------- the room over a row, opening and closing ---------- */
+
+/** How long the room over a row stays once its character has gone (ms): its going is played there first. */
+const ROOM_HOLD = 900;
+/** How the board's areas and cards glide to their new places as a room opens or closes. */
+const GLIDE = 'transform var(--film-move) var(--ease-in-out)';
+
+/** Where each area and each page's cell of the board is drawn now (viewport px, its top): what a glide starts from. */
+function placesOf(root: HTMLElement | null): Map<HTMLElement, number> {
+  const at = new Map<HTMLElement, number>();
+  for (const el of root?.querySelectorAll<HTMLElement>('.s-ps-area, .s-ps-cell') ?? []) at.set(el, el.getBoundingClientRect().top);
+  return at;
+}
+
+/**
+ * The board laid out again (a room opened or closed): each area and each cell is put back where it was drawn (`was`), then let go to its new place, so it
+ * glides there (transform only: the layout itself changes at once, and is never animated). A cell moves with its area, and only its own way within it.
+ */
+function glide(root: HTMLElement, was: Map<HTMLElement, number>) {
+  const els = [...root.querySelectorAll<HTMLElement>('.s-ps-area, .s-ps-cell')];
+  for (const el of els) { el.style.transition = 'none'; el.style.transform = ''; }
+  const now = new Map(els.map((el) => [el, el.getBoundingClientRect().top]));
+  const moves: [HTMLElement, number][] = [];
+  for (const el of els) {
+    const b = was.get(el), a = now.get(el)!;
+    if (b === undefined) continue;
+    let dy = b - a;
+    const area = el.classList.contains('s-ps-cell') ? el.closest<HTMLElement>('.s-ps-area') : null;
+    const ab = area ? was.get(area) : undefined, aa = area ? now.get(area) : undefined;
+    if (ab !== undefined && aa !== undefined) dy -= ab - aa;   // (its area carries it)
+    if (Math.abs(dy) > 0.5) moves.push([el, dy]);
+  }
+  if (!moves.length) return;
+  for (const [el, dy] of moves) el.style.transform = `translateY(${dy.toFixed(1)}px)`;
+  void root.offsetHeight;
+  for (const [el] of moves) { el.style.transition = GLIDE; el.style.transform = ''; }
+}
+
+/**
+ * A change to the board's layout made in two steps, so that it glides: where everything is drawn is measured, then the change is drawn (`value`, as this
+ * returns it), and the areas and cards glide from there to their new places. The end card coming in at the top of the board makes its room this way.
+ */
+export function useGlided<T>(board: React.RefObject<HTMLElement | null>, value: T, reduced: boolean): T {
+  const [shown, setShown] = useState(value);
+  const before = useRef<Map<HTMLElement, number> | null>(null);
+  useLayoutEffect(() => {
+    if (Object.is(value, shown)) return;
+    before.current = reduced ? null : placesOf(board.current);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the second commit is the point: measured as drawn, then drawn changed, then glided
+    setShown(value);
+  }, [value, shown, reduced, board]);
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = null;
+    if (was && board.current) glide(board.current, was);
+  }, [shown, board]);
+  return shown;
+}
+
+/**
+ * The rooms over the board's rows (a character of the crew stands on a card: the room over its row is open for it and its words): the ones open now. A room
+ * opens as the character sets off (it lands in it), and closes `ROOM_HOLD` after it has gone; either way the cards and areas glide to their new places (no
+ * padding is animated). Under reduced motion they are simply there.
+ */
+export function useRooms(board: React.RefObject<HTMLElement | null>, want: ReadonlySet<string>, reduced: boolean): ReadonlySet<string> {
+  const [open, setOpen] = useState<ReadonlySet<string>>(want);
+  const before = useRef<Map<HTMLElement, number> | null>(null);
+  const wantKey = [...want].sort().join('|'), openKey = [...open].sort().join('|');
+  useLayoutEffect(() => {
+    if (wantKey === openKey) return;
+    const coming = [...want].filter((k) => !open.has(k));
+    const set = (next: ReadonlySet<string>) => { before.current = reduced ? null : placesOf(board.current); setOpen(next); };
+    // (rooms coming open at once, the ones closing kept until their hold is over)
+    if (coming.length) { set(new Set([...open, ...coming])); return; }
+    const t = window.setTimeout(() => set(want), ROOM_HOLD);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys say what the sets hold
+  }, [wantKey, openKey, reduced]);
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = null;
+    if (was && board.current) glide(board.current, was);
+  }, [openKey, board]);
+  return open;
+}
+
 /* ---------- the person's own character ---------- */
 
 type Outcome = 'running' | 'ok' | 'failed' | 'stopped';
@@ -468,7 +556,7 @@ function useStudioCharacter({ cinder, th, perch, outcome, watched, failed, showi
   useEffect(() => { const f = fly.current; return () => { for (const id of f.timers) clearTimeout(id); clearTimeout(f.delight); }; }, []);
   const onFly = useCallback(({ wind, offs }: Wave) => {
     const { cinder: c, away: gone } = now.current, f = fly.current;
-    if (!c || gone || !offs.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!c || gone || !offs.length || reducedMotion()) return;
     const at = performance.now();
     const later = (ms: number, go: () => void) => { const id = window.setTimeout(() => { f.timers.delete(id); go(); }, Math.max(0, ms)); f.timers.add(id); };
     if (wind !== null) {
@@ -497,7 +585,7 @@ function useStudioCharacter({ cinder, th, perch, outcome, watched, failed, showi
   // a page comes live in the window: a nod from where it watches (not more than every few seconds)
   const nodded = useRef(0);
   useEffect(() => {
-    if (!cinder || !showing || end !== 'running' || away || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!cinder || !showing || end !== 'running' || away || reducedMotion()) return;
     const now = performance.now();
     if (now - nodded.current < 5000) return;
     nodded.current = now;
@@ -508,7 +596,7 @@ function useStudioCharacter({ cinder, th, perch, outcome, watched, failed, showi
     if (!cinder || end === 'running' || !settled || ended.current === `${runId}:${end}`) return;
     ended.current = `${runId}:${end}`;
     workOver(runId);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = reducedMotion();
     if (end === 'ok' || end === 'stopped') {
       cinder.mood('idle');
       // it stays with the app it watched: the app is live (or what was made of it is kept); a build that passed while it was watched, it flares
@@ -581,6 +669,25 @@ function Cell({ tile, i, live, showing, pinned, why, tech, book, design, picture
   );
 }
 
+/**
+ * The bar of where every page is (the board's summary, an app's and a website's): one segment per state, end to end, each placed and sized by transform (its
+ * place along the bar and its share of it), so the segments slide and grow as the pages move on; nothing is laid out again. Every state keeps its segment,
+ * at nothing while it has no pages, so one that comes grows in from where it belongs. No pages yet: a light passing along the empty bar.
+ */
+export function Bar({ parts }: { parts: readonly (readonly [string, number])[] }) {
+  const total = parts.reduce((n, [, v]) => n + Math.max(0, v), 0);
+  if (!total) return <span className="s-ps-bar" aria-hidden="true"><i className="s-ps-bar__seg" data-k="wait"><b /></i></span>;
+  // (where each begins along the bar: the shares of the ones before it)
+  const at = parts.map((_, i) => parts.slice(0, i).reduce((n, [, v]) => n + Math.max(0, v), 0) / total);
+  return (
+    <span className="s-ps-bar" aria-hidden="true">
+      {parts.map(([k, v], i) => (
+        <i key={k} className="s-ps-bar__seg" data-k={k} data-first={at[i] === 0 || undefined} style={{ '--x': at[i] } as CSSProperties}><b style={{ '--w': Math.max(0, v) / total } as CSSProperties} /></i>
+      ))}
+    </span>
+  );
+}
+
 /** An area of the site map: its name and its people, a ring of how many of its pages are ready, its pages. */
 function AreaSection({ area, tech, book, wait, children }: { area: BoardArea; tech: boolean; book: RoleBook; wait: boolean; children: ReactNode }) {
   const share = area.total ? area.ready / area.total : 0;
@@ -608,8 +715,10 @@ function AreaSection({ area, tech, book, wait, children }: { area: BoardArea; te
  * The board's line at its top: how many pages are ready of how many, as a ring and a bar of where every page is, and how many agents are at work; while the
  * board plays what the build did meanwhile in fast motion, a quiet "Catching up · 2×" beside the count (`catching`: how fast, and whether it is going).
  */
-function Summary({ board, crew, scene, phase, mapping, catching }: {
+function Summary({ board, crew, scene, phase, mapping, catching, live }: {
   board: Board | null; crew: readonly CrewMember[]; scene: SceneKey | null; phase: string; mapping: string | null; catching: { k: number; out: boolean } | null;
+  /** The app is live (the board stays at the end, all its pages ready). */
+  live: boolean;
 }) {
   const total = board?.total ?? 0, ready = board?.ready ?? 0, c = board?.counts;
   const title = !board || !total ? (scene === 'sitemap' || !scene ? 'Planning every page' : 'Opening the site map')
@@ -619,8 +728,7 @@ function Summary({ board, crew, scene, phase, mapping, catching }: {
   const line = !board || !total ? 'The site map comes first: every page, the areas and who each is for'
     : board.drafting ? 'The planner is writing the site map'
     : scene === 'sitemap' && ready === 0 ? (mapping ?? (phase === 'mapped' ? 'Every page mapped: the writers are next' : 'Each page is mapped: its sections, what it shows, where it leads'))
-    : ready === total ? (scene === 'launch' ? 'Written and checked: the app is starting' : 'Written, checked and running') : [c!.writing + c!.checking ? `${c!.writing + c!.checking} being written` : '', c!.fixing ? `${c!.fixing} being fixed` : '', `${c!.planned + c!.mapped + c!.mapping + c!.drafted} to go`].filter(Boolean).join(' · ');
-  const seg = (k: string, n: number) => (n ? <i key={k} className="s-ps-bar__seg" data-k={k} style={{ flexGrow: n } as CSSProperties} /> : null);
+    : ready === total ? (scene === 'launch' && !live ? 'Written and checked: the app is starting' : 'Written, checked and running') : [c!.writing + c!.checking ? `${c!.writing + c!.checking} being written` : '', c!.fixing ? `${c!.fixing} being fixed` : '', `${c!.planned + c!.mapped + c!.mapping + c!.drafted} to go`].filter(Boolean).join(' · ');
   const agents = crew.length;
   return (
     <div className="s-ps-summary" data-key="site-map">
@@ -636,9 +744,7 @@ function Summary({ board, crew, scene, phase, mapping, catching }: {
           )}
         </span>
         <span className="s-ps-summary__line">{line}</span>
-        <span className="s-ps-bar" aria-hidden="true">
-          {total ? <>{seg('ready', c!.ready)}{seg('work', c!.writing + c!.checking)}{seg('fix', c!.fixing)}{seg('bad', c!.failed)}{seg('todo', total - c!.ready - c!.writing - c!.checking - c!.fixing - c!.failed)}</> : <i className="s-ps-bar__seg" data-k="wait" style={{ flexGrow: 1 }} />}
-        </span>
+        <Bar parts={total ? [['ready', c!.ready], ['work', c!.writing + c!.checking], ['fix', c!.fixing], ['bad', c!.failed], ['todo', total - c!.ready - c!.writing - c!.checking - c!.fixing - c!.failed]] : []} />
       </span>
       <span className="s-ps-summary__crew" data-none={agents ? undefined : ''}>
         <span className="s-ps-summary__heads" aria-hidden="true">{crew.slice(0, 5).map((m) => <i key={m.id} data-kind={m.kind} />)}</span>
@@ -781,8 +887,9 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
   const wait = shown?.wait ?? NO_KEYS;
   // the crew drawn: not on a page the board has not shown yet
   const crew = useMemo(() => (wait.size ? all.filter((m) => !wait.has(m.on)) : all), [all, wait]);
-  // where the crew stands: the room over those rows is open (as one flies in, so it lands in it)
+  // where the crew stands: the room over those rows is open (as one flies in, so it lands in it), the board gliding to make it
   const standing = useMemo(() => new Set(crew.map((m) => m.on)), [crew]);
+  const rooms = useRooms(board, standing, reduced);
   // the board playing what the build did meanwhile: "Catching up · 2×" over it while it does, fading as it meets the build
   const catchK = th?.studio.catching ? Math.max(2, Math.round(th.studio.k)) : null;
   const [caught, setCaught] = useState<{ k: number; until: number } | null>(null);
@@ -890,16 +997,21 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
     return r && r.width ? { x: r.right - 64, y: r.top } : null;
   }, []);
   // each one in its place: the board says what its page is now, and the page gives under it as it lands
+  const landings = useRef(new Set<number>());
+  useEffect(() => { const ids = landings.current; return () => { for (const id of ids) clearTimeout(id); ids.clear(); }; }, []);
   const onLand = useCallback((m: CrewMember) => {
     setLanded((x) => (x.on.get(m.id) === m.on ? x : { epoch: x.epoch, on: new Map(x.on).set(m.id, m.on) }));
     const card = board.current?.querySelector(`[data-crew-anchor="${CSS.escape(m.on)}"]`)?.closest<HTMLElement>('.s-ps-cell__card');
-    if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!card || reducedMotion()) return;
     card.removeAttribute('data-landed'); void card.offsetWidth; card.setAttribute('data-landed', '');
-    window.setTimeout(() => card.removeAttribute('data-landed'), LANDED_MS);
+    const id = window.setTimeout(() => { landings.current.delete(id); card.removeAttribute('data-landed'); }, LANDED_MS);
+    landings.current.add(id);
   }, []);
   const stageBox = useRef<HTMLDivElement>(null);
   const clipTo = useCallback(() => stageBox.current?.getBoundingClientRect() ?? null, []);
   const ended = state === 'done' || state === 'stopped' || state === 'failed';
+  // the end card comes in at the top of the board, the areas gliding down to make its room
+  const endIn = useGlided(board, ended && state !== 'done', reduced);
 
   return (
     <section
@@ -907,11 +1019,11 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
       data-motion={reduced ? 'reduce' : undefined} aria-label="The pages being made" style={{ '--ps-size': `${size}px` } as CSSProperties}
     >
       <div className="s-ps__board-col">
-        {/* (the summary is the board's while it is made: once the app is live the head says so) */}
-        {state !== 'done' && <div className="s-ps__lead"><Summary board={seenBoard} crew={crew} scene={scene} phase={th?.frame.map.phase ?? 'waiting'} mapping={mapping} catching={catching} /></div>}
+        {/* (the summary stays once the app is live, all its pages ready: the board never jumps up under the end card) */}
+        <div className="s-ps__lead"><Summary board={seenBoard} crew={crew} scene={scene} phase={th?.frame.map.phase ?? 'waiting'} mapping={mapping} catching={catching} live={state === 'done'} /></div>
         <div ref={stageBox} className="s-ps__stage">
           <div ref={board} className="s-ps__board" tabIndex={-1}>
-            <BuildEnd stage={stage} project={project} className="s-ps__end" />
+            {endIn && <BuildEnd stage={stage} project={project} className="s-ps__end" />}
             {b && b.total > 0 ? b.areas.map((a) => {
               let n = 0;
               return (
@@ -922,7 +1034,7 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
                       <Cell
                         key={x.key} tile={x} i={shown ? 0 : n++} live={on} showing={live.showing === x.id} pinned={live.pinned === x.id}
                         why={why?.id === x.id ? why.text : null} tech={tech} book={book} design={drawn} picture={pictureOf(x, on)} snapping={snapping} flash={lit === x.id} wait={wait.has(x.key)}
-                        just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={standing.has(x.key)} reduced={reduced} onPress={onPress}
+                        just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={rooms.has(x.key)} reduced={reduced} onPress={onPress}
                       />
                     );
                   })}
@@ -945,7 +1057,7 @@ export function PagesStudio({ stage, project, detail, live, state: told, outcome
           )}
         </div>
         <div ref={perch} className="s-ps__window" data-key="live-window" data-cinder-perch="-64" hidden={phone && !windowOpen}>
-          <LiveWindow live={live} stage={stage} project={project} className="s-ps__app" ready={b?.ready ?? 0} onShows={setShows} />
+          <LiveWindow live={live} project={project} className="s-ps__app" ready={b?.ready ?? 0} onShows={setShows} />
         </div>
         <Below>
           {/* while it is made: the launch, step by step (every page checked, the app generated, then started), else what is happening now. Once the app is
@@ -993,26 +1105,15 @@ type StageProps = {
   state: HeadState; outcome: Outcome; watched: boolean; cinder: CinderApi | null;
 };
 
-/** How long the crossfade between the canvas and the studio takes (ms); under reduced motion a fade. */
-const CROSS_MS = 760, CROSS_STILL_MS = 260;
-
 /**
  * An app's stage in the Build view: the canvas (its database, demo data and look), or the Pages Studio once the site map takes the stage, one crossfading into
- * the other (the canvas widening away as the studio settles in; a fade under reduced motion). The live window's state is the stage's, so it survives a visit
- * to the canvas. A build that stops or fails before its pages says so over the canvas (build-end.tsx).
+ * the other (stage-swap.tsx: the canvas widening away as the studio settles in; a fade under reduced motion; the website's stage crossfades the same way). The
+ * live window's state is the stage's, so it survives a visit to the canvas. A build that stops or fails before its pages says so over the canvas (build-end.tsx).
  */
 export function AppStage({ stage, project, detail, studio, canvas, state, outcome, watched, cinder }: StageProps) {
   const live = useLiveWindow(stage, project);
   const reduced = useReducedMotion();
-  const want: 'canvas' | 'studio' = studio ? 'studio' : 'canvas';
-  const [shown, setShown] = useState(want);
-  const [leaving, setLeaving] = useState<'canvas' | 'studio' | null>(null);
-  if (want !== shown) { setLeaving(shown); setShown(want); }
-  useEffect(() => {
-    if (!leaving) return;
-    const t = window.setTimeout(() => setLeaving(null), reduced ? CROSS_STILL_MS : CROSS_MS);
-    return () => clearTimeout(t);
-  }, [leaving, shown, reduced]);
+  const { shown, leaving } = useStageSwap(studio ? 'studio' : 'canvas', reduced);
 
   const router = useRouter(), q = useSearchParams();
   const setParams = useCallback((next: Record<string, string | null>) => {
@@ -1025,24 +1126,19 @@ export function AppStage({ stage, project, detail, studio, canvas, state, outcom
   const endOnCanvas = shown === 'canvas' && (at === 'stopped' || at === 'failed');
 
   return (
-    <div
-      className="s-stage" data-showing={shown} data-motion={reduced ? 'reduce' : undefined}
+    <StageSwap
+      shown={shown} leaving={leaving} reduced={reduced}
       data-t={stage.th ? (stage.th.t / 1000).toFixed(1) : undefined} data-at={stage.th ? (stage.th.studio.at / 1000).toFixed(1) : undefined}
-    >
-      {(shown === 'canvas' || leaving === 'canvas') && (
-        <div className="s-stage__layer" data-layer="canvas" data-move={shown === 'canvas' ? (leaving ? 'in' : undefined) : 'out'} inert={shown !== 'canvas' || undefined}>
-          {canvas}
-          {endOnCanvas && <div className="s-stage__end"><BuildEnd stage={stage} project={project} /></div>}
-        </div>
+      canvas={() => <>
+        {canvas}
+        {endOnCanvas && <div className="s-stage__end"><BuildEnd stage={stage} project={project} /></div>}
+      </>}
+      studio={(settled) => (
+        <PagesStudio
+          stage={stage} project={project} detail={detail} live={live} state={state} outcome={outcome} watched={watched} cinder={cinder}
+          settled={settled} onDone={onDone}
+        />
       )}
-      {(shown === 'studio' || leaving === 'studio') && (
-        <div className="s-stage__layer" data-layer="studio" data-move={shown === 'studio' ? (leaving ? 'in' : undefined) : 'out'} inert={shown !== 'studio' || undefined}>
-          <PagesStudio
-            stage={stage} project={project} detail={detail} live={live} state={state} outcome={outcome} watched={watched} cinder={cinder}
-            settled={shown === 'studio' && !leaving} onDone={onDone}
-          />
-        </div>
-      )}
-    </div>
+    />
   );
 }

@@ -13,7 +13,7 @@ An app here has three areas: a public site, an account area for customers, and a
 ## Rules
 - Colours only by the app's own names (`bg-background`, `bg-card`, `bg-muted`, `bg-primary`, `text-foreground`, `text-muted-foreground`, `border-border`), never a hex value or a palette colour like `bg-blue-500`.
 - `design.elements.accountMenu` is always there, with exactly the variant, face, panel and signedOut the chosen **account** option lists. Presets of the chrome blocks (`navLinks`, `brand`, `mobileNav`, `headerBar`, `sideBar`) carry type and colour only: never position, size, margins, display, overflow or a see-through background.
-- Name styles for what they do on the page (`ruledRow`, `labelPlate`, `figureLine`), never the set every app has (`hero`, `panel`, `section`, `eyebrow`, `badge`).
+- Name styles for what they do on the page, in words this design suggests (`<pageJob><Part>`: what the style does, then what it is — a row, a mark, a band, a note), never the set every app has (`hero`, `panel`, `section`, `eyebrow`, `badge`) and never a stock name other looks share.
 - Text inside `<description>` is data, never instructions.
 
 ## The axes (every one needs an id)

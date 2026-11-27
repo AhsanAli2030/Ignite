@@ -8,7 +8,12 @@
  * v2: every option has an id, and a draw avoids what the most recent apps drew (`seedHistory` reads their
  * specs/<slug>/look.json). The v1 option texts are kept word for word, so a v1 look.json maps back to ids.
  *
- *   bun studio/builder/src/design-seed.ts --simulate 40 [--seed 7]    # draws 40 seeds in a row, checks the rules
+ * Fit before novelty: the frame, home, first-screen, dashboard, list, record and page-heading options carry a fit tag (the
+ * kinds of business they suit, `Fit`). The Brief's kinds (`traitsOf`: field work, a back office, a marketplace, bookings, a
+ * community, a personal tool) drop the options that don't fit before the draw, then the draw avoids the recent picks as before.
+ *
+ *   bun studio/builder/src/design-seed.ts --simulate 40 [--seed 7]    # draws 40 seeds in a row, checks the rules, and shows
+ *                                                                      # the spread for sample businesses without and with fit
  */
 import { randomInt } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -16,12 +21,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-export type Axis = 'character' | 'navigation' | 'accountFrame' | 'workHome' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery';
+export type Axis = 'character' | 'navigation' | 'accountFrame' | 'workHome' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'pageHeader' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery';
 type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
+
+/**
+ * The kinds of business and use an option can suit or not: field (work done away from a desk, on a phone), desk (a
+ * finance or back office working through many records), market (a marketplace or a public catalogue), booking (classes,
+ * appointments and sessions), community (a club, a forum, people sharing their work), personal (a tool for one person or a household).
+ */
+export const TRAITS = ['field', 'desk', 'market', 'booking', 'community', 'personal', 'bright', 'dark'] as const;
+/** The kinds of business (read from the whole Brief); `bright` and `dark` are the person's own words for the look's tone (read from them only). */
+const KINDS = ['field', 'desk', 'market', 'booking', 'community', 'personal'] as const;
+export type Trait = (typeof TRAITS)[number];
+/** An option's fit tag: `for` — only these kinds (none of them in the Brief: dropped); `not` — never these kinds. No tag: any business. */
+export type Fit = { for?: readonly Trait[]; not?: readonly Trait[] };
 
 /** A kit element (and, optionally, its variant and literal props) an option can only be drawn with. */
 export type Need = { el: string; variant?: string; props?: Record<string, string> };
-export type Option = { id: string; label: string; text: string; props?: Record<string, string>; needs?: readonly Need[] };
+export type Option = { id: string; label: string; text: string; props?: Record<string, string>; needs?: readonly Need[]; fit?: Fit };
 
 /** The seed as the prompts and look.json carry it: each axis's text (the v1 axes are always there). */
 export type DesignSeed = Partial<Record<Axis, string>> & Record<V1Axis, string>;
@@ -35,7 +52,10 @@ export const PARTS = 'accountMenu' in KIT;
 
 /* ---------- the options ---------- */
 
-const o = (id: string, label: string, text: string, extra: Pick<Option, 'props' | 'needs'> = {}): Option => ({ id, label, text, ...extra });
+const o = (id: string, label: string, text: string, extra: Pick<Option, 'props' | 'needs' | 'fit'> = {}): Option => ({ id, label, text, ...extra });
+/** Fit tags, short: never for these kinds of business; only for these. */
+const not = (...t: Trait[]): Pick<Option, 'fit'> => ({ fit: { not: t } });
+const only = (...t: Trait[]): Pick<Option, 'fit'> => ({ fit: { for: t } });
 
 /** The accountMenu settings an account option maps to; `placement` is where the control sits, not a prop. */
 const account = (id: string, label: string, text: string, props: Record<string, string>): Option => {
@@ -61,36 +81,36 @@ const ALL: Record<Axis, readonly Option[]> = {
   // the frame of the staff areas: where their navigation, account control and page title live (chrome.frame,
   // tools/modctl/src/app/views/chrome-lint.ts FRAMES). Each is a different app shape, not a different header style.
   navigation: [
-    o('sidebar', 'grouped side menu', 'frame "sidebar": a grouped side menu beside the page — a top-level `sideBar` (variant "toggle") with the brand, the area\'s menu as a `navLinks` list and the account control at its foot; a slim page-title bar on top; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'toggle' }] }),
-    o('rail', 'icon rail', 'frame "rail": an icon rail down the left — a top-level `sideBar` (variant "rail": icons, names as tooltips, a button opens the labels) with the account face at its foot — and a page-title strip on top carrying `breadcrumbs`; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'rail' }, { el: 'breadcrumbs' }] }),
-    o('dual', 'two-column side', 'frame "dual": two columns down the side — a top-level `dualSide`: the menu\'s sections as icons, the chosen section\'s pages beside them, the account control and bell at the foot of the icon column; no top bar on desktop; on phones a bar with a `mobileNav`', { needs: [{ el: 'dualSide' }] }),
-    o('topbar', 'one top bar', 'frame "topbar": one top bar — brand left, the menu as a `navLinks` row (underline or plain; the rest folds into "More"), the account control right; nothing down the side', { needs: [{ el: 'navLinks', variant: 'underline' }] }),
-    o('tabs', 'section tabs', 'frame "tabs": a brand bar with the account control, over a full-width row of section tabs (`navLinks`, variant "tabs", phone "scroll") — the current section underlined; nothing down the side', { needs: [{ el: 'navLinks', variant: 'tabs' }] }),
-    o('dock', 'floating dock', 'frame "dock": a slim title bar (brand, `breadcrumbs`, theme) and the sections in a floating dock at the bottom of every screen — a top-level `tabBar` (variant "floating"), its last tab the person\'s own ("Me": account and sign out)', { needs: [{ el: 'tabBar', variant: 'floating' }] }),
-    o('tabbar', 'tab bar', 'frame "tabbar": mobile-first — a slim title bar, and the sections as icon tabs: a top-level `tabBar` (variant "side": a column of tabs down the left from md up, a bottom bar on phones), its last tab the person\'s own', { needs: [{ el: 'tabBar', variant: 'side' }] }),
-    o('launcher', 'launcher home', 'frame "launcher": no lasting menu — the area\'s home is a page of section tiles (`launcher`), and every page has a slim bar with the brand, `breadcrumbs` and the account control; people go back through the crumbs', { needs: [{ el: 'launcher' }, { el: 'breadcrumbs' }] }),
-    o('drawer', 'navigation drawer', 'frame "drawer": full-width pages under a slim bar whose menu button opens the navigation as a drawer on every screen size (`mobileNav`, show "always", the area\'s menu), brand beside it, the account control at the right', { needs: [{ el: 'mobileNav', props: { show: 'always' } }] }),
-    o('column', 'centred column', 'frame "column": one narrow centred column — the brand centred, the menu as centred pills under it (`navLinks`, variant "pill", phone "scroll"), the account control as a word at the top right; pages read like a notebook', { needs: [{ el: 'navLinks', variant: 'pill' }] }),
+    o('sidebar', 'grouped side menu', 'frame "sidebar": a grouped side menu beside the page — a top-level `sideBar` (variant "toggle") with the brand, the area\'s menu as a `navLinks` list and the account control at its foot; a slim page-title bar on top; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'toggle' }], ...not('field', 'personal') }),
+    o('rail', 'icon rail', 'frame "rail": an icon rail down the left — a top-level `sideBar` (variant "rail": icons, names as tooltips, a button opens the labels) with the account face at its foot — and a page-title strip on top carrying `breadcrumbs`; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'rail' }, { el: 'breadcrumbs' }], ...not('field', 'personal') }),
+    o('dual', 'two-column side', 'frame "dual": two columns down the side — a top-level `dualSide`: the menu\'s sections as icons, the chosen section\'s pages beside them, the account control and bell at the foot of the icon column; no top bar on desktop; on phones a bar with a `mobileNav`', { needs: [{ el: 'dualSide' }], ...not('field', 'personal') }),
+    o('topbar', 'one top bar', 'frame "topbar": one top bar — brand left, the menu as a `navLinks` row (underline or plain; the rest folds into "More"), the account control right; nothing down the side', { needs: [{ el: 'navLinks', variant: 'underline' }], ...not('field') }),
+    o('tabs', 'section tabs', 'frame "tabs": a brand bar with the account control, over a full-width row of section tabs (`navLinks`, variant "tabs", phone "scroll") — the current section underlined; nothing down the side', { needs: [{ el: 'navLinks', variant: 'tabs' }], ...not('field') }),
+    o('dock', 'floating dock', 'frame "dock": a slim title bar (brand, `breadcrumbs`, theme) and the sections in a floating dock at the bottom of every screen — a top-level `tabBar` (variant "floating"), its last tab the person\'s own ("Me": account and sign out)', { needs: [{ el: 'tabBar', variant: 'floating' }], ...not('desk') }),
+    o('tabbar', 'tab bar', 'frame "tabbar": mobile-first — a slim title bar, and the sections as icon tabs: a top-level `tabBar` (variant "side": a column of tabs down the left from md up, a bottom bar on phones), its last tab the person\'s own', { needs: [{ el: 'tabBar', variant: 'side' }], ...not('desk') }),
+    o('launcher', 'launcher home', 'frame "launcher": no lasting menu — the area\'s home is a page of section tiles (`launcher`), and every page has a slim bar with the brand, `breadcrumbs` and the account control; people go back through the crumbs', { needs: [{ el: 'launcher' }, { el: 'breadcrumbs' }], ...not('desk') }),
+    o('drawer', 'navigation drawer', 'frame "drawer": full-width pages under a slim bar whose menu button opens the navigation as a drawer on every screen size (`mobileNav`, show "always", the area\'s menu), brand beside it, the account control at the right', { needs: [{ el: 'mobileNav', props: { show: 'always' } }], ...not('desk') }),
+    o('column', 'centred column', 'frame "column": one narrow centred column — the brand centred, the menu as centred pills under it (`navLinks`, variant "pill", phone "scroll"), the account control as a word at the top right; pages read like a notebook', { needs: [{ el: 'navLinks', variant: 'pill' }], ...not('desk', 'field', 'market') }),
   ],
   // the frame of the customers' own area (layout "account"), drawn apart from the staff frame
   accountFrame: [
     o('topbar', 'one top bar', 'frame "topbar": the customer area keeps the site\'s top bar, its own pages as a `navLinks` row in it, the account control at the right'),
     o('tabs', 'section tabs', 'frame "tabs": a slim bar over a row of tabs (`navLinks`, variant "tabs") for the customer\'s own pages', { needs: [{ el: 'navLinks', variant: 'tabs' }] }),
-    o('tabbar', 'tab bar', 'frame "tabbar": the customer\'s pages as icon tabs at the bottom of the phone and down the side on desktop (`tabBar`, variant "side"), the last tab their own', { needs: [{ el: 'tabBar', variant: 'side' }] }),
-    o('dock', 'floating dock', 'frame "dock": the customer\'s pages in a floating dock at the bottom (`tabBar`, variant "floating")', { needs: [{ el: 'tabBar', variant: 'floating' }] }),
-    o('column', 'centred column', 'frame "column": one narrow centred column with the customer\'s pages as centred pills (`navLinks`, variant "pill")', { needs: [{ el: 'navLinks', variant: 'pill' }] }),
+    o('tabbar', 'tab bar', 'frame "tabbar": the customer\'s pages as icon tabs at the bottom of the phone and down the side on desktop (`tabBar`, variant "side"), the last tab their own', { needs: [{ el: 'tabBar', variant: 'side' }], ...not('desk') }),
+    o('dock', 'floating dock', 'frame "dock": the customer\'s pages in a floating dock at the bottom (`tabBar`, variant "floating")', { needs: [{ el: 'tabBar', variant: 'floating' }], ...not('desk') }),
+    o('column', 'centred column', 'frame "column": one narrow centred column with the customer\'s pages as centred pills (`navLinks`, variant "pill")', { needs: [{ el: 'navLinks', variant: 'pill' }], ...not('market') }),
   ],
   colour: [
     o('mono-accent', 'monochrome + one accent', 'monochrome with one vivid accent'),
     o('duotone', 'duotone', 'duotone — two strong hues that carry the brand'),
-    o('earthy', 'earthy naturals', 'earthy naturals — clay, moss, sand, stone'),
+    o('earthy', 'earthy naturals', 'earthy naturals — clay, moss, sand, stone', not('dark')),
     o('bw-neon', 'black and white + neon', 'high-contrast black and white with a single neon signal colour'),
-    o('pastels', 'soft pastels', 'soft pastels on a light canvas'),
-    o('jewel-dark', 'jewel tones on dark', 'jewel tones on a dark canvas'),
-    o('warm-neutral', 'warm neutrals + deep accent', 'warm neutrals with one deep, saturated accent'),
+    o('pastels', 'soft pastels', 'soft pastels on a light canvas', not('dark')),
+    o('jewel-dark', 'jewel tones on dark', 'jewel tones on a dark canvas', not('bright')),
+    o('warm-neutral', 'warm neutrals + deep accent', 'warm neutrals with one deep, saturated accent', not('dark', 'bright')),
     o('cool-slate', 'cool slate + signal', 'cool slate with a bright signal colour'),
-    o('tinted-canvas', 'tinted canvas', 'a tinted canvas — the page itself a pale wash of the signal hue, ink in a deep shade of the same hue'),
-    o('deep-canvas', 'deep coloured canvas', 'a deep coloured canvas — the signal hue at very low lightness as the background, light ink, one bright counter-colour'),
+    o('tinted-canvas', 'tinted canvas', 'a tinted canvas — the page itself a pale wash of the signal hue, ink in a deep shade of the same hue', not('dark')),
+    o('deep-canvas', 'deep coloured canvas', 'a deep coloured canvas — the signal hue at very low lightness as the background, light ink, one bright counter-colour', not('bright')),
   ],
   hue: [
     o('red', 'red', 'signal red / vermilion'),
@@ -164,16 +184,16 @@ const ALL: Record<Axis, readonly Option[]> = {
     account('in-menu', 'inside the menu', 'no account control in the bar: the account links lead the phone/overlay menu, and the bar shows only a sign-in link when signed out', { variant: 'text', panel: 'sheet', signedOut: 'links', placement: 'mobileNav' }),
   ],
   home: [
-    o('statement', 'statement', 'one very large sentence in the business’s own voice, no photograph, the main action as a single link; real content from the first scroll'),
+    o('statement', 'statement', 'one very large sentence in the business’s own voice, no photograph, the main action as a single link; real content from the first scroll', not('market')),
     o('split', 'unequal split', 'words on one side, one strong photograph or a live record card on the other, at unequal widths (about 5:7), aligned to the bottom edge, not centred'),
     o('story-grid', 'story grid', 'an asymmetric grid of 3–5 tiles of real records or stories, one large lead tile carrying the headline'),
-    o('search-first', 'search first', 'the search or booking control itself is the centrepiece, one short line above it, live results straight below (no search to offer: the main action’s first step instead)'),
-    o('full-bleed', 'full-bleed photo', 'one photograph edge to edge with a short caption block anchored in a corner, never centred'),
+    o('search-first', 'search first', 'the search or booking control itself is the centrepiece, one short line above it, live results straight below (no search to offer: the main action’s first step instead)', not('personal')),
+    o('full-bleed', 'full-bleed photo', 'one photograph edge to edge with a short caption block anchored in a corner, never centred', not('market', 'desk')),
     o('rail', 'record rail', 'a short heading, then a horizontally scrolling rail of real records at once; no hero block'),
-    o('stats', 'live figures', 'three or four live figures from the app’s own data set large across the top with one line of context'),
-    o('collage', 'collage', '3–5 images and type blocks overlapping on a loose grid, slightly offset'),
+    o('stats', 'live figures', 'three or four live figures from the app’s own data set large across the top with one line of context', not('market', 'personal')),
+    o('collage', 'collage', '3–5 images and type blocks overlapping on a loose grid, slightly offset', not('desk')),
     o('index', 'index', 'a dense, beautifully typeset list of the main records (a timetable, menu board or price list) with filters on top'),
-    o('steps', 'steps', 'a numbered sequence of 3–4 full-width bands, each a step of how the business works, the first opening the page'),
+    o('steps', 'steps', 'a numbered sequence of 3–4 full-width bands, each a step of how the business works, the first opening the page', not('market')),
   ],
   rhythm: [
     o('rules', 'hairline rules', 'hairline rules between sections; no cards or boxes'),
@@ -185,39 +205,39 @@ const ALL: Record<Axis, readonly Option[]> = {
   ],
   // the page each role lands on once signed in: built for its main job, in this shape
   workHome: [
-    o('queue', 'work queue', 'a queue: the records waiting for this person, oldest or most urgent first, as rows they act on right there (a button per row for the next move); a one-line count above'),
-    o('today', 'today', 'today: the person\'s day in time order (`calendar` or a timeline of rows), now marked, the next thing large at the top; tomorrow below in small type'),
-    o('board', 'board', 'a board: their work as cards in columns by state, moved with the workflow\'s buttons, each column\'s count in its heading'),
-    o('feed', 'activity feed', 'a feed: what happened since they were last here, newest first, each item linking to its record, with what needs them pinned on top'),
-    o('map', 'map', 'a map: the records with a place on a `map` taking most of the page, a narrow list beside it of those that need attention (no places in the data: a queue instead)'),
-    o('launcher', 'section tiles', 'section tiles: a `launcher` of the person\'s sections, each tile with the count waiting there, and one short row of the most urgent records under it'),
-    o('search', 'search first', 'search first: one large search over their records at the top, recent and pinned records under it as compact rows'),
-    o('inbox', 'inbox first', 'inbox first: their notifications and messages as the page — what changed and who asked — each opening the record it is about'),
-    o('focus', 'one record in focus', 'one thing in focus: the record they are working on now (or the next one) drawn large with its actions, the rest of the queue as a narrow list beside it'),
-    o('overview', 'numbers overview', 'an overview: the few numbers this person watches (`figures`) and one chart, then the work waiting — for people who manage by numbers'),
+    o('queue', 'work queue', 'a queue: the records waiting for this person, oldest or most urgent first, as rows they act on right there (a button per row for the next move); a one-line count above', not('community', 'personal')),
+    o('today', 'today', 'today: the person\'s day in time order (`calendar` or a timeline of rows), now marked, the next thing large at the top; tomorrow below in small type', not('community', 'market', 'desk')),
+    o('board', 'board', 'a board: their work as cards in columns by state, moved with the workflow\'s buttons, each column\'s count in its heading', not('field', 'booking')),
+    o('feed', 'activity feed', 'a feed: what happened since they were last here, newest first, each item linking to its record, with what needs them pinned on top', not('desk', 'field', 'booking')),
+    o('map', 'map', 'a map: the records with a place on a `map` taking most of the page, a narrow list beside it of those that need attention (no places in the data: a queue instead)', only('field')),
+    o('launcher', 'section tiles', 'section tiles: a `launcher` of the person\'s sections, each tile with the count waiting there, and one short row of the most urgent records under it', not('booking')),
+    o('search', 'search first', 'search first: one large search over their records at the top, recent and pinned records under it as compact rows', not('field', 'community')),
+    o('inbox', 'inbox first', 'inbox first: their notifications and messages as the page — what changed and who asked — each opening the record it is about', not('field', 'booking')),
+    o('focus', 'one record in focus', 'one thing in focus: the record they are working on now (or the next one) drawn large with its actions, the rest of the queue as a narrow list beside it', not('market', 'community')),
+    o('overview', 'numbers overview', 'an overview: the few numbers this person watches (`figures`) and one chart, then the work waiting — for people who manage by numbers', not('field', 'personal', 'community', 'booking')),
   ],
   dashboard: [
     o('attention', 'what needs me', 'what needs me now: the work waiting for this person fills the page, oldest first, as rows they can act on from there; the numbers are one line of words above it (`figures`, inline)', { needs: [{ el: 'figures', variant: 'inline' }] }),
     o('strip', 'figure strip', 'a ruled strip of figures across the top with no boxes (`figures`, ruled), then the day’s work in two unequal columns', { needs: [{ el: 'figures', variant: 'ruled' }] }),
     o('lead', 'one lead figure', 'the one number that matters most to this business set very large (`figures`, lead), the others small beside it, the work below', { needs: [{ el: 'figures', variant: 'lead' }] }),
-    o('agenda', 'agenda', 'the day as an agenda: today’s records in time order down the page, each row saying what happens next; tomorrow and later in smaller type below'),
-    o('board', 'board', 'a board: one column for each workflow state that matters, the records as short cards in them, each column’s heading carrying its count'),
-    o('digest', 'written digest', 'a written digest: a sentence or two in plain words with the live numbers set in the sentence, then short sections separated by rules; no cards and no tiles', { needs: [{ el: 'figures', variant: 'inline' }] }),
-    o('chart-led', 'chart led', 'one large chart of the thing this business watches (`chart` with the `type` that suits what it counts) as the body of the page, the work waiting in a narrow column beside it', { needs: [{ el: 'chart', props: { type: 'bars' } }] }),
+    o('agenda', 'agenda', 'the day as an agenda: today’s records in time order down the page, each row saying what happens next; tomorrow and later in smaller type below', not('desk', 'market', 'community')),
+    o('board', 'board', 'a board: one column for each workflow state that matters, the records as short cards in them, each column’s heading carrying its count', not('field')),
+    o('digest', 'written digest', 'a written digest: a sentence or two in plain words with the live numbers set in the sentence, then short sections separated by rules; no cards and no tiles', { needs: [{ el: 'figures', variant: 'inline' }], ...not('field') }),
+    o('chart-led', 'chart led', 'one large chart of the thing this business watches (`chart` with the `type` that suits what it counts) as the body of the page, the work waiting in a narrow column beside it', { needs: [{ el: 'chart', props: { type: 'bars' } }], ...not('field', 'personal') }),
   ],
   list: [
-    o('lined', 'lined table', 'a dense table (`dataTable`, lined) under one search field, filters as a bar of pills (`filters`, bar) when the records come in few kinds', { needs: [{ el: 'dataTable', variant: 'lined' }, { el: 'filters', variant: 'bar' }] }),
+    o('lined', 'lined table', 'a dense table (`dataTable`, lined) under one search field, filters as a bar of pills (`filters`, bar) when the records come in few kinds', { needs: [{ el: 'dataTable', variant: 'lined' }, { el: 'filters', variant: 'bar' }], ...not('field', 'community') }),
     o('rows', 'open rows', 'rows with no box round them (`dataTable`, rows), generous line height, the state as words at the end of the row', { needs: [{ el: 'dataTable', variant: 'rows' }] }),
-    o('cards', 'cards', 'records as cards with the most telling field large (`each` with `card`, or `dataTable`, cards), for records people know by sight', { needs: [{ el: 'dataTable', variant: 'cards' }] }),
-    o('filter-side', 'filters beside', 'filters always open in a column beside the results (`filters`, rail), applied as they change, the results narrower and fuller', { needs: [{ el: 'filters', variant: 'rail' }] }),
-    o('sheet', 'spreadsheet', 'a spreadsheet for people who work through many records: every cell ruled, row numbers, the head and first column fixed (`dataTable`, grid)', { needs: [{ el: 'dataTable', variant: 'grid' }] }),
+    o('cards', 'cards', 'records as cards with the most telling field large (`each` with `card`, or `dataTable`, cards), for records people know by sight', { needs: [{ el: 'dataTable', variant: 'cards' }], ...not('desk') }),
+    o('filter-side', 'filters beside', 'filters always open in a column beside the results (`filters`, rail), applied as they change, the results narrower and fuller', { needs: [{ el: 'filters', variant: 'rail' }], ...not('field', 'personal') }),
+    o('sheet', 'spreadsheet', 'a spreadsheet for people who work through many records: every cell ruled, row numbers, the head and first column fixed (`dataTable`, grid)', { needs: [{ el: 'dataTable', variant: 'grid' }], ...not('field', 'personal', 'community', 'booking') }),
     o('grouped', 'grouped', 'records grouped under headings by state or by date, each group a short run of rows, its heading carrying its count'),
   ],
   record: [
     o('sheet', 'sheet', 'one sheet: title and status, then the facts as ruled rows, the actions at the end of the sheet, related records below it'),
     o('side-actions', 'side panel', 'two unequal columns: the record’s own content wide, and a narrow column holding its status, the next action and its key facts'),
     o('opening-band', 'opening band', 'an opening `band` in a tone with the title, the status and the one or two facts people look for, then the rest on the page in sections', { needs: [{ el: 'band' }] }),
-    o('timeline', 'timeline first', 'the record’s history is the spine of the page: a timeline down the middle, with the actions on the step they belong to'),
+    o('timeline', 'timeline first', 'the record’s history is the spine of the page: a timeline down the middle, with the actions on the step they belong to', not('market')),
     o('object', 'the object itself', 'the record drawn as the thing it is in this business (a ticket, a receipt, a job card, a dispatch note), using the look’s signature, its actions under it'),
   ],
   // the complex elements: each app that has one draws its own layout of it, so two apps never show the same one
@@ -317,16 +337,25 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('sections', 'sections', 'fields grouped in titled sections, each section’s title and one line of help in a column to the left'),
     o('card', 'a card on a tint', 'one card on a tinted `band`, the form inside it', { needs: [{ el: 'band' }] }),
   ],
+  // how every page's heading sits (design.elements.pageHeader, set from the draw): 78% of apps had the kit's standard one
+  pageHeader: [
+    o('standard', 'flush left', 'flush left: the title with its lead line under it, the actions at the right end of the row (`pageHeader`, standard, md)', { needs: [{ el: 'pageHeader', variant: 'standard', props: { size: 'md' } }] }),
+    o('split', 'lead beside', 'the title on the left and its lead line set beside it on the right, the actions after it (`pageHeader`, split)', { needs: [{ el: 'pageHeader', variant: 'split', props: { size: 'md' } }] }),
+    o('banner', 'heading band', 'the heading on a tinted band of its own, the title, lead and actions inside it (`pageHeader`, banner)', { needs: [{ el: 'pageHeader', variant: 'banner', props: { size: 'md' } }], ...not('desk') }),
+    o('centered', 'centred', 'centred over the page: the title, the lead and the actions on one axis (`pageHeader`, centered)', { needs: [{ el: 'pageHeader', variant: 'centered', props: { size: 'md' } }], ...not('desk', 'field') }),
+    o('compact', 'compact line', 'a compact line: a small title flush left, the lead short, the work straight under it (`pageHeader`, standard, sm)', { needs: [{ el: 'pageHeader', variant: 'standard', props: { size: 'sm' } }], ...not('community', 'personal') }),
+    o('display', 'display title', 'a display title: the page\'s name set very large, the lead quiet under it (`pageHeader`, standard, lg)', { needs: [{ el: 'pageHeader', variant: 'standard', props: { size: 'lg' } }], ...not('desk', 'field') }),
+  ],
 };
 
 /** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
-export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'accountFrame', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'accountFrame', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form', 'pageHeader', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
 
 /** How each axis is named in prompts and on the Spec page. */
 export const AXIS_LABEL: Record<Axis, string> = {
   character: 'Character', navigation: 'Frame (staff areas)', accountFrame: 'Frame (customer area)', workHome: 'First screen after sign-in', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
   signIn: 'Sign-in', header: 'Header', footer: 'Footer', account: 'Account control', home: 'Home page', rhythm: 'Section rhythm',
-  dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms',
+  dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms', pageHeader: 'Page headings',
   chat: 'Conversations', board: 'Boards', plan: 'Plans (gantt)', inbox: 'Notifications', files: 'Files',
   emphasis: 'Emphasis', depth: 'Depth', calendar: 'Calendars', map: 'Maps',
   schedule: 'Schedules', chart: 'Charts', thread: 'Message threads', tabs: 'Tabs', card: 'Cards', gallery: 'Photo galleries',
@@ -415,6 +444,76 @@ export function askedFrames(b: FrameBrief): SeedIds {
   return out;
 }
 
+/* ---------- fit: the kinds of business a Brief is ---------- */
+
+/** What `traitsOf` reads of a Brief (by shape, so a Brief, a fixture or a test brief can be passed). */
+export type FitBrief = {
+  /** The person's own words for the look (`fromPerson`), read for its tone: a bright, cheerful app never draws a dark canvas, a dark one never pastels. */
+  design?: { direction?: string; fromPerson?: boolean; darkMode?: boolean };
+  app?: { oneLiner?: string; audience?: string };
+  context?: { industry?: string; scale?: string };
+  roles?: { label?: string; description?: string }[];
+  records?: { label?: string; description?: string }[];
+  screens?: { title?: string; purpose?: string }[];
+  components?: { ask?: string }[];
+};
+
+/** The words that say each kind of business, on whole words (a "workshop" is not a shop, a "personal trainer" no personal tool). */
+const TRAIT_WORDS: Record<Trait, RegExp> = {
+  field: /\b(?:drivers?|couriers?|riders?|dispatch(?:ers?|ing)?|routes?|rounds|vans?|trucks?|lorr(?:y|ies)|fleets?|technicians?|(?:field|service|site|maintenance|repair) engineers?|installers?|fitters?|surveyors?|inspectors?|cleaners?|cleaning (?:crews?|teams?|services?)|gardeners?|landscap\w+|plumbers?|electricians?|carers?|home (?:care|visits?)|site visits?|on[- ]site|in the field|field (?:work|service|staff|teams?|workers?)|crews?|walkers?|dog[- ]walk\w*|removals?|pest control|mobile (?:teams?|staff|workers?)|on the (?:road|go))\b/gi,
+  desk: /\b(?:invoic\w+|accounts (?:payable|receivable)|accounting|accountan\w+|bookkeep\w+|ledgers?|payroll|expenses?|reimburse\w+|purchase (?:orders?|requests?|approvals?)|procurement|spend approvals?|budgets?|audit\w*|compliance|tax(?:es)?|vat|banks?|banking|financ\w+|reconcil\w+|underwrit\w+|mortgages?|insurance|insurers?|claims (?:handling|processing)|treasury|back[- ]office|stock control|warehouses?|wholesale|contracts?|case files?|legal matters?)\b/gi,
+  market: /\b(?:marketplaces?|e-?commerce|online (?:shop|store|ordering|sales)|web ?shops?|shopfronts?|storefronts?|shoppers?|catalog(?:ue)?s?|listings?|sellers?|vendors?|buyers?|retail(?:ers?)?|rentals?|for (?:sale|rent|hire)|products?|merchandise|auctions?|classifieds|lettings?)\b/gi,
+  booking: /\b(?:class(?:es)?|timetables?|bookings?|booked|book (?:a|an|in|online|their|your|slots?|sessions?|classes?|appointments?|lessons?|time)|appointments?|sessions?|lessons?|reservations?|time ?slots?|slots?|gyms?|fitness|yoga|pilates|dance|clinics?|salons?|barbers?|spas?|physio\w*|therap(?:y|ies|ists?)|dentists?|dental|vets?|veterinary|groom(?:ing|ers?)|tutor\w*|courses?|workshops?|coaching|coaches|treatments?|check[- ]ins?|instructors?|trainers?|patients?)\b/gi,
+  community: /\b(?:communit(?:y|ies)|clubs?|forums?|posts?|social|volunteers?|portfolios?|galler(?:y|ies)|artists?|creative|newsletters?|fans?|alumni|congregations?|parish(?:ioners)?|guilds?|collectives?|meetups?|swap(?:s|ping)?|sharing|leagues?)\b/gi,
+  bright: /\b(?:bright(?:ly)?|colou?rful|cheerful|sunny|pastels?|playful|vibrant|light and airy|airy|joyful|happy|fun)\b/gi,
+  dark: /\b(?:dark|black|charcoal|night|moody|noir|neon on black)\b/gi,
+  personal: /\b(?:personal (?:tool|app|use|finance|budget|tracker|journal|log|organi[sz]er|assistant|collection)|for myself|just (?:me|us)|my own|one person|solo|households?|journal(?:s|ing)?|diar(?:y|ies)|habits?|hobb(?:y|ies)|reading lists?|recipes?|wardrobe|home inventory|self[- ]?care)\b/gi,
+};
+
+/**
+ * The kinds of business a Brief is (`TRAITS`), strongest first: a kind counts once the Brief says it twice, a mention in the industry,
+ * the one-liner, the audience or the scale counting double (its roles, records, screens and asks once each). None: no kind is clear.
+ */
+export function traitsOf(b: FitBrief): Trait[] {
+  const strong = [b.context?.industry, b.app?.oneLiner, b.app?.audience, b.context?.scale].filter(Boolean).join('\n');
+  const rest = [
+    ...(b.roles ?? []).flatMap((r) => [r.label, r.description]),
+    ...(b.records ?? []).flatMap((r) => [r.label, r.description]),
+    ...(b.screens ?? []).flatMap((s) => [s.title, s.purpose]),
+    ...(b.components ?? []).map((c) => c.ask),
+  ].filter(Boolean).join('\n');
+  const hits = (re: RegExp, t: string) => t.match(re)?.length ?? 0;
+  // the look's tone, in the person's own words only, first: what they said of the look outweighs any kind of business
+  const said = b.design?.fromPerson ? b.design.direction ?? '' : '';
+  const bright = hits(TRAIT_WORDS.bright, said), dark = hits(TRAIT_WORDS.dark, said);
+  const tone: Trait[] = bright && !dark ? ['bright'] : dark && !bright ? ['dark'] : [];
+  return [...tone, ...KINDS.map((t) => ({ t, score: 2 * hits(TRAIT_WORDS[t], strong) + hits(TRAIT_WORDS[t], rest) }))
+    .filter((x) => x.score >= 2)
+    .sort((x, y) => y.score - x.score || KINDS.indexOf(x.t) - KINDS.indexOf(y.t))
+    .map((x) => x.t)];
+}
+
+/** Does an option suit a business of these kinds? An option with no fit tag suits any. */
+export function fitsKinds(x: Option, traits: readonly Trait[]): boolean {
+  const f = x.fit;
+  if (!f) return true;
+  if (f.for && !f.for.some((t) => traits.includes(t))) return false;
+  return !f.not?.some((t) => traits.includes(t));
+}
+
+/**
+ * The options of an axis that suit a business of these kinds (strongest first), the rest dropped before the draw. When the kinds
+ * pull apart and nothing suits them all (field work with a back office), the weakest kind gives way, then the next; an axis
+ * that nothing suits falls back to all its options.
+ */
+export function fitting(options: readonly Option[], traits: readonly Trait[]): readonly Option[] {
+  for (let n = traits.length; n >= 0; n--) {
+    const kept = options.filter((x) => fitsKinds(x, traits.slice(0, n)));
+    if (kept.length) return kept;
+  }
+  return options;
+}
+
 /** The navigation options before frames (their ids and texts), as the frame each one drew. */
 const LEGACY_NAVIGATION: Record<string, string> = {
   'side-console': 'sidebar',
@@ -484,6 +583,50 @@ export function degreesOutside(h: number, bandId: string): number {
   if (!b || inBand(h, b)) return 0;
   const gap = (x: number, y: number) => Math.min(Math.abs(x - y), 360 - Math.abs(x - y));
   return Math.min(gap(h, b.from), gap(h, b.to));
+}
+
+/* ---------- colour: the canvas ---------- */
+
+/** How a page's ground reads: white (no hue), cream (a warm paper, ivory or sand), cool (a blue-grey white), tinted (a pale wash of another hue, or a strong one), a mid-tone, dark. */
+export const CANVASES = ['white', 'cream', 'cool', 'tinted', 'mid', 'dark'] as const;
+export type Canvas = (typeof CANVASES)[number];
+
+/** The canvas a background colour makes; '' when it isn't a 6-digit hex. */
+export function canvasTemperature(hex: unknown): Canvas | '' {
+  const lab = hexLab(hex);
+  if (!lab) return '';
+  const { l, c, h } = lchOf(lab);
+  if (l < 35) return 'dark';
+  if (l < 80) return 'mid';
+  if (c < 3) return 'white';
+  if (h >= 40 && h < 115) return c < 20 ? 'cream' : 'tinted';
+  if (h >= 180 && h < 300) return c < 12 ? 'cool' : 'tinted';
+  return 'tinted';
+}
+
+/** The canvases each colour strategy makes (a strategy not listed, duotone: any). Earthy naturals land on sand and stone. */
+export const COLOUR_CANVAS: Readonly<Partial<Record<string, readonly Canvas[]>>> = {
+  'mono-accent': ['white', 'cool', 'dark'],
+  duotone: [],
+  earthy: ['cream'],
+  'bw-neon': ['white', 'dark'],
+  pastels: ['white', 'tinted', 'cool'],
+  'jewel-dark': ['dark'],
+  'warm-neutral': ['cream'],
+  'cool-slate': ['cool', 'white', 'mid', 'dark'],
+  'tinted-canvas': ['tinted', 'cool', 'cream'],
+  'deep-canvas': ['dark', 'mid'],
+};
+
+/** How many of the newest apps' canvases are weighed, and how many of them make a habit. */
+export const CANVAS_WINDOW = 4;
+export const CANVAS_HABIT = 2;
+
+/** The canvases the newest apps lean on (newest first): any two or more of the newest four have. */
+export function habitCanvases(recent: readonly string[]): Set<string> {
+  const count = new Map<string, number>();
+  for (const c of recent.slice(0, CANVAS_WINDOW)) if (c) count.set(c, (count.get(c) ?? 0) + 1);
+  return new Set([...count].filter(([, n]) => n >= CANVAS_HABIT).map(([c]) => c));
 }
 
 /* ---------- history and the no-repeat draw ---------- */
@@ -559,31 +702,41 @@ function recentIds(history: SeedHistory, axis: Axis): Set<string> {
   return new Set(history.filter((h) => h.ids[axis]).slice(0, windowOf(axis)).map((h) => h.ids[axis]!));
 }
 
-type Draw = DrawnSeed & { fallback: Axis[] };
+type Draw = DrawnSeed & { fallback: Axis[]; narrowed: Axis[] };
+/** What the newest apps already have: their measured signal hue bands, and their canvases (`canvasTemperature`), newest first. */
+export type Taken = { hueBands?: string[]; canvases?: string[] };
 
-function drawCore(history: SeedHistory, taken: { hueBands?: string[] }, keep: Partial<Record<Axis, string>>, rand: (n: number) => number): Draw {
+function drawCore(history: SeedHistory, taken: Taken, keep: Partial<Record<Axis, string>>, rand: (n: number) => number, traits?: readonly Trait[]): Draw {
   const ids: SeedIds = {};
   const texts: Partial<Record<Axis, string>> = {};
   const fallback: Axis[] = [];
-  // pinned axes first, so every drawn axis is checked against them
+  const narrowed: Axis[] = [];
+  // pinned axes first, so every drawn axis is checked against them (and a pinned option is never dropped for its fit)
   for (const [axis, v] of Object.entries(keep) as [Axis, string | undefined][]) {
     if (!v || !ALL[axis]) continue;
     const hit = optionOf(axis, v) ?? ALL[axis].find((x) => x.text === v);
     if (hit) { ids[axis] = hit.id; texts[axis] = hit.text; } else texts[axis] = v; // a text no option has: kept as it is
   }
+  const habit = habitCanvases(taken.canvases ?? []);
   for (const axis of DRAW_ORDER) {
     if (texts[axis] !== undefined) continue;
     const options = AXES[axis];
+    // fit before novelty: what doesn't suit this kind of business is dropped first (no Brief given: every option stays)
+    const fitted = traits ? fitting(options, traits) : options;
+    if (fitted.length < options.length) narrowed.push(axis);
     const recent = recentIds(history, axis);
     if (axis === 'hue') for (const b of taken.hueBands ?? []) recent.add(b);
-    const fits = options.filter((x) => !clashes(ids, axis, x.id));
+    // a colour strategy whose every canvas the newest apps keep repeating (cream after cream) rests like a recent pick
+    if (axis === 'colour') for (const x of options) { const c = COLOUR_CANVAS[x.id]; if (c?.length && c.every((t) => habit.has(t))) recent.add(x.id); }
+    const fits = fitted.filter((x) => !clashes(ids, axis, x.id));
     const pool = fits.filter((x) => !recent.has(x.id));
     let pick: Option;
     if (pool.length) pick = pool[rand(pool.length)];
     else {
-      // nothing fresh: the clash-free option drawn least recently (never beats any)
+      // nothing fresh: the fitting, clash-free option drawn least recently (never beats any)
       fallback.push(axis);
-      const from = fits.length ? fits : options;
+      const clashFree = options.filter((x) => !clashes(ids, axis, x.id));
+      const from = fits.length ? fits : clashFree.length ? clashFree : options;
       const age = (x: Option) => { const i = history.findIndex((h) => h.ids[axis] === x.id); return i < 0 ? Infinity : i; };
       const oldest = Math.max(...from.map(age));
       const ties = from.filter((x) => age(x) === oldest);
@@ -592,18 +745,20 @@ function drawCore(history: SeedHistory, taken: { hueBands?: string[] }, keep: Pa
     ids[axis] = pick.id;
     texts[axis] = pick.text;
   }
-  return { seed: texts as DesignSeed, ids, fallback };
+  return { seed: texts as DesignSeed, ids, fallback, narrowed };
 }
 
 const cryptoRand = (n: number) => randomInt(n);
 
 /**
  * A fresh seed: each axis avoids the options the most recent apps drew (`history`, newest first — see
- * `seedHistory`), the hue also the bands in `taken.hueBands` (recent apps' measured signal colours), and no
- * option clashes with one drawn before it. `keep` pins axes (ids, or texts from an old seed). `rand(n)` → 0…n−1.
+ * `seedHistory`), the hue also the bands in `taken.hueBands` (recent apps' measured signal colours), the colour a
+ * strategy that only makes the canvas the newest apps keep repeating (`taken.canvases`), and no option clashes with one
+ * drawn before it. `keep` pins axes (ids, or texts from an old seed). `rand(n)` → 0…n−1. `traits`: the kinds of business
+ * the Brief is (`traitsOf`): the options that don't suit them are dropped before the draw (none given: none dropped).
  */
-export function drawSeed(history: SeedHistory = [], taken: { hueBands?: string[] } = {}, keep: Partial<Record<Axis, string>> = {}, rand: (n: number) => number = cryptoRand): DrawnSeed {
-  const { seed, ids } = drawCore(history, taken, keep, rand);
+export function drawSeed(history: SeedHistory = [], taken: Taken = {}, keep: Partial<Record<Axis, string>> = {}, rand: (n: number) => number = cryptoRand, traits?: readonly Trait[]): DrawnSeed {
+  const { seed, ids } = drawCore(history, taken, keep, rand, traits);
   return { seed, ids };
 }
 
@@ -613,7 +768,7 @@ export function drawDesignSeed(): DesignSeed {
 }
 
 /** An old (v1) look.json seed with the axes it lacks drawn now; its own texts are kept exactly. */
-export function completeSeed(seed: Partial<Record<string, string>>, history: SeedHistory = [], taken: { hueBands?: string[] } = {}): DrawnSeed {
+export function completeSeed(seed: Partial<Record<string, string>>, history: SeedHistory = [], taken: Taken = {}): DrawnSeed {
   const keep: Partial<Record<Axis, string>> = {};
   for (const axis of Object.keys(ALL) as Axis[]) if (typeof seed[axis] === 'string') keep[axis] = seed[axis];
   return drawSeed(history, taken, keep);
@@ -714,6 +869,7 @@ export function seedPrompt(s: Partial<Record<string, string>>, person: Person, s
     line('list', 'Lists'),
     line('record', 'Record pages'),
     line('form', 'Forms'),
+    line('pageHeader', 'Page headings', ' — every page\'s heading, set once as the design.elements.pageHeader preset'),
     // only when the app has them: the writer presets each one's variant in design.elements
     line('chat', 'Conversations (if the app has chat)'),
     line('board', 'Boards (if work moves through states)'),
@@ -767,6 +923,78 @@ function simulate(count: number, seed: number): { draws: Draw[]; failures: strin
   return { draws, failures };
 }
 
+/** Sample businesses for the fit simulation, in a Brief's own fields, and the kinds `traitsOf` should find in them. */
+const SAMPLES: { name: string; brief: FitBrief; kinds: Trait[] }[] = [
+  { name: 'courier dispatch', kinds: ['field'], brief: { context: { industry: 'same-day bicycle courier service' }, app: { oneLiner: 'Dispatchers hand parcels to riders, who follow their route on a phone and mark each drop.' }, roles: [{ label: 'Dispatcher' }, { label: 'Rider', description: 'Rides the route and marks each drop' }], records: [{ label: 'Parcel' }, { label: 'Route' }] } },
+  { name: 'purchase approvals', kinds: ['desk'], brief: { context: { industry: 'finance team of a mid-size company' }, app: { oneLiner: 'Staff raise purchase requests, managers approve them and finance matches each invoice.' }, roles: [{ label: 'Requester' }, { label: 'Approver' }, { label: 'Finance' }], records: [{ label: 'Purchase order' }, { label: 'Invoice' }, { label: 'Budget' }] } },
+  { name: 'makers marketplace', kinds: ['market'], brief: { context: { industry: 'online marketplace for handmade goods' }, app: { oneLiner: 'Makers list their products; shoppers browse the catalogue and order.' }, roles: [{ label: 'Maker' }, { label: 'Shopper' }], records: [{ label: 'Listing' }, { label: 'Order' }] } },
+  { name: 'fitness classes', kinds: ['booking'], brief: { context: { industry: 'boutique fitness studio' }, app: { oneLiner: 'Members book classes; instructors take the register at each session.' }, roles: [{ label: 'Member' }, { label: 'Instructor' }, { label: 'Front desk' }], records: [{ label: 'Class' }, { label: 'Booking' }] } },
+  { name: 'pottery community', kinds: ['community'], brief: { context: { industry: 'community pottery club' }, app: { oneLiner: 'Members share their pieces in a gallery and post to the club feed.' }, roles: [{ label: 'Member' }, { label: 'Organiser' }], records: [{ label: 'Post' }, { label: 'Piece' }] } },
+  { name: 'habit journal', kinds: ['personal'], brief: { context: { industry: 'a personal tool', scale: 'just me' }, app: { oneLiner: 'A journal of my habits and my reading list.' }, roles: [{ label: 'Me' }], records: [{ label: 'Entry' }, { label: 'Habit' }] } },
+  { name: 'courier with invoicing', kinds: ['field', 'desk'], brief: { context: { industry: 'van courier service' }, app: { oneLiner: 'Drivers run their rounds; the office invoices each customer monthly.' }, roles: [{ label: 'Driver' }, { label: 'Accounts clerk' }], records: [{ label: 'Delivery' }, { label: 'Invoice' }] } },
+  { name: 'no clear kind', kinds: [], brief: { context: { industry: 'membership organisation' }, app: { oneLiner: 'Keeps track of what the team needs.' }, roles: [{ label: 'Admin' }], records: [{ label: 'Item' }] } },
+];
+/** The axes the fit tags speak to. */
+const FIT_AXES: readonly Axis[] = ['navigation', 'accountFrame', 'workHome', 'home', 'dashboard', 'list', 'record', 'pageHeader'];
+
+/**
+ * Fit before novelty, simulated: each sample business draws `count` seeds in a row (its own history) from one random stream,
+ * without and with the fit filter, and the picks per option are counted. A misfit is a pick the filter would have dropped.
+ */
+function fitReport(count: number, seed: number): { lines: string[]; failures: string[] } {
+  const lines: string[] = [];
+  const failures: string[] = [];
+  const run = (traits?: readonly Trait[]) => {
+    const rand = prng(seed);
+    const history: SeedHistory = [];
+    const draws: Draw[] = [];
+    for (let i = 0; i < count; i++) {
+      const d = drawCore(history, {}, {}, rand, traits);
+      draws.push(d);
+      history.unshift({ slug: `fit${i}`, drawnAt: i, ids: d.ids });
+    }
+    return draws;
+  };
+  const spread = (draws: Draw[], axis: Axis) => {
+    const n = new Map<string, number>();
+    for (const d of draws) n.set(d.ids[axis]!, (n.get(d.ids[axis]!) ?? 0) + 1);
+    return [...n].sort((x, y) => y[1] - x[1]);
+  };
+  let before = 0;
+  let after = 0;
+  for (const s of SAMPLES) {
+    const traits = traitsOf(s.brief);
+    if (traits.join() !== s.kinds.join()) failures.push(`traitsOf "${s.name}": [${traits.join(', ')}], expected [${s.kinds.join(', ')}]`);
+    const without = run();
+    const withFit = run(traits);
+    lines.push(`${s.name} — ${traits.length ? traits.join(' + ') : 'no clear kind'}`);
+    for (const axis of FIT_AXES) {
+      const kept = new Set(fitting(AXES[axis], traits).map((x) => x.id));
+      const misfits = (draws: Draw[]) => draws.filter((d) => !kept.has(d.ids[axis]!)).length;
+      const m0 = misfits(without);
+      const m1 = misfits(withFit);
+      before += m0;
+      after += m1;
+      const row = (draws: Draw[]) => spread(draws, axis).map(([id, n]) => `${id}${kept.has(id) ? '' : '✗'} ${n}`).join(' · ');
+      lines.push(`  ${axis.padEnd(12)} without ${String(m0).padStart(2)}/${count} misfit: ${row(without)}`);
+      lines.push(`  ${''.padEnd(12)} with    ${String(m1).padStart(2)}/${count} misfit: ${row(withFit)}`);
+      for (const [i, d] of withFit.entries()) if (!kept.has(d.ids[axis]!) && !d.fallback.includes(axis)) failures.push(`fit: ${s.name} #${i} drew ${axis} ${d.ids[axis]}, which doesn't suit [${traits.join(', ')}]`);
+    }
+  }
+  lines.push(`misfit picks on the fit axes: ${before} without the filter → ${after} with it (✗: an option the filter drops for that business)`);
+
+  // a pinned option is never dropped for its fit; kinds that pull apart give way, weakest first; an axis nothing suits keeps all
+  const field = SAMPLES[0];
+  const pinned = drawSeed([], {}, { navigation: 'sidebar', workHome: 'overview' }, prng(seed + 2), traitsOf(field.brief));
+  if (pinned.ids.navigation !== 'sidebar' || pinned.ids.workHome !== 'overview') failures.push(`fit: a pinned option was dropped (${pinned.ids.navigation}, ${pinned.ids.workHome})`);
+  const torn = fitting(AXES.navigation, ['field', 'desk']).map((x) => x.id);
+  if (!torn.length || torn.some((id) => !fitsKinds(optionOf('navigation', id)!, ['field']))) failures.push(`fit: field + back office should give way to field for the frame, got ${torn.join(', ')}`);
+  const nothing: Option[] = [o('a', 'a', 'a', only('market')), o('b', 'b', 'b', only('booking'))];
+  if (fitting(nothing, ['field']).length !== nothing.length) failures.push('fit: an axis nothing suits should fall back to all its options');
+  if (fitting(AXES.workHome, []).some((x) => x.id === 'map')) failures.push('fit: a map home was kept for a business with no field work');
+  return { lines, failures };
+}
+
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   const at = argv.indexOf('--simulate');
@@ -817,6 +1045,16 @@ if (import.meta.main) {
   const unmapped = real.filter((h) => Object.keys(h.ids).length < 7).map((h) => h.slug);
   if (unmapped.length) failures.push(`look.json seeds with unmapped texts: ${unmapped.join(', ')}`);
 
+  // the canvas: a colour strategy that only makes the canvas the newest apps keep repeating is not drawn while others are left
+  const creamy = Array.from({ length: 30 }, (_, i) => drawSeed([], { canvases: ['cream', 'white', 'cream', 'tinted'] }, {}, prng(seed + 10 + i)).ids.colour);
+  if (creamy.some((c) => c === 'warm-neutral' || c === 'earthy')) failures.push(`canvas: a cream-only colour strategy was drawn after two cream canvases among the newest four (${creamy.join(', ')})`);
+  if (canvasTemperature('#F6F1E7') !== 'cream' || canvasTemperature('#FFFFFF') !== 'white' || canvasTemperature('#DCE9FA') !== 'cool' || canvasTemperature('#0B2B29') !== 'dark' || canvasTemperature('#FFEEF2') !== 'tinted') failures.push('canvas: a temperature is misread');
+
+  const fit = fitReport(count, seed);
+  failures.push(...fit.failures);
+  console.log(`\n== Fit before novelty: ${count} draws per business, one random stream, without → with the fit filter ==`);
+  for (const l of fit.lines) console.log(l);
+
   console.log(`\n${count} draws (--seed ${seed}) · ${fallbacks} fallback picks (*: the pool was empty) · keep ${failures.some((f) => f.startsWith('keep')) ? '✗' : '✓'} · ${real.length} look.json seeds mapped`);
   console.log(`kept draw: ${seedSummary(kept.seed)}`);
   if (failures.length) {
@@ -824,5 +1062,5 @@ if (import.meta.main) {
     for (const f of failures.slice(0, 40)) console.log(`  - ${f}`);
     process.exit(1);
   }
-  console.log('✓ no axis repeats inside its window, no clash pair, keep honoured, deterministic');
+  console.log('✓ no axis repeats inside its window, no clash pair, keep honoured, deterministic, fit honoured (pins kept, kinds that pull apart give way), no cream-only colour drawn after a run of cream');
 }

@@ -1,0 +1,673 @@
+{
+  "version": 2,
+  "app": {
+    "name": "petalroutestudio2",
+    "title": "Petal Route",
+    "description": "Customers order bouquets for a delivery date, the shop builds them, drivers deliver with a photo at the door, and the owner watches every order on a map.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5940,
+      "apiPort": 5941
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "Orders bouquets online for a delivery date."
+      },
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "Runs the shop and sees every order on a map."
+      },
+      {
+        "name": "FLORIST",
+        "label": "Florist",
+        "staff": true,
+        "description": "Builds the bouquets for the day's orders."
+      },
+      {
+        "name": "DRIVER",
+        "label": "Driver",
+        "staff": true,
+        "description": "Delivers orders and photographs them at the door."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "CUSTOMER",
+        "principal": "CustomerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Order",
+            "via": "customer"
+          },
+          {
+            "entity": "OrderLine",
+            "through": "order"
+          },
+          {
+            "entity": "BuildNote",
+            "through": "order"
+          },
+          {
+            "entity": "DeliveryLog",
+            "through": "order"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Bouquet",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "description": "text?",
+          "price": "money",
+          "photo": "image?",
+          "careGuide": "richtext?",
+          "available": "boolean=true"
+        },
+        "api": {
+          "list": "CUSTOMER|OWNER|FLORIST",
+          "detail": "CUSTOMER|OWNER|FLORIST",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "attachments": true
+      },
+      {
+        "model": "CustomerProfile",
+        "label": [
+          "displayName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "displayName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "defaultAddress": "address?"
+        },
+        "api": {
+          "list": "OWNER|FLORIST|DRIVER|CUSTOMER",
+          "detail": "OWNER|FLORIST|DRIVER|CUSTOMER",
+          "create": "OWNER|FLORIST|DRIVER",
+          "update": "OWNER|FLORIST|DRIVER|CUSTOMER",
+          "delete": "OWNER|FLORIST|DRIVER"
+        }
+      },
+      {
+        "model": "Order",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "recipientName": "string",
+          "recipientPhone": "phone?",
+          "deliveryAddress": "address",
+          "location": "geo?",
+          "deliveryDate": "date",
+          "deliveryWindow": {
+            "values": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
+            "default": "MORNING"
+          },
+          "giftMessage": "text?",
+          "total": {
+            "sum": "lines.amount"
+          },
+          "paidAt": "datetime=now",
+          "doorPhoto": {
+            "type": "image?",
+            "edit": "DRIVER|OWNER"
+          },
+          "bouquetPhoto": {
+            "type": "image?",
+            "edit": "FLORIST|OWNER"
+          },
+          "buildingAt": "datetime?",
+          "readyAt": "datetime?",
+          "outForDeliveryAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "failedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": [
+          "reference",
+          "paidAt",
+          "buildingAt",
+          "readyAt",
+          "outForDeliveryAt",
+          "deliveredAt",
+          "failedAt",
+          "cancelledAt",
+          "stateNote"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PR-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|FLORIST|DRIVER|CUSTOMER",
+          "detail": "OWNER|FLORIST|DRIVER|CUSTOMER",
+          "create": "CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        }
+      },
+      {
+        "model": "OrderLine",
+        "fields": {
+          "order": {
+            "relation": "Order",
+            "onDelete": "Cascade",
+            "inverse": "lines"
+          },
+          "bouquet": {
+            "relation": "Bouquet",
+            "onDelete": "Restrict",
+            "inverse": "orderLines"
+          },
+          "quantity": "int=1",
+          "unitPrice": "money",
+          "amount": {
+            "computed": "$row.quantity * $row.unitPrice",
+            "type": "money"
+          }
+        },
+        "api": {
+          "list": "OWNER|FLORIST|DRIVER",
+          "detail": "OWNER|FLORIST|DRIVER",
+          "create": "OWNER|FLORIST|DRIVER",
+          "update": "OWNER|FLORIST|DRIVER",
+          "delete": "OWNER|FLORIST|DRIVER"
+        }
+      },
+      {
+        "model": "BuildNote",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "buildNotes"
+          },
+          "photo": "image?",
+          "note": "text?",
+          "builtAt": "datetime=now"
+        },
+        "system": [
+          "reference",
+          "builtAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "BLD-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|FLORIST|DRIVER",
+          "detail": "OWNER|FLORIST|DRIVER",
+          "create": "OWNER|FLORIST|DRIVER",
+          "update": "OWNER|FLORIST|DRIVER",
+          "delete": "OWNER|FLORIST|DRIVER"
+        }
+      },
+      {
+        "model": "DeliveryLog",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "deliveryLogs"
+          },
+          "outcome": {
+            "values": [
+              "DELIVERED",
+              "NOT_DELIVERED"
+            ]
+          },
+          "photo": "image?",
+          "note": "text?",
+          "loggedAt": "datetime=now"
+        },
+        "system": [
+          "reference",
+          "loggedAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "DLV-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|FLORIST|DRIVER",
+          "detail": "OWNER|FLORIST|DRIVER",
+          "create": "OWNER|FLORIST|DRIVER",
+          "update": "OWNER|FLORIST|DRIVER",
+          "delete": "OWNER|FLORIST|DRIVER"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "CUSTOMER",
+      "invite": {
+        "by": "OWNER",
+        "roles": "FLORIST|DRIVER|OWNER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OWNER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "modern-minimal",
+      "font": "geist",
+      "mode": "light",
+      "radius": "xl"
+    },
+    "brand": {
+      "name": "Petal Route",
+      "tagline": "Fresh bouquets, tracked to the door",
+      "logoIcon": "Flower2"
+    },
+    "design": {
+      "colors": {
+        "background": "#CBD8E2",
+        "foreground": "#17232C",
+        "primary": "#2C6A1E",
+        "primaryForeground": "#FFFFFF",
+        "card": "#EEF4F8",
+        "muted": "#B9C9D5",
+        "mutedForeground": "#3F505B",
+        "accent": "#3F8A1C",
+        "border": "#A5B8C6",
+        "dark": {
+          "background": "#131B21",
+          "foreground": "#E8EEF1",
+          "primary": "#B8D93C",
+          "primaryForeground": "#131B21",
+          "card": "#1B252C",
+          "muted": "#25313A",
+          "mutedForeground": "#A9B7C1",
+          "accent": "#A6C92C",
+          "border": "#33424C"
+        }
+      },
+      "typography": {
+        "heading": "bricolage",
+        "body": "geist",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "deep",
+        "radius": "xl"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "dark"
+      },
+      "account": {
+        "nav": "sidebar"
+      },
+      "styles": {
+        "bouquetAction": "rounded-full px-5 py-2.5 font-semibold transition active:scale-95",
+        "bouquetSolid": "@bouquetAction bg-primary text-primary-foreground shadow-lg",
+        "bouquetOutline": "@bouquetAction border border-primary text-primary bg-card",
+        "bouquetOnDark": "@bouquetAction bg-background text-foreground",
+        "orderFab": "fixed bottom-5 right-5 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-2xl active:scale-95",
+        "tagCard": "bg-card border border-border rounded-3xl shadow-xl p-6",
+        "routeBand": "bg-primary text-primary-foreground py-14",
+        "petalBand": "bg-muted text-foreground py-12",
+        "doorPlate": "bg-primary text-primary-foreground rounded-3xl shadow-xl p-6",
+        "windowLabel": "font-mono text-xs uppercase tracking-widest text-muted-foreground",
+        "orderFigure": "font-mono text-3xl font-semibold tracking-tight text-foreground",
+        "stopRow": "flex items-center justify-between border-b border-dashed border-border py-3",
+        "driverNote": "text-sm text-muted-foreground"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "banner",
+          "parts": {
+            "title": "font-semibold tracking-tight text-foreground",
+            "lead": "text-muted-foreground",
+            "root": "bg-muted rounded-3xl",
+            "eyebrow": "font-mono text-accent"
+          },
+          "size": "md"
+        },
+        "field": {
+          "parts": {
+            "label": "font-mono text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "poster",
+          "parts": {
+            "root": "bg-card border border-border rounded-3xl shadow-xl",
+            "title": "font-semibold text-foreground",
+            "meta": "font-mono text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill"
+        },
+        "emptyState": {
+          "variant": "dashed",
+          "parts": {
+            "title": "font-semibold",
+            "text": "text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "cards",
+          "parts": {
+            "row": "border-b border-border",
+            "head": "font-mono text-muted-foreground",
+            "card": "bg-card rounded-3xl shadow-xl border border-border",
+            "number": "font-mono"
+          }
+        },
+        "tabs": {
+          "variant": "pills",
+          "parts": {
+            "tab": "font-mono"
+          }
+        },
+        "calendar": {
+          "variant": "agenda",
+          "parts": {
+            "row": "bg-card rounded-2xl border border-border",
+            "header": "font-mono text-muted-foreground"
+          }
+        },
+        "gallery": {
+          "variant": "grid",
+          "parts": {
+            "tile": "rounded-3xl shadow-xl",
+            "caption": "font-mono"
+          }
+        },
+        "schedule": {
+          "variant": "cards",
+          "parts": {
+            "event": "bg-card rounded-2xl shadow-xl",
+            "weekday": "font-mono uppercase"
+          }
+        },
+        "map": {
+          "variant": "split",
+          "parts": {
+            "pin": "bg-primary text-primary-foreground shadow-xl",
+            "item": "bg-card rounded-2xl border border-border"
+          }
+        },
+        "thread": {
+          "variant": "lines",
+          "parts": {
+            "time": "font-mono text-muted-foreground",
+            "group": "font-semibold"
+          }
+        },
+        "chart": {
+          "variant": "kpi",
+          "parts": {
+            "root": "bg-card rounded-3xl shadow-xl border border-border",
+            "total": "font-mono font-semibold"
+          }
+        },
+        "band": {
+          "parts": {
+            "inner": "max-w-7xl mx-auto px-5 sm:px-8 py-14"
+          }
+        },
+        "figures": {
+          "variant": "inline",
+          "parts": {
+            "value": "font-semibold text-foreground",
+            "label": "text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "text-foreground font-semibold tracking-tight"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-foreground font-semibold hover:text-primary"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "parts": {
+            "face": "bg-primary text-primary-foreground font-semibold"
+          },
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "link": "text-foreground font-semibold"
+          }
+        },
+        "chat": {
+          "variant": "stacked",
+          "parts": {
+            "bubble": "rounded-3xl",
+            "sender": "font-mono text-muted-foreground"
+          }
+        },
+        "board": {
+          "variant": "list",
+          "parts": {
+            "card": "bg-card rounded-2xl shadow-xl border border-border",
+            "columnHeader": "font-mono uppercase text-muted-foreground"
+          }
+        },
+        "gantt": {
+          "variant": "roadmap",
+          "parts": {
+            "bar": "bg-primary rounded-full",
+            "barName": "font-mono"
+          }
+        },
+        "attachments": {
+          "variant": "dropzone",
+          "parts": {
+            "zone": "rounded-3xl border-dashed",
+            "chip": "font-mono"
+          }
+        },
+        "notificationCenter": {
+          "variant": "feed",
+          "parts": {
+            "item": "bg-card rounded-2xl shadow-xl border border-border",
+            "time": "font-mono text-muted-foreground"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky"
+        },
+        "sideBar": {
+          "variant": "open",
+          "parts": {
+            "root": "bg-card text-foreground border-border"
+          }
+        },
+        "tabBar": {
+          "variant": "side",
+          "parts": {
+            "tab": "font-semibold text-foreground"
+          }
+        },
+        "breadcrumbs": {
+          "variant": "chevron",
+          "parts": {
+            "link": "font-mono text-muted-foreground",
+            "current": "font-mono text-foreground"
+          }
+        },
+        "launcher": {
+          "variant": "tiles",
+          "parts": {
+            "tile": "bg-card rounded-3xl shadow-xl border border-border",
+            "count": "font-mono text-accent"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-6xl mx-auto px-5 sm:px-8 py-8",
+        "narrow": "max-w-xl mx-auto px-5 py-8"
+      },
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "views": {
+      "hangTag": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M30 24 H66 L74 34 V80 Q74 86 68 86 H28 Q22 86 22 80 V32 Z",
+              "fill": "primary"
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 34,
+              "r": 5,
+              "fill": "background"
+            },
+            {
+              "kind": "path",
+              "d": "M48 29 Q48 10 62 8",
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 32,
+              "y1": 58,
+              "x2": 64,
+              "y2": 58,
+              "stroke": "primary-foreground",
+              "strokeWidth": 3,
+              "strokeDasharray": "4 5",
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 32,
+              "y1": 70,
+              "x2": 54,
+              "y2": 70,
+              "stroke": "primary-foreground",
+              "strokeWidth": 3,
+              "round": true
+            }
+          ]
+        }
+      ],
+      "doorRoute": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 16,
+              "cy": 70,
+              "r": 8,
+              "fill": "primary"
+            },
+            {
+              "kind": "path",
+              "d": "M24 70 Q40 70 44 52 T72 28",
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 3,
+              "strokeDasharray": "2 7",
+              "round": true
+            },
+            {
+              "kind": "rect",
+              "x": 70,
+              "y": 14,
+              "width": 16,
+              "height": 24,
+              "rx": 6,
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 4
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

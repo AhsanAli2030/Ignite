@@ -1,0 +1,2063 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Fixlane with email and password; tenants can head to sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Fixlane",
+            "intent": "Enter email and password to reach your repairs, desk or jobs.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your tenant account",
+      "kind": "auth",
+      "about": "Tenant self sign-up: name, email, password and flat.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your tenant account",
+            "intent": "A new tenant enters their name, email and password and picks their flat to register.",
+            "shows": {
+              "entity": "TenantProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "unit.building.name",
+                "unit.number"
+              ],
+              "filter": "the new tenant's own profile being created"
+            },
+            "links": [
+              "sign-in",
+              "tenant-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tenant-home",
+      "surface": "tenant",
+      "path": "/my",
+      "title": "My requests",
+      "kind": "dashboard",
+      "entity": "Request",
+      "about": "The tenant's own repairs as cards by stage with the booked visit date and contractor, a prominent Report a problem button, and an It's fixed / Not fixed prompt on jobs awaiting confirmation.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "awaiting-confirmation",
+            "title": "Is it fixed?",
+            "intent": "Prompt the tenant on jobs the contractor marked done to confirm it is fixed or say it is not fixed.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "contractor.companyName",
+                "doneAt"
+              ],
+              "filter": "my requests in Done state awaiting my confirmation, most recently done first"
+            },
+            "actions": [
+              "requestFlow.confirm",
+              "requestFlow.reopen"
+            ],
+            "links": [
+              "tenant-request"
+            ]
+          },
+          {
+            "id": "my-repairs",
+            "title": "My repairs",
+            "intent": "See my repairs as cards by stage with booked visit date and contractor, and open one; report a new problem from here.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "urgency",
+                "scheduledAt",
+                "contractor.companyName"
+              ],
+              "filter": "my requests not closed or cancelled, grouped by stage (New, Assigned, Scheduled, In progress, Done), by urgency then newest"
+            },
+            "actions": [
+              "requestFlow.cancel"
+            ],
+            "links": [
+              "tenant-request",
+              "tenant-report",
+              "tenant-requests"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tenant-requests",
+      "surface": "tenant",
+      "path": "/my/requests",
+      "title": "All my requests",
+      "kind": "list",
+      "entity": "Request",
+      "about": "Every request I have reported, newest first; filter by state and urgency, search by title or reference, open one",
+      "lead": "Every problem you have reported and where it stands",
+      "empty": "You have not reported anything yet. Report a problem and it will show here.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-requests",
+            "title": "Find a request",
+            "intent": "Narrow my requests by state and urgency or search by title or reference.",
+            "uses": [
+              "filters",
+              "searchBar"
+            ]
+          },
+          {
+            "id": "my-requests",
+            "title": "My requests",
+            "intent": "See every request I reported, newest first, and open one to follow the repair.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "building.name",
+                "unit.number",
+                "category",
+                "urgency",
+                "contractor.companyName",
+                "scheduledAt",
+                "createdAt"
+              ],
+              "filter": "only requests reported by this tenant, newest first, matching the chosen state, urgency and search"
+            },
+            "links": [
+              "tenant-request"
+            ]
+          },
+          {
+            "id": "no-requests",
+            "title": "Nothing reported yet",
+            "intent": "When no request matches, or none exists, invite the tenant to report a problem.",
+            "links": [
+              "tenant-report"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tenant-request",
+      "surface": "tenant",
+      "path": "/my/requests/[id]",
+      "title": "Request",
+      "kind": "record",
+      "entity": "Request",
+      "about": "One repair: details, photo gallery opening full screen (lightbox), booked visits, state timeline, the chat with the contractor and coordinator, and the confirm fixed / reopen with reason / cancel buttons.",
+      "lead": "Photos, visit and conversation for this repair",
+      "custom": true,
+      "components": [
+        "lightbox",
+        "chat"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "summary",
+            "title": "Repair details",
+            "intent": "Read what was reported, its state, urgency, building and flat, and the assigned contractor; confirm, reopen or cancel here.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "description",
+                "category",
+                "urgency",
+                "building.name",
+                "unit.number",
+                "contractor.companyName",
+                "scheduledAt",
+                "stateNote"
+              ],
+              "filter": "this request"
+            },
+            "actions": [
+              "requestFlow.confirm",
+              "requestFlow.reopen",
+              "requestFlow.cancel"
+            ],
+            "links": [
+              "tenant-requests"
+            ]
+          },
+          {
+            "id": "photos",
+            "title": "Photos",
+            "intent": "Browse the photos on this request full screen and add another.",
+            "shows": {
+              "entity": "RequestPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ],
+              "filter": "photos of this request"
+            },
+            "links": [
+              "tenant-photo-add"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "visits",
+            "title": "Booked visits",
+            "intent": "See when the contractor is coming and any access note.",
+            "shows": {
+              "entity": "Visit",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "contractor.companyName",
+                "accessNote"
+              ],
+              "filter": "visits for this request, by start time"
+            }
+          },
+          {
+            "id": "timeline",
+            "title": "Progress",
+            "intent": "Follow the request through its stages with the times it reached each.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "assignedAt",
+                "scheduledAt",
+                "startedAt",
+                "doneAt",
+                "closedAt",
+                "cancelledAt"
+              ],
+              "filter": "this request"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "conversation",
+            "title": "Chat",
+            "intent": "Message the contractor and coordinator about this repair.",
+            "uses": [
+              "chat"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tenant-report",
+      "surface": "tenant",
+      "path": "/my/report",
+      "title": "Report a problem",
+      "kind": "form",
+      "entity": "Request",
+      "about": "Describe the problem, pick building, flat, category and urgency, then add photos.",
+      "lead": "Tell us what is wrong and we will find someone to fix it",
+      "map": {
+        "sections": [
+          {
+            "id": "problem-details",
+            "title": "What's wrong",
+            "intent": "The tenant names the problem and describes it so the coordinator can pick the right contractor.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "title",
+                "description",
+                "category",
+                "urgency"
+              ],
+              "filter": "a new request being reported by the signed-in tenant"
+            }
+          },
+          {
+            "id": "where",
+            "title": "Where it is",
+            "intent": "The tenant picks their building and flat for the repair.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "building.name",
+                "unit.number"
+              ],
+              "filter": "buildings and flats; flat defaults to the tenant's own"
+            }
+          },
+          {
+            "id": "photos",
+            "title": "Add photos",
+            "intent": "The tenant attaches photos of the problem before sending the report.",
+            "shows": {
+              "entity": "RequestPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ],
+              "filter": "photos for this new request"
+            },
+            "uses": [
+              "upload"
+            ]
+          },
+          {
+            "id": "send",
+            "title": "Send report",
+            "intent": "The tenant reviews and submits the report, or goes back to their requests.",
+            "links": [
+              "tenant-requests",
+              "tenant-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tenant-photo-add",
+      "surface": "tenant",
+      "path": "/my/requests/[id]/photos/new",
+      "title": "Add a photo",
+      "kind": "form",
+      "entity": "RequestPhoto",
+      "about": "Upload another photo with a caption to an existing request.",
+      "lead": "Show the problem more clearly",
+      "map": {
+        "sections": [
+          {
+            "id": "request-context",
+            "title": "Your request",
+            "intent": "Shows which request the photo will be added to so the tenant knows it is the right one.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "state"
+              ],
+              "filter": "the request in the page address, one of this tenant's own"
+            },
+            "links": [
+              "tenant-request"
+            ]
+          },
+          {
+            "id": "photo-form",
+            "title": "Upload a photo",
+            "intent": "The tenant picks a photo, adds a caption and saves it to the request.",
+            "shows": {
+              "entity": "RequestPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ]
+            },
+            "links": [
+              "tenant-request"
+            ],
+            "uses": [
+              "upload"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tenant-messages",
+      "surface": "tenant",
+      "path": "/my/messages",
+      "title": "Conversations",
+      "kind": "messages",
+      "about": "The chats on my requests with contractor and coordinator."
+    },
+    {
+      "id": "tenant-inbox",
+      "surface": "tenant",
+      "path": "/my/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications: assigned, visit booked, marked done, reopened."
+    },
+    {
+      "id": "tenant-profile",
+      "surface": "tenant",
+      "path": "/my/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "TenantProfile",
+      "about": "Edit my name, phone and contact details; account settings (password, email, two-step sign-in, close account) and active sessions.",
+      "lead": "Your contact details and sign-in settings"
+    },
+    {
+      "id": "coordinator-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Request board",
+      "kind": "dashboard",
+      "entity": "Request",
+      "about": "Kanban board (board element) of every request in columns New, Assigned, Scheduled, In progress, Awaiting confirmation, with urgency, building and contractor on each card; unowned New requests stand out; row actions assign a contractor or book a visit.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "request-board",
+            "title": "Requests by stage",
+            "intent": "See every request in its column, spot unowned New requests, and move each along by assigning a contractor or booking a visit.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "urgency",
+                "building.name",
+                "contractor.companyName",
+                "scheduledAt"
+              ],
+              "filter": "open requests in columns New to Awaiting confirmation; New ones with no contractor stand out; urgent first"
+            },
+            "actions": [
+              "requestFlow.assign",
+              "requestFlow.schedule",
+              "requestFlow.cancel"
+            ],
+            "links": [
+              "desk-request",
+              "desk-requests"
+            ],
+            "uses": [
+              "board",
+              "rowActions",
+              "personCard"
+            ]
+          },
+          {
+            "id": "board-summary",
+            "title": "Needs attention",
+            "intent": "Glance at how many requests are waiting and urgent so the coordinator knows where to start.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "urgency",
+                "building.name",
+                "title"
+              ],
+              "filter": "New requests without a contractor and urgent open requests"
+            },
+            "links": [
+              "desk-requests",
+              "desk-reports"
+            ],
+            "uses": [
+              "figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-requests",
+      "surface": "desk",
+      "path": "/desk/requests",
+      "title": "All requests",
+      "kind": "list",
+      "entity": "Request",
+      "about": "Every request: filter by state, urgency, category, building and contractor, search by title or reference",
+      "lead": "Every repair across the 12 buildings",
+      "empty": "No requests yet. They appear when tenants report problems."
+    },
+    {
+      "id": "desk-request",
+      "surface": "desk",
+      "path": "/desk/requests/[id]",
+      "title": "Request",
+      "roles": "COORDINATOR",
+      "kind": "record",
+      "entity": "Request",
+      "about": "Request with photo gallery (lightbox), details, contractor picker, visits, quotes, timeline, the chat with tenant and contractor, and the next-step buttons: assign, book visit, cancel.",
+      "lead": "Everything about this repair in one place",
+      "custom": true,
+      "components": [
+        "lightbox",
+        "chat"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "request-summary",
+            "title": "Request",
+            "intent": "Read the request's details and state, and take the next step: assign, book a visit or cancel.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "description",
+                "category",
+                "urgency",
+                "tenant.fullName",
+                "building.name",
+                "unit.number",
+                "contractor.companyName",
+                "assignedAt",
+                "scheduledAt",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "requestFlow.assign",
+              "requestFlow.schedule",
+              "requestFlow.cancel"
+            ],
+            "links": [
+              "desk-tenant",
+              "desk-building",
+              "desk-contractor"
+            ],
+            "uses": [
+              "keyValue",
+              "status",
+              "combobox"
+            ]
+          },
+          {
+            "id": "request-photos",
+            "title": "Photos",
+            "intent": "Look through the photos the tenant attached; open one full screen.",
+            "shows": {
+              "entity": "RequestPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ],
+              "filter": "photos of this request"
+            },
+            "links": [
+              "desk-photo"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "request-visits",
+            "title": "Visits",
+            "intent": "See the booked visits for this request and open one to edit.",
+            "shows": {
+              "entity": "Visit",
+              "fields": [
+                "reference",
+                "contractor.companyName",
+                "startsAt",
+                "durationMinutes",
+                "accessNote"
+              ],
+              "filter": "visits of this request, by start time"
+            },
+            "actions": [
+              "requestFlow.schedule"
+            ],
+            "links": [
+              "desk-visit",
+              "desk-visit-edit"
+            ]
+          },
+          {
+            "id": "request-quotes",
+            "title": "Quotes",
+            "intent": "Review the contractor's quotes on this request and open one to approve or reject.",
+            "shows": {
+              "entity": "Quote",
+              "fields": [
+                "reference",
+                "contractor.companyName",
+                "amount",
+                "approvedAmount",
+                "approvedAt",
+                "rejectedAt"
+              ],
+              "filter": "quotes of this request, submitted first"
+            },
+            "actions": [
+              "quoteFlow.approve",
+              "quoteFlow.reject"
+            ],
+            "links": [
+              "desk-quote"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "request-timeline",
+            "title": "Progress",
+            "intent": "Follow the request through its stages with dates.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "assignedAt",
+                "scheduledAt",
+                "startedAt",
+                "doneAt",
+                "closedAt",
+                "cancelledAt"
+              ]
+            },
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "request-chat",
+            "title": "Conversation",
+            "intent": "Message the tenant and contractor about this request.",
+            "uses": [
+              "chat"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-visits",
+      "surface": "desk",
+      "path": "/desk/visits",
+      "title": "Visits",
+      "kind": "list",
+      "entity": "Visit",
+      "about": "Booked contractor visits by day: contractor, request, start, length; filter by contractor and date",
+      "lead": "Contractor visits booked to flats",
+      "empty": "No visits booked. Book one from an assigned request."
+    },
+    {
+      "id": "desk-visit",
+      "surface": "desk",
+      "path": "/desk/visits/[id]",
+      "title": "Visit",
+      "kind": "record",
+      "entity": "Visit",
+      "about": "One visit: request, contractor, time window, access notes.",
+      "lead": "When and who is going in"
+    },
+    {
+      "id": "desk-visit-edit",
+      "surface": "desk",
+      "path": "/desk/visits/[id]/edit",
+      "title": "Change a visit",
+      "kind": "form",
+      "entity": "Visit",
+      "about": "Reschedule or edit access notes; overlap with the contractor's other visits is refused.",
+      "lead": "Move the time or update access notes"
+    },
+    {
+      "id": "desk-quotes",
+      "surface": "desk",
+      "path": "/desk/quotes",
+      "title": "Quotes",
+      "kind": "list",
+      "entity": "Quote",
+      "about": "Quotes waiting for approval first, then approved and rejected; filter by state and contractor",
+      "lead": "Contractor prices to approve",
+      "empty": "No quotes yet. Contractors send them from their jobs."
+    },
+    {
+      "id": "desk-quote",
+      "surface": "desk",
+      "path": "/desk/quotes/[id]",
+      "title": "Quote",
+      "kind": "record",
+      "entity": "Quote",
+      "about": "Quote amount, what it covers, invoice file, with Approve and Reject (reason) buttons.",
+      "lead": "Review the price and decide"
+    },
+    {
+      "id": "desk-buildings",
+      "surface": "desk",
+      "path": "/desk/buildings",
+      "title": "Buildings",
+      "kind": "list",
+      "entity": "Building",
+      "about": "The 12 buildings with address, caretaker phone, open requests and repair spend",
+      "lead": "Your managed apartment buildings",
+      "empty": "No buildings yet. Add the first one."
+    },
+    {
+      "id": "desk-building",
+      "surface": "desk",
+      "path": "/desk/buildings/[id]",
+      "title": "Building",
+      "kind": "record",
+      "entity": "Building",
+      "about": "A building's details, its flats, and its requests.",
+      "lead": "Flats, tenants and repairs here"
+    },
+    {
+      "id": "desk-building-form",
+      "surface": "desk",
+      "path": "/desk/buildings/new",
+      "title": "New building",
+      "kind": "form",
+      "entity": "Building",
+      "about": "Add or edit a building: name, address, location, caretaker phone.",
+      "lead": "Add a building to manage"
+    },
+    {
+      "id": "desk-units",
+      "surface": "desk",
+      "path": "/desk/units",
+      "title": "Flats",
+      "kind": "list",
+      "entity": "Unit",
+      "about": "Flats per building: number, floor, bedrooms; filter by building",
+      "lead": "Every flat in every building",
+      "empty": "No flats yet. Add flats to a building."
+    },
+    {
+      "id": "desk-unit",
+      "surface": "desk",
+      "path": "/desk/units/[id]",
+      "title": "Flat",
+      "kind": "record",
+      "entity": "Unit",
+      "about": "A flat with its tenants and past requests.",
+      "lead": "Who lives here and what was fixed"
+    },
+    {
+      "id": "desk-unit-form",
+      "surface": "desk",
+      "path": "/desk/units/new",
+      "title": "New flat",
+      "kind": "form",
+      "entity": "Unit",
+      "about": "Add or edit a flat in a building.",
+      "lead": "Add a flat to a building"
+    },
+    {
+      "id": "desk-tenants",
+      "surface": "desk",
+      "path": "/desk/tenants",
+      "title": "Tenants",
+      "kind": "list",
+      "entity": "TenantProfile",
+      "about": "Tenants with contact and flat; search by name or email",
+      "lead": "Everyone living in your buildings",
+      "empty": "No tenants yet. They appear when they sign up or you add them."
+    },
+    {
+      "id": "desk-tenant",
+      "surface": "desk",
+      "path": "/desk/tenants/[id]",
+      "title": "Tenant",
+      "kind": "record",
+      "entity": "TenantProfile",
+      "about": "Tenant contact details, flat and their requests.",
+      "lead": "Contact details and repair history"
+    },
+    {
+      "id": "desk-tenant-form",
+      "surface": "desk",
+      "path": "/desk/tenants/new",
+      "title": "New tenant",
+      "kind": "form",
+      "entity": "TenantProfile",
+      "about": "Add or edit a tenant and assign their flat.",
+      "lead": "Record a tenant and their flat"
+    },
+    {
+      "id": "desk-contractors",
+      "surface": "desk",
+      "path": "/desk/contractors",
+      "title": "Contractors",
+      "kind": "list",
+      "entity": "ContractorProfile",
+      "about": "Contractor companies by trade with contact and last visit; invite a contractor",
+      "lead": "The outside firms you send to repairs",
+      "empty": "No contractors yet. Add one and invite them."
+    },
+    {
+      "id": "desk-contractor",
+      "surface": "desk",
+      "path": "/desk/contractors/[id]",
+      "title": "Contractor",
+      "kind": "record",
+      "entity": "ContractorProfile",
+      "about": "Contractor details, their jobs, visits and quotes.",
+      "lead": "Jobs, visits and prices from this firm"
+    },
+    {
+      "id": "desk-contractor-form",
+      "surface": "desk",
+      "path": "/desk/contractors/new",
+      "title": "New contractor",
+      "kind": "form",
+      "entity": "ContractorProfile",
+      "about": "Add or edit a contractor company and trade.",
+      "lead": "Add a contractor you work with"
+    },
+    {
+      "id": "desk-photos",
+      "surface": "desk",
+      "path": "/desk/photos",
+      "title": "Problem photos",
+      "kind": "list",
+      "entity": "RequestPhoto",
+      "about": "Every photo attached to requests as thumbnails with caption and request",
+      "lead": "Photos tenants attached to their requests",
+      "empty": "No photos yet."
+    },
+    {
+      "id": "desk-photo",
+      "surface": "desk",
+      "path": "/desk/photos/[id]",
+      "title": "Photo",
+      "kind": "record",
+      "entity": "RequestPhoto",
+      "about": "One photo, large, with caption and its request.",
+      "lead": "Photo of the problem"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Spend and ageing",
+      "roles": "COORDINATOR",
+      "kind": "dashboard",
+      "about": "Figures and charts: approved quote spend per building and month, and open requests by stage, building and days open.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "headline-figures",
+            "title": "Repair cost and open work",
+            "intent": "The coordinator reads the headline numbers: total approved spend and how many requests are open.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "name",
+                "openRequests",
+                "spend"
+              ],
+              "filter": "all buildings, totals across the portfolio"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "spend-by-building-month",
+            "title": "Approved quote spend by building and month",
+            "intent": "See where repair money goes: approved quote amounts per building and per month.",
+            "shows": {
+              "entity": "Quote",
+              "fields": [
+                "request.building.name",
+                "approvedAmount",
+                "approvedAt"
+              ],
+              "filter": "approved quotes only, grouped by building and month"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "open-by-stage",
+            "title": "Open requests by stage",
+            "intent": "See how many open requests sit in each stage so stuck work is spotted.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "building.name",
+                "contractor.companyName",
+                "urgency"
+              ],
+              "filter": "requests not closed or cancelled, grouped by state"
+            },
+            "links": [
+              "desk-requests"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "open-by-building",
+            "title": "Open requests by building",
+            "intent": "Compare buildings by open requests and repair spend, and open one.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "name",
+                "openRequests",
+                "spend"
+              ],
+              "filter": "all buildings, most open requests first"
+            },
+            "links": [
+              "desk-building"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "days-open",
+            "title": "Longest open requests",
+            "intent": "Chase the oldest unresolved requests by how many days they have been open.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "building.name",
+                "urgency",
+                "contractor.companyName",
+                "assignedAt"
+              ],
+              "filter": "open requests, oldest first"
+            },
+            "links": [
+              "desk-request"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-messages",
+      "surface": "desk",
+      "path": "/desk/messages",
+      "title": "Conversations",
+      "kind": "messages",
+      "about": "Chats on every request with tenants and contractors."
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications: done jobs, reopened requests, new quotes."
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "COORDINATOR",
+      "kind": "settings",
+      "about": "Accounts and invitations (userAdmin): create coordinator accounts, invite contractors, manage tenants' access.",
+      "lead": "Who can sign in to Fixlane",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Search every account and see who has access; the coordinator manages tenants' access and creates coordinator accounts.",
+            "shows": {
+              "entity": "TenantProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "unit.number",
+                "unit.building.name"
+              ],
+              "filter": "all tenants, searchable by name or email"
+            },
+            "links": [
+              "desk-tenant",
+              "desk-tenants"
+            ],
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-contractors",
+            "title": "Contractors",
+            "intent": "Invite a contractor company or see the contractors already on Fixlane.",
+            "shows": {
+              "entity": "ContractorProfile",
+              "fields": [
+                "companyName",
+                "contactName",
+                "email",
+                "trade",
+                "lastVisitAt"
+              ],
+              "filter": "all contractors by company name"
+            },
+            "links": [
+              "desk-contractors",
+              "desk-contractor-form",
+              "desk-contractor"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and active sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Change my name, password and email, turn on two-step sign-in, or close my account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "active-sessions",
+            "title": "Signed-in devices",
+            "intent": "See the devices signed in to my account and sign out any I don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "contractor-jobs",
+      "surface": "jobs",
+      "path": "/jobs",
+      "title": "Jobs on your rack",
+      "roles": "CONTRACTOR",
+      "kind": "dashboard",
+      "entity": "Visit",
+      "about": "Calendar of my booked visits (schedule element) by day with the assigned jobs list beside it, each with Start work, Send quote or Mark done buttons.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "my-visit-calendar",
+            "title": "My visits by day",
+            "intent": "See my booked visits laid out by day and open one.",
+            "shows": {
+              "entity": "Visit",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "request.title",
+                "request.unit.number",
+                "request.building.name",
+                "accessNote"
+              ],
+              "filter": "my visits for the selected day, by start time"
+            },
+            "links": [
+              "jobs-visit",
+              "jobs-visits"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          },
+          {
+            "id": "assigned-jobs",
+            "title": "My assigned jobs",
+            "intent": "Work through assigned jobs and take the next step on each: start, quote or finish.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "building.name",
+                "urgency",
+                "scheduledAt"
+              ],
+              "filter": "requests assigned to me that are scheduled or in progress, urgent first then by visit time"
+            },
+            "actions": [
+              "start",
+              "markDone"
+            ],
+            "links": [
+              "jobs-request",
+              "jobs-requests",
+              "jobs-quote-new"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "jobs-requests",
+      "surface": "jobs",
+      "path": "/jobs/requests",
+      "title": "Assigned jobs",
+      "kind": "list",
+      "entity": "Request",
+      "about": "Requests assigned to me; filter by state and urgency, search by title",
+      "lead": "Repairs assigned to your firm",
+      "empty": "No jobs assigned right now."
+    },
+    {
+      "id": "jobs-request",
+      "surface": "jobs",
+      "path": "/jobs/requests/[id]",
+      "title": "Job",
+      "kind": "record",
+      "entity": "Request",
+      "about": "Job details, photo gallery (lightbox), visit, access notes, my quotes, chat with the tenant, and Start work / Mark done buttons.",
+      "lead": "What is broken, when to go, and who to talk to",
+      "custom": true,
+      "components": [
+        "lightbox",
+        "chat"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "job-summary",
+            "title": "The job",
+            "intent": "See what is broken, where and how urgent, and move the job on with Start work or Mark done.",
+            "shows": {
+              "entity": "Request",
+              "fields": [
+                "reference",
+                "title",
+                "description",
+                "category",
+                "urgency",
+                "building.name",
+                "unit.number",
+                "tenant.fullName",
+                "tenant.phone",
+                "assignedAt",
+                "scheduledAt",
+                "startedAt",
+                "doneAt",
+                "stateNote"
+              ],
+              "filter": "this request, only if assigned to me"
+            },
+            "actions": [
+              "requestFlow.start",
+              "requestFlow.markDone"
+            ],
+            "links": [
+              "jobs-requests"
+            ]
+          },
+          {
+            "id": "job-photos",
+            "title": "Photos of the problem",
+            "intent": "Look through the tenant's photos full screen before the visit.",
+            "shows": {
+              "entity": "RequestPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ],
+              "filter": "photos on this request"
+            },
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "job-visit",
+            "title": "Visit and access",
+            "intent": "Check when the visit is booked and how to get into the flat.",
+            "shows": {
+              "entity": "Visit",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "endsAt",
+                "accessNote"
+              ],
+              "filter": "visits on this request that are mine, by start time"
+            },
+            "links": [
+              "jobs-visit"
+            ]
+          },
+          {
+            "id": "job-quotes",
+            "title": "My quotes",
+            "intent": "Follow quotes I sent for this job and start a new one.",
+            "shows": {
+              "entity": "Quote",
+              "fields": [
+                "reference",
+                "amount",
+                "details",
+                "approvedAmount",
+                "approvedAt",
+                "rejectedAt",
+                "stateNote"
+              ],
+              "filter": "my quotes on this request, newest first"
+            },
+            "links": [
+              "jobs-quote",
+              "jobs-quote-new"
+            ]
+          },
+          {
+            "id": "job-chat",
+            "title": "Chat with the tenant",
+            "intent": "Message the tenant about access and progress.",
+            "uses": [
+              "chat"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "jobs-visits",
+      "surface": "jobs",
+      "path": "/jobs/visits",
+      "title": "My visits",
+      "kind": "list",
+      "entity": "Visit",
+      "about": "My booked visits by day with request and access notes",
+      "lead": "Upcoming and past visits",
+      "empty": "No visits booked for you yet."
+    },
+    {
+      "id": "jobs-visit",
+      "surface": "jobs",
+      "path": "/jobs/visits/[id]",
+      "title": "Visit",
+      "kind": "record",
+      "entity": "Visit",
+      "about": "One visit: flat, time window, access notes, link to the job.",
+      "lead": "Time and access for this visit"
+    },
+    {
+      "id": "jobs-quotes",
+      "surface": "jobs",
+      "path": "/jobs/quotes",
+      "title": "My quotes",
+      "kind": "list",
+      "entity": "Quote",
+      "about": "Quotes I sent with state and approved amount",
+      "lead": "Prices you have sent and their outcome",
+      "empty": "No quotes yet. Send one from a job."
+    },
+    {
+      "id": "jobs-quote",
+      "surface": "jobs",
+      "path": "/jobs/quotes/[id]",
+      "title": "Quote",
+      "kind": "record",
+      "entity": "Quote",
+      "about": "My quote, what it covers, invoice and approval state.",
+      "lead": "Where this quote stands"
+    },
+    {
+      "id": "jobs-quote-new",
+      "surface": "jobs",
+      "path": "/jobs/quotes/new",
+      "title": "Send a quote",
+      "kind": "form",
+      "entity": "Quote",
+      "about": "Pick the request, enter amount and what it covers, attach the invoice PDF.",
+      "lead": "Price the repair for approval"
+    },
+    {
+      "id": "jobs-messages",
+      "surface": "jobs",
+      "path": "/jobs/messages",
+      "title": "Conversations",
+      "kind": "messages",
+      "about": "Chats on my jobs with tenants and the coordinator."
+    },
+    {
+      "id": "jobs-inbox",
+      "surface": "jobs",
+      "path": "/jobs/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications: assigned, visit booked, quote decided, reopened."
+    },
+    {
+      "id": "jobs-profile",
+      "surface": "jobs",
+      "path": "/jobs/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and active sessions.",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "The contractor changes their name, email and password, turns on two-step sign-in, or closes their account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "active-sessions",
+            "title": "Where you're signed in",
+            "intent": "The contractor reviews the devices signed in to their account and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "tenant": {
+      "layout": "account",
+      "access": "TENANT",
+      "basePath": "/my",
+      "home": "tenant-home",
+      "menu": "tenant"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "COORDINATOR",
+      "basePath": "/desk",
+      "home": "coordinator-board",
+      "menu": "desk"
+    },
+    "jobs": {
+      "layout": "console",
+      "access": "CONTRACTOR",
+      "basePath": "/jobs",
+      "home": "contractor-jobs",
+      "menu": "jobs"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "TENANT": [
+          {
+            "label": "Your details",
+            "page": "tenant-profile",
+            "icon": "Contact"
+          }
+        ],
+        "COORDINATOR": [
+          {
+            "label": "Your settings",
+            "page": "desk-profile",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "CONTRACTOR": [
+          {
+            "label": "Your settings",
+            "page": "jobs-profile",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Fixlane"
+  },
+  "menus": {
+    "tenant": [
+      {
+        "label": "Repairs",
+        "items": [
+          {
+            "label": "My requests",
+            "page": "tenant-home",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Report a problem",
+            "page": "tenant-report",
+            "icon": "CirclePlus"
+          },
+          {
+            "label": "All requests",
+            "page": "tenant-requests",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Conversations",
+            "page": "tenant-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Updates",
+            "page": "tenant-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Request board",
+            "page": "coordinator-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "Request",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "All requests",
+            "page": "desk-requests",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Visits",
+            "page": "desk-visits",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Quotes",
+            "page": "desk-quotes",
+            "icon": "ReceiptText",
+            "badge": {
+              "entity": "Quote",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Property",
+        "items": [
+          {
+            "label": "Buildings",
+            "page": "desk-buildings",
+            "icon": "Building2"
+          },
+          {
+            "label": "Flats",
+            "page": "desk-units",
+            "icon": "DoorOpen"
+          },
+          {
+            "label": "Tenants",
+            "page": "desk-tenants",
+            "icon": "Users"
+          },
+          {
+            "label": "Contractors",
+            "page": "desk-contractors",
+            "icon": "HardHat"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Spend and ageing",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Conversations",
+            "page": "desk-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Updates",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "People",
+            "page": "desk-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "jobs": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "My jobs",
+            "page": "contractor-jobs",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Assigned jobs",
+            "page": "jobs-requests",
+            "icon": "Hammer"
+          },
+          {
+            "label": "My visits",
+            "page": "jobs-visits",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "My quotes",
+            "page": "jobs-quotes",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Send a quote",
+            "page": "jobs-quote-new",
+            "icon": "FilePlus2"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Conversations",
+            "page": "jobs-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Updates",
+            "page": "jobs-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Building": {
+        "name": "Building",
+        "plural": "Buildings",
+        "icon": "Building2"
+      },
+      "Unit": {
+        "name": "Flat",
+        "plural": "Flats",
+        "icon": "DoorOpen"
+      },
+      "TenantProfile": {
+        "name": "Tenant",
+        "plural": "Tenants",
+        "icon": "Users"
+      },
+      "ContractorProfile": {
+        "name": "Contractor",
+        "plural": "Contractors",
+        "icon": "HardHat"
+      },
+      "Request": {
+        "name": "Repair request",
+        "plural": "Repair requests",
+        "icon": "Wrench"
+      },
+      "RequestPhoto": {
+        "name": "Photo",
+        "plural": "Photos",
+        "icon": "Image"
+      },
+      "Visit": {
+        "name": "Visit",
+        "plural": "Visits",
+        "icon": "CalendarClock"
+      },
+      "Quote": {
+        "name": "Quote",
+        "plural": "Quotes",
+        "icon": "ReceiptText"
+      }
+    },
+    "states": {
+      "requestFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "Sparkles"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "SCHEDULED": {
+          "text": "Visit booked",
+          "tone": "primary",
+          "icon": "CalendarCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "icon": "Hammer"
+        },
+        "DONE": {
+          "text": "Awaiting confirmation",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "quoteFlow": {
+        "SUBMITTED": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Request.urgency": {
+        "LOW": {
+          "text": "Low",
+          "tone": "muted"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "tone": "info"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "tone": "danger",
+          "icon": "Siren"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "TENANT": "tenant-home",
+      "COORDINATOR": "coordinator-board",
+      "CONTRACTOR": "contractor-jobs"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Building": {
+      "api": {
+        "list": "COORDINATOR",
+        "detail": "COORDINATOR",
+        "create": "COORDINATOR",
+        "update": "COORDINATOR",
+        "delete": "COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "address",
+          "caretakerPhone"
+        ],
+        "form": [
+          "name",
+          "address",
+          "location",
+          "caretakerPhone"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "units": [
+            "number",
+            "floor",
+            "bedrooms"
+          ],
+          "requests": [
+            "reference",
+            "title",
+            "urgency",
+            "state"
+          ]
+        }
+      }
+    },
+    "Unit": {
+      "api": {
+        "list": "COORDINATOR",
+        "detail": "COORDINATOR",
+        "create": "COORDINATOR",
+        "update": "COORDINATOR",
+        "delete": "COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "building",
+          "number",
+          "floor",
+          "bedrooms"
+        ],
+        "form": [
+          "building",
+          "number",
+          "floor",
+          "bedrooms"
+        ],
+        "search": [
+          "number"
+        ]
+      },
+      "detail": {
+        "include": {
+          "tenants": [
+            "fullName",
+            "email",
+            "phone"
+          ],
+          "requests": [
+            "reference",
+            "title",
+            "state"
+          ]
+        }
+      }
+    },
+    "TenantProfile": {
+      "api": {
+        "list": "COORDINATOR|TENANT",
+        "detail": "COORDINATOR|TENANT",
+        "create": "COORDINATOR",
+        "update": "COORDINATOR|TENANT",
+        "delete": "COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone",
+          "unit"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "unit"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "requests": [
+            "reference",
+            "title",
+            "urgency",
+            "state"
+          ]
+        }
+      }
+    },
+    "ContractorProfile": {
+      "api": {
+        "list": "COORDINATOR|CONTRACTOR",
+        "detail": "COORDINATOR|CONTRACTOR",
+        "create": "COORDINATOR",
+        "update": "COORDINATOR",
+        "delete": "COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "companyName",
+          "contactName",
+          "trade",
+          "phone",
+          "lastVisitAt"
+        ],
+        "form": [
+          "companyName",
+          "contactName",
+          "email",
+          "phone",
+          "trade"
+        ],
+        "search": [
+          "companyName",
+          "contactName"
+        ],
+        "filters": {
+          "tradeFilter": {
+            "field": "trade",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "requests": [
+            "reference",
+            "title",
+            "state"
+          ],
+          "visits": [
+            "reference",
+            "startsAt"
+          ],
+          "quotes": [
+            "reference",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Request": {
+      "api": {
+        "list": "COORDINATOR|CONTRACTOR|TENANT",
+        "detail": "COORDINATOR|CONTRACTOR|TENANT",
+        "create": "TENANT",
+        "update": "COORDINATOR|TENANT",
+        "delete": "TENANT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "building",
+          "category",
+          "urgency",
+          "contractor",
+          "state"
+        ],
+        "form": [
+          "building",
+          "unit",
+          "title",
+          "description",
+          "category",
+          "urgency",
+          "contractor"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "filters": {
+          "urgencyFilter": {
+            "field": "urgency",
+            "op": "in"
+          },
+          "categoryFilter": {
+            "field": "category",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "photos": [
+            "photo",
+            "caption"
+          ],
+          "visits": [
+            "reference",
+            "startsAt",
+            "durationMinutes",
+            "accessNote"
+          ],
+          "quotes": [
+            "reference",
+            "amount",
+            "approvedAmount",
+            "state"
+          ]
+        }
+      }
+    },
+    "RequestPhoto": {
+      "api": {
+        "list": "COORDINATOR|CONTRACTOR|TENANT",
+        "detail": "COORDINATOR|CONTRACTOR|TENANT",
+        "create": "COORDINATOR|TENANT",
+        "update": "COORDINATOR|TENANT",
+        "delete": "COORDINATOR|TENANT"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "caption",
+          "request"
+        ],
+        "form": [
+          "request",
+          "photo",
+          "caption"
+        ],
+        "search": [
+          "caption"
+        ]
+      }
+    },
+    "Visit": {
+      "api": {
+        "list": "COORDINATOR|CONTRACTOR",
+        "detail": "COORDINATOR|CONTRACTOR",
+        "create": "COORDINATOR",
+        "update": "COORDINATOR",
+        "delete": "COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "request",
+          "contractor",
+          "startsAt",
+          "durationMinutes"
+        ],
+        "form": [
+          "request",
+          "contractor",
+          "startsAt",
+          "durationMinutes",
+          "accessNote"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Quote": {
+      "api": {
+        "list": "COORDINATOR|CONTRACTOR",
+        "detail": "COORDINATOR|CONTRACTOR",
+        "create": "COORDINATOR|CONTRACTOR",
+        "update": "COORDINATOR",
+        "delete": "COORDINATOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "request",
+          "contractor",
+          "amount",
+          "approvedAmount",
+          "state"
+        ],
+        "form": [
+          "request",
+          "contractor",
+          "amount",
+          "details",
+          "invoice"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "coordinator-board",
+    "because": "because the coordinator starts every morning checking which requests have no owner"
+  }
+}

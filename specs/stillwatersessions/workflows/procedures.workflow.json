@@ -1,0 +1,44 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookClass",
+    "label": "Book a class",
+    "roles": "MEMBER",
+    "input": {"classSession": {"type": "ref", "entity": "ClassSession", "required": true, "label": "Class"}},
+    "steps": [
+      {"find": "ClassSession", "id": "$input.classSession", "as": "c"},
+      {"assert": {"$c.state": "SCHEDULED"}, "message": "This class is no longer open."},
+      {"assert": {"$c.placesLeft": {"gt": 0}}, "message": "This class is full: join the waiting list instead."},
+      {"create": "Booking", "data": {"member": "$actor.memberProfile.id", "classSession": "$c.id"}, "as": "made"},
+      {"transition": {"workflow": "bookingFlow", "action": "promote", "target": "$made.id", "when": ["WAITLISTED"]}},
+      {"set": {"bookedCount": {"add": ["$c.bookedCount", 1]}}, "on": "$c"}
+    ],
+    "returns": {"id": "$made.id"}
+  },
+  {
+    "name": "joinWaitlist",
+    "label": "Join waiting list",
+    "roles": "MEMBER",
+    "input": {"classSession": {"type": "ref", "entity": "ClassSession", "required": true, "label": "Class"}},
+    "steps": [
+      {"find": "ClassSession", "id": "$input.classSession", "as": "c"},
+      {"assert": {"$c.state": "SCHEDULED"}, "message": "This class is no longer open."},
+      {"create": "Booking", "data": {"member": "$actor.memberProfile.id", "classSession": "$c.id"}, "as": "made"}
+    ],
+    "returns": {"id": "$made.id"}
+  },
+  {
+    "name": "buyPass",
+    "label": "Buy a pass",
+    "roles": "MEMBER",
+    "input": {"passType": {"type": "ref", "entity": "PassType", "required": true, "label": "Pass"}},
+    "steps": [
+      {"find": "PassType", "id": "$input.passType", "as": "p"},
+      {
+        "create": "MemberPass",
+        "data": {"paid": "$p.price", "member": "$actor.memberProfile.id", "passType": "$p.id", "creditsLeft": "$p.credits", "expiresAt": {"shift": ["$now", {"days": "$p.validDays"}]}},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

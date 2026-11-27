@@ -111,7 +111,7 @@ The staff area's plain lists, records and forms, a profile and every inbox are w
 
 ### The design library for apps (`src/app-library.ts`)
 
-Before the look agent starts, saved looks (`studio/design-library/apps/`) are filtered in code and rated by a Haiku judge. One that rates 7/10 or more keeps its structure, and a Sonnet tailor remakes its colours, type and central idea through `adjust_look`, under the same checks as a new look. Otherwise the look agent designs one, as before. After a clean build a Sonnet librarian takes the client out of the look, and code checks that it did. See `studio/design-library/README.md` for what is offered and when.
+Before the look agent starts, saved looks (`studio/design-library/apps/`) are filtered in code and rated by a Haiku judge. One that rates 7/10 or more (of those within a point of the best, the one worn least lately) keeps its finish, and a Sonnet tailor remakes its colours, type, central idea and style names (`renames`) through `adjust_look`, and draws its layout (header, console, page, account, sections: left out of what it starts from) from this app's direction, under the same checks as a new look. Otherwise the look agent designs one, as before. After a clean build a Sonnet librarian takes the client out of the look, and code checks that it did. See `studio/design-library/README.md` for what is offered and when.
 
 - `bun studio/builder/src/app-library.ts --check`: the rules, with no model. `--list`: what is saved. `--match <brief.json>`: a dry run.
 

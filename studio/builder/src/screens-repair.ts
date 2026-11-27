@@ -133,6 +133,22 @@ export function repairScreens(raw: Obj, problems: string[], base: RawEntity[]): 
       done.push(`page "${m[1]}": component "${m[2]}" removed (not in the brief)`);
       continue;
     }
+    // a page holding a component an element delivers is designed by a writer
+    if ((m = /^page "([^"]+)" holds \w+, which needs its element placed: set "custom": true on it/.exec(problem))) {
+      const page = (Array.isArray(raw.pages) ? raw.pages : []).find((p) => obj(p) && p.id === m![1]) as Obj | undefined;
+      if (!page || page.custom === true) continue;
+      page.custom = true;
+      done.push(`page "${m[1]}": custom (it holds an element)`);
+      continue;
+    }
+    // the brief's board or calendar screen is designed with that element
+    if ((m = /^page "([^"]+)" is the brief's ".*" screen, a (board|calendar): set "custom": true on it/.exec(problem))) {
+      const page = (Array.isArray(raw.pages) ? raw.pages : []).find((p) => obj(p) && p.id === m![1]) as Obj | undefined;
+      if (!page || page.custom === true) continue;
+      page.custom = true;
+      done.push(`page "${m[1]}": custom (the brief's ${m[2]})`);
+      continue;
+    }
     // the account menu repeating the area's menu: it keeps the person's own things
     if ((m = /^navbar\.account\.byRole\.(\w+) repeats (.+) from the area's menu/.exec(problem))) {
       const repeated = new Set([...m[2].matchAll(/"([^"]+)"/g)].map((x) => x[1]));

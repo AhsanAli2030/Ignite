@@ -1,0 +1,991 @@
+{
+  "version": 2,
+  "app": {"name": "truckrush", "title": "Truck Rush", "description": "Customers order ahead from the food truck and pick a collection time, while the kitchen works orders on a live board and the owner sees daily sales.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5978, "apiPort": 5979}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Orders ahead and picks a collection time."},
+      {"name": "KITCHEN", "label": "Kitchen crew", "staff": true, "description": "Prepares orders from the kitchen board."},
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the truck, manages the menu and watches daily sales."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "KITCHEN|OWNER|CUSTOMER", "detail": "KITCHEN|OWNER|CUSTOMER", "create": "KITCHEN|OWNER", "update": "KITCHEN|OWNER|CUSTOMER", "delete": "KITCHEN|OWNER"},
+        "ui": {"list": ["displayName", "email", "phone"], "form": ["displayName", "email", "phone", "user"], "search": ["displayName", "email"]},
+        "detail": {"include": {"orders": ["reference", "slot", "paidAt"]}}
+      },
+      {
+        "model": "CollectionSlot",
+        "label": ["startsAt"],
+        "fields": {"reference": "string!unique", "startsAt": "datetime", "capacity": "int=6", "booked": {"count": "orders"}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "SLOT-", "pad": 5, "start": 1},
+        "api": {"list": "CUSTOMER|KITCHEN|OWNER", "detail": "CUSTOMER|KITCHEN|OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [{"test": {"$row.booked": {"lte": 6}}, "message": "That collection time is full."}],
+        "ui": {"list": ["startsAt", "capacity"], "form": ["startsAt", "capacity"]}
+      },
+      {
+        "model": "OrderLine",
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "item": {"relation": "MenuItem", "onDelete": "Restrict"}, "quantity": "int=1", "unitPrice": "money", "lineTotal": {"computed": "$row.unitPrice * $row.quantity", "type": "money"}},
+        "api": {"list": "KITCHEN|OWNER", "detail": "KITCHEN|OWNER", "create": "KITCHEN|OWNER", "update": "KITCHEN|OWNER", "delete": "KITCHEN|OWNER"},
+        "ui": {"list": ["order", "item", "quantity", "unitPrice"], "form": ["order", "item", "quantity", "unitPrice"]}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "slot": {"relation": "CollectionSlot", "onDelete": "Restrict", "inverse": "orders"}, "note": "string?", "total": {"sum": "lines.lineTotal"}, "paidAt": "datetime=now", "preparingAt": "datetime?", "readyAt": "datetime?", "collectedAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "paidAt", "preparingAt", "readyAt", "collectedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "TR-", "pad": 5, "start": 1},
+        "api": {"list": "KITCHEN|OWNER|CUSTOMER", "detail": "KITCHEN|OWNER|CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["reference", "customer", "slot", "state", "paidAt"], "form": ["slot", "note"], "search": ["reference", "note"]},
+        "detail": {"include": {"lines": ["item", "quantity", "unitPrice"]}}
+      },
+      {
+        "model": "MenuCategory",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "sortOrder": "int=1", "active": "boolean=true"},
+        "api": {"list": "CUSTOMER|KITCHEN|OWNER", "detail": "CUSTOMER|KITCHEN|OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "sortOrder", "active"], "form": ["name", "sortOrder", "active"], "public": ["name", "sortOrder", "active"]},
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "MenuItem",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "category": {"relation": "MenuCategory", "onDelete": "Restrict", "inverse": "items"}, "description": "text?", "price": "money", "photo": "image?", "available": "boolean=true"},
+        "api": {"list": "CUSTOMER|KITCHEN|OWNER", "detail": "CUSTOMER|KITCHEN|OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "category", "price", "available"], "form": ["name", "category", "description", "price", "photo", "available"], "search": ["name", "description"], "public": ["name", "category", "description", "price", "photo", "available"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "OWNER", "roles": "KITCHEN|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "urbanist", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Truck Rush", "tagline": "Order ahead. Collect hot.", "logoIcon": "Truck"},
+    "design": {
+      "colors": {"background": "#E4F2EA", "foreground": "#1B1A14", "primary": "#F2A100", "primaryForeground": "#1B1A14", "card": "#FBFFFC", "muted": "#D3E7DB", "mutedForeground": "#4C5148", "accent": "#8F5400", "border": "#B3CBBB", "dark": {
+        "background": "#1A1712",
+        "foreground": "#F6EFE0",
+        "primary": "#FFB81F",
+        "primaryForeground": "#1A1712",
+        "card": "#26221A",
+        "muted": "#332D22",
+        "mutedForeground": "#C4BBA6",
+        "accent": "#FFC247",
+        "border": "#4A4232"
+      }},
+      "typography": {"heading": "outfit", "body": "urbanist", "headingWeight": 700, "headingCase": "upper", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "deep"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"ticketKicker": "font-extrabold uppercase tracking-[0.14em] text-xs text-accent", "railBand": "bg-foreground text-background font-extrabold uppercase tracking-[0.14em] text-xs px-3 py-2", "chitRow": "border-b border-dashed border-border py-3", "windowRule": "border-t-4 border-foreground pt-3", "pickupButton": "border-2 border-foreground bg-primary text-primary-foreground font-extrabold uppercase px-6 py-3 hover:bg-foreground hover:text-background transition-colors", "griddleButton": "border-2 border-background bg-foreground text-background font-extrabold uppercase px-6 py-3 hover:bg-primary hover:text-primary-foreground transition-colors", "menuLink": "underline font-bold text-foreground hover:text-accent", "posterHead": "font-extrabold uppercase tracking-tight text-foreground text-display", "takingsLine": "font-bold tabular-nums text-sm text-foreground border-b border-dashed border-border py-2", "orderNumberItem": "flex gap-3 border-b border-dashed border-border py-3 font-extrabold tabular-nums", "specialsNote": "text-xs font-semibold text-muted-foreground mt-1", "menuTile": "border-t-2 border-foreground pt-3 pb-4 hover:text-accent"},
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {"root": "border-b-4 border-foreground pb-4", "eyebrow": "font-extrabold uppercase tracking-[0.14em] text-xs text-accent", "title": "text-foreground font-extrabold uppercase tracking-tight", "lead": "text-muted-foreground"},
+          "size": "md"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-extrabold uppercase tracking-[0.1em] text-xs text-foreground",
+          "control": "border-2 border-foreground bg-background"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "border-0 bg-transparent shadow-none rounded-none",
+          "title": "font-extrabold uppercase",
+          "meta": "font-bold uppercase tracking-[0.1em] text-xs"
+        }},
+        "status": {"variant": "text", "parts": {"root": "font-extrabold uppercase tracking-[0.1em] text-xs text-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "font-extrabold uppercase tracking-[0.1em] text-xs text-muted-foreground border-b-2 border-foreground",
+          "row": "border-b border-dashed border-border hover:bg-muted",
+          "cell": "py-2"
+        }},
+        "tabs": {"variant": "segmented"},
+        "calendar": {"variant": "split", "parts": {"day": "border border-border", "header": "font-extrabold uppercase"}},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "border-2 border-foreground",
+          "caption": "font-extrabold uppercase text-xs",
+          "counter": "font-bold tabular-nums"
+        }},
+        "schedule": {"variant": "timeline"},
+        "chart": {"variant": "split", "parts": {"title": "font-extrabold uppercase", "bar": "fill-primary"}},
+        "figures": {"variant": "lead", "parts": {
+          "item": "border-l-4 border-primary pl-4",
+          "label": "font-extrabold uppercase tracking-[0.1em] text-xs text-muted-foreground",
+          "value": "font-extrabold text-foreground tabular-nums"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-extrabold uppercase tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "font-bold uppercase text-foreground hover:text-accent"}},
+        "accountMenu": {"variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "border-2 border-foreground bg-card",
+          "card": "border-2 border-foreground bg-card"
+        }},
+        "gantt": {"variant": "lanes"},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "border-2 border-foreground bg-card",
+          "groupLabel": "font-extrabold uppercase tracking-[0.1em] text-xs"
+        }},
+        "headerBar": {"variant": "overlay"},
+        "footerLinks": {"variant": "columns", "parts": {"title": "font-mono uppercase tracking-[0.1em] text-xs"}},
+        "slotPicker": {"variant": "grid", "parts": {
+          "slot": "border-2 border-foreground bg-card font-extrabold",
+          "time": "tabular-nums"
+        }},
+        "tabBar": {"variant": "floating"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-4 sm:px-6 py-6", "narrow": "max-w-xl mx-auto px-4 py-6"},
+      "density": "compact",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"CUSTOMER": "order-new", "KITCHEN": "order-board", "OWNER": "sales-dashboard"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "menu-public", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 sm:px-6 py-3", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "variant": "plain", "phone": "hide", "class": "hidden md:flex font-extrabold uppercase tracking-wide", "links": [
+                {"label": "Menu", "to": "menu-public"},
+                {"label": "Order ahead", "to": "order-new", "roles": "CUSTOMER"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "right", "signedOut": "links"},
+                {"el": "mobileNav", "show": "phone", "side": "right"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-4 border-foreground px-4 sm:px-6 py-8 mt-8", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto grid gap-6 md:grid-cols-[2fr_1fr] items-end", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-lg font-bold", "text": "We fire the grill at eleven and take orders until the last bun is gone. Order ahead, pick your time, and we'll have it hot at the window."},
+                {"el": "p", "class": "@ticketKicker mt-2", "text": "Rosa, Dan and the Truck Rush crew"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2 md:items-end", "children": [
+                {"el": "footerLinks", "variant": "inline", "columns": [
+                  {"title": "Truck", "lines": [
+                    {"label": "Menu", "to": "menu-public"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                    {"label": "Order ahead", "to": "sign-up", "when": "signedOut"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline"}
+              ]}
+            ]}
+          ]}
+        ],
+        "main": ""
+      }},
+      "order": {"layout": "account", "access": "CUSTOMER", "basePath": "/order", "home": "order-new", "menu": "order", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b-4 border-foreground px-4 py-2", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "order", "max": 5, "label": "Order sections"}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-4 pb-28 pt-4 text-xs font-bold uppercase tracking-widest text-muted-foreground", "children": [{"el": "smallPrint", "variant": "inline", "note": "Order ahead. Collect hot."}]}
+        ]
+      }},
+      "kitchen": {"layout": "console", "access": "KITCHEN|OWNER", "basePath": "/kitchen", "home": "order-board", "menu": "kitchen", "chrome": {
+        "frame": "dock",
+        "class": "bg-background text-foreground",
+        "main": "pb-28",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b-4 border-foreground bg-background", "children": [
+            {"el": "div", "class": "flex items-center gap-4 px-4 py-2 max-w-6xl mx-auto", "children": [
+              {"el": "brand", "variant": "name", "label": "Kitchen"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "flex-1 min-w-0 text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "kitchen", "label": "Kitchen sections", "account": true, "max": 4}
+        ],
+        "footer": []
+      }},
+      "owner": {"layout": "console", "access": "OWNER", "basePath": "/owner", "home": "sales-dashboard", "menu": "owner", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b-4 border-foreground bg-background", "children": [
+            {"el": "div", "class": "flex items-center gap-4 px-4 py-2", "children": [
+              {"el": "brand", "variant": "name", "label": "Owner"},
+              {"el": "breadcrumbs", "variant": "slash", "class": "flex-1 text-xs font-bold uppercase tracking-widest text-muted-foreground"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "owner", "max": 5, "label": "Owner sections", "account": true}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Order ahead", "page": "sign-up", "icon": "Utensils"}
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "Your details", "page": "customer-profile", "icon": "IdCard"},
+          {"label": "Account settings", "page": "customer-settings", "icon": "Settings"}
+        ],
+        "KITCHEN": [{"label": "Account settings", "page": "kitchen-settings", "icon": "Settings"}],
+        "OWNER": [{"label": "Account settings", "page": "owner-settings", "icon": "Settings"}]
+      }
+    }},
+    "footer": {"note": "© Truck Rush", "about": "Street food, ordered ahead and ready when you are."},
+    "menus": {
+      "order": [
+        {"label": "Order", "items": [
+          {"label": "Order ahead", "page": "order-new", "icon": "ShoppingBag"},
+          {"label": "My orders", "page": "orders-mine", "icon": "Receipt"},
+          {"label": "Menu", "page": "menu-public", "icon": "UtensilsCrossed"},
+          {"label": "Updates", "page": "customer-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "kitchen": [
+        {"label": "Service", "items": [
+          {"label": "Kitchen board", "page": "order-board", "icon": "Flame", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Collection times", "page": "kitchen-slots", "icon": "Clock"},
+          {"label": "Items in orders", "page": "kitchen-lines", "icon": "ListChecks"}
+        ]}
+      ],
+      "owner": [
+        {"label": "Takings", "items": [
+          {"label": "Daily sales", "page": "sales-dashboard", "icon": "TrendingUp"},
+          {"label": "Orders", "page": "owner-orders", "icon": "Receipt", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Order lines", "page": "owner-lines", "icon": "ListChecks"}
+        ]},
+        {"label": "Menu", "items": [
+          {"label": "Menu items", "page": "menu-items", "icon": "Sandwich"},
+          {"label": "Menu sections", "page": "menu-categories", "icon": "LayoutList"},
+          {"label": "Collection times", "page": "owner-slots", "icon": "Clock"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Customers", "page": "owner-customers", "icon": "Users"},
+          {"label": "People", "page": "owner-people", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "User"}, "CollectionSlot": {"name": "Collection time", "plural": "Collection times", "icon": "Clock"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListChecks"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Receipt"}, "MenuCategory": {"name": "Menu section", "plural": "Menu sections", "icon": "LayoutList"}, "MenuItem": {"name": "Menu item", "plural": "Menu items", "icon": "Sandwich"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "New", "tone": "info", "icon": "BellRing"},
+        "PREPARING": {"text": "Cooking", "tone": "warning", "icon": "Flame"},
+        "READY": {"text": "Ready", "tone": "success", "icon": "PackageCheck"},
+        "COLLECTED": {"text": "Collected", "tone": "muted", "icon": "CheckCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}
+      }}
+    },
+    "pages": [
+      {"id": "menu-public", "surface": "entry", "path": "/", "title": "Menu", "layout": "full", "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1.6fr_1fr] items-end pt-16", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@ticketKicker", "text": "Window open · order ahead, collect hot"},
+              {"el": "h1", "class": "@posterHead text-background mt-3 leading-none", "text": "Order ahead from the truck"},
+              {"el": "p", "class": "text-lede mt-4 max-w-xl", "text": "Pick your dishes, pick a collection time, pay online. We cook it so it lands in your hands hot."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "a", "to": "order-new", "class": "@pickupButton text-center", "text": "Order ahead"},
+              {"el": "a", "to": "sign-in", "class": "@griddleButton text-center", "text": "Sign in", "when": "signedOut"},
+              {"el": "a", "to": "sign-up", "class": "@menuLink text-background", "text": "New here? Create an account", "when": "signedOut"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-6xl mx-auto px-4 sm:px-6 py-10", "children": [
+          {"el": "use", "view": "windowRail"},
+          {"el": "h2", "class": "@posterHead mt-6", "text": "Today's menu"},
+          {"el": "p", "class": "@specialsNote mb-6", "text": "Crossed-out dishes are sold out today."},
+          {"el": "gallery", "variant": "single", "cover": "unsplash:1568901346375-23c9450c58cd", "alt": "A smash burger fresh off the griddle", "class": "mb-10"},
+          {
+            "el": "each",
+            "as": "c",
+            "source": {"entity": "MenuCategory", "public": true, "sort": "sortOrder:asc", "limit": 30},
+            "empty": [
+              {"el": "emptyState", "icon": "UtensilsCrossed", "title": "The menu is being chalked up", "text": "Check back soon, or sign in to see what is cooking.", "action": {"label": "Sign in", "to": "sign-in"}}
+            ],
+            "children": [
+              {"el": "div", "class": "mb-10", "children": [
+                {"el": "h3", "class": "@railBand", "text": "{$c.name}"},
+                {
+                  "el": "each",
+                  "as": "m",
+                  "tag": "div",
+                  "class": "grid gap-x-8 md:grid-cols-2",
+                  "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"category": "$c.id"}}, "sort": "name:asc", "limit": 50},
+                  "children": [
+                    {"el": "div", "class": "@chitRow flex gap-4 items-start", "children": [
+                      {"el": "img", "src": "{$m.photo.url}", "alt": "{$m.name}", "width": 160, "class": "w-24 h-24 object-cover border-2 border-foreground shrink-0"},
+                      {"el": "div", "class": "flex-1", "children": [
+                        {"el": "p", "class": "font-extrabold uppercase text-lg", "text": "{$m.name}"},
+                        {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$m.description}"},
+                        {"el": "p", "class": "@ticketKicker mt-1", "text": "Sold out today", "when": {"$m.available": false}}
+                      ]},
+                      {"el": "p", "class": "text-2xl font-extrabold tabular-nums", "text": "{money:$m.price}"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]
+          },
+          {"el": "a", "to": "order-new", "class": "@menuLink", "text": "Start an order"}
+        ]},
+        {"el": "ctaBand", "variant": "split", "tone": "accent", "heading": "Ready to order?", "body": "Choose your dishes and a collection time. Full times can't be chosen, so book early.", "cta": {"label": "Order ahead", "to": "order-new"}}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "div", "class": "bg-foreground text-background p-8 md:p-14 flex flex-col justify-between gap-10", "children": [
+            {"el": "a", "to": "menu-public", "class": "@ticketKicker", "text": "← Back to the menu"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@ticketKicker", "text": "Truck Rush"},
+              {"el": "h1", "class": "font-extrabold uppercase leading-none text-display", "text": "Order ahead. Collect hot."}
+            ]},
+            {"el": "p", "class": "text-sm font-semibold", "text": "Customers, kitchen crew and the owner all sign in here."}
+          ]},
+          {"el": "div", "class": "p-8 md:p-14 flex flex-col justify-center gap-8 max-w-md", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@posterHead", "text": "Sign in"},
+              {"el": "p", "class": "text-muted-foreground mt-2", "text": "Enter your email and password to land on your own home."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "div", "class": "@windowRule", "children": [
+              {"el": "p", "class": "@ticketKicker", "text": "New here?"},
+              {"el": "p", "class": "mt-1", "text": "Create a customer account to order ahead and pick a collection time."},
+              {"el": "a", "to": "sign-up", "class": "@menuLink", "text": "Create your account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "section", "class": "bg-foreground text-background p-8 md:p-14 flex flex-col justify-between gap-10", "children": [
+            {"el": "a", "to": "menu-public", "class": "@ticketKicker", "children": ["Truck Rush"]},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "font-extrabold uppercase tracking-tight text-display leading-none", "text": "Order ahead. Collect hot."},
+              {"el": "p", "class": "mt-6 text-lede font-bold max-w-md", "text": "Pick your dishes, grab a collection time, walk up to the window and skip the queue."}
+            ]},
+            {"el": "div", "class": "border-t-4 border-background pt-3 flex flex-wrap gap-x-6 gap-y-1 font-extrabold uppercase tracking-[0.14em] text-xs", "children": [
+              {"el": "span", "text": "Pay online"},
+              {"el": "span", "text": "Choose your time"},
+              {"el": "span", "text": "We text nothing, we just cook"}
+            ]}
+          ]},
+          {"el": "section", "class": "p-8 md:p-14 flex flex-col justify-center", "children": [
+            {"el": "div", "class": "max-w-md w-full", "children": [
+              {"el": "p", "class": "@ticketKicker", "text": "New customer"},
+              {"el": "h2", "class": "@posterHead @windowRule mt-2", "text": "Create your account"},
+              {"el": "p", "class": "mt-3 text-muted-foreground font-semibold", "text": "Your name, email and phone, so we can call your number when the order is ready."},
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "form", "action": {"auth": "register"}, "submit": "Create account", "onDone": {"to": "order-new", "toast": "You're in. Pick your dishes."}}
+              ]},
+              {"el": "p", "class": "mt-6 text-sm font-semibold", "children": [
+                "Already ordering with us? ",
+                {"el": "a", "to": "sign-in", "class": "@menuLink", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "order-new", "surface": "order", "path": "/order/new", "title": "Order ahead", "layout": "wide", "query": {"start": "date"}, "view": [
+        {"el": "pageHeader", "title": "Hungry? Order ahead, collect hot", "lead": "Pick your time, pay, and your chit goes straight onto the kitchen board."},
+        {"el": "launcher", "menu": "order", "variant": "tiles"},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "div", "class": "@railBand", "text": "On the rail"},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY"]}, "sort": "paidAt:desc", "limit": 3},
+            "as": "o",
+            "children": [
+              {"el": "div", "class": "@chitRow flex items-center justify-between gap-4", "children": [
+                {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "flex items-center gap-4", "children": [
+                  {"el": "span", "class": "text-2xl font-extrabold tabular-nums", "text": "{$o.reference}"},
+                  {"el": "span", "class": "text-sm font-semibold", "text": "{datetime:$o.slot.startsAt}"}
+                ]},
+                {"el": "status", "value": "$o.state"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@specialsNote", "text": "Nothing cooking yet. Your first order starts below."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "steps", "variant": "numbered", "items": [{"label": "Dishes"}, {"label": "Collection time"}, {"label": "Payment"}], "current": 2},
+          {"el": "h2", "class": "@posterHead mt-4", "text": "Today's menu"},
+          {
+            "el": "each",
+            "source": {"entity": "MenuItem", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 60},
+            "as": "m",
+            "class": "grid gap-4 sm:grid-cols-2 mt-3",
+            "children": [
+              {"el": "div", "class": "@menuTile", "children": [
+                {"el": "strong", "text": "{$m.name}"},
+                {"el": "p", "class": "@specialsNote", "text": "{$m.category} · {money:$m.price}"},
+                {"el": "p", "class": "text-sm", "text": "{$m.description}"}
+              ]}
+            ],
+            "empty": [{"el": "p", "text": "The menu is being chalked up. Check back soon."}]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "@windowRule"},
+          {"el": "h2", "class": "@posterHead", "text": "Choose a collection time"},
+          {"el": "slotPicker", "variant": "grid", "bookings": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY"]}}, "start": "paidAt", "hours": ["11:30", "20:00"], "length": 15, "step": 15, "days": 3, "to": "order-new", "param": "start", "title": "Free times at the window"}
+        ]},
+        {"el": "section", "class": "mt-10 max-w-xl", "children": [
+          {"el": "div", "class": "@windowRule"},
+          {"el": "h2", "class": "@posterHead", "text": "Note and payment"},
+          {"el": "form", "create": "Order", "fields": ["slot", "note"], "submit": "Pay and place order", "onDone": {"to": "orders-mine", "toast": "Order placed. It is on the kitchen board."}},
+          {"el": "p", "class": "@specialsNote", "text": "Once paid, your order joins the kitchen board and we message you when it is ready."}
+        ]}
+      ]},
+      {"id": "orders-mine", "surface": "order", "path": "/order/orders", "title": "My orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My orders", "lead": "Newest first. Cancel one while it is still new.", "actions": [{"label": "Order ahead", "to": "order-new", "icon": "ShoppingBag"}]},
+        {"el": "tabs", "variant": "segmented", "param": "show", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "sort": "paidAt:desc", "limit": 50},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.reference}"},
+                {"label": "Collect", "value": "{datetime:$o.slot.startsAt}", "hide": "sm"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "State", "status": "$o.state"}
+              ],
+              "to": {"page": "my-order", "params": {"id": "$o.id"}},
+              "rowActions": ["moves"],
+              "empty": "No orders yet. Order ahead from the menu."
+            }
+          ]},
+          {"id": "active", "label": "In progress", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY"]}, "sort": "paidAt:desc", "limit": 50},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.reference}"},
+                {"label": "Collect", "value": "{datetime:$o.slot.startsAt}", "hide": "sm"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "State", "status": "$o.state"}
+              ],
+              "to": {"page": "my-order", "params": {"id": "$o.id"}},
+              "rowActions": ["moves"],
+              "empty": "Nothing in progress right now."
+            }
+          ]},
+          {"id": "done", "label": "Finished", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"state": ["COLLECTED", "CANCELLED"]}, "sort": "paidAt:desc", "limit": 50},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.reference}"},
+                {"label": "Collect", "value": "{datetime:$o.slot.startsAt}", "hide": "sm"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "State", "status": "$o.state"}
+              ],
+              "to": {"page": "my-order", "params": {"id": "$o.id"}},
+              "empty": "No finished orders yet."
+            }
+          ]}
+        ]},
+        {"el": "emptyState", "variant": "dashed", "icon": "Utensils", "title": "No orders yet", "text": "Pick your dishes and a collection time, and we will have it hot.", "action": {"label": "Order ahead", "to": "order-new"}, "class": "mt-6"}
+      ]},
+      {"id": "my-order", "surface": "order", "path": "/order/orders/[id]", "title": "Order {$page.o.reference}", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "label": "Your order", "children": [
+          {"el": "a", "to": "orders-mine", "class": "@menuLink text-sm", "children": ["All my orders"]},
+          {"el": "p", "class": "@ticketKicker mt-4", "text": "Your order"},
+          {"el": "h1", "class": "text-display font-extrabold uppercase tracking-tight tabular-nums", "text": "{$page.o.reference}"},
+          {"el": "div", "class": "mt-4 flex flex-wrap items-end gap-x-10 gap-y-3", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@ticketKicker", "text": "Collect at"},
+              {"el": "p", "class": "text-title font-extrabold tabular-nums", "text": "{time:$page.o.slot.startsAt}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@ticketKicker", "text": "Total"},
+              {"el": "p", "class": "text-title font-extrabold tabular-nums", "text": "{money:$page.o.total}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@ticketKicker", "text": "Status"},
+              {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]},
+          {"el": "p", "class": "mt-4 text-sm font-semibold", "when": {"$page.o.note": {"isNull": false}}, "text": "Note for the kitchen: {$page.o.note}"},
+          {"el": "p", "class": "@specialsNote", "text": "Paid {datetime:$page.o.paidAt}"}
+        ]},
+        {
+          "el": "section",
+          "class": "@windowRule mt-8",
+          "let": {"cur": {
+            "if": {"$page.o.state": "PLACED"},
+            "then": 1,
+            "else": {"if": {"$page.o.state": "PREPARING"}, "then": 2, "else": {"if": {"$page.o.state": "READY"}, "then": 3, "else": 4}}
+          }},
+          "children": [
+            {"el": "h2", "class": "@posterHead text-title", "text": "Where your order is"},
+            {"el": "div", "class": "mt-4", "when": {"$page.o.state": ["PLACED", "PREPARING", "READY", "COLLECTED"]}, "children": [
+              {"el": "steps", "variant": "bar", "current": "$cur", "items": [
+                {"label": "New"},
+                {"label": "Cooking"},
+                {"label": "Ready"},
+                {"label": "Collected"}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-4 font-bold uppercase text-sm text-destructive", "when": {"$page.o.state": "CANCELLED"}, "text": "Cancelled {datetime:$page.o.cancelledAt}. {$page.o.stateNote}"}
+          ]
+        },
+        {"el": "section", "class": "@windowRule mt-8", "children": [
+          {"el": "h2", "class": "@posterHead text-title", "text": "What you ordered"},
+          {"el": "div", "class": "mt-4 grid gap-8 md:grid-cols-3", "children": [
+            {"el": "each", "class": "md:col-span-2", "source": "$page.o.lines", "as": "l", "empty": [{"el": "p", "class": "@specialsNote", "text": "No dishes on this order."}], "children": [
+              {"el": "div", "class": "@chitRow flex items-baseline justify-between gap-3", "let": {"lineTotal": {"mul": ["$l.quantity", "$l.unitPrice"]}}, "children": [
+                {"el": "span", "class": "font-extrabold tabular-nums", "text": "{$l.quantity}×"},
+                {"el": "span", "class": "flex-1 font-bold uppercase", "text": "{$l.item}"},
+                {"el": "span", "class": "text-sm tabular-nums", "text": "{money:$l.unitPrice} each"},
+                {"el": "span", "class": "font-extrabold tabular-nums", "text": "{money:$lineTotal}"}
+              ]}
+            ]},
+            {"el": "priceSummary", "record": "$page.o", "variant": "receipt"}
+          ]}
+        ]},
+        {"el": "section", "class": "@windowRule mt-8 max-w-xl", "when": {"$page.o.state": "PLACED"}, "roles": "CUSTOMER", "children": [
+          {"el": "h2", "class": "@posterHead text-title", "text": "Cancel this order"},
+          {"el": "p", "class": "@specialsNote mb-3", "text": "You can cancel only while the kitchen hasn't started. Tell us why and we'll let you know once it's done."},
+          {"el": "form", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "submit": "Cancel order", "onDone": {"to": "orders-mine", "toast": "Order cancelled"}}
+        ]}
+      ]},
+      {"id": "customer-notifications", "surface": "order", "path": "/order/notifications", "title": "Updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "customer-profile", "surface": "order", "path": "/order/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "div", "class": "@windowRule mb-6", "children": [
+          {"el": "h1", "class": "@posterHead", "text": "Your details"},
+          {"el": "p", "class": "@specialsNote text-base", "text": "The name on your chit and where we reach you when an order is ready."}
+        ]},
+        {"el": "form", "edit": "$page.me", "fields": ["displayName", "email", "phone"], "submit": "Save my details", "onDone": {"to": "orders-mine", "toast": "Details saved"}},
+        {"el": "p", "class": "@specialsNote mt-4", "text": "Saving updates the details on your next orders. Your password and sign-in options live in account settings."},
+        {"el": "div", "class": "@chitRow mt-6 flex flex-wrap gap-4", "children": [
+          {"el": "a", "class": "@menuLink", "to": "customer-settings", "text": "Account settings"},
+          {"el": "a", "class": "@menuLink", "to": "orders-mine", "text": "My orders"}
+        ]}
+      ]},
+      {"id": "customer-settings", "surface": "order", "path": "/order/settings", "title": "Account settings", "layout": "narrow", "view": [
+        {"el": "div", "class": "@windowRule mb-6", "children": [
+          {"el": "h1", "class": "@posterHead", "text": "Account settings"},
+          {"el": "p", "class": "@specialsNote text-base", "text": "Change your password and email, turn on two-step sign-in, or close your account."}
+        ]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "@railBand mb-4", "text": "Your account"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+          {"el": "p", "class": "@specialsNote mt-3", "children": [
+            "Just your name or phone? ",
+            {"el": "a", "class": "@menuLink", "to": "customer-profile", "text": "Edit your details"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@railBand mb-4", "text": "Where you're signed in"},
+          {"el": "p", "class": "@specialsNote mb-3", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "order-board", "surface": "kitchen", "path": "/kitchen", "title": "Kitchen board", "roles": "KITCHEN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Service", "title": "Fire the next chit", "lead": "New orders land here the moment they are paid. Work them left to right by collection time."},
+        {"el": "launcher", "variant": "tiles", "menu": "kitchen"},
+        {"el": "div", "class": "@windowRule mt-8", "children": [
+          {"el": "h2", "class": "@posterHead text-title mb-3", "text": "Orders on the rail"},
+          {
+            "el": "board",
+            "variant": "lanes",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY"]}, "sort": "paidAt:asc", "limit": 40},
+            "as": "o",
+            "columns": ["PLACED", "PREPARING", "READY"],
+            "title": "{$o.reference}",
+            "subtitle": "{time:$o.slot.startsAt} · {$o.customer.displayName}",
+            "meta": "{$o.note}",
+            "to": {"page": "kitchen-order", "params": {"id": "$o.id"}},
+            "live": 15
+          }
+        ]},
+        {"el": "div", "class": "@windowRule mt-10", "children": [
+          {"el": "h2", "class": "@posterHead text-title mb-3", "text": "What to cook"},
+          {
+            "el": "each",
+            "source": {"entity": "OrderLine", "limit": 30},
+            "as": "l",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@specialsNote", "text": "No items on the rail yet. Paid orders show their dishes here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@chitRow flex items-center gap-4", "children": [
+                {"el": "span", "class": "font-extrabold tabular-nums text-title", "text": "{$l.quantity}×"},
+                {"el": "span", "class": "font-bold uppercase flex-1", "text": "{$l.item.name}"},
+                {"el": "span", "class": "@ticketKicker", "text": "{$l.order}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "@windowRule mt-10 mb-6", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between mb-3", "children": [
+            {"el": "h2", "class": "@posterHead text-title", "text": "Collection times coming up"},
+            {"el": "a", "class": "@menuLink", "to": "kitchen-slots", "text": "All times"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "CollectionSlot", "sort": "startsAt:asc", "limit": 6},
+            "as": "s",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@specialsNote", "text": "No collection times set. The owner adds them under Collection times."}
+            ],
+            "children": [
+              {"el": "div", "class": "@chitRow grid grid-cols-[6rem_1fr] items-center gap-4", "children": [
+                {"el": "span", "class": "font-extrabold tabular-nums text-xl", "text": "{time:$s.startsAt}"},
+                {"el": "meter", "value": "$s.booked", "max": "$s.capacity", "format": "number", "label": "Orders booked", "tone": "auto"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "kitchen-order", "surface": "kitchen", "path": "/kitchen/orders/[id]", "title": "Order", "roles": "KITCHEN|OWNER", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "title": "{$page.r.reference}", "lead": "What to cook and when it goes out", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["item", "quantity", "unitPrice"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "kitchen-slots", "surface": "kitchen", "path": "/kitchen/times", "title": "Collection times", "roles": "KITCHEN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "How full each collection time is"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CollectionSlot",
+          "search": false,
+          "empty": "No collection times set yet; the owner adds them."
+        }}
+      ]},
+      {"id": "kitchen-lines", "surface": "kitchen", "path": "/kitchen/items-to-cook", "title": "Items in orders", "roles": "KITCHEN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The dishes inside each order"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": false,
+          "empty": "No order lines yet."
+        }}
+      ]},
+      {"id": "kitchen-settings", "surface": "kitchen", "path": "/kitchen/settings", "title": "Account settings", "roles": "KITCHEN|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Crew", "title": "Account settings", "lead": "Your name, your password and the devices you use on the truck."},
+        {"el": "section", "class": "@windowRule mt-6", "children": [
+          {"el": "h2", "class": "@ticketKicker mb-3", "text": "Your account"},
+          {"el": "p", "class": "@specialsNote mb-4", "text": "Change your name and password."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "use", "view": "windowRail"},
+        {"el": "section", "class": "@windowRule mt-6", "children": [
+          {"el": "h2", "class": "@ticketKicker mb-3", "text": "Where you're signed in"},
+          {"el": "p", "class": "@specialsNote mb-4", "text": "Sign out any device you don't recognise, such as a shared tablet in the truck."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "sales-dashboard", "surface": "owner", "path": "/owner", "title": "Daily sales", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Rosa's window, end of service", "title": "Chalk up the day", "lead": "What the till has taken, what is cooking, and what to open next."},
+        {"el": "launcher", "menu": "owner", "variant": "tiles"},
+        {"el": "use", "view": "windowRail"},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Takings today", "entity": "Order", "metric": "sum.total", "period": "today", "format": "money", "compare": true, "state": ["PLACED", "PREPARING", "READY", "COLLECTED"], "to": {"page": "owner-orders"}},
+          {"label": "Orders today", "entity": "Order", "period": "today", "compare": true, "state": ["PLACED", "PREPARING", "READY", "COLLECTED"]},
+          {"label": "Waiting to start", "entity": "Order", "state": ["PLACED"], "to": {"page": "owner-orders"}}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-2 mt-10", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@ticketKicker", "text": "Daily sales, last 30 days"},
+            {
+              "el": "chart",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "PREPARING", "READY", "COLLECTED"]}, "limit": 100},
+              "field": "total",
+              "date": "paidAt",
+              "by": "day",
+              "periods": 30,
+              "mark": "line",
+              "format": "money",
+              "title": "Takings per day",
+              "compare": true
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@ticketKicker", "text": "Best sellers"},
+            {"el": "chart", "type": "bars", "source": {"entity": "OrderLine", "limit": 100}, "group": "item", "field": "quantity", "title": "Portions sold by dish"},
+            {"el": "a", "class": "@menuLink", "to": "menu-items", "text": "Open the menu items"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "@railBand", "text": "Latest orders"},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "sort": "paidAt:desc", "limit": 5},
+            "as": "o",
+            "empty": [
+              {"el": "emptyState", "icon": "Receipt", "title": "No orders on the rail yet", "text": "New orders appear here the moment someone pays.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@chitRow flex items-center gap-4", "children": [
+                {"el": "a", "class": "flex flex-1 items-center gap-4", "to": {"page": "owner-order", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "span", "class": "text-2xl font-extrabold tabular-nums w-28", "text": "{$o.reference}"},
+                  {"el": "span", "class": "flex-1 text-sm font-semibold", "text": "{$o.customer.displayName} · collects {time:$o.slot.startsAt}"},
+                  {"el": "span", "class": "font-extrabold tabular-nums", "text": "{money:$o.total}"}
+                ]},
+                {"el": "status", "value": "$o.state"}
+              ]}
+            ]
+          },
+          {"el": "a", "class": "@menuLink inline-block mt-4", "to": "owner-orders", "text": "All orders"}
+        ]}
+      ]},
+      {"id": "owner-orders", "surface": "owner", "path": "/owner/orders", "title": "Orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All orders, newest first"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "New"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Order", "limit": 20, "filter": {"state": ["PLACED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Customer", "value": "{$r.customer}"},
+                {"label": "Slot", "value": "{$r.slot}", "hide": "sm"},
+                {"label": "Paid at", "value": "{date:$r.paidAt}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "owner-order", "params": {"id": "$r.id"}},
+              "caption": "New",
+              "empty": "No orders yet. They appear when customers order ahead."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Cooking"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Order", "limit": 20, "filter": {"state": ["PREPARING"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Customer", "value": "{$r.customer}"},
+                {"label": "Slot", "value": "{$r.slot}", "hide": "sm"},
+                {"label": "Paid at", "value": "{date:$r.paidAt}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "owner-order", "params": {"id": "$r.id"}},
+              "caption": "Cooking",
+              "empty": "No orders yet. They appear when customers order ahead."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Ready"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Order", "limit": 20, "filter": {"state": ["READY"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Customer", "value": "{$r.customer}"},
+                {"label": "Slot", "value": "{$r.slot}", "hide": "sm"},
+                {"label": "Paid at", "value": "{date:$r.paidAt}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "owner-order", "params": {"id": "$r.id"}},
+              "caption": "Ready",
+              "empty": "No orders yet. They appear when customers order ahead."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "owner-order", "surface": "owner", "path": "/owner/orders/[id]", "title": "Order", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "owner-orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "The full order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["item", "quantity", "unitPrice"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "menu-items", "surface": "owner", "path": "/owner/menu", "title": "Menu items", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What you sell and for how much", "actions": [{"label": "New menu item", "to": "menu-item-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MenuItem",
+          "search": true,
+          "rowLink": {"page": "menu-item"},
+          "empty": "No dishes yet. Add your first one."
+        }}
+      ]},
+      {"id": "menu-item-new", "surface": "owner", "path": "/owner/menu/new", "title": "New dish", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "menu-items", "label": "Menu items"}, "lead": "Add a dish to the menu"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MenuItem",
+          "mode": "create",
+          "fields": ["name", "category", "description", "price", "photo", "available"],
+          "onSuccess": {"page": "menu-items"}
+        }}
+      ]},
+      {"id": "menu-item", "surface": "owner", "path": "/owner/menu/[id]", "title": "Dish", "layout": "wide", "load": {"r": {"entity": "MenuItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "menu-items", "label": "Menu items"}, "title": "{$page.r.name}", "lead": "Details of this dish"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "menu-categories", "surface": "owner", "path": "/owner/sections", "title": "Menu sections", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Group and order the menu", "actions": [{"label": "New menu category", "to": "menu-category-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MenuCategory",
+          "search": false,
+          "empty": "No sections yet. Add Burgers, Sides, Drinks."
+        }}
+      ]},
+      {"id": "menu-category-new", "surface": "owner", "path": "/owner/sections/new", "title": "New section", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "menu-categories", "label": "Menu sections"}, "lead": "A heading on your menu"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MenuCategory",
+          "mode": "create",
+          "fields": ["name", "sortOrder", "active"],
+          "onSuccess": {"page": "menu-categories"}
+        }}
+      ]},
+      {"id": "owner-slots", "surface": "owner", "path": "/owner/times", "title": "Collection times", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "When customers can collect", "actions": [{"label": "New collection slot", "to": "owner-slot-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CollectionSlot",
+          "search": false,
+          "empty": "No collection times yet. Add the windows you will serve."
+        }}
+      ]},
+      {"id": "owner-slot-new", "surface": "owner", "path": "/owner/times/new", "title": "New collection time", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "owner-slots", "label": "Collection times"}, "lead": "Open a window for collections"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CollectionSlot",
+          "mode": "create",
+          "fields": ["startsAt", "capacity"],
+          "onSuccess": {"page": "owner-slots"}
+        }}
+      ]},
+      {"id": "owner-lines", "surface": "owner", "path": "/owner/order-lines", "title": "Order lines", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every item sold"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": false,
+          "empty": "No order lines yet."
+        }}
+      ]},
+      {"id": "owner-customers", "surface": "owner", "path": "/owner/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People who order ahead"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "owner-customer"},
+          "empty": "No customers yet."
+        }}
+      ]},
+      {"id": "owner-customer", "surface": "owner", "path": "/owner/customers/[id]", "title": "Customer", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "owner-customers", "label": "Customers"}, "title": "{$page.r.displayName}", "lead": "Their details and orders"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "slot", "paidAt"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "owner-people", "surface": "owner", "path": "/owner/people", "title": "People", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Everyone with an account: kitchen crew and customers. Invite a new crew member by email so they can sign in to the kitchen board."},
+        {"el": "div", "class": "@windowRule mt-4 mb-2", "children": [{"el": "p", "class": "@ticketKicker", "text": "Accounts"}]},
+        {"el": "userAdmin", "variant": "table"},
+        {"el": "div", "class": "@windowRule mt-10 mb-2", "children": [
+          {"el": "p", "class": "@ticketKicker", "text": "Invite kitchen crew"},
+          {"el": "p", "class": "@specialsNote", "text": "Use Invite in the accounts list above and pick the Kitchen crew role. They get an emailed link to choose a password."}
+        ]},
+        {"el": "dialog", "title": "How inviting works", "description": "New crew land on the kitchen board after they sign in.", "trigger": [{"el": "span", "class": "@menuLink", "text": "How does inviting work?"}], "children": [
+          {"el": "p", "text": "Choose Invite in the accounts list, enter their email and set the role to Kitchen crew. They receive a link to set a password, then sign in to the kitchen board."}
+        ]}
+      ]},
+      {"id": "owner-settings", "surface": "owner", "path": "/owner/settings", "title": "Account settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your name, email and password."},
+        {"el": "div", "class": "@windowRule mt-4 mb-3", "children": [{"el": "p", "class": "@ticketKicker", "text": "Your account"}]},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]},
+        {"el": "div", "class": "@windowRule mt-10 mb-3", "children": [{"el": "p", "class": "@ticketKicker", "text": "Where you're signed in"}]},
+        {"el": "sessions", "variant": "list"}
+      ]}
+    ],
+    "views": {
+      "tearOffChit": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 10, "width": 68, "height": 56, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 14, "y": 10, "width": 68, "height": 14, "fill": "primary"},
+          {"kind": "line", "x1": 24, "y1": 40, "x2": 72, "y2": 40, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 14, "y1": 78, "x2": 82, "y2": 78, "stroke": "foreground", "strokeWidth": 2, "strokeDasharray": "4 4"}
+        ]}
+      ],
+      "windowRail": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 4, "y1": 40, "x2": 92, "y2": 40, "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "rect", "x1": 0, "x": 20, "y": 40, "width": 14, "height": 30, "fill": "primary", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 56, "y": 40, "width": 14, "height": 30, "fill": "card", "stroke": "foreground", "strokeWidth": 2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 py-20", "children": [
+        {"el": "p", "class": "@ticketKicker", "text": "Error 404"},
+        {"el": "h1", "class": "@posterHead", "text": "Sold out. Page not found."},
+        {"el": "p", "class": "mt-4 text-lg", "text": "That link isn't on the menu. Head back and pick something hot."},
+        {"el": "a", "to": "menu-public", "class": "@pickupButton inline-block mt-6", "text": "See the menu"}
+      ]}
+    ]
+  }
+}

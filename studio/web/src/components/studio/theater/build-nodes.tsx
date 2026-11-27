@@ -166,7 +166,8 @@ export const DbCardNode = memo(function DbCardNode({ data }: NodeProps<Node<DbDa
 /**
  * A table of the schema: a pane of glass whose hairline strokes on, its title typing in, then its fields rising one after another, their key and link
  * marks popping in after them. A built-in table (sign-in, roles) is the sunken glass, with its lock. A table with demo rows (`data.seed`) is laid out with room
- * under its fields for them: the card is its fields alone until its panel opens, then grows into that room (`SeedRows`); its links keep to its fields.
+ * under its fields for them: the card is its fields alone until its panel opens, then unfolds into that room (`SeedRows`; its height is the room's at once,
+ * uncovered from its fields down: build-view.css); its links keep to its fields.
  */
 export const BuildTableNode = memo(function BuildTableNode({ data, width = 0, height = 0 }: NodeProps<Node<TableData, 'table'>>) {
   const ph = usePhase(data.key);
@@ -196,7 +197,8 @@ export const BuildTableNode = memo(function BuildTableNode({ data, width = 0, he
               data.base && 's-table--base',
               enter && 'world-table-in world-land', ph !== 'enter' && phaseClass(ph, ''),
             )}
-            style={seed ? { height: open ? height : seed.top } : undefined}
+            // (its room opens at once, the card unfolding into it as it is uncovered: build-view.css, never an animated height)
+            style={seed ? ({ height: open ? height : seed.top, '--seed-cut': `${Math.max(0, height - seed.top)}px` } as CSSProperties) : undefined}
           >
             <header className="flex items-center gap-3 border-b border-[color:var(--glass-edge)] px-5" style={{ height: HEAD }}>
               <span className={cn('world-well grid size-10 shrink-0 place-items-center rounded-xl', enter && 'world-pop')} aria-hidden>

@@ -1,0 +1,17 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookSpace",
+    "label": "Book a desk or room",
+    "roles": "MEMBER",
+    "input": {"space": {"type": "ref", "entity": "Space", "required": true, "label": "Desk or room"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "hours": {"type": "int", "required": true, "min": 1, "max": 12, "label": "Hours"}},
+    "steps": [
+      {"find": "Space", "id": "$input.space", "as": "s"},
+      {
+        "create": "Booking",
+        "data": {"space": "$s.id", "member": "$actor.memberProfile.id", "startsAt": "$input.startsAt", "hourlyRate": "$s.hourlyRate", "durationHours": "$input.hours"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

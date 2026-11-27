@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { CHROME_BLOCKS, presetLayout } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
-import { HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, degreesOutside, hexLab, lchOf, optionOf, seedIdsOf, type Lab, type SeedIds } from './design-seed.ts';
+import { CANVAS_HABIT, CANVAS_WINDOW, COLOUR_CANVAS, HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, canvasTemperature, degreesOutside, hexLab, lchOf, optionOf, seedIdsOf, type Canvas, type Lab, type SeedIds } from './design-seed.ts';
 import { usableElements } from './pack.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
@@ -28,24 +28,28 @@ const KIT = WIDGETS as unknown as Record<string, WidgetSpec | undefined>;
 
 export type Issue = { rule: string; text: string };
 
-/** The complex elements whose layout the draw decides (an option's `needs` naming one of these with a variant is pinned). */
-const PINNED_ELEMENTS = new Set(['chat', 'board', 'gantt', 'notificationCenter', 'attachments', 'calendar', 'map', 'schedule', 'dataTable', 'filters', 'chart', 'thread', 'tabs', 'card', 'gallery']);
+/**
+ * The elements whose layout the draw decides (an option's `needs` naming one of these with a variant is pinned): the complex
+ * elements, and the page heading every page opens with.
+ */
+const PINNED_ELEMENTS = new Set(['chat', 'board', 'gantt', 'notificationCenter', 'attachments', 'calendar', 'map', 'schedule', 'dataTable', 'filters', 'chart', 'thread', 'tabs', 'card', 'gallery', 'pageHeader']);
 
 /**
  * The layouts drawn for this app's complex elements, for the ones the app can use (its backend has what they need).
  * `stateful`: the app has workflows (records moving through states, so a board fits) — a manifest says so only once
  * the build has added the states' labels. Any drawn option may name them (the Lists option names the table and the filters).
+ * `props`: the literal settings the option names with its variant (the page heading's size).
  */
-export function drawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean } = {}): { el: string; variant: string; label: string }[] {
+export function drawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean } = {}): { el: string; variant: string; label: string; props?: Record<string, string> }[] {
   if (!PARTS || !manifest) return [];
   const fits = usableElements(manifest);
   const usable = (el: string) => fits(el) || (el === 'board' && !!opts.stateful);
-  const out: { el: string; variant: string; label: string }[] = [];
+  const out: { el: string; variant: string; label: string; props?: Record<string, string> }[] = [];
   for (const [axis, drawnId] of Object.entries(ids as Record<string, string | undefined>)) {
     const option = drawnId ? optionOf(axis as never, drawnId) : undefined;
     for (const n of option?.needs ?? []) {
       if (!n.variant || !PINNED_ELEMENTS.has(n.el) || !usable(n.el) || out.some((x) => x.el === n.el)) continue;
-      out.push({ el: n.el, variant: n.variant, label: option?.label ?? drawnId! });
+      out.push({ el: n.el, variant: n.variant, label: option?.label ?? drawnId!, ...(n.props && Object.keys(n.props).length ? { props: { ...n.props } } : {}) });
     }
   }
   return out;
@@ -69,9 +73,10 @@ export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?
   }
   for (const d of drawnVariants(ids, manifest, opts)) {
     const preset = (design.elements ??= {})[d.el] ?? {};
-    if (preset.variant === d.variant) continue;
-    design.elements[d.el] = { ...preset, variant: d.variant };
-    pinned.push(`${d.el}: ${d.variant}`);
+    const want: Record<string, string> = { variant: d.variant, ...(d.props ?? {}) };
+    if (Object.entries(want).every(([k, v]) => preset[k] === v)) continue;
+    design.elements[d.el] = { ...preset, ...want };
+    pinned.push(`${d.el}: ${Object.values(want).join(' ')}`);
   }
   // the family elements this app shows (a seat plan, a player, a signature pad): one of their layouts, drawn from the
   // app's own name, so two apps asking for the same thing get different layouts; a look's preset that chose one stays
@@ -206,6 +211,21 @@ export function recentHueBands(root: string, slug: string, n = 6): string[] {
   return [...new Set(studioApps(root, slug).filter((a) => a.palette.signal).slice(0, n).map((a) => a.palette.signal!.band).filter((b) => b !== 'neutral'))];
 }
 
+/** The canvas a look shows first: its dark palette's background when the theme opens dark, else the light one's. */
+export function canvasOf(fe: Json): { hex: string; canvas: Canvas | '' } {
+  const c = fe?.design?.colors ?? {};
+  const hex = String((fe?.theme?.mode === 'dark' && c.dark?.background) || c.background || '');
+  return { hex, canvas: canvasTemperature(hex) };
+}
+
+/** The canvases of the newest `n` Studio apps, newest first (for drawSeed's `taken.canvases`). */
+export function recentCanvases(root: string, slug: string, n = CANVAS_WINDOW): string[] {
+  return studioApps(root, slug).slice(0, n).map((a) => canvasOf(a.manifest?.frontend).canvas).filter(Boolean);
+}
+
+/** The person said what the page's ground is (a colour, or words like "cream", "dark", "white"): the canvas is theirs. */
+export const CANVAS_WORDS = /\b(?:cream|creamy|ivory|paper|parchment|beige|sand|stone|off[- ]?white|white|black|dark|night|navy|charcoal|grey|gray|slate|pastels?|tint(?:ed)?|colou?rs?|palette)\b/i;
+
 /* ---------- the look: L1–L8 ---------- */
 
 /** Style names every template reaches for: an app names its styles in its own business's words. */
@@ -277,7 +297,7 @@ export function contrastProblems(colors: Json, named: readonly string[] = []): I
  * other app and its values so the next try can move away. `ids`: the seed it was drawn with. `person`: what the
  * person chose themselves (their colours, their fonts, their account control) is not judged.
  */
-export function lookIssues(root: string, slug: string, look: Json, opts: { ids?: SeedIds; person?: { colours: boolean; fonts: boolean; account?: boolean } } = {}): Issue[] {
+export function lookIssues(root: string, slug: string, look: Json, opts: { ids?: SeedIds; person?: { colours: boolean; fonts: boolean; account?: boolean; canvas?: boolean } } = {}): Issue[] {
   const own = appLook(slug, look ?? {}, Date.now(), true, opts.ids ?? {}, null);
   const ids = opts.ids ?? {};
   const person = opts.person ?? { colours: false, fonts: false };
@@ -319,7 +339,23 @@ export function lookIssues(root: string, slug: string, look: Json, opts: { ids?:
     for (const o of studio.slice(0, 2)) if (o.preset === own.preset) out.push({ rule: 'L6', text: `${o.slug}, one of the last 2 apps, uses the same theme preset "${own.preset}": choose another preset` });
   }
   const generic = own.styles.filter((s) => GENERIC.has(s));
-  if (generic.length >= 4) out.push({ rule: 'L7', text: `design.styles uses ${generic.length} generic names (${generic.join(', ')}): name the styles in this business's own words (e.g. @ticketStub, @menuBoard), at most 3 generic ones` });
+  if (generic.length >= 4) out.push({ rule: 'L7', text: `design.styles uses ${generic.length} generic names (${generic.join(', ')}): name the styles in this business's own words (its things, its paperwork, its places), at most 3 generic ones` });
+  // L12: the canvas is not the one the newest apps keep repeating (cream after cream), unless the drawn colour strategy makes it or
+  // the person said what the ground is
+  if (!person.colours && !person.canvas) {
+    const { hex, canvas } = canvasOf(look);
+    const asked: string[] = [...(COLOUR_CANVAS[ids.colour ?? ''] ?? []), ...(ids.character === 'dark-tech' ? ['dark'] : [])];
+    const same = studio.slice(0, CANVAS_WINDOW).filter((a) => canvasOf(a.manifest?.frontend).canvas === canvas);
+    if (canvas && !asked.includes(canvas) && same.length >= CANVAS_HABIT) {
+      const strategy = optionOf('colour', ids.colour);
+      out.push({ rule: 'L12', text: `design.colors${look?.theme?.mode === 'dark' ? '.dark' : ''}.background ${hex} makes a ${canvas} canvas, like ${same.map((a) => `${a.slug} (${canvasOf(a.manifest?.frontend).hex})`).join(' and ')} among the ${CANVAS_WINDOW} newest apps: ${asked.length && strategy ? `the drawn colour strategy (${strategy.text}) makes a ${asked.join(', ')} canvas — use one of those` : 'give this app a canvas of another temperature (white, cool, a pale tint of its own hue, a mid-tone or dark)'}, with the dark set to match` });
+    }
+  }
+  // L13: style names the newest apps already share (a house set every look inherits): this app names its own
+  const used = new Map<string, number>();
+  for (const a of studio.slice(0, 12)) for (const s of new Set(a.styles)) used.set(s, (used.get(s) ?? 0) + 1);
+  const shared = own.styles.filter((s) => (used.get(s) ?? 0) >= 3 && !GENERIC.has(s));
+  if (shared.length >= 2) out.push({ rule: 'L13', text: `design.styles: ${shared.slice(0, 6).map((s) => `@${s}`).join(', ')}${shared.length > 6 ? ' …' : ''} are names three or more of the 12 newest Studio apps already use: name these styles from this business's own world (\`renames\` in adjust_look keeps every "@name" use in step)` });
 
   const drawn = PARTS && !person.account && ids.account ? accountProps(ids.account) : undefined;
   if (drawn) {
@@ -630,7 +666,22 @@ export function cliches(pageView: unknown, views?: Views): string[] {
 
 /* ---------- structure of an app ---------- */
 
-export type Structure = { surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null; dashboard: string[]; frames?: Record<string, string> };
+/**
+ * The heading a page opens with: its first `pageHeader`'s title (the page's own title when it gives none) or its first `h1`'s words,
+ * else the page's title. Templates (`{$user.firstName}`) are kept as written.
+ */
+export function headingOf(page: Json, views?: Views): string {
+  const title = typeof page?.title === 'string' ? page.title : '';
+  const first = flatten(nodesOf(page?.view), views).find((n) => n.el === 'pageHeader' || n.el === 'h1');
+  const words = !first ? title : first.el === 'pageHeader' ? (typeof first.title === 'string' ? first.title : title) : ownText(first, views);
+  return words.replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+export type Structure = {
+  surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null; dashboard: string[]; frames?: Record<string, string>;
+  /** the headings of the pages the staff roles land on (one per page, in the order of the sign-in landings) */
+  headings?: string[];
+};
 
 /**
  * The frame a signed-in area's chrome is drawn in (`chrome.frame`); for an app made before frames, the one its blocks
@@ -674,6 +725,9 @@ export function structureOf(manifest: Json): Structure | null {
   // each kind of signed-in area's frame (the first of its kind)
   const frames: Record<string, string> = {};
   for (const [, a] of surfaces) if (a?.access !== 'public' && a?.chrome && (a.layout === 'console' || a.layout === 'account') && !frames[a.layout]) frames[a.layout] = frameSig(a.chrome);
+  // what the staff homes are headed (where "Today's …" became every app's opening line)
+  const homes = [...new Set(Object.values((fe.auth?.landing ?? {}) as Record<string, string>))].map((id) => pages.find((p) => p?.id === id)).filter((p) => p && consoles.has(p.surface));
+  const headings = [...new Set((homes.length ? homes : staffHome ? [staffHome] : []).map((p) => headingOf(p, views)).filter(Boolean))];
   return {
     surface: name,
     header: header.length ? chromeSig(header, els, views) || 'markup' : kit,
@@ -683,6 +737,7 @@ export function structureOf(manifest: Json): Structure | null {
     homePage: page?.id ?? null,
     dashboard: staffHome?.view ? homeTokens(staffHome.view, views) : [],
     frames,
+    headings,
   };
 }
 
@@ -737,10 +792,11 @@ export function takenLooks(root: string, slug: string): string[] {
     const p = a.palette;
     const l = labelsOf(a.ids);
     const drawn = [l.header && `header ${l.header}`, l.account && `account ${l.account}`, l.footer && `footer ${l.footer}`, l.home && `home ${l.home}`].filter(Boolean);
+    const ground = canvasOf(a.manifest?.frontend);
     return [
       `${a.slug}: fonts ${a.fonts || '?'}`,
       `signal ${signalText(p)}`,
-      `${p.canvas} canvas`,
+      ground.canvas ? `${ground.canvas} canvas ${ground.hex}` : `${p.canvas} canvas`,
       `${a.corners || '?'} corners`,
       `preset ${a.preset || '—'}`,
       ...(p.mono ? ['near-grey primary'] : []),

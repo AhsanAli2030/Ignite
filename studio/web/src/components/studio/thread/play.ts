@@ -31,8 +31,9 @@ import { bisqueStyle } from './play-bisque';
 import { juggleStyle } from './play-juggle';
 import type { MakeStyle, PlayCtx, Pt } from './play-style';
 import { MANNER } from './sparks';
+import { reducedMotion } from '@/lib/reduced-motion';
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 const mid = (el: Element): Pt => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 
 /**

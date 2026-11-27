@@ -3,12 +3,13 @@
  * design family, clear of every earlier site, and the direction comes from it. A content agent writes every
  * page with its words, looking at each photograph before using it. An art director decides the look and the design
  * language, and writes the signature pieces and the header and footer directions. A composer for each page decides every
- * section's layout, starting as soon as that page's words and the language exist. All of it overlaps and all of it streams
- * to the Plan page; everything is checked the moment it lands and written to site-specs/<slug>/. The Build then only has
- * to implement it.
+ * section's layout and the kit pieces it is built with (its `kit`, from the kit's digest), starting as soon as that page's
+ * words and the language exist. All of it overlaps and all of it streams to the Plan page; everything is checked the moment
+ * it lands and written to site-specs/<slug>/. The Build then only has to implement it.
  *
  *   bun studio/builder/src/site/plan-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
  *        [--max-cost 8] [--mode look | --mode edit --prompt <file> [--target <file>] | --mode recompose]
+ *   bun studio/builder/src/site/plan-run.ts --self-test | --show-prompts --slug <slug> [--out <dir>]
  *
  * cwd: the repo root. stdout: NDJSON JobEvents. Exit 0: the plan passes its checks. 2: it doesn't, after its fix
  * rounds, or a cost limit. 1: a crash or bad input.
@@ -21,13 +22,13 @@ import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, isPremiumStyles, premiumLabel, siteLookKey, shellFromBrief, stylesOf, styleOfEffect, blockCatalogText, blockProblems, cleanSay, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
-  type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePicture, type SitePlan, type SiteReference,
+  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, isPremiumStyles, premiumLabel, siteLookKey, shellFromBrief, stylesOf, styleOfEffect, blockCatalogText, blockProblems, cleanSay, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteBriefSchema, siteFormSchema, siteLookSchema, sitePlanSchema,
+  type ListStyle, type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePicture, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
 import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
-import { hexLab } from '../design-seed.ts';
+import { canvasTemperature, hexLab } from '../design-seed.ts';
 import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
 import { effort, model, modelProblem, type ModelRole } from '../models.ts';
@@ -37,13 +38,15 @@ import { KIT_DIR, ROOT, arg, briefText, dataBlock, kitDoc, need, prompt, stylePr
 import { blockAsComposition, blockSectionSource, chartFactProblems } from './block-source.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
 import { NOT_TECHNICAL, industryNotes, isTechnical, shaderProblems } from './industry.ts';
+import { KIT_MAX, checkKit, kitDigest, type DigestFor } from './kit-digest.ts';
+import { AXES } from './axes.ts';
 import { LiveTypes } from './live-types.ts';
 import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
 import { IDEA_FILE, importOrder, type Candidate, type System } from './library.ts';
 import { libraryOn, matchBar, matchDesign, reuseFamily } from './library-match.ts';
 import { savedLooksOnly } from '../look-settings.ts';
-import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
+import { canvasAsked, coloursAsked, cornersAsked, scaleAsked, chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, recentOpenings, writeDirection, writeOpening, type Direction } from './seed.ts';
 import { sectionFile } from './generate.ts';
 import { checkOptions } from './style.ts';
 import { aiCandidate, dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
@@ -116,6 +119,66 @@ function pageWordProblems(p: PlanPage, family: Family | null, real = false, styl
     if (s.media.length && alts.length !== s.media.length) out.push(`"${s.id}": copy.alts needs one line for each of its ${s.media.length} picture${s.media.length === 1 ? '' : 's'}, saying what it shows`);
   }
   return out;
+}
+
+/* ---------- the site's structure: how its pages open and end, against the last sites' (2026-11-27) ---------- */
+
+/** A home opening the last this many sites all used is refused (unless the person asked for it). */
+const OPENING_RUN = 3;
+/** What a home page can open with instead, by how its family opens (the fingerprint's `opening`): the job its first section does. */
+const OPENING_KINDS: Record<string, string[]> = {
+  'type-only': ['intro', 'story'], 'picture-over': ['story', 'gallery'], 'product-drawing': ['features', 'custom'], split: ['intro', 'services'], 'task-panels': ['services', 'pricing'], collage: ['gallery', 'custom'],
+};
+/** A page whose job is the main action, by its name (shell.ts's contact words, and prices). */
+/** A page whose name says its job is the action (prices, a visit, a menu are things to read, not to do). Read in its key, path and title, never its purpose (a menu's "list with prices" made every page an action page, 2026-11-27). */
+const ACTION_WORDS = /\b(contact|enquir\w*|inquir\w*|book\w*|reserv\w*|appointment\w*|apply|quote|order\w*|donat\w*|join|tickets?|sign[- ]?up|register|subscribe|get[- ]?started)\b/i;
+/** The person's own words ask for a banner of an opening. */
+const ASKED_BANNER = /\b(hero|banner|splash|full[- ]?(?:screen|width|bleed)|big (?:photo|picture|image|video)|large (?:photo|picture|image|video))\b/i;
+
+/** Is the main action this page's job? It holds a form, the nav's button goes to it, or its name or purpose says so. */
+function isActionPage(p: PlanPage, ctx: Ctx): boolean {
+  if (p.sections.some((s) => typeof s.copy.form === 'string') || ctx.plan.nav.cta?.page === p.key) return true;
+  return ACTION_WORDS.test(`${p.key.replace(/([A-Z])/g, ' $1')} ${p.path.replace(/[/-]/g, ' ')} ${p.title}`);
+}
+
+/** The person's own words (never the interviewer's section intents): the look they described, what they said of the kit, a URL's request. */
+const personWords = (b: SiteBrief) => [b.design.fromPerson ? b.design.direction : '', ...b.kit.said.map((x) => x.text), b.source?.request ?? '', ...(b.source?.changes ?? [])].join(' ');
+
+/** The pages whose job is the main action, by title. */
+const actionTitles = (ctx: Ctx) => ctx.plan.pages.filter((x) => x.path !== '/' && isActionPage(x, ctx)).map((x) => x.title);
+
+/**
+ * How this page opens and ends, against the rest of the site and the last sites: only the home page and a page whose job is the main
+ * action end on a `cta` section (the action itself lives in the nav's button), and a home page doesn't open the way the last
+ * OPENING_RUN sites all did. Not for a site rebuilt from an existing one, nor a change the person asked for.
+ */
+function structureProblems(p: PlanPage, ctx: Ctx, recent: { kind: string }[] = p.path === '/' ? recentOpenings(ctx.slug, OPENING_RUN) : []): string[] {
+  if (ctx.reference || ctx.editing || !p.sections.length) return [];
+  const out: string[] = [];
+  const last = p.sections[p.sections.length - 1];
+  if (p.path !== '/' && last.kind === 'cta' && !isActionPage(p, ctx)) {
+    const pages = actionTitles(ctx);
+    out.push(`"${last.id}": ${p.title} doesn't end on a call to action. The main action lives in the navigation's button, and a cta section closes only the home page and the pages whose job it is${pages.length ? ` (${pages.join(', ')})` : ''}. End this page on its own last word: what it exists for, or one quiet line onward`);
+  }
+  if (p.path === '/') {
+    const kind = p.sections[0].kind;
+    if (recent.length === OPENING_RUN && recent.every((r) => r.kind === kind) && !(kind === 'hero' && ASKED_BANNER.test(personWords(ctx.brief)))) {
+      const fp = ctx.direction && ctx.direction.from !== 'site' ? fingerprintOf(ctx.direction) : null;
+      const ways = [...(fp ? OPENING_KINDS[fp.opening] ?? [] : []), 'intro', 'services', 'gallery', 'story'].filter((k, i, all) => k !== kind && all.indexOf(k) === i).slice(0, 3);
+      const named = ways.map((k) => `"${k}"`);
+      out.push(`"${p.sections[0].id}": the last ${OPENING_RUN} sites all opened their home page with a "${kind}" section. Open this one another way: with what this visitor came for first${fp ? `, in this design family's opening (${AXES.opening.values[fp.opening]})` : ''}, as a section of the kind ${named.slice(0, -1).join(', ')} or ${named[named.length - 1]}, or whatever its job is. Its words can stay; change its kind and what it leads with`);
+    }
+  }
+  return out;
+}
+
+/** Records the home page's opening beside the plan once it is accepted: the next sites read it (`recentOpenings`). */
+function recordOpening(p: PlanPage, ctx: Ctx) {
+  if (p.path !== '/' || !p.sections.length || ctx.reference) return;
+  const d = ctx.direction;
+  try {
+    writeOpening(ctx.slug, { kind: p.sections[0].kind, family: d && d.from !== 'site' ? String(fingerprintOf(d).opening) : '', ...(d?.library ? { design: d.library.id } : d?.family ? { design: d.family } : {}) });
+  } catch (e) { log(`opening: ${(e as Error).message}`); }
 }
 
 /** On a site rebuilt from an existing one: a link in its words goes to its own pages or to addresses it really had. */
@@ -409,6 +472,19 @@ function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: Si
   const logo = assets.find((a) => a.kind === 'logo');
   if (logo && (look.logo.mode !== 'image' || (brief.source?.exploredAt && look.logo.asset !== logo.key))) out.push(`the site has a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
   if (brief.design.darkMode && !look.palette.dark) out.push('the brief asks for dark mode: add palette.dark');
+  if (brief.design.fromPerson) {
+    const asked = canvasAsked(brief.design.direction), got = canvasTemperature(look.palette.light.canvas);
+    if (asked && got && !asked.canvases.includes(got)) out.push(`the person asked for "${asked.said}": canvas ${look.palette.light.canvas} reads as ${got}. Their words win: make the page ${asked.canvases[0] === 'dark' ? 'that dark colour' : `${asked.said}`}, and keep the rest of the palette with it`);
+  }
+  if (brief.design.fromPerson) {
+    const pal = Object.entries(look.palette.light).filter((e): e is [string, string] => typeof e[1] === 'string' && /^#[0-9a-f]{6}$/i.test(e[1]));
+    const unmet = coloursAsked(brief.design.direction).filter((a) => !pal.some(([, hex]) => a.fits(hex)));
+    if (unmet.length) out.push(`the person asked for ${unmet.map((a) => `"${a.said}"`).join(' and ')}: no colour of the palette is ${unmet.length > 1 ? 'one of those' : 'one'} (${pal.map(([k, v]) => `${k} ${v}`).join(', ')}). Their words win: put ${unmet.length > 1 ? 'each' : 'it'} in the palette, as the accent, the mark or a surface, where a visitor sees ${unmet.length > 1 ? 'them' : 'it'}`);
+    const corners = cornersAsked(brief.design.direction);
+    if (corners && ((corners.max !== undefined && look.shape.radius > corners.max) || (corners.min !== undefined && look.shape.radius < corners.min))) out.push(`the person asked for "${corners.said}": shape.radius ${look.shape.radius} isn't that. Their words win: shape.radius ${corners.max !== undefined ? `0 to ${corners.max}` : `${corners.min} or more`}`);
+    const scale = scaleAsked(brief.design.direction);
+    if (scale && !scale.scales.includes(look.type.scale)) out.push(`the person asked for "${scale.said}": type.scale "${look.type.scale}" is ${scale.scales[0] === 'calm' ? 'louder' : 'quieter'} than that. Their words win: type.scale "${scale.scales[0]}"`);
+  }
   if (family && !brief.design.fromPerson) {
     if (!family.scales.includes(look.type.scale)) out.push(`type.scale "${look.type.scale}" isn't this design family's: use ${family.scales.join(' or ')}`);
     if (look.shape.radius < family.radius[0] || look.shape.radius > family.radius[1]) out.push(`shape.radius ${look.shape.radius} is outside this design family's ${family.radius[0]} to ${family.radius[1]} px`);
@@ -938,16 +1014,16 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { styles: ctx.styles, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief)];
+      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { styles: ctx.styles, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief), ...structureProblems(parsed.data, ctx), ...ownKitProblems(parsed.data, ctx)];
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
       const before = at === -1 ? null : pages[at];
-      // a layout already decided stays, unless this page brings its own
-      const next: PlanPage = { ...parsed.data, sections: parsed.data.sections.map((s) => { const old = before?.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone, ...(old.block ? { block: old.block } : {}) } : s; }) };
+      const next = keepLayout(parsed.data, before);
       if (at === -1) pages.push(next); else pages[at] = next;
       ctx.plan = { ...ctx.plan, pages };
       savePlan(ctx);
+      recordOpening(next, ctx);
       lane('content', 'working', `Wrote ${next.title}`);
       compose(ctx, next.key);
       return reply({ ok: true, pages: pages.map((x) => x.key) });
@@ -1054,6 +1130,32 @@ async function putPiece(ctx: Ctx, name: string, code: string) {
 /* ---------- composers: every section's layout, decided here so that writers only implement it ---------- */
 
 const wordsOf = (p: PlanPage) => createHash('sha1').update(JSON.stringify([p.title, p.sections.map((s) => [s.id, s.kind, s.intent, s.heading, s.copy, s.media, s.motion])])).digest('hex').slice(0, 16);
+
+/* ---------- the kit pieces each section is built with (its `kit`): named by its composer, from the kit's digest ---------- */
+
+/** The family's way of showing lists, which decides the ready-made sections this site can use (none for a site rebuilt as it is). */
+const kitLists = (ctx: Ctx): ListStyle | undefined => (ctx.direction && ctx.direction.from !== 'site' ? (fingerprintOf(ctx.direction).lists as ListStyle) : undefined);
+
+/** The kit, by the job each piece does, for this site's styles and business: for a composer, or a page writer and the content agent. */
+const siteKitDigest = (ctx: Ctx, f: DigestFor) => kitDigest(ctx.brief, { for: f, styles: ctx.styles, assets: ctx.assets, lists: kitLists(ctx) });
+
+/**
+ * A page as put by the words' planners: the layout a composer already decided for a section (composition, tone, block, kit) stays
+ * unless the section brings its own; a `kit` comes only with a composition (the composer's, or an edit's), never with the words alone.
+ */
+function keepLayout(page: PlanPage, before: PlanPage | null | undefined): PlanPage {
+  return { ...page, sections: page.sections.map((s) => {
+    if (s.composition) return s;
+    const { kit: _kit, ...plain } = s;
+    const old = before?.sections.find((x) => x.id === s.id);
+    return old ? { ...plain, composition: old.composition, tone: old.tone, ...(old.block ? { block: old.block } : {}), ...(old.kit?.length ? { kit: old.kit } : {}) } : plain;
+  }) };
+}
+
+/** A section put with its own composition and kit (an edit): its kit is checked as a composer's is. */
+function ownKitProblems(page: PlanPage, ctx: Ctx): string[] {
+  return page.sections.filter((s) => s.composition && s.kit?.length).flatMap((s) => checkKit(s.kit, s, { styles: ctx.styles, brief: ctx.brief, lists: kitLists(ctx), signatures: signatureNames(ctx) }).problems.map((w) => `"${s.id}": ${w}`));
+}
 const composedFile = (slug: string) => path.join(specDir(slug), 'composed.json');
 const readComposed = (slug: string): Record<string, string> => { try { return JSON.parse(readFileSync(composedFile(slug), 'utf8')); } catch { return {}; } };
 
@@ -1155,15 +1257,18 @@ async function composer(ctx: Ctx, key: string) {
   const words = wordsOf(first);
   let finished = false;
   const useBlocks = blocksOn(ctx.brief) && !!ctx.direction;
+  // `kit`: the pieces each section is built with (2026-11-27); a z.object would drop it unless it is named here
+  const kit = z.array(z.string()).optional().describe(`The kit pieces this section is built with: up to ${KIT_MAX} export names from <kit_pieces>, or none`);
   const shape = useBlocks
-    ? { id: z.string(), composition: z.string().optional(), tone: z.string(), block: z.record(z.string(), z.unknown()).optional() }
-    : { id: z.string(), composition: z.string(), tone: z.string() };
-  const set = def(tool('set_composition', useBlocks ? 'Every section\'s tone, and its composition or a ready-made block.' : 'Every section\'s composition and tone.', { sections: z.array(z.object(shape)) }, async ({ sections }) => {
+    ? { id: z.string(), composition: z.string().optional(), tone: z.string(), kit, block: z.record(z.string(), z.unknown()).optional() }
+    : { id: z.string(), composition: z.string(), tone: z.string(), kit };
+  const set = def(tool('set_composition', useBlocks ? 'Every section\'s tone, and its composition (with the kit pieces it is built with) or a ready-made block.' : 'Every section\'s composition, tone and the kit pieces it is built with.', { sections: z.array(z.object(shape)) }, async ({ sections }) => {
     const page = ctx.plan.pages.find((p) => p.key === key);
     if (!page) { finished = true; return reply('That page is gone: stop here.'); }
-    const list = sections as { id: string; composition?: string; tone: string; block?: Record<string, unknown> }[];
+    const list = sections as { id: string; composition?: string; tone: string; kit?: string[]; block?: Record<string, unknown> }[];
     const problems: string[] = [];
     const chosen = new Map<string, PlanBlock>();
+    const kits = new Map<string, string[]>();
     for (const s of page.sections) if (!list.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
     for (const x of list) {
       if (!(SECTION_TONES as readonly string[]).includes(x.tone)) problems.push(`"${x.id}": no tone "${x.tone}" (${SECTION_TONES.join(', ')})`);
@@ -1183,6 +1288,12 @@ async function composer(ctx: Ctx, key: string) {
       if (composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
       // long enough for anything worth saying: a refusal costs a whole page's compositions written out again
       if (composition.length > 1400) problems.push(`"${x.id}": ${composition.length} characters: keep it to three sentences`);
+      const section = page.sections.find((s) => s.id === x.id);
+      if (section && x.kit?.length) {
+        const k = checkKit(x.kit, { ...section, tone: x.tone as PlanSection['tone'] }, { styles: ctx.styles, brief: ctx.brief, lists: kitLists(ctx), signatures: signatureNames(ctx) });
+        problems.push(...k.problems.map((w) => `"${x.id}": ${w}`));
+        if (k.kit.length) kits.set(x.id, k.kit);
+      }
     }
     if (ctx.look && deviceLed(ctx.look.language) && page.sections.length >= 4 && chosen.size > Math.floor(page.sections.length / 3)) problems.push(`this design language carries a device through its sections: at most ${Math.floor(page.sections.length / 3)} of this page's ${page.sections.length} sections can be ready-made; write the rest`);
     if (page.sections.length >= 3 && page.sections.every((s) => chosen.has(s.id))) problems.push('every section on this page is ready-made: its strongest moment needs a composition');
@@ -1192,9 +1303,11 @@ async function composer(ctx: Ctx, key: string) {
     if (!current || wordsOf(current) !== words) { finished = true; return reply('This page changed while you worked: stop here, it is composed again.'); }
     const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => {
       const x = list.find((y) => y.id === s.id)!;
-      const { block: _old, ...rest } = s;
+      const { block: _old, kit: _oldKit, ...rest } = s;
       const block = chosen.get(s.id);
-      return { ...rest, tone: x.tone as PlanPage['sections'][number]['tone'], composition: block ? blockAsComposition(block, { ...s, tone: x.tone as PlanSection['tone'] }) : (x.composition ?? '').trim(), ...(block ? { block } : {}) };
+      // a ready-made block is the section itself: it is drawn with no writer, so it names no kit
+      const pieces = block ? undefined : kits.get(s.id);
+      return { ...rest, tone: x.tone as PlanPage['sections'][number]['tone'], composition: block ? blockAsComposition(block, { ...s, tone: x.tone as PlanSection['tone'] }) : (x.composition ?? '').trim(), ...(block ? { block } : {}), ...(pieces?.length ? { kit: pieces } : {}) };
     }) }));
     ctx.plan = { ...ctx.plan, pages };
     savePlan(ctx);
@@ -1205,12 +1318,36 @@ async function composer(ctx: Ctx, key: string) {
   }));
   const source = ctx.direction?.from === 'site' ? ctx.reference?.pages.find((x) => x.path === first.path) ?? null : null;
   const agent: Agent = {
-    name: `composer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 6, system: `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${stylePrompt('plan-compose', ctx.brief)}`, tools: [set], summarize: true, onThinking: thinking(id),
+    name: `composer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 6, system: composerSystem(ctx, useBlocks), tools: [set], summarize: true, onThinking: thinking(id),
     ...(source ? { images: sliceImages(ctx.slug, source.slices.filter((f) => !f.includes('-m')).slice(0, first.path === '/' ? 4 : 2)) } : {}),
   };
+  say('working', 'Composing its sections');
+  await run(agent, composerText(ctx, first, source, useBlocks), id);
+  if (!finished && !costStopped()) await run(agent, 'You stopped before set_composition. Call it now, with every section.', `${id}-2`);
+  say(finished ? 'done' : 'failed', finished ? `${first.sections.length} section${first.sections.length === 1 ? '' : 's'} composed` : 'Left to the writers');
+}
+
+/** Every composer of a site reads the same system prompt (one cached prompt): its rules, the blocks it may choose, its styles, and the kit. */
+function composerSystem(ctx: Ctx, useBlocks: boolean): string {
+  return `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${stylePrompt('plan-compose', ctx.brief)}\n\n${siteKitDigest(ctx, 'compose')}\n`;
+}
+
+/**
+ * The design's own signature pieces by name (its `pieces/*.tsx`): drawn in a composition, never named in `kit`. By the names their files export
+ * (`list-row.tsx` exports `ListRow`) and the file's own name in both spellings.
+ */
+const signatureNames = (ctx: Ctx): string[] => [...new Set([...ctx.pieces].flatMap(([file, code]) => {
+  const stem = file.replace(/\.tsx?$/, '');
+  const pascal = stem.replace(/(^|[-_])([a-z0-9])/g, (_, _s: string, c: string) => c.toUpperCase());
+  const exported = [...code.matchAll(/export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let|class)\s+([A-Z][A-Za-z0-9]*)/g)].map((m) => m[1]);
+  return [stem, pascal, ...exported];
+}))];
+
+/** What one page's composer is told: the look, the language, the direction, the site map and the page's words. */
+function composerText(ctx: Ctx, first: PlanPage, source: { layout: string } | null, useBlocks: boolean): string {
   const look = ctx.look!;
   const pieces = useBlocks ? pieceSignatures(ctx) : [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
-  const text = [
+  return [
     `<look>\n${JSON.stringify({ summary: look.summary, character: look.character, type: look.type, shape: look.shape, motion: look.motion, imagery: look.imagery })}\n</look>`,
     `<design_language>\n${look.language}\n</design_language>`,
     ctx.plan.depth ? `<depth_world>\n${JSON.stringify(ctx.plan.depth)}\n</depth_world>` : '',
@@ -1219,14 +1356,10 @@ async function composer(ctx: Ctx, key: string) {
     ctx.direction ? directionText(ctx.direction, ctx.brief) : '',
     pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
     `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.title} (${p.path}): ${p.sections.map((s) => s.kind).join(', ')}`).join('\n')}\n</site_map>`,
-    `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, block: _b, ...s }) => s) })}\n</page>`,
+    `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, block: _b, kit: _k, ...s }) => s) })}\n</page>`,
     ctx.follow ? (source ? dataBlock('reference_page', `The screenshots above show this page on the site, top to bottom.\n${source.layout}`) : '<no_reference>This page is new, or is being redrawn.</no_reference>') : '',
     'Compose this page: set_composition, with every section.',
   ].filter(Boolean).join('\n\n');
-  say('working', 'Composing its sections');
-  await run(agent, text, id);
-  if (!finished && !costStopped()) await run(agent, 'You stopped before set_composition. Call it now, with every section.', `${id}-2`);
-  say(finished ? 'done' : 'failed', finished ? `${first.sections.length} section${first.sections.length === 1 ? '' : 's'} composed` : 'Left to the writers');
 }
 
 /** What the composer knows of a parallax site's prepared photos and taken-apart models. */
@@ -1339,7 +1472,8 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
   let missed: number | undefined;
 
   ctx.reuse = null;
-  // "Use saved looks only" (Settings): the best saved design is worn whatever its score; a new one only when none can be used
+  // "Use saved looks only" (Settings): a saved design is worn whatever its score, spread over those rated within a point of the best
+  // (the one worn least lately); a new one only when none can be used
   const savedOnly = savedLooksOnly() && !ctx.brief.source;
   if (savedOnly && !libraryOn()) emit({ type: 'note', text: 'Settings allow saved looks only, but the shared design library is switched off here, so Studio designs a new look' });
   if (libraryOn() && !ctx.brief.source) {
@@ -1357,7 +1491,7 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
         ctx.direction = keep(drawn, { library: { id: candidate.id, name: candidate.name, score, why, status: candidate.status }, tried: [...tried, candidate.id] });
         ctx.reuse = { candidate, system: candidate.system ?? null, score, why, ideaBefore: null, oldIdea: (candidate.system?.look.language.trim().split(/(?<=[.!?])\s/)[0]) ?? '' };
         writeDirection(ctx.slug, ctx.direction);
-        emit({ type: 'note', text: `Reusing the “${candidate.name}” design from the library (${score}/10${savedOnly ? ', the best of the saved designs: Settings allow saved looks only' : ''}): ${why}` });
+        emit({ type: 'note', text: `Reusing the “${candidate.name}” design from the library (${score}/10${savedOnly ? `, ${savedOnlyWhy(m.chosen.spread)}` : ''}): ${why}` });
         return;
       } catch (e) {
         // an entry that can't be drawn is no match: the site still gets made
@@ -1391,6 +1525,13 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
   ctx.direction = keep(drawDirection(ctx.slug, ctx.brief, family, scores, old), missed === undefined ? {} : { missed });
   writeDirection(ctx.slug, ctx.direction);
   emit({ type: 'note', text: `Chose the ${family.name} design family for this organisation, clear of recent sites` });
+}
+
+/** Why this saved design, with Settings' saved looks only: the best of them, or of those near the best the one worn least lately. */
+function savedOnlyWhy(spread: { best: number; near: number; ago: number | null } | undefined): string {
+  if (!spread || spread.near <= 1) return 'the best of the saved designs: Settings allow saved looks only';
+  const when = spread.ago === null ? 'no site has worn yet' : spread.ago === 0 ? 'the latest site wore' : `last worn ${spread.ago + 1} sites ago`;
+  return `Settings allow saved looks only: of the ${spread.near} saved designs rated within a point of the best (${spread.best}/10), the one ${when}, so sites don't all wear the same few`;
 }
 
 /** What a cinematic site's content agent is told: its tools, and the looks the studio's last cinematic sites had. */
@@ -1456,7 +1597,7 @@ async function contentAgent(ctx: Ctx) {
   // a site rebuilt as it is has no family to name the moves
   const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
   const clips = styleHint(ctx);
-  const text = [dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), `<uploads>\n${assetList(own)}\n</uploads>`, clips, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
+  const text = contentText(ctx, own, clips, fromSite, moves);
   if (ctx.follow) ctx.picturesToldOnce = true;
   await run(agent, text, 'content');
   for (let round = 1; !ctx.contentDone && round <= FIX_ROUNDS && !costStopped(); round++) {
@@ -1465,6 +1606,22 @@ async function contentAgent(ctx: Ctx) {
   if (!ctx.contentDone) throw new Error('The content agent stopped before the plan was complete');
   lane('content', 'done', `${ctx.plan.pages.length} pages, ${ctx.plan.pages.reduce((n, p) => n + p.sections.length, 0)} sections`);
   log(`content: ${summary}`);
+}
+
+/** What the content agent is told (the two-step Plan): the brief, the field's notes, the kit, the uploads, the style, the family as drawn. */
+function contentText(ctx: Ctx, own: SiteAsset[], clips: string, fromSite: string, moves: string): string {
+  return [
+    dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), ctx.follow ? '' : siteKitDigest(ctx, 'content'), `<uploads>\n${assetList(own)}\n</uploads>`, clips, fromSite,
+    ctx.family ? familyForContent(ctx.family, ctx.direction) : '', moves, ctx.follow ? '' : openingsHint(ctx),
+    ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** How the last sites' home pages opened, when they all opened the same way: said before the home page is written, so it isn't refused. */
+function openingsHint(ctx: Ctx): string {
+  const recent = recentOpenings(ctx.slug, OPENING_RUN);
+  if (recent.length < OPENING_RUN || !recent.every((r) => r.kind === recent[0].kind)) return '';
+  return `<last_sites>The last ${OPENING_RUN} sites this studio made all opened their home page with a "${recent[0].kind}" section. Open this one another way: with what its visitor came for first, the way this design family opens a page.</last_sites>`;
 }
 
 /** While a page is being written, its lane says which, and the Plan page shows its sections as they finish. */
@@ -1727,7 +1884,8 @@ function pageWriterSystem(ctx: Ctx, formPage: Record<string, string>): string {
     industryNotes(ctx.brief),
     `<uploads>\n${assetList(ctx.assets)}\n</uploads>`,
     styleHint(ctx),
-    ctx.family ? familyForContent(ctx.family) : '',
+    ctx.follow ? '' : siteKitDigest(ctx, 'content'),
+    ctx.family ? familyForContent(ctx.family, ctx.direction) : '',
     `<site_map>\n${siteMap}\n</site_map>`,
     `<forms>\n${forms}\n</forms>`,
     world ? `<world>\n${world}\n</world>` : '',
@@ -1750,13 +1908,15 @@ async function putOwnPage(ctx: Ctx, key: string, raw: unknown) {
       ...await pageProblems(page, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { styles: ctx.styles, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }),
       ...page.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))),
       ...shaderProblems(page.sections, ctx.brief),
+      ...structureProblems(page, ctx),
+      ...ownKitProblems(page, ctx),
     ];
     if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
     const before = ctx.plan.pages.find((p) => p.key === key)!;
-    // a layout already decided stays, unless this page brings its own
-    const next: PlanPage = { ...page, sections: page.sections.map((s) => { const old = before.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone, ...(old.block ? { block: old.block } : {}) } : s; }) };
+    const next = keepLayout(page, before);
     ctx.plan = { ...ctx.plan, pages: ctx.plan.pages.map((p) => (p.key === key ? next : p)) };
     savePlan(ctx);
+    recordOpening(next, ctx);
     wordsLane(ctx, key, 'working', `Wrote ${next.sections.length} sections`);
     compose(ctx, key);
     return reply({ ok: true });
@@ -1791,15 +1951,8 @@ async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string
     },
   };
   const p = ctx.plan.pages.find((x) => x.key === key)!;
-  const b = ctx.brief.pages.find((x) => x.key === key);
   wordsLane(ctx, key, 'working', 'Writing its words');
-  const text = [
-    `Write the page ${p.title} (${p.path}), key "${key}".`,
-    b?.purpose ? `Its purpose: ${b.purpose}` : '',
-    b?.sections.length ? `Its sections, as the brief intends them: ${b.sections.map((x, i) => `${i + 1}. ${x}`).join(' ')}` : '',
-    forms.length ? `It holds the form${forms.length === 1 ? '' : 's'} ${forms.map((f) => `${f} (${titleOf(f)})`).join(', ')}.` : 'It holds no form.',
-    'Look at the photographs you might use, then put_page with this page, then done.',
-  ].filter(Boolean).join('\n');
+  const text = pageWriterTask(ctx, key, forms);
   try {
     await run(agent, text, `words-${key}`);
     for (let round = 1; !finished && round <= FIX_ROUNDS && !costStopped(); round++) await run(agent, 'You stopped before done. Put your page (fixing what was refused) and call done.', `words-${key}-${round}`);
@@ -1810,6 +1963,25 @@ async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string
   if (!finished) { wordsLane(ctx, key, 'failed', 'Stopped before its page was in'); throw new Error(`The words for ${p.title} weren't finished`); }
   wordsLane(ctx, key, 'done', `${ctx.plan.pages.find((x) => x.key === key)?.sections.length ?? 0} sections`);
   return agent;
+}
+
+/** One page writer's task: its page, its purpose, what the brief wants it to cover, its forms, and how it opens and ends. */
+function pageWriterTask(ctx: Ctx, key: string, forms: string[]): string {
+  const p = ctx.plan.pages.find((x) => x.key === key)!;
+  const b = ctx.brief.pages.find((x) => x.key === key);
+  const titleOf = (k: string) => ctx.plan.forms.find((f) => f.key === k)?.title ?? k;
+  const home = p.path === '/';
+  return [
+    `Write the page ${p.title} (${p.path}), key "${key}".`,
+    b?.purpose ? `Its purpose: ${b.purpose}` : '',
+    // the brief's intents are what the page must do for its visitors: the kinds of its sections and their order are this page's to choose
+    b?.sections.length ? `What the brief wants it to cover for its visitors (the content, not the order or the kinds of its sections):\n${b.sections.map((x) => `- ${x}`).join('\n')}` : '',
+    forms.length ? `It holds the form${forms.length === 1 ? '' : 's'} ${forms.map((f) => `${f} (${titleOf(f)})`).join(', ')}.` : 'It holds no form.',
+    ctx.reference ? '' : home ? `It opens the way this design family opens the home page, and ends as the family ends it.${openingsHint(ctx) ? ` ${openingsHint(ctx).replace(/<\/?last_sites>/g, '')}` : ''}`
+      : forms.length || isActionPage(p, ctx) ? 'The main action is this page\'s job: it may end by asking for it, the way the design family ends a page.'
+      : 'Its last section isn\'t a call to action: the main action lives in the navigation\'s button. End it on its own last word.',
+    'Look at the photographs you might use, then put_page with this page, then done.',
+  ].filter(Boolean).join('\n');
 }
 
 /** The page writers, at most MAX_PAGE_WRITERS at once: home first, the rest as soon as its prompt is cached. */
@@ -1888,6 +2060,71 @@ async function oneRun(ctx: Ctx, o: { prep?: string; dir: string }) {
 
 /* ---------- main ---------- */
 
+/** A run's shared state for this site: what is on disk of it (its uploads, plan, look, media), and how this mode works. */
+function newCtx(slug: string, brief: SiteBrief, mode: string): Ctx {
+  const assets = readAssets(slug);
+  const existing = readPlan(slug);
+  // a site rebuilt from an existing one, once it has really been read; a brief edited since still rules
+  const reference = brief.source?.exploredAt ? readReference(slug) : null;
+  const follow = !!reference && brief.source?.design !== 'new';
+  return {
+    slug, brief, assets, direction: null, family: null, reuse: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
+    composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
+    reference, follow, ingested: readIngested(slug),
+    styles: stylesOf(brief),
+    worldBy: mode === 'prelook' || process.argv.includes('--through') ? 'look' : 'content',
+    owners: new Map(),
+    handoff: null,
+    gl: stylesOf(brief).includes('webgl') || stylesOf(brief).includes('depth') ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    depth: stylesOf(brief).includes('depth') ? { pictures: { prepared: new Set(readPictures(slug).map((p) => p.key)), records: () => readPictures(slug) } } : null,
+    cinema: stylesOf(brief).includes('cinematic') ? { clips: { chosen: new Set(readVideos(slug).map((v) => v.key)), scroll: new Set(readVideos(slug).filter((v) => v.files.scrub).map((v) => v.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
+    plan: (reference && mode === 'build' ? null : existing) ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
+  };
+}
+
+/**
+ * The prompts a site's planners read, rendered for a site already on disk, with no model and nothing written (2026-11-27): the
+ * composers' system prompt and the home page's composer text, the page writers' system prompt and the home writer's task, the content
+ * agent's text and the kit digests, each with its size.
+ *   bun studio/builder/src/site/plan-run.ts --show-prompts --slug <slug> [--out <dir>]
+ */
+async function showPrompts() {
+  const slug = need('slug');
+  const out = arg('out');
+  const brief = readBrief(path.join(specDir(slug), 'brief.json'));
+  const ctx = newCtx(slug, brief, 'show');
+  ctx.worldBy = 'look';
+  ctx.direction = readFullDirection(slug);
+  ctx.family = familyOf(ctx.direction);
+  if (existsSync(piecesDir(slug))) for (const n of readdirSync(piecesDir(slug))) ctx.pieces.set(n, readFileSync(path.join(piecesDir(slug), n), 'utf8'));
+  const { formPage } = shellFromBrief(brief);
+  const home = ctx.plan.pages.find((p) => p.path === '/') ?? ctx.plan.pages[0];
+  if (!home || !ctx.look) { console.log(`${slug} has no plan or look to render prompts from`); process.exit(1); }
+  const formsOf = (k: string) => ctx.plan.forms.filter((f) => (formPage[f.key] ?? '') === k).map((f) => f.key);
+  const parts: [string, string][] = [
+    ['composer-system', composerSystem(ctx, blocksOn(brief) && !!ctx.direction)],
+    ['composer-home', composerText(ctx, home, null, blocksOn(brief) && !!ctx.direction)],
+    ['page-writer-system', pageWriterSystem(ctx, formPage)],
+    ['page-writer-home', pageWriterTask(ctx, home.key, formsOf(home.key))],
+    ['content-agent', contentText(ctx, ctx.assets, styleHint(ctx), '', '')],
+    ['kit-compose', siteKitDigest(ctx, 'compose')],
+    ['kit-content', siteKitDigest(ctx, 'content')],
+    ['industry-notes', industryNotes(brief)],
+    ['design-family', ctx.family ? familyForContent(ctx.family, ctx.direction) : ''],
+  ];
+  if (out) mkdirSync(out, { recursive: true });
+  for (const [name, text] of parts) {
+    console.log(`${name.padEnd(20)} ${String(Buffer.byteLength(text)).padStart(7)} B`);
+    if (out) writeFileSync(path.join(out, `${slug}.${name}.md`), text);
+  }
+  const recent = recentOpenings(slug, OPENING_RUN);
+  console.log(`last ${OPENING_RUN} home openings: ${recent.map((r) => `${r.slug} ${r.kind}${r.family ? `/${r.family}` : ''}`).join(' · ') || 'none'}`);
+  const problems = structureProblems(home, ctx, recent);
+  console.log(`this home page's own opening (${home.sections[0]?.kind}), checked as if new: ${problems.join(' | ') || 'allowed'}`);
+  process.exit(0);
+}
+
 async function main() {
   const slug = need('slug');
   need('job');
@@ -1906,25 +2143,8 @@ async function main() {
 
   const brief = readBrief(briefFile);
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
-  const assets = readAssets(slug);
-  const existing = readPlan(slug);
-  // a site rebuilt from an existing one, once it has really been read; a brief edited since still rules
-  const reference = brief.source?.exploredAt ? readReference(slug) : null;
-  const follow = !!reference && brief.source?.design !== 'new';
-  const ctx: Ctx = {
-    slug, brief, assets, direction: null, family: null, reuse: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
-    composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
-    reference, follow, ingested: readIngested(slug),
-    styles: stylesOf(brief),
-    worldBy: mode === 'prelook' || process.argv.includes('--through') ? 'look' : 'content',
-    owners: new Map(),
-    handoff: null,
-    gl: stylesOf(brief).includes('webgl') || stylesOf(brief).includes('depth') ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
-    depth: stylesOf(brief).includes('depth') ? { pictures: { prepared: new Set(readPictures(slug).map((p) => p.key)), records: () => readPictures(slug) } } : null,
-    cinema: stylesOf(brief).includes('cinematic') ? { clips: { chosen: new Set(readVideos(slug).map((v) => v.key)), scroll: new Set(readVideos(slug).filter((v) => v.files.scrub).map((v) => v.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
-    // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
-    plan: (reference && mode === 'build' ? null : existing) ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
-  };
+  const ctx = newCtx(slug, brief, mode);
+  const { assets, follow, reference } = ctx;
 
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
   if (mode !== 'build') {
@@ -2087,11 +2307,49 @@ async function selfTest() {
     const pass = needle === null ? out.length === 0 : out.some((x) => x.includes(needle));
     if (!pass) { failed++; console.log(`FAIL ${name}: ${out.join(' | ') || 'no problems'}`); }
   }
-  console.log(failed ? `${failed} of ${cases.length} failed` : `all ${cases.length} passed`);
+  // how pages open and end (2026-11-27): only the home page and the action's pages end on a cta; no fourth home opening in a row
+  const brief = siteBriefSchema.parse({ site: { name: 'Crumb', oneLiner: 'Cakes in Bath' }, pages: [{ key: 'home', title: 'Home', path: '/' }, { key: 'about', title: 'About', path: '/about' }, { key: 'visit', title: 'Visit', path: '/visit' }] });
+  const shell = sitePlanSchema.parse({ nav: { links: [], cta: { label: 'Order a cake', page: 'order' } } });
+  const fake = (over: Partial<Ctx> = {}) => ({ slug: 'self-test', brief, plan: shell, direction: null, reference: null, editing: false, ...over }) as Ctx;
+  const pg = (key: string, path: string, kinds: string[], copy: Record<string, unknown> = {}) => planPageSchema.parse({ key, path, title: key[0].toUpperCase() + key.slice(1), sections: kinds.map((k, i) => ({ id: `s${i}`, kind: k, heading: 'H', copy: i === kinds.length - 1 ? copy : {} })) });
+  const heroes = [{ kind: 'hero' }, { kind: 'hero' }, { kind: 'hero' }];
+  const shapes: [string, PlanPage, Ctx, { kind: string }[], string | null][] = [
+    ['an inner page closing on a cta', pg('about', '/about', ['intro', 'story', 'cta']), fake(), [], 'doesn\'t end on a call to action'],
+    ['a visit page ends on its own words (a visit is read, not done)', pg('visit', '/visit', ['intro', 'map', 'cta']), fake(), [], 'doesn\'t end on a call to action'],
+    ['a booking page may close on one', pg('book', '/book', ['intro', 'events', 'cta']), fake(), [], null],
+    ['the nav button\'s page may', pg('order', '/order', ['intro', 'cta']), fake(), [], null],
+    ['a page holding a form may', pg('cakes', '/cakes', ['gallery', 'cta'], { form: 'cake' }), fake(), [], null],
+    ['the home page may', pg('home', '/', ['intro', 'gallery', 'cta']), fake(), heroes, null],
+    ['an inner page ending on its own content', pg('about', '/about', ['intro', 'story', 'team']), fake(), [], null],
+    ['a fourth hero opening in a row', pg('home', '/', ['hero', 'gallery']), fake(), heroes, 'opened their home page with a "hero"'],
+    ['another opening after three heroes', pg('home', '/', ['gallery', 'story']), fake(), heroes, null],
+    ['a hero after mixed openings', pg('home', '/', ['hero', 'story']), fake(), [{ kind: 'hero' }, { kind: 'intro' }, { kind: 'hero' }], null],
+    ['a banner the person asked for', pg('home', '/', ['hero', 'story']), fake({ brief: { ...brief, design: { ...brief.design, fromPerson: true, direction: 'A full-screen photo of the shop at the top' } } }), heroes, null],
+    ['a change the person asked for', pg('about', '/about', ['intro', 'cta']), fake({ editing: true }), heroes, null],
+  ];
+  for (const [name, p, c, recent, needle] of shapes) {
+    const out = structureProblems(p, c, recent);
+    const pass = needle === null ? out.length === 0 : out.some((x) => x.includes(needle));
+    if (!pass) { failed++; console.log(`FAIL ${name}: ${out.join(' | ') || 'no problems'}`); }
+  }
+  // the colours a person named are in the palette (coloursAsked)
+  const unmetIn = (direction: string, palette: string[]) => coloursAsked(direction).filter((a) => !palette.some((h) => a.fits(h))).map((a) => a.said);
+  const colourCases: [string, string[], string[]][] = [
+    ['bright saturated electric blue and sunny yellow', ['#f3f6ff', '#0a1240', '#ffd21f', '#dde4ff'], ['bright saturated electric blue']],
+    ['hot pink and acid green, not navy', ['#0b0b0b', '#f5f5f5', '#ff2d95', '#b6ff00'], []],
+    ['pastel peach, mint and butter yellow', ['#f9fcfc', '#2b2b2b', '#f6b49b', '#e3f6ee', '#fde9a6'], []],
+  ];
+  for (const [direction, palette, want] of colourCases) {
+    const got = unmetIn(direction, palette);
+    if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.log(`FAIL colours "${direction}": unmet ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); }
+  }
+  const total = cases.length + shapes.length + colourCases.length;
+  console.log(failed ? `${failed} of ${total} failed` : `all ${total} passed`);
   process.exit(failed ? 1 : 0);
 }
 
 if (process.argv.includes('--self-test')) await selfTest();
+else if (process.argv.includes('--show-prompts')) await showPrompts();
 else main().catch((e) => {
   const message = (e as Error).message ?? String(e);
   log(message);

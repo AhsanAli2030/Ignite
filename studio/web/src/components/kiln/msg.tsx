@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
 import { Mentions } from './mention';
 import { tip } from './tooltip-attrs';
 import './msg-images.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** The line that names the task: live while it runs ("Choosing what goes on the Today page"), then "Thought for 4s" over its summary. */
 export type Think = {
@@ -18,6 +19,8 @@ export type Think = {
   meta?: string;
   /** The record of what Studio did (a `<Steps>`), shown inside the summary. */
   steps?: ReactNode;
+  /** The thought is over and the line it led stays (a read-back standing as a round's recap): it fades out over the line (Kiln's `[data-leaving]`), then goes. */
+  leaving?: boolean;
 };
 
 /**
@@ -27,7 +30,11 @@ export type Think = {
  * opened, so what it has shows at once and only words added after come in.
  */
 export type Pace = 'fresh' | 'seen';
-const WORD_MS = 30, BEHIND = 80;
+/** The words' pace: one every `WORD_MS` (the canvas's `--film-word` is the same, so a line reads at one speed everywhere, docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.2). */
+export const WORD_MS = 32;
+const BEHIND = 80;
+/** How long the last words of a line stay boxes after it is written, while they cool to their ink (Kiln's `--dur-cool`, and a frame or two). */
+const COOL_MS = 1700;
 const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
 /** How many words of each text the person has seen come in, this page: the longest text that the words begin with says where a line starts. */
 const shownOf = new Map<string, number>();
@@ -59,7 +66,7 @@ function remember(text: string, n: number, whole: boolean) {
   if (list.length > SEEN_MAX) list.splice(0, list.length - SEEN_MAX);
   try { sessionStorage.setItem(SEEN_KEY, JSON.stringify(list)); } catch {}
 }
-const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = () => reducedMotion();
 
 /** The words of `text` shown so far when it is paced (all of them when it is not): the count grows on a timer until it has caught up. */
 function useShown(words: string[], pace: Pace | undefined, text: string, streaming: boolean): { n: number; had: number } {
@@ -80,6 +87,34 @@ function useShown(words: string[], pace: Pace | undefined, text: string, streami
 }
 
 /**
+ * Whether a line that has just been written still has words cooling (they came in warm, kiln.css `k-msg-ink`): its word boxes stay until they have, so the
+ * last words cool as the first did instead of snapping to their ink when the line is done. False under reduced motion, and for a line that wrote nothing new.
+ */
+function useCooling(coming: boolean, wrote: boolean): boolean {
+  const [was, setWas] = useState(coming);
+  const [cooling, setCooling] = useState(false);
+  if (was !== coming) { setWas(coming); if (!coming && wrote && !still()) setCooling(true); }
+  useEffect(() => {
+    if (!cooling) return;
+    const t = window.setTimeout(() => setCooling(false), COOL_MS);
+    return () => clearTimeout(t);
+  }, [cooling]);
+  return cooling && !coming;
+}
+
+/** The words of a line as boxes (`.k-msg__w`), each word's space after its box so the line wraps as words do; a word the line was first shown with has no `data-new`. */
+function WordBoxes({ words, had }: { words: string[]; had: number }) {
+  return (
+    <>
+      {words.map((w, i) => {
+        const m = /^(\S+)(\s*)$/.exec(w);
+        return <Fragment key={i}><span className="k-msg__w" data-new={i < had ? undefined : ''}>{m ? m[1] : w}</span>{m ? m[2] : ''}</Fragment>;
+      })}
+    </>
+  );
+}
+
+/**
  * Kiln StudioMessage: Studio's words set on the canvas, no bubble. `streaming`: `text` is still arriving, so each word fades
  * in and an ember caret trails the last one (grow `text` as chunks come; words already shown do not fade again). `pace`: the words come in one by one as they
  * arrive, and when the line is first shown (see `Pace`), the caret trailing them until they have all come in.
@@ -90,12 +125,13 @@ export function StudioLine({ text, streaming, think, tight, pace }: { text?: str
   const all = (text ?? '').match(/\S+\s*/g) ?? [];
   const { n, had } = useShown(all, pace, text ?? '', !!streaming);
   const coming = streaming || n < all.length;
-  const words = coming && (streaming || pace) ? all.slice(0, n) : null;
+  const cooling = useCooling(coming, n > had);
+  const words = (coming || cooling) && (streaming || pace) ? all.slice(0, n) : null;
   return (
     <div className={cn('k-msg', coming && 'k-msg--streaming', tight && 'k-msg--tight')}>
       {think && (
         <>
-          <div className="k-msg__think" data-state={think.state}>
+          <div className="k-msg__think" data-state={think.state} data-leaving={think.leaving ? '' : undefined} aria-hidden={think.leaving || undefined}>
             <span className="k-msg__layer k-msg__layer--live">
               <span className="k-msg__live"><span className="k-msg__dot"><span className="k-live" /></span><span key={think.task} className="k-msg__task">{think.task}</span></span>
             </span>
@@ -119,7 +155,7 @@ export function StudioLine({ text, streaming, think, tight, pace }: { text?: str
       )}
       {(text || streaming) && (
         <p className="k-msg__text" aria-live="polite" aria-busy={coming || undefined}>
-          {words ? words.map((w, i) => <span key={i} className="k-msg__w" data-had={i < had ? '' : undefined}>{w}</span>) : text}
+          {words ? <WordBoxes words={words} had={had} /> : text}
           {coming && <span className="k-msg__caret" aria-hidden="true" />}
         </p>
       )}

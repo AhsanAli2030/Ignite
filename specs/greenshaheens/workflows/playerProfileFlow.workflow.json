@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "playerProfileFlow", "label": "Player lifecycle", "subject": "PlayerProfile", "initial": "PENDING", "states": ["PENDING", "ACTIVE", "REJECTED", "RETIRED"], "final": ["REJECTED", "RETIRED"], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING"], "to": "ACTIVE", "roles": "ADMIN", "effects": [{"set": {"activeAt": "$now"}}]},
+  {"action": "reject", "label": "Reject", "from": ["PENDING"], "to": "REJECTED", "roles": "ADMIN", "pre": {"requireNote": true}, "effects": [{"set": {"rejectedAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}},
+  {"action": "retire", "label": "Retire", "from": ["ACTIVE"], "to": "RETIRED", "roles": "ADMIN", "effects": [{"set": {"retiredAt": "$now"}}], "ui": {"confirm": "Retire this player from the squad?"}}
+]}

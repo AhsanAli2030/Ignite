@@ -1,0 +1,27 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookClass",
+    "label": "Book a class",
+    "roles": "MEMBER",
+    "input": {"session": {"type": "ref", "entity": "Session", "required": true, "label": "Class"}},
+    "steps": [
+      {"find": "Session", "id": "$input.session", "as": "s"},
+      {"assert": {"$s.bookedCount": {"lt": "$s.capacity"}}, "message": "This class is full. Join the waiting list instead."},
+      {"create": "Booking", "data": {"member": "$actor.memberProfile.id", "session": "$s.id"}, "as": "made"}
+    ],
+    "returns": {"id": "$made.id"}
+  },
+  {
+    "name": "joinWaitlist",
+    "label": "Join the waiting list",
+    "roles": "MEMBER",
+    "input": {"session": {"type": "ref", "entity": "Session", "required": true, "label": "Class"}},
+    "steps": [
+      {"find": "Session", "id": "$input.session", "as": "s"},
+      {"assert": {"$s.bookedCount": {"gte": "$s.capacity"}}, "message": "There are still places: book directly."},
+      {"create": "Booking", "data": {"member": "$actor.memberProfile.id", "session": "$s.id"}, "as": "made"},
+      {"transition": {"workflow": "bookingFlow", "action": "waitlist", "target": "$made.id", "when": ["BOOKED"]}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

@@ -40,6 +40,12 @@ export type PageMapSection = {
   shows?: { entity: string; fields: string[]; filter?: string };
   actions?: string[];
   links?: string[];
+  /**
+   * The kit elements the section is built with (2026-11-27), chosen by its mapper from the app's usable elements (at most 4, never a
+   * chrome block): `["slotPicker"]` for picking an appointment, `["board"]` for a queue of jobs by state, `["thread"]` for the
+   * messages on a ticket. The page's writer builds the section with them.
+   */
+  uses?: string[];
 };
 
 export type ScreensPlan = {

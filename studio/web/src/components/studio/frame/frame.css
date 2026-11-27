@@ -10,7 +10,9 @@
 .s-convo > .s-dock { grid-row: 3; }
 .s-convo > .s-composer { grid-row: 4; }
 /* the dock: an app's round of questions, just above the composer, in view however the thread is scrolled (thread/batch-interview.tsx); empty, it takes no room.
-   A tall round on a short window scrolls inside the box (Kiln's --k-batch-max), never pushing the composer away */
+   A tall round on a short window scrolls inside the box (Kiln's --k-batch-max), never pushing the composer away. The box comes and goes by transform and opacity
+   (Kiln's `.k-batch[data-enter]` rises 12px in, `[data-leaving]` sinks 8px out) and the thread above glides to its new place (thread/settle.ts): no height is
+   animated here and nothing is clipped */
 .s-dock { --k-batch-max: min(600px, calc(100dvh - 240px)); min-width: 0; padding: 4px 0 10px; }   /* not a scroller: Cinder sits on the box's top edge, above it (its home while the box is docked) */
 .s-dock:empty { display: none; }
 .s-thread { overflow: auto; padding: 20px 8px 48px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }   /* 48px of air above the composer for Cinder */
@@ -32,6 +34,13 @@ html[data-palette] .s-thread[data-turn] { padding-bottom: 112px; }   /* while th
   [data-split] > [data-folded] { display: none !important; }
 }
 
+/* the Build view never shows the conversation (its pane, its edge, its rail): the stage has the whole width */
+.s-body[data-ws-view="build"] > :not(.s-panel) { display: none !important; }
+.s-body[data-ws-view="build"] > .s-panel { grid-column: 1 / -1; }
+@media (min-width: 761px) {
+  .s-body[data-ws-view="build"][data-split] { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* phones: the conversation and the panel become two tabs */
 .s-tabs { display: none; }
 @media (max-width: 760px) {
@@ -47,29 +56,29 @@ html[data-palette] .s-thread[data-turn] { padding-bottom: 112px; }   /* while th
 .s-wordmark:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .s-wordmark:active { transform: none; } }
 
-/* ---------- the way in from Home (enter.ts): a view transition. The composer glides to the conversation's composer, the words in it to the thread's first message,
-   Home goes quickly and the workspace comes in behind them, the canvas last, out of a soft blur. Reduced motion: a plain crossfade. No view transitions: the workspace
-   fades and grows in over 300 ms ---------- */
-html[data-enter]::view-transition-old(root) { animation: s-enter-out 200ms var(--ease-out) both; }
-html[data-enter]::view-transition-new(root) { animation: s-enter-in 380ms var(--ease-out) 60ms both; }
-html[data-enter]::view-transition-group(s-vt-composer) { z-index: 3; animation-duration: 600ms; animation-timing-function: cubic-bezier(.22, .9, .24, 1); }
-html[data-enter]::view-transition-group(s-vt-words) { z-index: 4; animation-duration: 640ms; animation-timing-function: cubic-bezier(.22, .9, .24, 1); }
+/* ---------- the way in from Home (enter.ts, docs/superpowers/specs/2026-11-27-studio-motion-and-variety-design.md §3.3): a view transition. The composer glides to
+   the conversation's composer, the words in it to the thread's first message, Home goes quickly and the workspace comes in behind them, the canvas last: a short
+   fade as it settles from 98.5% (no blur: a pane never blurs). Reduced motion: a plain crossfade. No view transitions: the workspace fades and grows in ---------- */
+html[data-enter]::view-transition-old(root) { animation: s-enter-out var(--dur-base) var(--ease-out) both; }
+html[data-enter]::view-transition-new(root) { animation: s-enter-in var(--film-enter-sm) var(--ease-out) 60ms both; }
+html[data-enter]::view-transition-group(s-vt-composer) { z-index: 3; animation-duration: var(--film-enter); animation-timing-function: var(--ease-film); }
+html[data-enter]::view-transition-group(s-vt-words) { z-index: 4; animation-duration: var(--film-move); animation-timing-function: var(--ease-film); }
 /* the card: its two pictures are scaled by its width as it moves and shrinks, clipped to its rounded box (the taller one is cut, never left hanging below it) */
 html[data-enter]::view-transition-image-pair(s-vt-composer) { overflow: hidden; border-radius: var(--radius-xl); }
 /* the words keep their size as they fly: the box narrows round them (a line of words fills only the left of Home's wide composer), one picture fading into the other */
 html[data-enter]::view-transition-old(s-vt-words), html[data-enter]::view-transition-new(s-vt-words) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
-html[data-enter]::view-transition-old(s-vt-composer) { animation: s-enter-out 300ms var(--ease-out) 120ms both; }
-html[data-enter]::view-transition-new(s-vt-composer) { animation: s-enter-in 300ms var(--ease-out) 160ms both; }
-html[data-enter]::view-transition-old(s-vt-words) { animation: s-enter-out 260ms var(--ease-out) 260ms both; }
-html[data-enter]::view-transition-new(s-vt-words) { animation: s-enter-in 320ms var(--ease-out) 240ms both; }
-/* the canvas: it comes in last, out of a soft blur */
-html[data-enter]::view-transition-new(s-vt-panel) { animation: s-enter-canvas 720ms cubic-bezier(.2, .8, .2, 1) 180ms both; }
+html[data-enter]::view-transition-old(s-vt-composer) { animation: s-enter-out var(--dur-enter) var(--ease-out) 120ms both; }
+html[data-enter]::view-transition-new(s-vt-composer) { animation: s-enter-in var(--dur-enter) var(--ease-out) 160ms both; }
+html[data-enter]::view-transition-old(s-vt-words) { animation: s-enter-out var(--dur-enter) var(--ease-out) 260ms both; }
+html[data-enter]::view-transition-new(s-vt-words) { animation: s-enter-in var(--film-enter-sm) var(--ease-out) 240ms both; }
+/* the canvas: it comes in last, a short fade as it settles to its size */
+html[data-enter]::view-transition-new(s-vt-panel) { animation: s-enter-canvas var(--film-enter-sm) var(--ease-film) 120ms both; }
 html[data-enter]::view-transition-old(s-vt-panel) { animation: none; opacity: 0; }
 @keyframes s-enter-out { to { opacity: 0; } }
 @keyframes s-enter-in { from { opacity: 0; } }
-@keyframes s-enter-canvas { from { opacity: 0; filter: blur(14px); transform: scale(.975); } }
-html[data-enter="fade"]::view-transition-old(root) { animation: s-enter-out 240ms ease both; }
-html[data-enter="fade"]::view-transition-new(root) { animation: s-enter-in 240ms ease both; }
-html[data-enter="fallback"] .s-app { animation: s-enter-app 300ms var(--ease-out) both; }
+@keyframes s-enter-canvas { from { opacity: 0; transform: scale(.985); } }
+html[data-enter="fade"]::view-transition-old(root) { animation: s-enter-out var(--dur-base) var(--ease-out) both; }
+html[data-enter="fade"]::view-transition-new(root) { animation: s-enter-in var(--dur-base) var(--ease-out) both; }
+html[data-enter="fallback"] .s-app { animation: s-enter-app var(--dur-enter) var(--ease-out) both; }
 @keyframes s-enter-app { from { opacity: 0; transform: scale(.985); } }
 @media (prefers-reduced-motion: reduce) { html[data-enter="fallback"] .s-app { animation-name: s-enter-in; } }

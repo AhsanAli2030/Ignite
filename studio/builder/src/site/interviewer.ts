@@ -109,7 +109,7 @@ export function nextInSiteFilm(b: SiteBrief): string | null {
   if (site.length) return `the site and its visitors (still to write: ${site.join(', ')})`;
   if (!b.pages.length) return 'the pages: key, title, path ("/" for home) and purpose of each, home first';
   const thin = b.pages.filter((p) => p.sections.length < 2);
-  if (thin.length) return `each page's sections in order, a few words each (still to write: ${thin.map((p) => p.title).join(', ')})`;
+  if (thin.length) return `each page's sections in order, each the job it does for a visitor in a few words, never a layout: no "Hero…", no closing call to action (still to write: ${thin.map((p) => p.title).join(', ')})`;
   const rest = [
     ...(!b.contact.forms.length && !b.contact.email.trim() && !b.contact.phone.trim() ? ['contact: the forms worth having, with their fields'] : []),
     ...(!b.content.story.trim() && !b.content.offerings.length ? ['content: the story and what is offered (facts only from the person)'] : []),

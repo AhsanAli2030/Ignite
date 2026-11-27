@@ -33,6 +33,7 @@ import { makeLine, setLine, type Edge } from './work-line';
 import { clip, crumbsOf, targetOf, toFrame, toStudio, wordsFor, type AppSurface, type Crumb, type ShownPage } from './point-app';
 import '@/components/studio/thread/fling.css';
 import './pointing.css';
+import { reducedMotion } from '@/lib/reduced-motion';
 
 /** The pieces with an identity: map pieces and the failed run's card (`data-key`), brief sentences, mentions. */
 const PIECE = '[data-key], .k-briefpiece[data-line][data-bind], .k-mention[data-ref]';
@@ -86,7 +87,7 @@ const between = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo),
 /** A dialog or the command menu is open (one that is closed stays in the page, inert). */
 const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some((m) => m.checkVisibility() && !m.closest('[inert]'));
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** Which page a pin is on: the address without its query or hash. Not the page's id in the plan: that is not known until the plan model has loaded, and a key that changed then would leave every note "on another page". Not the route pattern: record 12 and record 13 are two pages. */
 const pageKey = (p: ShownPage | null | undefined) => (p ? p.url.split(/[?#]/)[0] : undefined);
 /** Where a target's element or box is in the app: what the app finds it again by (its marks and path, and its tag and words to know it is the one), and, for a box, where it is in that element's. */

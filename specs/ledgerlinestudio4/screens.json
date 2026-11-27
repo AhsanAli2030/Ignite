@@ -1,0 +1,967 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for staff; no sign-up, no create-account link.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Ledgerline",
+            "intent": "Staff enter their work email and password to sign in and land on their role's home; there is no sign-up or create-account link."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-requests",
+      "surface": "desk",
+      "path": "/desk/my-requests",
+      "title": "My requests",
+      "roles": "EMPLOYEE",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "The employee's own requests, newest first, with state, total and needed-by date; filter by state, search by title or supplier, button to raise a new request, open one.",
+      "lead": "Your purchase requests and where each one has got to",
+      "empty": "You have not raised a request yet. Start a new one to get it approved.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-requests-list",
+            "title": "My requests",
+            "intent": "The employee finds one of their own requests by state, title or supplier, sees where each stands (state shown as a status badge), and opens it.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "reference",
+                "title",
+                "supplier",
+                "state",
+                "totalAmount",
+                "neededBy"
+              ],
+              "filter": "the signed-in employee's own requests, newest first; narrowed by the state tabs and the search"
+            },
+            "actions": [
+              "purchaseRequestFlow.cancel"
+            ],
+            "links": [
+              "request",
+              "request-new"
+            ],
+            "uses": [
+              "tabs",
+              "filters",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "my-requests-empty",
+            "title": "No requests yet",
+            "intent": "When nothing matches, or the employee has raised nothing, explain it and offer to raise a first request.",
+            "links": [
+              "request-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "request-new",
+      "surface": "desk",
+      "path": "/desk/requests/new",
+      "title": "New request",
+      "roles": "EMPLOYEE",
+      "kind": "form",
+      "entity": "PurchaseRequest",
+      "about": "Raise a request: title, approving manager, supplier, department, needed-by date and justification; item lines are added on the request afterwards.",
+      "lead": "Say what you need to buy, from whom and why"
+    },
+    {
+      "id": "request-edit",
+      "surface": "desk",
+      "path": "/desk/requests/[id]/edit",
+      "title": "Edit request",
+      "roles": "EMPLOYEE",
+      "kind": "form",
+      "entity": "PurchaseRequest",
+      "about": "Edit an existing request's details, for example after it was sent back.",
+      "lead": "Change the request before you submit or resubmit it"
+    },
+    {
+      "id": "approval-queue",
+      "surface": "desk",
+      "path": "/desk/approvals",
+      "title": "Approval queue",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "Dense table of requests with the manager, defaulting to those in With manager; columns requester, supplier, total, needed by, submitted; open one to approve, escalate or reject.",
+      "lead": "Team requests waiting for your decision",
+      "empty": "Nothing is waiting for your approval."
+    },
+    {
+      "id": "finance-desk",
+      "surface": "desk",
+      "path": "/desk/finance",
+      "title": "Finance desk",
+      "roles": "FINANCE",
+      "kind": "dashboard",
+      "entity": "PurchaseRequest",
+      "about": "A board element with columns With finance and Approved; cards show title, supplier and total with a row-actions menu to approve, reject or raise purchase order; open a card for the request.",
+      "lead": "Large requests to sign off and approved requests ready for a PO",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "finance-board",
+            "title": "Finance board",
+            "intent": "Finance sees requests waiting for their sign-off and approved ones ready for a purchase order, and moves them with each card's menu.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "title",
+                "supplier",
+                "totalAmount",
+                "reference",
+                "requesterName",
+                "neededBy"
+              ],
+              "filter": "requests in With finance (pending finance) and Approved, oldest first in each column"
+            },
+            "actions": [
+              "financeApprove",
+              "financeReject",
+              "raisePO"
+            ],
+            "links": [
+              "request",
+              "purchase-orders"
+            ],
+            "uses": [
+              "board",
+              "rowActions",
+              "dialog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "request",
+      "surface": "desk",
+      "path": "/desk/requests/[id]",
+      "title": "Request",
+      "kind": "record",
+      "entity": "PurchaseRequest",
+      "about": "Request details, item lines with line totals and the total, latest decision note, attachments, the workflow actions the person's role may take (submit, approve, reject with note, resubmit, cancel, raise PO) and the full audit trail as an activity log.",
+      "lead": "One request with its items, decisions and history",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "request-summary",
+            "title": "Request",
+            "intent": "See what is being asked for, where it stands and who has it, with the latest decision note so a sent-back requester knows what to fix.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "reference",
+                "title",
+                "requesterName",
+                "managerName",
+                "department",
+                "supplier",
+                "neededBy",
+                "justification",
+                "totalAmount",
+                "decisionNote"
+              ],
+              "filter": "the request being opened"
+            },
+            "links": [
+              "request-edit",
+              "my-requests",
+              "approval-queue",
+              "finance-desk"
+            ]
+          },
+          {
+            "id": "request-actions",
+            "title": "Your next step",
+            "intent": "Take the step the person's role may take: the requester submits, resubmits or cancels; the manager approves, escalates or rejects with a written note.",
+            "actions": [
+              "purchaseRequestFlow.submit",
+              "purchaseRequestFlow.resubmit",
+              "purchaseRequestFlow.cancel",
+              "purchaseRequestFlow.approveUnderLimit",
+              "purchaseRequestFlow.approveAndEscalate",
+              "purchaseRequestFlow.managerReject"
+            ],
+            "links": [
+              "request-edit"
+            ]
+          },
+          {
+            "id": "request-finance-actions",
+            "title": "Finance sign-off",
+            "intent": "Finance approves or rejects (with a note) a request over £5,000 and raises the purchase order once approved.",
+            "actions": [
+              "purchaseRequestFlow.financeApprove",
+              "purchaseRequestFlow.financeReject",
+              "purchaseRequestFlow.raisePO"
+            ],
+            "links": [
+              "purchase-order"
+            ]
+          },
+          {
+            "id": "request-items",
+            "title": "Items",
+            "intent": "Review the item lines and how the total is built; the requester adds, edits or removes lines while the request is a draft or sent back.",
+            "shows": {
+              "entity": "RequestItem",
+              "fields": [
+                "description",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "filter": "items of this request, in the order added"
+            },
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "request-attachments",
+            "title": "Attachments",
+            "intent": "View and add quotes or supporting files for this request.",
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "request-po",
+            "title": "Purchase order",
+            "intent": "Once raised, show the purchase order for this request and open it.",
+            "shows": {
+              "entity": "PurchaseOrder",
+              "fields": [
+                "reference",
+                "supplier",
+                "amount",
+                "raisedBy",
+                "raisedAt"
+              ],
+              "filter": "the purchase order for this request, only if one exists"
+            },
+            "links": [
+              "purchase-order"
+            ]
+          },
+          {
+            "id": "request-history",
+            "title": "History",
+            "intent": "Read the full, unchangeable audit trail of submissions, approvals, rejections, edits and cancellations.",
+            "shows": {
+              "entity": "AuditEntry",
+              "fields": [
+                "action",
+                "actor",
+                "at",
+                "note"
+              ],
+              "filter": "entries for this request, newest first"
+            },
+            "links": [
+              "audit-entry"
+            ],
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "all-requests",
+      "surface": "desk",
+      "path": "/desk/requests",
+      "title": "All requests",
+      "roles": "MANAGER|FINANCE",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "Every request visible to the role, filterable by state and date, searchable by title, supplier or reference.",
+      "lead": "Every request you can see",
+      "empty": "No requests yet."
+    },
+    {
+      "id": "purchase-orders",
+      "surface": "desk",
+      "path": "/desk/purchase-orders",
+      "title": "Purchase orders",
+      "kind": "list",
+      "entity": "PurchaseOrder",
+      "about": "Purchase orders with supplier, amount, raised by and date; search by reference or supplier; open one.",
+      "lead": "Purchase orders finance has raised",
+      "empty": "No purchase orders raised yet; they appear when finance raises one for an approved request."
+    },
+    {
+      "id": "purchase-order",
+      "surface": "desk",
+      "path": "/desk/purchase-orders/[id]",
+      "title": "Purchase order",
+      "kind": "record",
+      "entity": "PurchaseOrder",
+      "about": "A purchase order with supplier, amount, who raised it and when, linked to its request.",
+      "lead": "One purchase order and the request behind it"
+    },
+    {
+      "id": "audit-trail",
+      "surface": "desk",
+      "path": "/desk/audit",
+      "title": "Audit trail",
+      "roles": "MANAGER|FINANCE",
+      "kind": "list",
+      "entity": "AuditEntry",
+      "about": "Timestamped log of actions across requests, newest first; search by action or person; entries are read-only.",
+      "lead": "Every submission, approval, rejection and edit, with who and when",
+      "empty": "Nothing has been logged yet."
+    },
+    {
+      "id": "audit-entry",
+      "surface": "desk",
+      "path": "/desk/audit/[id]",
+      "title": "Audit entry",
+      "roles": "MANAGER|FINANCE",
+      "kind": "record",
+      "entity": "AuditEntry",
+      "about": "One audit entry: action, actor, time, note and the version of the request at the time.",
+      "lead": "One logged action"
+    },
+    {
+      "id": "request-items",
+      "surface": "desk",
+      "path": "/desk/items",
+      "title": "Request items",
+      "roles": "FINANCE",
+      "kind": "list",
+      "entity": "RequestItem",
+      "about": "All item lines with request, description, quantity, unit price and line total; search by description.",
+      "lead": "Every item line across all requests",
+      "empty": "No item lines yet."
+    },
+    {
+      "id": "request-item",
+      "surface": "desk",
+      "path": "/desk/items/[id]",
+      "title": "Request item",
+      "roles": "FINANCE",
+      "kind": "record",
+      "entity": "RequestItem",
+      "about": "One item line with its quantity, unit price, line total and its request.",
+      "lead": "One item line"
+    },
+    {
+      "id": "spend-overview",
+      "surface": "desk",
+      "path": "/desk/spend",
+      "title": "Spend overview",
+      "roles": "FINANCE",
+      "kind": "dashboard",
+      "about": "Figures and charts: approved spend by month, department and supplier, and open requests by state; elements figures and chart.",
+      "lead": "Approved spend and open requests",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "headline-figures",
+            "title": "Spend at a glance",
+            "intent": "Finance reads the key numbers first: approved spend, open requests and purchase orders raised.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "totalAmount",
+                "approvedAt",
+                "pendingFinanceAt",
+                "poRaisedAt"
+              ],
+              "filter": "approved and PO-raised requests for approved spend; requests still pending for open count"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "spend-by-month",
+            "title": "Approved spend by month",
+            "intent": "Finance sees how approved spend moves month to month.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "approvedAt",
+                "totalAmount"
+              ],
+              "filter": "requests approved, grouped by month of approval"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "spend-by-department",
+            "title": "Approved spend by department",
+            "intent": "Finance compares which departments are spending the most.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "department",
+                "totalAmount"
+              ],
+              "filter": "approved requests, grouped by department"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "spend-by-supplier",
+            "title": "Approved spend by supplier",
+            "intent": "Finance sees which suppliers receive the most spend.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "supplier",
+                "totalAmount"
+              ],
+              "filter": "approved requests, grouped by supplier, largest first"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "open-by-state",
+            "title": "Open requests by state",
+            "intent": "Finance sees where open requests sit in the approval flow and can jump to the full list.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "reference",
+                "title",
+                "totalAmount"
+              ],
+              "filter": "requests not cancelled or PO raised, counted by state"
+            },
+            "links": [
+              "all-requests",
+              "finance-desk"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "turnaround",
+      "surface": "desk",
+      "path": "/desk/turnaround",
+      "title": "Approval turnaround",
+      "roles": "MANAGER|FINANCE",
+      "kind": "dashboard",
+      "about": "Figures for average days from submission to approval, and a list of requests waiting longest; elements figures and chart.",
+      "lead": "How long approvals take and what has waited longest",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "turnaround-figures",
+            "title": "Time to approval",
+            "intent": "Lead with how fast requests get approved: average days from submission to approval and how many are still waiting.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "pendingManagerAt",
+                "pendingFinanceAt",
+                "approvedAt",
+                "totalAmount"
+              ],
+              "filter": "requests submitted and approved, visible to the role (managers their team's, finance all)"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "turnaround-trend",
+            "title": "Days to approval over time",
+            "intent": "See whether approvals are getting faster or slower, and how requests are spread across states.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "pendingManagerAt",
+                "approvedAt",
+                "department"
+              ],
+              "filter": "approved requests, grouped by month of approval"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "waiting-longest",
+            "title": "Waiting longest",
+            "intent": "List the open requests that have waited longest since submission so the person can open one and chase or decide it.",
+            "shows": {
+              "entity": "PurchaseRequest",
+              "fields": [
+                "reference",
+                "title",
+                "requesterName",
+                "supplier",
+                "totalAmount",
+                "pendingManagerAt",
+                "pendingFinanceAt"
+              ],
+              "filter": "requests still with manager or finance, oldest submission first"
+            },
+            "links": [
+              "request"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The person's notifications: submissions, escalations, rejections and approvals, with links to the request; notificationCenter.",
+      "lead": "Requests that need you or have moved"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "FINANCE",
+      "kind": "settings",
+      "about": "Accounts and invitations for employees, managers and finance, with userAdmin.",
+      "lead": "Accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "People and accounts",
+            "intent": "Finance searches the accounts of employees, managers and finance staff, invites new people and manages existing accounts.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account",
+      "surface": "desk",
+      "path": "/desk/account",
+      "title": "Your account",
+      "kind": "settings",
+      "about": "Settings with accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your password, sign-in security and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "profile-and-password",
+            "title": "Your account",
+            "intent": "Change your name, email and password, set up two-step sign-in, or close your account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "EMPLOYEE|MANAGER|FINANCE",
+      "basePath": "/desk",
+      "home": "my-requests",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "EMPLOYEE": [
+          {
+            "label": "Your account",
+            "page": "account",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your account",
+            "page": "account",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "FINANCE": [
+          {
+            "label": "Your account",
+            "page": "account",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Ledgerline"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Requests",
+        "items": [
+          {
+            "label": "My requests",
+            "page": "my-requests",
+            "icon": "ClipboardList",
+            "roles": "EMPLOYEE"
+          },
+          {
+            "label": "New request",
+            "page": "request-new",
+            "icon": "FilePlus2",
+            "roles": "EMPLOYEE"
+          },
+          {
+            "label": "Approval queue",
+            "page": "approval-queue",
+            "icon": "ListChecks",
+            "roles": "MANAGER",
+            "badge": {
+              "entity": "PurchaseRequest",
+              "states": [
+                "PENDING_MANAGER"
+              ]
+            }
+          },
+          {
+            "label": "Finance desk",
+            "page": "finance-desk",
+            "icon": "Landmark",
+            "roles": "FINANCE",
+            "badge": {
+              "entity": "PurchaseRequest",
+              "states": [
+                "PENDING_FINANCE",
+                "APPROVED"
+              ]
+            }
+          },
+          {
+            "label": "All requests",
+            "page": "all-requests",
+            "icon": "Files",
+            "roles": "MANAGER|FINANCE"
+          },
+          {
+            "label": "Purchase orders",
+            "page": "purchase-orders",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Request items",
+            "page": "request-items",
+            "icon": "Rows3",
+            "roles": "FINANCE"
+          }
+        ]
+      },
+      {
+        "label": "Control",
+        "items": [
+          {
+            "label": "Audit trail",
+            "page": "audit-trail",
+            "icon": "History",
+            "roles": "MANAGER|FINANCE"
+          },
+          {
+            "label": "Spend overview",
+            "page": "spend-overview",
+            "icon": "ChartColumn",
+            "roles": "FINANCE"
+          },
+          {
+            "label": "Approval turnaround",
+            "page": "turnaround",
+            "icon": "Timer",
+            "roles": "MANAGER|FINANCE"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PurchaseRequest": {
+        "name": "Request",
+        "plural": "Requests",
+        "icon": "ClipboardList"
+      },
+      "RequestItem": {
+        "name": "Item",
+        "plural": "Items",
+        "icon": "Rows3"
+      },
+      "AuditEntry": {
+        "name": "Audit entry",
+        "plural": "Audit trail",
+        "icon": "History"
+      },
+      "PurchaseOrder": {
+        "name": "Purchase order",
+        "plural": "Purchase orders",
+        "icon": "ReceiptText"
+      }
+    },
+    "states": {
+      "purchaseRequestFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "PENDING_MANAGER": {
+          "text": "With manager",
+          "tone": "info",
+          "icon": "UserCheck"
+        },
+        "PENDING_FINANCE": {
+          "text": "With finance",
+          "tone": "warning",
+          "icon": "Landmark"
+        },
+        "CHANGES_REQUESTED": {
+          "text": "Sent back",
+          "tone": "danger",
+          "icon": "Undo2"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "PO_RAISED": {
+          "text": "PO raised",
+          "tone": "primary",
+          "icon": "ReceiptText"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      }
+    },
+    "fields": {
+      "PurchaseRequest.totalAmount": "Total",
+      "PurchaseRequest.managerName": "Approving manager",
+      "RequestItem.lineTotal": "Line total"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "EMPLOYEE": "my-requests",
+      "MANAGER": "approval-queue",
+      "FINANCE": "finance-desk"
+    }
+  },
+  "entities": {
+    "PurchaseRequest": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE",
+        "create": "EMPLOYEE",
+        "update": "EMPLOYEE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "requesterName",
+          "supplier",
+          "totalAmount",
+          "neededBy",
+          "state"
+        ],
+        "form": [
+          "title",
+          "managerName",
+          "supplier",
+          "department",
+          "neededBy",
+          "justification"
+        ],
+        "search": [
+          "title",
+          "supplier",
+          "reference"
+        ],
+        "filters": {
+          "stateFilter": {
+            "field": "title",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "description",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ],
+          "audit": [
+            "action",
+            "actor",
+            "at",
+            "note"
+          ],
+          "purchaseOrders": [
+            "reference",
+            "amount",
+            "raisedAt"
+          ]
+        }
+      }
+    },
+    "RequestItem": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE",
+        "create": "EMPLOYEE|MANAGER|FINANCE",
+        "update": "EMPLOYEE|MANAGER|FINANCE",
+        "delete": "EMPLOYEE|MANAGER|FINANCE"
+      },
+      "ui": {
+        "list": [
+          "request",
+          "description",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "request",
+          "description",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    },
+    "AuditEntry": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "request",
+          "action",
+          "actor",
+          "at"
+        ],
+        "search": [
+          "action",
+          "actor"
+        ]
+      }
+    },
+    "PurchaseOrder": {
+      "api": {
+        "list": "FINANCE|MANAGER|EMPLOYEE",
+        "detail": "FINANCE|MANAGER|EMPLOYEE",
+        "create": "FINANCE",
+        "update": "FINANCE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "request",
+          "supplier",
+          "amount",
+          "raisedBy",
+          "raisedAt"
+        ],
+        "form": [
+          "request",
+          "supplier",
+          "amount"
+        ],
+        "search": [
+          "reference",
+          "supplier"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "approval-queue",
+    "because": "because managers clear their team's requests there every morning"
+  }
+}

@@ -1,10 +1,11 @@
 /**
- * The interview's runs, played by the mock, one question a turn (a website's interview): a turn (the person's answer, read) and a new website's opening (the idea, read),
- * each as a run (runs.ts) whose events go to the request that started it and to whoever follows. What a run does to the stores is what the API does: the patches of an
- * answer are saved when its question is asked (a picked answer's own when the turn starts, sent as `saved`), so a page that joins the run in the middle, and reads the brief
- * then, takes the run's patches from the stream once and not twice. An app's interview is read in plan mode instead (batch-runs.ts), with this file's `writing`.
+ * The interview's runs, played by the mock, one question a turn (the per-turn thread of a website read from its address): a turn (the person's answer, read), as a run
+ * (runs.ts) whose events go to the request that started it and to whoever follows. What a run does to the stores is what the API does: the patches of an answer are
+ * saved when its question is asked (a picked answer's own when the turn starts, sent as `saved`), so a page that joins the run in the middle, and reads the brief then,
+ * takes the run's patches from the stream once and not twice. An app's interview, and a website's from the interview, are read in plan mode instead (batch-runs.ts),
+ * with this file's `writing`.
  */
-import { answerText, applySitePatch, controlOf, readAskControl, readEffects, siteCoverage, type AnswerEffects, type AnswerPick, type AskControl, type BriefPatch, type InterviewEvent, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { answerText, applySitePatch, controlOf, readEffects, siteCoverage, type AnswerEffects, type AnswerPick, type AskControl, type BriefPatch, type InterviewEvent, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { keepEffects } from './previews';
 import { REVIEW } from './interviewer';
 import { held, stepIndex } from './interview-script';
@@ -12,7 +13,6 @@ import { addSiteMessage, latest as latestSite, patchSiteBrief, siteMessages } fr
 import { siteEffectsFor, siteInterviewTurn } from './site/interviewer';
 import type { Message } from './schemas';
 import { READING, noteFor, shaped, type Pace } from './real-shape';
-import { begin } from './runs';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -162,21 +162,4 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
   if (!effects.some(Boolean)) return;
   k.keep(msg.id, effects);
   send({ type: 'question.effects', id: msg.id, effects });
-}
-
-/** The idea as a sentence of the brief: what Studio writes first, before it asks anything. */
-const sentence = (idea: string) => `${idea.trim().replace(/[.!?]+$/, '')}.`;
-
-/**
- * A new website's opening, as a run: the store made the website with its first question already asked; here it is taken back, and Studio reads the idea, writes what
- * it can into the brief and asks it again, as the real interviewer does. The messages and the project say Studio is thinking meanwhile (runs.ts). (A new app's opening
- * is a plan-mode read: batch-runs.ts `openRun`.)
- */
-export function opening(slug: string, pace: Pace) {
-  const k = site(slug), first = k.messages().pop()!;
-  const run = begin(slug, 'opening');
-  const turn = { patches: [{ path: 'site.oneLiner', value: sentence(latestSite(slug)!.data.site.oneLiner) }], question: first.text, dimension: first.dimension ?? 'roles', suggestions: first.suggestions, label: '', about: first.about ?? '', control: readAskControl(first.control, first.suggestions) ?? undefined, focus: first.focus ?? undefined };
-  void play(k, run.emit, { turn, chosen: null, pace, think: ['Reading what you want to build', 'Deciding what to ask first'], lag: 3000, over: run.over })
-    .catch((e: unknown) => { if (!(e instanceof Abandoned)) console.warn('the mock’s opening stopped:', e); })
-    .then(run.end);
 }

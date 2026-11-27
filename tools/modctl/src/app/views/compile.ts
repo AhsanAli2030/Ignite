@@ -1213,12 +1213,17 @@ class Compiler {
     // every src goes through the kit's resolver: a short reference becomes a URL, a resizable photo gets its width
     const src = this.attrText(f, n.src, scope, `${where}/src`);
     f.kit.add('imageUrl');
-    const attrs = [`src={imageUrl(${src}${n.width ? `, ${n.width}` : ''})}`];
+    // a src from a record can be empty (a row with no picture): no `src=""` (the browser fetches the page again and React says so in the
+    // console), no broken-picture box; the frame keeps its size, filled with the muted colour, and says nothing to a screen reader
+    const dynamic = n.src.includes('{');
+    const attrs = [`src={imageUrl(${src}${n.width ? `, ${n.width}` : ''})${dynamic ? ' || undefined' : ''}}`];
     if (n.width) {
       f.kit.add('imageSet');
       attrs.push(`srcSet={imageSet(${src}, ${n.width})}`, `sizes=${q(`${n.width}px`)}`);
     }
-    attrs.push(`alt={${this.attrText(f, n.alt ?? '', scope, `${where}/alt`)}}`);
+    const alt = this.attrText(f, n.alt ?? '', scope, `${where}/alt`);
+    attrs.push(dynamic ? `alt={imageUrl(${src}) ? ${alt} : ''}` : `alt={${alt}}`);
+    if (dynamic) attrs.push(`style={imageUrl(${src}) ? undefined : { background: 'var(--muted)' }}`);
     attrs.push(n.eager ? 'loading="eager"' : 'loading="lazy"');
     attrs.push(this.studio(where), ...this.className(f, n.class, n.classIf, scope, where));
     if (n.text !== undefined || n.children?.length) this.d.error(where, '<img> takes no content');

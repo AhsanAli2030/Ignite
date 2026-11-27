@@ -7,7 +7,7 @@ Structure and craft: how pages are divided, how headings, small text and numbers
 ## What goes
 The business's name, its people and its places. And everything that says *what it does*: its products, services and trades, its vehicles, rooms and tools, its customers, jokes that only work for it, and the story of the idea ("stacked like crates at the morning market"). Replace these with what the *structure* is, in words that would fit any business of this kind: "a row", "a record", "a labelled mark", "the day's work".
 
-Style names go too when they say what the business does: `fridgeOnShelf` becomes `itemRow`, `@ratingPlate` becomes `@labelPlate`. Never the plain set every app has (`hero`, `panel`, `section`, `eyebrow`, `badge`): name a style for what it does on the page (`ruledRow`, `labelPlate`, `figureLine`).
+Style names go too when they say what the business does: a name built from a client word (`<clientThing><Part>`) becomes one built from what the style does on the page (`<pageJob><Part>`), and its `@` uses follow. Never the plain set every app has (`hero`, `panel`, `section`, `eyebrow`, `badge`), and never a stock name copied from another look: put this look's own job for the style into words.
 
 ## What you give back (call `generalise` once; a refusal says what is wrong, fix it and call again)
 - `name`: two or three words naming the look by its structure, not its client. `idea`: one sentence on how this look thinks, with no client in it. `summary`: one sentence a stranger could use to picture it.

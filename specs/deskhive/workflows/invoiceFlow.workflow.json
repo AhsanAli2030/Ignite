@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice lifecycle", "subject": "Invoice", "initial": "DRAFT", "states": ["DRAFT", "SENT", "PAID"], "final": ["PAID"], "transitions": [
+  {"action": "send", "label": "Send to member", "from": ["DRAFT"], "to": "SENT", "roles": "FRONT_DESK", "pre": {"exists": [{"entity": "InvoiceLine", "where": {"invoice": "$row.id"}, "message": "Add invoice lines first."}]}, "effects": [
+    {"set": {"sentAt": "$now"}},
+    {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Your monthly invoice is ready", "kind": "invoices"}}
+  ]},
+  {"action": "markPaid", "label": "Mark paid", "from": ["SENT"], "to": "PAID", "roles": "FRONT_DESK", "effects": [{"set": {"paidAt": "$now"}}]}
+]}

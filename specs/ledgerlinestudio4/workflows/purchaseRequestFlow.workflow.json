@@ -1,0 +1,88 @@
+{"kind": "stateMachine", "name": "purchaseRequestFlow", "label": "Purchase request lifecycle", "subject": "PurchaseRequest", "initial": "DRAFT", "states": ["DRAFT", "PENDING_MANAGER", "PENDING_FINANCE", "CHANGES_REQUESTED", "APPROVED", "PO_RAISED", "CANCELLED"], "final": ["PO_RAISED", "CANCELLED"], "transitions": [
+  {"action": "submit", "label": "Submit", "from": ["DRAFT"], "to": "PENDING_MANAGER", "roles": "EMPLOYEE", "pre": {"exists": [{"entity": "RequestItem", "where": {"request": "$row.id"}, "message": "Add request items first."}]}, "effects": [
+    {"set": {"pendingManagerAt": "$now"}},
+    {"create": "AuditEntry", "data": {"action": "Submitted", "request": "$row.id"}, "as": "made"},
+    {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Request {title} awaits approval", "kind": "purchaseRequests"}}
+  ]},
+  {"action": "approveUnderLimit", "label": "Approve", "from": ["PENDING_MANAGER"], "to": "APPROVED", "roles": "MANAGER", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"create": "AuditEntry", "data": {"action": "Approved by manager", "request": "$row.id"}, "as": "made"},
+    {"notify": {
+      "to": {"roles": ["FINANCE"]},
+      "title": "Request {title} approved, ready for a PO",
+      "kind": "purchaseRequests"
+    }}
+  ]},
+  {"action": "approveAndEscalate", "label": "Approve and send to finance", "from": ["PENDING_MANAGER"], "to": "PENDING_FINANCE", "roles": "MANAGER", "effects": [
+    {"set": {"pendingFinanceAt": "$now"}},
+    {"create": "AuditEntry", "data": {"action": "Approved by manager, sent to finance", "request": "$row.id"}, "as": "made"},
+    {"notify": {
+      "to": {"roles": ["FINANCE"]},
+      "title": "Request {title} over £5,000 needs finance sign-off",
+      "kind": "purchaseRequests"
+    }}
+  ]},
+  {"action": "financeApprove", "label": "Approve", "from": ["PENDING_FINANCE"], "to": "APPROVED", "roles": "FINANCE", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"create": "AuditEntry", "data": {"action": "Approved by finance", "request": "$row.id"}, "as": "made"}
+  ]},
+  {
+    "action": "managerReject",
+    "label": "Reject",
+    "from": ["PENDING_MANAGER"],
+    "to": "CHANGES_REQUESTED",
+    "roles": "MANAGER",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"changesRequestedAt": "$now", "stateNote": "$note"}},
+      {"set": {"decisionNote": "$note"}},
+      {"create": "AuditEntry", "data": {"note": "$note", "action": "Rejected by manager", "request": "$row.id"}, "as": "made"},
+      {"notify": {"to": {"roles": ["EMPLOYEE"]}, "title": "Request {title} was sent back", "kind": "purchaseRequests"}}
+    ],
+    "ui": {"danger": true}
+  },
+  {
+    "action": "financeReject",
+    "label": "Reject",
+    "from": ["PENDING_FINANCE"],
+    "to": "CHANGES_REQUESTED",
+    "roles": "FINANCE",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"changesRequestedAt": "$now", "stateNote": "$note"}},
+      {"set": {"decisionNote": "$note"}},
+      {"create": "AuditEntry", "data": {"note": "$note", "action": "Rejected by finance", "request": "$row.id"}, "as": "made"},
+      {"notify": {
+        "to": {"roles": ["EMPLOYEE", "MANAGER"]},
+        "title": "Request {title} was sent back by finance",
+        "kind": "purchaseRequests"
+      }}
+    ],
+    "ui": {"danger": true}
+  },
+  {"action": "resubmit", "label": "Resubmit", "from": ["CHANGES_REQUESTED"], "to": "PENDING_MANAGER", "roles": "EMPLOYEE", "effects": [
+    {"set": {"pendingManagerAt": "$now"}},
+    {"create": "AuditEntry", "data": {"action": "Resubmitted after changes", "request": "$row.id"}, "as": "made"},
+    {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Request {title} was resubmitted", "kind": "purchaseRequests"}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["DRAFT", "PENDING_MANAGER", "CHANGES_REQUESTED"],
+    "to": "CANCELLED",
+    "roles": "EMPLOYEE",
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"create": "AuditEntry", "data": {"action": "Cancelled", "request": "$row.id"}, "as": "made"}
+    ],
+    "ui": {"confirm": "Cancel this request?"}
+  },
+  {"action": "raisePO", "label": "Raise purchase order", "from": ["APPROVED"], "to": "PO_RAISED", "roles": "FINANCE", "effects": [
+    {"set": {"poRaisedAt": "$now"}},
+    {
+      "create": "PurchaseOrder",
+      "data": {"amount": "$row.totalAmount", "request": "$row.id", "supplier": "$row.supplier"},
+      "as": "made"
+    }
+  ]}
+]}

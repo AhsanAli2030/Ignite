@@ -1,0 +1,1704 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for inspectors, site managers and office staff. No sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to SiteSign Reports",
+            "intent": "Inspectors, site managers and office staff enter their email and password to reach their own queue; there is no sign-up, accounts come from the office."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-inspections",
+      "surface": "inspect",
+      "path": "/inspect",
+      "title": "My inspections",
+      "roles": "INSPECTOR",
+      "kind": "list",
+      "entity": "Inspection",
+      "about": "Inspector's queue: inspections to complete with returned ones first, filter by stage, search by reference or site, open one, start a new one",
+      "lead": "Your site visits, returned ones first so you can fix and resubmit",
+      "empty": "No inspections yet. Start one when you arrive on site.",
+      "map": {
+        "sections": [
+          {
+            "id": "inspection-queue",
+            "title": "My inspections",
+            "intent": "Inspector sees inspections to complete, returned ones first, filters by stage, searches by reference or site, and opens one.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "site.name",
+                "visitDate",
+                "inspectorName",
+                "returnedAt",
+                "awaitingSignatureAt"
+              ],
+              "filter": "inspections to complete, returned ones first, then drafts, newest visit first; filter by stage; search by reference or site"
+            },
+            "links": [
+              "inspector-inspection",
+              "inspection-new"
+            ],
+            "uses": [
+              "tabs",
+              "searchBar"
+            ]
+          },
+          {
+            "id": "empty-queue",
+            "title": "Nothing to complete",
+            "intent": "When no inspections match, tell the inspector and offer to start a new one.",
+            "links": [
+              "inspection-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspection-new",
+      "surface": "inspect",
+      "path": "/inspect/inspections/new",
+      "title": "Start an inspection",
+      "roles": "INSPECTOR",
+      "kind": "form",
+      "entity": "Inspection",
+      "about": "Create an inspection: site, visit date, inspector name and summary",
+      "lead": "Pick the site and record the visit",
+      "map": {
+        "sections": [
+          {
+            "id": "inspection-details",
+            "title": "New inspection",
+            "intent": "Pick the site, set the visit date, name the inspector and write a short summary, then create the inspection as a draft.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "site.name",
+                "visitDate",
+                "inspectorName",
+                "summary"
+              ]
+            },
+            "links": [
+              "my-inspections",
+              "inspector-inspection"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-inspection",
+      "surface": "inspect",
+      "path": "/inspect/inspections/[id]",
+      "title": "Inspection",
+      "roles": "INSPECTOR",
+      "kind": "record",
+      "entity": "Inspection",
+      "about": "One inspection: checklist items as steps (add pass/fail/n.a. with comment), photo gallery with lightbox, the office's return note, and buttons to ask the site manager to sign or resubmit",
+      "lead": "Checklist, photos and the next step for this visit",
+      "custom": true,
+      "components": [
+        "lightbox",
+        "checklist"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "inspection-summary",
+            "title": "Inspection",
+            "intent": "Summary of the visit: reference, site, date, inspector and stage, with the moves to ask for signature or resubmit.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "site.name",
+                "visitDate",
+                "inspectorName",
+                "summary",
+                "itemCount"
+              ],
+              "filter": "this inspection"
+            },
+            "actions": [
+              "inspectionFlow.requestSignature",
+              "inspectionFlow.resubmit"
+            ],
+            "links": [
+              "inspection-edit",
+              "inspector-site"
+            ]
+          },
+          {
+            "id": "return-note",
+            "title": "Sent back by the office",
+            "intent": "Shows the office's return note so the inspector knows what to fix before resubmitting.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "returnNote",
+                "returnedAt"
+              ],
+              "filter": "this inspection, only when it was returned"
+            }
+          },
+          {
+            "id": "checklist",
+            "title": "Checklist",
+            "intent": "Inspector works through the checklist items with pass, fail or n/a and a comment, and adds new ones.",
+            "shows": {
+              "entity": "ChecklistItem",
+              "fields": [
+                "title",
+                "result",
+                "comment"
+              ],
+              "filter": "items of this inspection"
+            },
+            "links": [
+              "inspector-checklist-item-new"
+            ],
+            "uses": [
+              "steps"
+            ]
+          },
+          {
+            "id": "photos",
+            "title": "Photos",
+            "intent": "Photos taken on the visit with captions, opening full screen; add another photo.",
+            "shows": {
+              "entity": "InspectionPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ],
+              "filter": "photos of this inspection"
+            },
+            "links": [
+              "inspector-photo-new"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspection-edit",
+      "surface": "inspect",
+      "path": "/inspect/inspections/[id]/edit",
+      "title": "Edit inspection",
+      "roles": "INSPECTOR",
+      "kind": "form",
+      "entity": "Inspection",
+      "about": "Edit an inspection's site, date, inspector name and summary",
+      "lead": "Change the visit details or summary",
+      "map": {
+        "sections": [
+          {
+            "id": "inspection-details",
+            "title": "Edit inspection",
+            "intent": "Change the site, visit date, inspector name or summary of an inspection and save.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "site.name",
+                "visitDate",
+                "inspectorName",
+                "summary"
+              ],
+              "filter": "the inspection being edited"
+            },
+            "links": [
+              "inspector-inspection",
+              "my-inspections"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-checklist-item-new",
+      "surface": "inspect",
+      "path": "/inspect/checklist/new",
+      "title": "Add a check",
+      "roles": "INSPECTOR",
+      "kind": "form",
+      "entity": "ChecklistItem",
+      "about": "Add a checklist item to an inspection with result and comment",
+      "lead": "Record one checked point",
+      "map": {
+        "sections": [
+          {
+            "id": "checklist-item-details",
+            "title": "New checklist item",
+            "intent": "Choose the inspection, name the point checked, record pass, fail or not applicable, add a comment and save.",
+            "shows": {
+              "entity": "ChecklistItem",
+              "fields": [
+                "inspection.reference",
+                "title",
+                "result",
+                "comment"
+              ]
+            },
+            "links": [
+              "inspector-inspection",
+              "inspector-checklist-items"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-checklist-items",
+      "surface": "inspect",
+      "path": "/inspect/checklist",
+      "title": "Checklist items",
+      "roles": "INSPECTOR",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Checked points across inspections, filter by result, search by title",
+      "lead": "Every point you have checked",
+      "empty": "No checks recorded yet. Add them from an inspection.",
+      "map": {
+        "sections": [
+          {
+            "id": "filter-checked-points",
+            "title": "Find checked points",
+            "intent": "Narrow the checked points by result or search by title.",
+            "uses": [
+              "filters"
+            ]
+          },
+          {
+            "id": "checked-points",
+            "title": "Checked points",
+            "intent": "Read checked points across inspections and open the inspection one belongs to; add a new one.",
+            "shows": {
+              "entity": "ChecklistItem",
+              "fields": [
+                "title",
+                "result",
+                "comment",
+                "inspection.reference"
+              ],
+              "filter": "all checklist items across inspections, newest inspections first, narrowed by result and title search"
+            },
+            "links": [
+              "inspector-inspection",
+              "inspector-checklist-item-new"
+            ]
+          },
+          {
+            "id": "no-checked-points",
+            "title": "No checked points yet",
+            "intent": "Shown when nothing matches or no items exist; the inspector adds the first checklist item.",
+            "links": [
+              "inspector-checklist-item-new"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-photo-new",
+      "surface": "inspect",
+      "path": "/inspect/photos/new",
+      "title": "Add a photo",
+      "roles": "INSPECTOR",
+      "kind": "form",
+      "entity": "InspectionPhoto",
+      "about": "Upload a photo with a caption to an inspection",
+      "lead": "Attach a captioned photo to an inspection",
+      "map": {
+        "sections": [
+          {
+            "id": "photo-details",
+            "title": "Add a photo",
+            "intent": "Choose the inspection, upload the photo and write its caption, then save.",
+            "shows": {
+              "entity": "InspectionPhoto",
+              "fields": [
+                "inspection",
+                "photo",
+                "caption"
+              ]
+            },
+            "links": [
+              "inspector-photos",
+              "inspector-inspection"
+            ],
+            "uses": [
+              "upload",
+              "combobox"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-photos",
+      "surface": "inspect",
+      "path": "/inspect/photos",
+      "title": "Photos",
+      "roles": "INSPECTOR",
+      "kind": "list",
+      "entity": "InspectionPhoto",
+      "about": "Photos taken on inspections with captions, search by caption",
+      "lead": "Photos you took on site",
+      "empty": "No photos yet. Add them during a visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-photos",
+            "title": "Find photos",
+            "intent": "Search photos by caption.",
+            "uses": [
+              "searchBar"
+            ]
+          },
+          {
+            "id": "photo-wall",
+            "title": "Photos from inspections",
+            "intent": "Browse photos with captions, open one full screen, and add a new photo.",
+            "shows": {
+              "entity": "InspectionPhoto",
+              "fields": [
+                "photo",
+                "caption",
+                "inspection.reference"
+              ],
+              "filter": "all inspection photos, narrowed by caption search"
+            },
+            "links": [
+              "inspector-photo-new",
+              "inspector-inspection"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "no-photos",
+            "title": "No photos yet",
+            "intent": "Shown when no photos match or exist; the inspector uploads the first one.",
+            "links": [
+              "inspector-photo-new"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-sites",
+      "surface": "inspect",
+      "path": "/inspect/sites",
+      "title": "Sites",
+      "roles": "INSPECTOR",
+      "kind": "list",
+      "entity": "Site",
+      "about": "Sites with client and site manager contact details",
+      "lead": "Sites and who to contact there",
+      "empty": "No sites yet. The office adds them.",
+      "map": {
+        "sections": [
+          {
+            "id": "sites-list",
+            "title": "Sites",
+            "intent": "Look up a site and its client and site manager contacts before a visit; open one.",
+            "shows": {
+              "entity": "Site",
+              "fields": [
+                "name",
+                "address",
+                "clientName",
+                "clientEmail",
+                "siteManagerName",
+                "siteManagerPhone"
+              ],
+              "filter": "all sites, by name"
+            },
+            "links": [
+              "inspector-site"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-site",
+      "surface": "inspect",
+      "path": "/inspect/sites/[id]",
+      "title": "Site",
+      "roles": "INSPECTOR",
+      "kind": "record",
+      "entity": "Site",
+      "about": "One site with address, client, site manager phone and its inspections",
+      "lead": "Address, contacts and past inspections",
+      "map": {
+        "sections": [
+          {
+            "id": "site-summary",
+            "title": "Site details",
+            "intent": "Read the site's address, client and site manager contact before visiting.",
+            "shows": {
+              "entity": "Site",
+              "fields": [
+                "name",
+                "address",
+                "clientName",
+                "clientEmail",
+                "siteManagerName",
+                "siteManagerPhone"
+              ],
+              "filter": "this site"
+            },
+            "uses": [
+              "keyValue"
+            ]
+          },
+          {
+            "id": "site-inspections",
+            "title": "Inspections at this site",
+            "intent": "See this site's inspections and open one.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "visitDate",
+                "inspectorName",
+                "summary"
+              ],
+              "filter": "inspections for this site, newest visit first"
+            },
+            "links": [
+              "inspector-inspection",
+              "inspection-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspector-inbox",
+      "surface": "inspect",
+      "path": "/inspect/inbox",
+      "title": "Inbox",
+      "roles": "INSPECTOR",
+      "kind": "inbox",
+      "about": "Notifications, such as inspections sent back by the office, via the notification center"
+    },
+    {
+      "id": "inspector-profile",
+      "surface": "inspect",
+      "path": "/inspect/profile",
+      "title": "Your details",
+      "roles": "INSPECTOR",
+      "kind": "settings",
+      "about": "Profile with accountSettings and sessions",
+      "lead": "Your profile and sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Review devices signed in and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-queue",
+      "surface": "sign",
+      "path": "/sign",
+      "title": "To sign",
+      "roles": "SITE_MANAGER",
+      "kind": "list",
+      "entity": "Inspection",
+      "about": "Inspections awaiting the site manager's signature, open one to review and sign",
+      "lead": "Inspections waiting for your signature",
+      "empty": "Nothing to sign right now.",
+      "map": {
+        "sections": [
+          {
+            "id": "awaiting-signature",
+            "title": "Waiting for your signature",
+            "intent": "Site manager sees inspections awaiting signature and opens one to review and sign.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "site.name",
+                "visitDate",
+                "inspectorName",
+                "awaitingSignatureAt"
+              ],
+              "filter": "inspections awaiting signature, oldest request first"
+            },
+            "links": [
+              "sign-inspection"
+            ]
+          },
+          {
+            "id": "nothing-to-sign",
+            "title": "Nothing to sign",
+            "intent": "When no inspections are waiting, tell the site manager they're all caught up.",
+            "links": [
+              "sign-sites"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-inspection",
+      "surface": "sign",
+      "path": "/sign/inspections/[id]",
+      "title": "Inspection to sign",
+      "roles": "SITE_MANAGER",
+      "kind": "record",
+      "entity": "Inspection",
+      "about": "One inspection: checklist, photo gallery, and the signaturePad where the site manager types their name and signs, then Sign",
+      "lead": "Review the visit, then sign with your finger",
+      "custom": true,
+      "components": [
+        "signaturePad",
+        "lightbox",
+        "checklist"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "inspection-summary",
+            "title": "Inspection to sign",
+            "intent": "The site manager confirms which visit this is: site, date, inspector and summary before signing.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "site.name",
+                "site.address",
+                "visitDate",
+                "inspectorName",
+                "summary",
+                "awaitingSignatureAt"
+              ]
+            },
+            "links": [
+              "sign-queue",
+              "sign-site"
+            ]
+          },
+          {
+            "id": "checklist",
+            "title": "Checklist results",
+            "intent": "The site manager reads each checked point with its result and comment.",
+            "shows": {
+              "entity": "ChecklistItem",
+              "fields": [
+                "title",
+                "result",
+                "comment"
+              ],
+              "filter": "items of this inspection"
+            },
+            "uses": [
+              "steps"
+            ]
+          },
+          {
+            "id": "photos",
+            "title": "Site photos",
+            "intent": "The site manager browses the photos taken on the visit and opens them full screen.",
+            "shows": {
+              "entity": "InspectionPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ],
+              "filter": "photos of this inspection"
+            },
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "sign",
+            "title": "Sign on site",
+            "intent": "The site manager types their name and draws a signature, then signs to confirm the visit.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "signedByName",
+                "signature"
+              ]
+            },
+            "actions": [
+              "sign"
+            ],
+            "uses": [
+              "signaturePad"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-sites",
+      "surface": "sign",
+      "path": "/sign/sites",
+      "title": "Sites",
+      "roles": "SITE_MANAGER",
+      "kind": "list",
+      "entity": "Site",
+      "about": "Sites with address and contact details",
+      "lead": "Sites and contacts",
+      "empty": "No sites yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "sites-list",
+            "title": "Sites",
+            "intent": "Find a site and open it to see its address and contacts.",
+            "shows": {
+              "entity": "Site",
+              "fields": [
+                "name",
+                "address",
+                "clientName",
+                "siteManagerName",
+                "siteManagerPhone"
+              ],
+              "filter": "all sites, by name"
+            },
+            "links": [
+              "sign-site"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-site",
+      "surface": "sign",
+      "path": "/sign/sites/[id]",
+      "title": "Site",
+      "roles": "SITE_MANAGER",
+      "kind": "record",
+      "entity": "Site",
+      "about": "One site with address and contacts",
+      "lead": "Site details",
+      "map": {
+        "sections": [
+          {
+            "id": "site-summary",
+            "title": "Site details",
+            "intent": "Read the site's address and who to contact.",
+            "shows": {
+              "entity": "Site",
+              "fields": [
+                "name",
+                "address",
+                "clientName",
+                "siteManagerName",
+                "siteManagerPhone"
+              ],
+              "filter": "this site"
+            },
+            "links": [
+              "sign-sites"
+            ],
+            "uses": [
+              "keyValue"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-inbox",
+      "surface": "sign",
+      "path": "/sign/inbox",
+      "title": "Inbox",
+      "roles": "SITE_MANAGER",
+      "kind": "inbox",
+      "about": "Notifications when an inspection is ready to sign, via the notification center"
+    },
+    {
+      "id": "sign-profile",
+      "surface": "sign",
+      "path": "/sign/profile",
+      "title": "Your details",
+      "roles": "SITE_MANAGER",
+      "kind": "settings",
+      "about": "Profile with accountSettings and sessions",
+      "lead": "Your profile and sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Review where you are signed in and sign out other devices.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "review-board",
+      "surface": "office",
+      "path": "/office",
+      "title": "Review board",
+      "roles": "OFFICE",
+      "kind": "dashboard",
+      "entity": "Inspection",
+      "about": "board element: inspection cards in columns Signed, Returned, Approved, Report sent, with row actions to approve, send back with a note or send the report",
+      "lead": "Every inspection by stage",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "inspection-board",
+            "title": "Review board",
+            "intent": "The office moves signed inspections through review: approve, send back with a note, or send the report to the client.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "site.name",
+                "visitDate",
+                "inspectorName",
+                "signedByName",
+                "signedAt",
+                "returnedAt",
+                "approvedAt",
+                "reportSentAt"
+              ],
+              "filter": "inspections in Signed, Returned, Approved and Report sent, signed ones first"
+            },
+            "actions": [
+              "approve",
+              "returnToInspector",
+              "sendReport"
+            ],
+            "links": [
+              "office-inspection",
+              "office-inspections"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-inspections",
+      "surface": "office",
+      "path": "/office/inspections",
+      "title": "All inspections",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Inspection",
+      "about": "All inspections: filter by stage and site, search by reference, open one",
+      "lead": "Every inspection, any stage",
+      "empty": "No inspections yet."
+    },
+    {
+      "id": "office-inspection",
+      "surface": "office",
+      "path": "/office/inspections/[id]",
+      "title": "Inspection",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Inspection",
+      "about": "One inspection: checklist steps, photo gallery with lightbox, signature, history, and office moves send back (note required), approve, send report",
+      "lead": "Review, send back, approve or send the report",
+      "custom": true,
+      "components": [
+        "lightbox",
+        "checklist"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "summary",
+            "title": "Inspection",
+            "intent": "The reviewer reads the record and takes the next move: approve, send back with a note, or send the report.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "site.name",
+                "site.clientName",
+                "site.clientEmail",
+                "visitDate",
+                "inspectorName",
+                "summary",
+                "returnNote",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "approve",
+              "returnToInspector",
+              "sendReport"
+            ],
+            "links": [
+              "office-inspections",
+              "office-site",
+              "office-reports"
+            ]
+          },
+          {
+            "id": "checklist",
+            "title": "Checklist",
+            "intent": "The reviewer goes through each checked point and its result.",
+            "shows": {
+              "entity": "ChecklistItem",
+              "fields": [
+                "title",
+                "result",
+                "comment"
+              ],
+              "filter": "items of this inspection"
+            },
+            "uses": [
+              "steps"
+            ]
+          },
+          {
+            "id": "photos",
+            "title": "Photos",
+            "intent": "The reviewer checks photo quality and captions, opening each full screen.",
+            "shows": {
+              "entity": "InspectionPhoto",
+              "fields": [
+                "photo",
+                "caption"
+              ],
+              "filter": "photos of this inspection"
+            },
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "signature",
+            "title": "Site manager signature",
+            "intent": "The reviewer confirms the site manager signed on site.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "signedByName",
+                "signature",
+                "signedAt"
+              ]
+            }
+          },
+          {
+            "id": "history",
+            "title": "History",
+            "intent": "The trail of the inspection through its stages, from awaiting signature to report sent.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "awaitingSignatureAt",
+                "signedAt",
+                "returnedAt",
+                "approvedAt",
+                "reportSentAt"
+              ]
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-sites",
+      "surface": "office",
+      "path": "/office/sites",
+      "title": "Sites",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Site",
+      "about": "Sites with client and email, search, add new",
+      "lead": "Sites and their client contacts",
+      "empty": "No sites yet. Add the first one."
+    },
+    {
+      "id": "office-site-new",
+      "surface": "office",
+      "path": "/office/sites/new",
+      "title": "Add a site",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "Site",
+      "about": "Create a site",
+      "lead": "Site, client and site manager details"
+    },
+    {
+      "id": "office-site",
+      "surface": "office",
+      "path": "/office/sites/[id]",
+      "title": "Site",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Site",
+      "about": "One site with contacts, edit and delete, and its inspections",
+      "lead": "Client details and inspections here"
+    },
+    {
+      "id": "office-checklist-items",
+      "surface": "office",
+      "path": "/office/checklist",
+      "title": "Checklist items",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Checklist items filtered by result, search by title",
+      "lead": "Checked points on all inspections",
+      "empty": "No checks yet."
+    },
+    {
+      "id": "office-photos",
+      "surface": "office",
+      "path": "/office/photos",
+      "title": "Photos",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "InspectionPhoto",
+      "about": "Photos with captions, search by caption",
+      "lead": "Photos from every inspection",
+      "empty": "No photos yet."
+    },
+    {
+      "id": "office-reports",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Sent reports",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Report",
+      "about": "Reports with recipient and date, open one",
+      "lead": "Reports emailed to clients",
+      "empty": "No reports sent yet. Approve an inspection and send it."
+    },
+    {
+      "id": "office-report",
+      "surface": "office",
+      "path": "/office/reports/[id]",
+      "title": "Report",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Report",
+      "about": "One report with recipient, cover note and the PDF shown in the page with pdfViewer",
+      "lead": "What the client received",
+      "custom": true,
+      "components": [
+        "pdfViewer"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "report-summary",
+            "title": "Report",
+            "intent": "Office confirms who the report went to, when, and for which inspection.",
+            "shows": {
+              "entity": "Report",
+              "fields": [
+                "reference",
+                "inspection.reference",
+                "inspection.site.name",
+                "sentTo",
+                "sentAt"
+              ],
+              "filter": "this report"
+            },
+            "links": [
+              "office-inspection",
+              "office-reports"
+            ],
+            "uses": [
+              "keyValue"
+            ]
+          },
+          {
+            "id": "cover-note",
+            "title": "Cover note",
+            "intent": "Read the note that went with the report to the client.",
+            "shows": {
+              "entity": "Report",
+              "fields": [
+                "coverNote"
+              ],
+              "filter": "this report"
+            }
+          },
+          {
+            "id": "report-pdf",
+            "title": "Report PDF",
+            "intent": "Read the sent PDF in the page without downloading it.",
+            "shows": {
+              "entity": "Report",
+              "fields": [
+                "pdf"
+              ],
+              "filter": "this report"
+            },
+            "uses": [
+              "pdfViewer"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-insights",
+      "surface": "office",
+      "path": "/office/insights",
+      "title": "Inspections by stage",
+      "roles": "OFFICE",
+      "kind": "dashboard",
+      "about": "figures and charts: count of inspections in each stage and reports sent per week",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "stage-figures",
+            "title": "Inspections by stage",
+            "intent": "See at a glance how many inspections sit in each stage.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference",
+                "visitDate"
+              ],
+              "filter": "count of inspections grouped by stage: Draft, Awaiting signature, Signed, Returned, Approved, Report sent"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "stage-breakdown",
+            "title": "Where inspections are stuck",
+            "intent": "Compare stage counts to spot backlogs in review or signature.",
+            "shows": {
+              "entity": "Inspection",
+              "fields": [
+                "reference"
+              ],
+              "filter": "all inspections, broken down by stage"
+            },
+            "links": [
+              "office-inspections",
+              "review-board"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "reports-per-week",
+            "title": "Reports sent per week",
+            "intent": "Track the office's weekly output of reports sent to clients.",
+            "shows": {
+              "entity": "Report",
+              "fields": [
+                "sentAt",
+                "reference"
+              ],
+              "filter": "reports grouped by week sent, most recent weeks"
+            },
+            "links": [
+              "office-reports"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-people",
+      "surface": "office",
+      "path": "/office/people",
+      "title": "People",
+      "roles": "OFFICE",
+      "kind": "settings",
+      "about": "People page with userAdmin: accounts and invitations",
+      "lead": "Accounts and invitations for inspectors and site managers",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Office finds staff and site manager accounts by name or email and manages them.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "Office invites a new inspector, site manager or office colleague and sees pending invitations.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/inbox",
+      "title": "Inbox",
+      "roles": "OFFICE",
+      "kind": "inbox",
+      "about": "Notifications such as signed inspections, via the notification center"
+    },
+    {
+      "id": "office-profile",
+      "surface": "office",
+      "path": "/office/profile",
+      "title": "Your details",
+      "roles": "OFFICE",
+      "kind": "settings",
+      "about": "Profile with accountSettings and sessions",
+      "lead": "Your profile and sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Office changes their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "Office reviews devices signed in to their account and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "inspect": {
+      "layout": "account",
+      "access": "INSPECTOR",
+      "basePath": "/inspect",
+      "home": "my-inspections",
+      "menu": "inspect"
+    },
+    "sign": {
+      "layout": "account",
+      "access": "SITE_MANAGER",
+      "basePath": "/sign",
+      "home": "sign-queue",
+      "menu": "sign"
+    },
+    "office": {
+      "layout": "console",
+      "access": "OFFICE",
+      "basePath": "/office",
+      "home": "review-board",
+      "menu": "office"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "INSPECTOR|SITE_MANAGER|OFFICE",
+      "page": "office-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "INSPECTOR": [],
+        "SITE_MANAGER": [],
+        "OFFICE": []
+      }
+    }
+  },
+  "footer": {
+    "note": "© SiteSign Reports"
+  },
+  "menus": {
+    "inspect": [
+      {
+        "label": "Visits",
+        "items": [
+          {
+            "label": "My inspections",
+            "page": "my-inspections",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Sites",
+            "page": "inspector-sites",
+            "icon": "Building2"
+          },
+          {
+            "label": "Checks",
+            "page": "inspector-checklist-items",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Photos",
+            "page": "inspector-photos",
+            "icon": "Camera"
+          },
+          {
+            "label": "Inbox",
+            "page": "inspector-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "You",
+            "page": "inspector-profile",
+            "icon": "HardHat"
+          }
+        ]
+      }
+    ],
+    "sign": [
+      {
+        "label": "Signing",
+        "items": [
+          {
+            "label": "To sign",
+            "page": "sign-queue",
+            "icon": "PenLine",
+            "badge": {
+              "entity": "Inspection",
+              "states": [
+                "AWAITING_SIGNATURE"
+              ]
+            }
+          },
+          {
+            "label": "Sites",
+            "page": "sign-sites",
+            "icon": "Building2"
+          },
+          {
+            "label": "Inbox",
+            "page": "sign-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "You",
+            "page": "sign-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "office": [
+      {
+        "label": "Review",
+        "items": [
+          {
+            "label": "Review board",
+            "page": "review-board",
+            "icon": "Columns3",
+            "badge": {
+              "entity": "Inspection",
+              "states": [
+                "SIGNED"
+              ]
+            }
+          },
+          {
+            "label": "All inspections",
+            "page": "office-inspections",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Sent reports",
+            "page": "office-reports",
+            "icon": "Send"
+          },
+          {
+            "label": "Insights",
+            "page": "office-insights",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Sites",
+            "page": "office-sites",
+            "icon": "Building2"
+          },
+          {
+            "label": "Checks",
+            "page": "office-checklist-items",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Photos",
+            "page": "office-photos",
+            "icon": "Images"
+          },
+          {
+            "label": "People",
+            "page": "office-people",
+            "icon": "Users"
+          },
+          {
+            "label": "Inbox",
+            "page": "office-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "You",
+            "page": "office-profile",
+            "icon": "BadgeCheck"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Site": {
+        "name": "Site",
+        "plural": "Sites",
+        "icon": "Building2"
+      },
+      "Inspection": {
+        "name": "Inspection",
+        "plural": "Inspections",
+        "icon": "ClipboardCheck"
+      },
+      "ChecklistItem": {
+        "name": "Check",
+        "plural": "Checks",
+        "icon": "ListChecks"
+      },
+      "InspectionPhoto": {
+        "name": "Photo",
+        "plural": "Photos",
+        "icon": "Camera"
+      },
+      "Report": {
+        "name": "Report",
+        "plural": "Reports",
+        "icon": "FileText"
+      }
+    },
+    "states": {
+      "inspectionFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "AWAITING_SIGNATURE": {
+          "text": "Awaiting signature",
+          "tone": "warning",
+          "icon": "PenLine"
+        },
+        "SIGNED": {
+          "text": "Signed",
+          "tone": "info",
+          "icon": "BadgeCheck"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "danger",
+          "icon": "Undo2"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "REPORT_SENT": {
+          "text": "Report sent",
+          "tone": "success",
+          "icon": "Send"
+        }
+      }
+    },
+    "enums": {
+      "ChecklistItem.result": {
+        "PASS": {
+          "text": "Pass",
+          "icon": "Check"
+        },
+        "FAIL": {
+          "text": "Fail",
+          "icon": "X"
+        },
+        "NOT_APPLICABLE": {
+          "text": "Not applicable",
+          "icon": "Minus"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "INSPECTOR": "my-inspections",
+      "SITE_MANAGER": "sign-queue",
+      "OFFICE": "review-board"
+    }
+  },
+  "entities": {
+    "Site": {
+      "api": {
+        "list": "OFFICE|INSPECTOR|SITE_MANAGER",
+        "detail": "OFFICE|INSPECTOR|SITE_MANAGER",
+        "create": "OFFICE",
+        "update": "OFFICE",
+        "delete": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "address",
+          "clientName",
+          "clientEmail",
+          "siteManagerName"
+        ],
+        "form": [
+          "name",
+          "address",
+          "clientName",
+          "clientEmail",
+          "siteManagerName",
+          "siteManagerPhone"
+        ],
+        "search": [
+          "name",
+          "clientName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "inspections": [
+            "reference",
+            "visitDate",
+            "inspectorName",
+            "state"
+          ]
+        }
+      }
+    },
+    "Inspection": {
+      "api": {
+        "list": "INSPECTOR|OFFICE|SITE_MANAGER",
+        "detail": "INSPECTOR|OFFICE|SITE_MANAGER",
+        "create": "INSPECTOR|OFFICE",
+        "update": "INSPECTOR|OFFICE|SITE_MANAGER",
+        "delete": "INSPECTOR|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "site",
+          "visitDate",
+          "inspectorName",
+          "itemCount",
+          "state"
+        ],
+        "form": [
+          "site",
+          "visitDate",
+          "inspectorName",
+          "summary",
+          "signedByName",
+          "signature"
+        ],
+        "search": [
+          "reference",
+          "inspectorName"
+        ],
+        "dateField": "visitDate",
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "title",
+            "result",
+            "comment"
+          ],
+          "photos": [
+            "photo",
+            "caption"
+          ],
+          "reports": [
+            "reference",
+            "sentTo",
+            "sentAt"
+          ]
+        }
+      }
+    },
+    "ChecklistItem": {
+      "api": {
+        "list": "INSPECTOR|OFFICE",
+        "detail": "INSPECTOR|OFFICE",
+        "create": "INSPECTOR|OFFICE",
+        "update": "INSPECTOR|OFFICE",
+        "delete": "INSPECTOR|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "inspection",
+          "result",
+          "comment"
+        ],
+        "form": [
+          "inspection",
+          "title",
+          "result",
+          "comment"
+        ],
+        "search": [
+          "title"
+        ],
+        "filters": {
+          "resultFilter": {
+            "field": "result",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "InspectionPhoto": {
+      "api": {
+        "list": "INSPECTOR|OFFICE",
+        "detail": "INSPECTOR|OFFICE",
+        "create": "INSPECTOR|OFFICE",
+        "update": "INSPECTOR|OFFICE",
+        "delete": "INSPECTOR|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "caption",
+          "inspection"
+        ],
+        "form": [
+          "inspection",
+          "photo",
+          "caption"
+        ],
+        "search": [
+          "caption"
+        ]
+      }
+    },
+    "Report": {
+      "api": {
+        "list": "OFFICE",
+        "detail": "OFFICE",
+        "create": "OFFICE",
+        "update": "OFFICE",
+        "delete": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "inspection",
+          "sentTo",
+          "sentAt"
+        ],
+        "form": [
+          "inspection",
+          "sentTo",
+          "pdf",
+          "coverNote"
+        ],
+        "search": [
+          "reference",
+          "sentTo"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "review-board",
+    "because": "because the office decides every report from this board"
+  }
+}

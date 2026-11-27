@@ -1,3 +1,4 @@
+import { reducedMotion } from '@/lib/reduced-motion';
 /**
  * Which room Studio is in (docs/superpowers/specs/2026-11-18-character-palettes-design.md §2): each character brings a palette, set on
  * `<html data-palette>`; Kiln's own (Cinder's) is no attribute. No `'use client'` and no imports: the server layout needs the values, and
@@ -35,6 +36,6 @@ export function applyPalette(p: Palette, fade = false): void {
   if (p === (asked ??= (root.dataset.palette as Palette | undefined) ?? 'kiln')) return;
   asked = p;
   const set = () => { if (p === 'kiln') delete root.dataset.palette; else root.dataset.palette = p; };
-  if (fade && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(set);
+  if (fade && document.startViewTransition && !reducedMotion()) document.startViewTransition(set);
   else set();
 }

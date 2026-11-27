@@ -123,15 +123,17 @@ describe('the world is laid out without a box over another', () => {
       expect(all.nodes.filter((n) => n.type === 'machine' && n.data.caption)).toEqual([]);
     });
 
-    test(`${name}: the people as profiles, three a row about 350 wide, their scene titled with the app's name and who it is for`, async () => {
+    test(`${name}: the people as profiles, three a row about 350 wide, their scene in the film's grammar: its step, how many kinds of people, who it is for`, async () => {
       const i = input();
       const three = { ...i, brief: { ...i.brief!, roles: i.brief!.roles.slice(0, 3) } };
       const w = await layoutWorld({ ...three, regions: FILM });
       expect(w.nodes.filter((n) => n.type === 'role').map((n) => n.width)).toEqual([352, 352, 352]);
       const region = w.nodes.find((n) => n.type === 'region' && n.data.region === 'roles');
-      expect(region?.type === 'region' && region.data.title).toBe(`Who uses ${filmOf(three.brief, three.spec, three.name).intro.name}`);
-      // (its line: how many kinds of people, and who the app is for in the Brief's words)
-      expect(region?.type === 'region' && region.data.line?.startsWith('3 kinds of people')).toBe(true);
+      // (the band says the step and the scene, the title how many, its line who the app is for in the Brief's words: 2026-11-27 motion contract §3.4)
+      expect(region?.type === 'region' && region.data.eyebrow).toBe('Step 2 of 3 · Who uses it');
+      expect(region?.type === 'region' && region.data.title).toBe('Three kinds of people');
+      const audience = filmOf(three.brief, three.spec, three.name).intro.audience;
+      expect(region?.type === 'region' && region.data.line).toBe(audience || 'How each gets in, where they start and what they can do');
     });
 
     test(`${name}: on a phone the film's scenes are one under another, 600 wide, and a phone keeps nothing of a wide layout`, async () => {

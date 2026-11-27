@@ -15,8 +15,11 @@ So "Your tools" above become, for you:
 3. `done({ summary })` when your page is in. A refusal says why; fix that and call it again.
 
 ## Your page among the others
-- Write for the page's own purpose and the section intents the brief gives it, in the site's one voice. The home page
-  leads; every other page has a job of its own, so don't repeat another page's opening or its words.
+- Write for the page's own purpose and what the brief wants it to cover, in the site's one voice. The brief's intents are
+  the content, not your sections' kinds or order. The home page leads; every other page has a job of its own, so don't
+  repeat another page's opening or its words.
+- Your page opens the way the design family opens one (<design_family>). Only the home page and a page whose job is the
+  main action end by asking for it; the task below says which yours is.
 - A form listed for your page goes in a contact section on it (`copy.form` = the form's key). Forms listed for other
   pages aren't yours: link to that page instead.
 - A photograph goes on one page only: one another page already uses is refused, so choose another (or none).

@@ -142,8 +142,8 @@ function Menu({ onClose }: { onClose: () => void }) {
   const locks = p ? viewLocks(p) : {};
   const running = jobs?.find((j) => j.status === 'RUNNING' || j.status === 'QUEUED');
   const fail = (what: string, gone?: string) => (e: Error) => toast.error(actionFailed(e, what, gone));
-  // in plan mode (an app, a website from the interview) the approval opens its build on the stage (`enterBuild`: the conversation slides away, the canvas takes
-  // the screen); a website read from its address opens its Build view
+  // in plan mode (an app, a website from the interview) the approval opens its build on the stage (`enterBuild`: the stage takes the screen);
+  // a website read from its address opens its Build view
   const app = planMode(p);
   const actions = [
     // not while an app's Approve is held (batch-host.ts `approveHold`: a round waits, Studio writes, a change or a new look is being made), as the canvas head's is

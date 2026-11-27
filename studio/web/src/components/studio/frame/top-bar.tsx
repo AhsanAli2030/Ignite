@@ -42,7 +42,7 @@ export function TopBar({ onSearch }: { onSearch: () => void }) {
           <Icon name="magnifying-glass" />
         </button>
         <DetailSeg className="k-topbar__detail" />
-        <LayoutMenu onSwap={toggleSwap} />
+        <LayoutMenu onSwap={toggleSwap} without={view === 'build' ? 'chat' : undefined} />
         <AccountMenu workspace={{ onSearch, onSwap: toggleSwap }} />
       </div>
     </header>

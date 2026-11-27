@@ -19,19 +19,18 @@ import type { RunEvents } from './types';
 import type { SitePrepared } from 'studio-shared';
 import { chromeTile, designOrigin, siteMilestones, siteTile, tileLook, type DesignOrigin, type SiteMilestones, type SiteRun } from './site-run';
 import { compressTimeline, pictureTimes, type Compressed } from './timeline';
+import { AREA_IN, END_IN, LAUNCH_IN, RELEASE, REVEAL_HOLD, REVEAL_MAX, TILE_DRAFT, TILE_MIN, TILE_STEP } from './pace';
 
 export type SiteScene = 'design' | 'sitemap' | 'pages' | 'launch';
 export type RailStatus = 'upcoming' | 'playing' | 'waiting' | 'live' | 'done' | 'failed' | 'skipped';
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
-/** The design scene's length (ms), the board's reveal (the first card, the cards one after another, a card's Drafted, a hold), the burst, and what follows. */
+/** The design scene's length (ms). The board's reveal (the first card, the cards one after another, a card's Drafted, a hold), the pages finished meanwhile
+ * shown ready one after another, the launch and the end card are paced as the app's (./pace.ts). */
 export const DESIGN_MS = 7500;
-const AREA_IN = 500, TILE_DRAFT = 650, REVEAL_HOLD = 900, REVEAL_MAX = 3200, TILE_STEP = 320, TILE_MIN = 80;
 /** From the burst's start to the pages scene (the person's character charges up, the crew flies out). */
 export const BURST_MS = 1500;
-/** Pages finished meanwhile are shown ready this far apart; the launch comes this long after the last; the end card after the launch. */
-const RELEASE = 650, LAUNCH_IN = 900, END_IN = 1500;
 
 /* ---------- the schedule ---------- */
 

@@ -4,9 +4,10 @@
  * A website's interview film on the canvas (lib/studio/brief/site-film.ts, laid out by lib/studio/theater/site-film-world.ts; 2026-11-26,
  * docs/superpowers/specs/2026-11-26-websites-plan-mode-and-film-design.md), drawn in the app film's language (./film-nodes.tsx: the same glass cards, the same
  * entrances, words of 20 px or more, every word whole):
- *   - `SiteIntroNode` (`intro`): the site's poster: its monogram and its step, its name at display size, the person's idea and what Studio understood, its chips
- *     (who it is for, its field, its kind) and the one thing a visitor should do, drawn as the site's main button. When the design made in the background has
- *     landed (`look`), the poster washes into the site's own colours and faces (no replay: a slow cross-fade of its ground, its ink, its button).
+ *   - `SiteIntroNode` (`intro`): the site's poster, the one every project's first scene is (./poster.tsx: an app's has the same parts, only the words
+ *     differ): its step, its monogram and its name, the person's idea and what Studio understood, its facts (who it is for, its trade, its kind) and the one
+ *     thing a visitor should do, drawn as the site's main button. When the design made in the background has landed, its band washes into the site's own
+ *     colours and faces (a cross-fade, played where the camera is on it: no part of it played again).
  *   - `SitePageNode` (`spage:<page>`): a small browser window: its address in the bar, its title, what it is for, its sections a numbered row each (they
  *     rise one after another as the card lands), the forms on it pinned at its foot.
  *   - `SiteVisitorsNode` (`visitors`): the main button and its goal, then how to reach the organisation, a row each with its icon.
@@ -21,28 +22,20 @@ import type { Node, NodeProps } from '@xyflow/react';
 import { familyOf } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { SITE_IMAGERY, SITE_MOTION, contactRows, lookFrom, sendsTo, siteChips, type SiteFilmLook } from '@/lib/studio/brief/site-film';
-import { understood } from '@/lib/studio/brief/film';
-import { HERO } from '@/lib/studio/theater/film-world';
-import { SITE_BADGE, siteNameSize, type SiteFeelData, type SiteFormData, type SiteIntroData, type SitePageData, type SiteVisitorsData } from '@/lib/studio/theater/site-film-world';
+import { SITE_CHIP_SAID, SITE_HEADINGS, sitePoster, type SiteFeelData, type SiteFormData, type SiteIntroData, type SitePageData, type SiteVisitorsData } from '@/lib/studio/theater/site-film-world';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { cn } from '@/lib/utils';
-import { Reveal } from './nodes';
-import { phaseClass, usePhase } from './store';
+import { BrandMark } from './brand-mark';
+import { Poster, type PosterFact } from './poster';
+import { usePhase } from './store';
 
 const WRAP = '[overflow-wrap:anywhere]';
 const CARD = 'world-glass';
 const PANE = 'world-glass world-glass--inset';
-const land = (on: boolean) => on && 'world-land';
 const after = (on: boolean, ms: number): CSSProperties | undefined => (on ? { animationDelay: `${ms}ms` } : undefined);
-const initialOf = (s: string) => (s.trim().match(/\p{L}|\p{N}/u)?.[0] ?? '?').toUpperCase();
-/**
- * A pane on the poster once the site's look has landed: the site's own surface and ink (Studio's glass is made for Studio's ground, and its words would
- * read faint on the site's), else none (the film's glass).
- */
-const sitePane = (on: boolean): CSSProperties | undefined => (on ? { background: 'color-mix(in oklab, var(--site-surface) 88%, var(--site-canvas))', color: 'var(--site-ink)', borderColor: 'var(--site-rule)', boxShadow: 'none', backdropFilter: 'none' } : undefined);
 
-/** A label over a part of a card: small, quiet, the same everywhere on the film. */
-const LABEL = 'm-0 text-[18px] font-semibold uppercase leading-[26px] tracking-[0.08em] text-[var(--text-muted)]';
+/** A label over a part of a card: small, quiet, in sentence case, the same everywhere on the film. */
+const LABEL = 'm-0 text-[18px] font-semibold leading-[26px] text-[var(--text-muted)]';
 
 /**
  * The site's own colours and faces, once its design has landed: CSS variables a card washes into (`--site-*`), its faces' families (loaded once). Before it
@@ -57,7 +50,8 @@ function lookVars(l: SiteFilmLook | null): CSSProperties | undefined {
     ['--site-heading' as string]: `'${familyOf(l.heading)}', var(--font-sans)`, ['--site-body' as string]: `'${familyOf(l.body)}', var(--font-sans)`,
   };
 }
-const WASH = 'transition-[background-color,color,border-color,font-family] duration-[1200ms] ease-out';
+/** The site's colours washing in (`--film-wash`): colours only (a face cannot animate: it is simply worn once its look has landed). */
+const WASH = 'transition-[background-color,color,border-color] duration-[var(--film-wash)] ease-[var(--ease-cool)]';
 const radiusOf = (l: SiteFilmLook | null) => (!l ? 999 : l.buttons === 'pill' ? 999 : l.buttons === 'square' ? 6 : Math.max(10, l.radius + 4));
 
 /** The site's main button, in the site's colours once its look has landed (else Studio's ember): the one thing a visitor should do. */
@@ -78,81 +72,35 @@ function MainButton({ label, look, enter, at = 0 }: { label: string; look: SiteF
 
 /* ---------- 1. the site ---------- */
 
-const CHIP_ICON = { audience: 'users', industry: 'buildings', kind: 'globe' } as const;
-const CHIP_SAID = { audience: 'For', industry: 'Field', kind: 'Kind' } as const;
+const CHIP_ICON = { audience: 'users', industry: 'storefront', kind: 'globe' } as const;
+/** The site's own colours on its poster (theater/poster.tsx `.s-poster`'s custom properties), once its design has landed. */
+function posterVars(l: SiteFilmLook): CSSProperties {
+  const p = l.palette;
+  return {
+    ['--poster-accent' as string]: p.accent, ['--poster-on' as string]: p.accentInk, ['--poster-paper' as string]: p.canvas, ['--poster-ink' as string]: p.ink,
+    ['--poster-muted' as string]: p.muted, ['--poster-rule' as string]: p.rule, ['--poster-raised' as string]: p.surface,
+    ['--poster-s1' as string]: p.accent, ['--poster-s2' as string]: p.ink, ['--poster-s3' as string]: p.muted, ['--poster-s4' as string]: p.surface, ['--poster-s5' as string]: p.canvas, ['--poster-s6' as string]: p.rule,
+    ['--poster-head' as string]: `'${familyOf(l.heading)}', var(--font-sans)`, ['--poster-body' as string]: `'${familyOf(l.body)}', var(--font-sans)`,
+  };
+}
 
-export const SiteIntroNode = memo(function SiteIntroNode({ data }: NodeProps<Node<SiteIntroData, 'siteIntro'>>) {
-  const ph = usePhase('intro');
-  const line = usePhase('intro:line'), action = usePhase('intro:action');
-  const { intro: i, look, narrow } = data;
-  useSiteFonts([look?.heading, look?.body]);
-  if (ph === 'hidden') return null;
-  const size = siteNameSize(i.name, narrow), pad = narrow ? HERO.narrowPad : HERO.pad;
-  const said = understood(i) && line !== 'hidden';
-  const chips = siteChips(i);
+/**
+ * The site, the film's first scene: the poster (./poster.tsx), a website’s words on it: "Step 1 of 4 · Your site", its monogram, its name, the person's idea,
+ * what Studio understood, its facts (Who it's for · Trade · Kind of site) and the one thing a visitor should do, drawn as the site's main button. Once its
+ * design has landed it is worn from `intro:brand` (the band washes into the site's own colours, its faces swap in once loaded): played after the name in a
+ * replay, or when the camera comes back to the poster after the design has landed (lib/studio/brief/site-stage.ts).
+ */
+export const SiteIntroNode = memo(function SiteIntroNode({ data, width = 0 }: NodeProps<Node<SiteIntroData, 'siteIntro'>>) {
+  const { intro: i, look: l, designing, narrow } = data;
+  const facts: PosterFact[] = siteChips(i).map((c) => ({ i: c.i, icon: CHIP_ICON[c.field], label: SITE_CHIP_SAID[c.field], text: c.text }));
   return (
-    <div className="relative h-full w-full" style={lookVars(look)}>
-      <div aria-hidden className={cn('pointer-events-none absolute -inset-x-6 -top-10 h-3/4 rounded-[64px] blur-3xl', phaseClass(ph, 'world-show'))}
-        style={{ background: `radial-gradient(55% 60% at 28% 30%, color-mix(in oklab, ${look ? 'var(--site-accent)' : 'var(--ember)'} 18%, transparent), transparent 72%)` }} />
-      <article
-        data-key="intro" data-cinder-perch
-        className={cn('relative flex w-full flex-col overflow-hidden rounded-[28px]', CARD, WASH, ph === 'enter' ? 'world-rise world-land' : ph === 'leave' && 'world-leave')}
-        style={{ padding: pad, ...(look ? { background: 'color-mix(in oklab, var(--site-canvas) 92%, transparent)', color: 'var(--site-ink)' } : {}) }}
-      >
-        <Reveal k="intro:name" className="world-fade" base="flex items-center gap-4">
-          <span aria-hidden className={cn('grid shrink-0 place-items-center rounded-[20px] text-[32px] font-bold', WASH)}
-            style={{ width: SITE_BADGE, height: SITE_BADGE, background: look ? 'var(--site-accent)' : 'var(--ember-soft)', color: look ? 'var(--site-accent-ink)' : 'var(--ember-text)', fontFamily: look ? 'var(--site-heading)' : undefined }}>
-            {initialOf(i.name)}
-          </span>
-          <span className="text-[22px] font-semibold leading-[30px]" style={{ color: look ? 'var(--site-muted)' : 'var(--text-muted)' }}>Step 1 · Your site</span>
-          {look && <span className={cn('ml-auto rounded-full px-4 py-1.5 text-[18px] font-semibold', PANE)} style={sitePane(true)}>In its own colours</span>}
-        </Reveal>
-        <Reveal k="intro:name" className="world-type" base="mt-6 w-fit max-w-full">
-          <h2 className={cn('m-0 font-bold tracking-[-0.03em]', WRAP, WASH)} style={{ fontSize: size, lineHeight: `${size + 8}px`, color: look ? 'var(--site-ink)' : 'var(--text)', fontFamily: look ? 'var(--site-heading)' : undefined }}>
-            {i.name}
-          </h2>
-        </Reveal>
-        {(said || i.idea) && (
-          <div className={cn('relative mt-7 min-w-0 overflow-hidden rounded-[20px] world-glass world-glass--said', WASH, line === 'enter' && 'world-fade-up world-land')} style={{ padding: '18px 24px 18px 30px', ...sitePane(!!look) }}>
-            <span aria-hidden className="absolute inset-y-0 left-0 w-[6px]" style={{ background: look ? 'var(--site-accent)' : 'var(--ember)' }} />
-            <p className="m-0 flex items-center gap-2 text-[20px] font-semibold leading-[28px]" style={{ color: look ? 'var(--site-accent)' : 'var(--ember-text)' }}>
-              <Icon name={said ? 'seal-check' : 'chat-circle'} className="shrink-0" />{said ? 'What Studio understood' : 'Your idea'}
-            </p>
-            <p className={cn('m-0 mt-2 text-[28px] font-medium leading-[40px]', WRAP)} style={{ color: look ? 'var(--site-ink)' : 'var(--text)', ...(look ? { fontFamily: 'var(--site-body)' } : {}) }}>{said ? i.line : i.idea}</p>
-            {said && i.idea && <p className={cn('m-0 mt-3 text-[20px] leading-[28px]', WRAP)} style={{ color: look ? 'var(--site-muted)' : 'var(--text-muted)' }}>“{i.idea.length > 160 ? `${i.idea.slice(0, 157).trimEnd()}…` : i.idea}”</p>}
-          </div>
-        )}
-        {chips.length > 0 && (
-          <ul className={cn('m-0 mt-7 grid list-none gap-6 pl-0', narrow ? 'grid-cols-1' : '')} style={narrow ? undefined : { gridTemplateColumns: `repeat(${chips.length}, minmax(0, 1fr))` }}>
-            {chips.map((c) => <SiteChip key={c.i} k={`intro:chip:${c.i}`} icon={CHIP_ICON[c.field]} label={CHIP_SAID[c.field]} text={c.text} washed={!!look} />)}
-          </ul>
-        )}
-        {i.action && action !== 'hidden' && (
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <MainButton label={i.action} look={look} enter={action === 'enter'} />
-            <span className="text-[20px] leading-[28px]" style={{ color: look ? 'var(--site-muted)' : 'var(--text-muted)' }}>The one thing to do</span>
-          </div>
-        )}
-      </article>
-    </div>
+    <Poster
+      kind="site" step={SITE_HEADINGS.intro.eyebrow} parts={sitePoster(i, !!l, designing)} facts={facts} narrow={narrow} width={width}
+      look={l ? { key: l.key, vars: posterVars(l), faces: [familyOf(l.heading), familyOf(l.body)], radius: radiusOf(l) } : null}
+      mark={(size) => <BrandMark brand={null} name={i.name} size={size} />}
+    />
   );
 });
-
-function SiteChip({ k, icon, label, text, washed }: { k: string; icon: string; label: string; text: string; washed: boolean }) {
-  const ph = usePhase(k);
-  if (ph === 'hidden') return <li className="flex min-w-0" />;
-  return (
-    <li className="flex min-w-0">
-      <div className={cn('flex w-full min-w-0', ph === 'enter' && 'world-pop')}>
-        <span className={cn('flex w-full min-w-0 flex-col rounded-[18px] p-5', PANE, WASH, land(ph === 'enter'))} style={sitePane(washed)}>
-          <span className="world-well grid size-11 shrink-0 place-items-center rounded-full" style={{ color: washed ? 'var(--site-accent)' : 'var(--text-secondary)', ...(washed ? { background: 'color-mix(in oklab, var(--site-accent) 12%, transparent)' } : {}) }}><Icon name={icon} size="lg" /></span>
-          <span className="mt-3.5 text-[16px] font-semibold uppercase leading-[22px] tracking-[0.08em]" style={{ color: washed ? 'var(--site-muted)' : 'var(--text-muted)' }}>{label}</span>
-          <span className={cn('mt-1.5 min-w-0 text-[22px] leading-[30px]', WRAP)} style={{ color: washed ? 'var(--site-ink)' : 'var(--text)' }}>{text}</span>
-        </span>
-      </div>
-    </li>
-  );
-}
 
 /* ---------- 2. a page ---------- */
 
@@ -164,7 +112,7 @@ export const SitePageNode = memo(function SitePageNode({ data }: NodeProps<Node<
   return (
     <article
       data-key={data.key} data-cinder-perch
-      className={cn('relative flex h-full w-full flex-col overflow-hidden rounded-[22px]', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land', ph === 'leave' && 'world-leave')}
+      className={cn('relative flex min-h-full w-full flex-col overflow-hidden rounded-[22px]', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land', ph === 'leave' && 'world-leave')}
       style={lookVars(look)}
     >
       {/* the window's bar: its three dots and its address */}
@@ -213,11 +161,11 @@ export const SiteVisitorsNode = memo(function SiteVisitorsNode({ data }: NodePro
   if (ph === 'hidden') return null;
   const v = data.visitors, enter = ph === 'enter', rows = contactRows(v.contact);
   return (
-    <article data-key="visitors" data-cinder-perch className={cn('relative flex h-full w-full flex-col overflow-hidden rounded-[26px] p-10', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land')}>
+    <article data-key="visitors" data-cinder-perch className={cn('relative flex min-h-full w-full flex-col overflow-hidden rounded-[26px] p-10', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land')} style={lookVars(data.look)}>
       <p className={LABEL}>The one thing to do</p>
       {v.action && (
         <div className="mt-4">
-          <MainButton label={v.action} look={null} enter={enter} at={200} />
+          <MainButton label={v.action} look={data.look} enter={enter} at={200} />
           {v.goal && <p className={cn('m-0 mt-4 text-[22px] leading-[32px] text-[var(--text-secondary)]', WRAP)}>{v.goal}</p>}
         </div>
       )}
@@ -243,7 +191,7 @@ export const SiteFormNode = memo(function SiteFormNode({ data }: NodeProps<Node<
   if (ph === 'hidden') return null;
   const f = data.form, enter = ph === 'enter';
   return (
-    <article data-key={data.key} data-cinder-perch className={cn('relative flex h-full w-full flex-col overflow-hidden rounded-[22px] p-8', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land')}>
+    <article data-key={data.key} data-cinder-perch className={cn('relative flex min-h-full w-full flex-col overflow-hidden rounded-[22px] p-8', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land')}>
       <p className="m-0 flex items-center gap-3">
         <span className="world-well grid size-10 shrink-0 place-items-center rounded-full text-[var(--ember-text)]"><Icon name="note-pencil" /></span>
         <span className={cn('min-w-0 text-[26px] font-bold leading-[34px] text-[var(--text)]', WRAP)}>{f.title}</span>
@@ -275,7 +223,7 @@ export const SiteFeelNode = memo(function SiteFeelNode({ data }: NodeProps<Node<
   if (ph === 'hidden') return null;
   const enter = ph === 'enter', [motion, moves] = SITE_MOTION[f.motion];
   return (
-    <article data-key="feel" data-cinder-perch className={cn('relative flex h-full w-full flex-col gap-6 overflow-hidden rounded-[26px] p-10', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land')}>
+    <article data-key="feel" data-cinder-perch className={cn('relative flex min-h-full w-full flex-col gap-6 overflow-hidden rounded-[26px] p-10', CARD, enter ? 'world-rise world-land' : ph === 'change' && 'world-land')}>
       {f.voice && <Part label="How it sounds"><p className={cn('m-0 text-[24px] leading-[34px] text-[var(--text)]', WRAP)}>{f.voice}</p></Part>}
       <Part label="How it moves"><p className={cn('m-0 text-[24px] leading-[34px] text-[var(--text)]', WRAP)}><span className="font-semibold">{motion}</span> · {moves}</p></Part>
       {f.kit.length > 0 ? (
