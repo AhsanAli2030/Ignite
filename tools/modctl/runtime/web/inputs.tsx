@@ -304,7 +304,7 @@ export function CardInput({ value, onChange }: { value: any; onChange: (v: CardV
 }
 
 /** One labelled control of any kind. */
-export function FieldInput({ c, value, onChange, record, error }: { c: Control; value: any; onChange: (v: any) => void; record?: any; error?: string }) {
+export function FieldInput({ c, value, onChange, record, error, beside }: { c: Control; value: any; onChange: (v: any) => void; record?: any; error?: string; /** the label beside the control (wide screens), not above it */ beside?: boolean }) {
   const id = `f-${c.name}`;
   let control: React.ReactNode;
   // the richer types (decimal, lists, files, a point, rich text …): one control set for both form systems
@@ -381,17 +381,17 @@ export function FieldInput({ c, value, onChange, record, error }: { c: Control; 
       control = <Input id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value)} maxLength={c.max} />;
   }
   return (
-    <div className="grid gap-1.5">
+    <div className={beside ? 'grid gap-1.5 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] sm:items-start sm:gap-x-6' : 'grid gap-1.5'}>
       {c.type !== 'card' && (
-        <Label htmlFor={id} id={`${id}-label`}>
+        <Label htmlFor={id} id={`${id}-label`} className={beside ? 'sm:pt-2.5' : undefined}>
           {c.label}
           {c.required && <span className="text-danger"> *</span>}
         </Label>
       )}
-      {control}
-      {c.help && <p className="text-xs text-muted-foreground">{c.help}</p>}
+      <div className={beside ? 'min-w-0 sm:col-start-2' : 'contents'}>{control}</div>
+      {c.help && <p className={beside ? 'text-xs text-muted-foreground sm:col-start-2' : 'text-xs text-muted-foreground'}>{c.help}</p>}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs text-danger">
+        <p id={`${id}-error`} role="alert" className={beside ? 'text-xs text-danger sm:col-start-2' : 'text-xs text-danger'}>
           {error}
         </p>
       )}

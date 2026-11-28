@@ -830,7 +830,7 @@ A flow takes a `header` too.
 | `cards` | Card list | `entity`, `titleField`, `fields`, `image`, `iconField` (an enum whose `labels.enums` icons head each card), `filter`, `scope`, `sort`, `limit`, `rowLink`, `rowActions`, `create`, `edit`, `remove`, `empty` |
 | `record` | One record as sections of fields, with an optional edit dialog | `record`, `header { title, subtitle, state, facts }` (`facts`: up to 4 fields shown as a strip of key figures), `sections [{ title, icon, fields }]`, `edit`, `audience` |
 | `related` | A child list of a loaded record | `record`, then either `include` (from `detail.include`) or `entity` + `via`; `columns`, `rowLink`, `rowActions`, `create`, `empty` |
-| `form` | Stand-alone create or edit form | `entity`, `mode`, `record`, `fields`, `onSuccess { page, toast }` |
+| `form` | Stand-alone create or edit form | `entity`, `mode`, `record`, `fields`, `onSuccess { page, toast }`, `layout`: `columns` (two columns in a card, the default) · `single` (one column, no card) · `sections` (fields grouped under headings beside them, no card) · `inline` (labels beside the fields, ruled rows) · `aside` (the form beside a checklist of what is filled, no card) · `steps` (one group of fields at a time with a progress line; one group gives `single`). Groups are by kind of field: details, linked records, dates, amounts, then longer text and files |
 | `kpi` | One number | `entity`, `metric` (`total`, `sum.<field>`, `avg.<field>` or `by.state.<STATE>`), `filter { state }`, `period` (`today`, `7d`, `30d`, `all`), `format` (`count` or `money`), `link`, `icon`, `tone`, `compare: true` (a change pill against the previous period of the same length) |
 | `chart` | Part-to-whole by state or enum value | `entity`, `metric` (`by.<field>`), `kind` (`donut` or `bar`), `period`, `filter`. A donut is drawn only when the field has at most 4 possible values, with colours fixed per value. With more values it becomes a bar list in declared order, e.g. the lifecycle order of states. |
 | `stats` | Count per state of a workflow | `workflow` |
@@ -1176,7 +1176,7 @@ A literal is checked against the field's enum values or states.
 | `{ "auth": "register", "registration": "hostSignup" }` | Registers through a named registration, when an app has several (§5.7). |
 | `{ "query": "search", "params"?: { "slug": "$page.listing.slug" } }` | A search form: its values become the target page's URL query (empty ones left out, lists comma-joined, paging reset) and the browser goes there. Forms only. |
 | `{ "fill": "body", "text": "{$r.body}" }` | Puts text into an input of the enclosing form (saved replies, suggestions). Buttons only. |
-| `"submit"`, `"back"` | Submits the form; goes back one wizard step. |
+| `"submit"`, `"back"` | Submits the form; goes back one wizard step. Written with no `class`, either is drawn as the kit draws its own buttons (filled for submit, outlined for back), never as bare text. |
 | `"signOut"`, `"toggleTheme"` | Signs out; switches between light and dark. |
 | `{ "signInAs": "$a" }` | Signs in as a demo account, inside an `each` over `$auth.demoAccounts`. |
 
@@ -1238,6 +1238,9 @@ not set is left out of the URL.
 
 **Wizards.** `steps` holds two or more `{ "id", "title", "children", "run"?, "skip"?, "when"?, "class"? }`:
 - A step's `run` happens when the step is submitted. The wizard moves on only if it succeeds.
+- A step with its own `children` goes on only through a `{ "el": "button", "action": "submit" }` inside it. When it
+  holds none, the kit adds Back (after the first step) and Continue (the last step: the wizard's finishing words) at
+  its end, with a warning; place them yourself to put them elsewhere.
 - Each required input must be asked at or before the step that runs its action. A step can't be left
   until the inputs it asks for are filled, if its own action or any later step's needs them.
 - `skip: "signedIn"` skips the step for someone already signed in.

@@ -25,7 +25,7 @@ import { briefSchema, type Brief, type DesignSource } from 'studio-shared';
 import { DesignSchema, FrontendSchema, ViewNodeSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { abort, def, reply, run, type Agent } from './agent.ts';
 import { effort, model } from './models.ts';
-import { optionOf, type Axis, type SeedIds } from './design-seed.ts';
+import { optionOf, ownerFirst, type Axis, type SeedIds } from './design-seed.ts';
 import { log } from './events.ts';
 import { supportedFonts } from './fonts.ts';
 import { ROOT, dataBlock } from './site/common.ts';
@@ -41,6 +41,14 @@ const LATELY = 30;
 /** The judge's shortlist: the keyword-ranked top, then the looks worn least lately, so a rested look gets rated too. */
 const SHORT_TOP = 8;
 const SHORT_RESTED = 4;
+/**
+ * With saved looks only, a look gives the finish (character, shape, density, element presets) and the layout is drawn per
+ * app: how well its first business matches matters less than not wearing the same few looks out. The judge then sees
+ * fewer keyword favourites and more rested looks, and looks two points from the best count as near it.
+ */
+const SAVED_TOP = 5;
+const SAVED_RESTED = 7;
+const SAVED_NEAR = 2;
 /** Looks rated within this many points of the best are as good as the best: of those, the one worn least lately is chosen. */
 const NEAR_BEST = 1;
 /** A new look must differ from every saved one on at least this many structure axes, or the library fills with one idea. */
@@ -162,8 +170,8 @@ export function writeLook(look: StoredLook, root = writeDir()): string {
 
 /* ---------- what can be offered ---------- */
 
-export type Recent = { slug: string; at: number; library?: string };
-type LookOnDisk = { drawnAt?: string; seedIds?: Record<string, string>; art?: Art; library?: { id: string; score: number } };
+export type Recent = { slug: string; at: number; library?: string; owner?: string };
+type LookOnDisk = { drawnAt?: string; seedIds?: Record<string, string>; art?: Art; library?: { id: string; score: number }; owner?: string };
 
 /** This machine's other apps, newest first: when each look was drawn, and which saved look it reused. */
 export function recentApps(root: string, slug: string): Recent[] {
@@ -175,9 +183,10 @@ export function recentApps(root: string, slug: string): Recent[] {
     const look = read<LookOnDisk>(path.join(dir, s, 'look.json'));
     if (!look) continue;
     const at = Date.parse(look.drawnAt ?? '');
-    out.push({ slug: s, at: Number.isFinite(at) ? at : 0, ...(look.library ? { library: look.library.id } : {}) });
+    out.push({ slug: s, at: Number.isFinite(at) ? at : 0, ...(look.library ? { library: look.library.id } : {}), ...(look.owner ? { owner: look.owner } : {}) });
   }
-  return out.sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug));
+  // the owner's own apps first: a saved look one of them wore counts as worn before anyone else's
+  return ownerFirst(out.sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug)));
 }
 
 /** An app wore a look: it reused it, or the look was saved from it. */
@@ -212,7 +221,7 @@ const briefStems = (b: Brief) => new Set(words([b.context.industry, b.app.oneLin
  * What the judge rates, at most twelve: the keyword-ranked top eight, then the four looks worn least lately among the rest (never
  * worn first; between equals, the better keyword match), so the looks that have rested get a rating beside the obvious ones.
  */
-export function shortlist<T extends StoredLook>(list: T[], b: Brief, recent: Recent[] = []): T[] {
+export function shortlist<T extends StoredLook>(list: T[], b: Brief, recent: Recent[] = [], top = SHORT_TOP, restedN = SHORT_RESTED): T[] {
   const stems = briefStems(b);
   const said = (t: string) => new Set(words(t).map(stem));
   const score = (l: T) => {
@@ -222,19 +231,19 @@ export function shortlist<T extends StoredLook>(list: T[], b: Brief, recent: Rec
     return n;
   };
   const ranked = [...list].sort((x, y) => score(y) - score(x));
-  const rested = ranked.slice(SHORT_TOP).map((l) => ({ l, w: wearOf(l, recent) })).sort((x, y) => lessWorn(x.w, y.w)).slice(0, SHORT_RESTED).map((x) => x.l);
-  return [...ranked.slice(0, SHORT_TOP), ...rested];
+  const rested = ranked.slice(top).map((l) => ({ l, w: wearOf(l, recent) })).sort((x, y) => lessWorn(x.w, y.w)).slice(0, restedN).map((x) => x.l);
+  return [...ranked.slice(0, top), ...rested];
 }
 
 /**
  * The look chosen from the rated shortlist: of those at or above the bar and within `NEAR_BEST` of the best score, the one worn least
  * lately (never worn first); between equals the higher score, then the shortlist's order. Undefined when none reaches the bar.
  */
-export function pickLook<T extends StoredLook>(short: T[], scores: Map<string, { score: number }>, recent: Recent[], bar: number): T | undefined {
+export function pickLook<T extends StoredLook>(short: T[], scores: Map<string, { score: number }>, recent: Recent[], bar: number, nearBest = NEAR_BEST): T | undefined {
   const fits = short.filter((l) => (scores.get(l.id)?.score ?? -1) >= bar);
   if (!fits.length) return undefined;
   const best = Math.max(...fits.map((l) => scores.get(l.id)!.score));
-  const near = fits.filter((l) => scores.get(l.id)!.score >= best - NEAR_BEST);
+  const near = fits.filter((l) => scores.get(l.id)!.score >= best - nearBest);
   return near.map((l) => ({ l, w: wearOf(l, recent), s: scores.get(l.id)!.score })).sort((x, y) => lessWorn(x.w, y.w) || y.s - x.s)[0].l;
 }
 
@@ -302,11 +311,11 @@ export async function matchAppLook(slug: string, brief: Brief, opts: { at?: numb
     const others = open.filter((l) => l.origin !== originOf(slug));
     const list = opts.savedOnly ? (others.length ? others : open) : offerable(open, recent, originOf(slug));
     if (!list.length) return none;
-    const short = shortlist(list, brief, recent);
+    const short = opts.savedOnly ? shortlist(list, brief, recent, SAVED_TOP, SAVED_RESTED) : shortlist(list, brief, recent);
     const scores = await rate(short, brief);
     if (!scores.size) return { ...none, considered: list.length };
     const rated = short.filter((l) => scores.has(l.id)).map((l) => ({ id: l.id, name: l.card.name, ...scores.get(l.id)! }));
-    const top = pickLook(short, scores, recent, opts.at ?? matchBar());
+    const top = pickLook(short, scores, recent, opts.at ?? matchBar(), opts.savedOnly ? SAVED_NEAR : NEAR_BEST);
     return { chosen: top ? { look: top, score: scores.get(top.id)!.score, why: scores.get(top.id)!.why } : null, closest: Math.max(...rated.map((r) => r.score)), rated, considered: list.length };
   } catch (e) {
     if (abort.signal.aborted) throw e;

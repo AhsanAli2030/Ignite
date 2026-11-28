@@ -67,7 +67,7 @@ type Ctx = ReturnType<typeof context>;
 function columns(c: Ctx, as: string) {
   const listed: string[] = c.e.ui?.list ?? Object.keys(c.e.fields ?? {});
   // a link to a user account can't be read in a view: the kit's table block leaves it out too
-  const shown = listed.filter((f) => f !== 'state' && f !== 'id' && (c.e.fields?.[f] as { relation?: string } | undefined)?.relation !== 'User').slice(0, c.flow ? 4 : 5);
+  const shown = listed.filter((f) => f !== 'state' && f !== 'id' && !many(c, f) && (c.e.fields?.[f] as { relation?: string } | undefined)?.relation !== 'User').slice(0, c.flow ? 4 : 5);
   const out: Record<string, unknown>[] = shown.map((f, n) => {
     const kind = kindOf(c.e.fields?.[f]);
     const at = `$${as}.${f}`;
@@ -84,6 +84,20 @@ const sortOf = (c: Ctx) => {
 };
 const rowTo = (c: Ctx, as: string) => (c.record ? { to: { page: c.record.id, params: { [param(c.record) ?? 'id']: `$${as}.${param(c.record) ?? 'id'}` } } } : {});
 const enums = (c: Ctx) => Object.entries(c.e.fields ?? {}).filter(([, d]) => kindOf(d) === 'enum').map(([f]) => f).slice(0, 2);
+/** The first kind field (an enum) with 2–6 values, and its words: what a list with no workflow can be grouped by. */
+/** Only what reads as one cell's text: lists, groups, pictures and places are left out (the record page shows them). */
+const many = (c: Ctx, f: string) => { const d = c.e.fields?.[f] as { many?: boolean } | string | undefined; return !TEXTUAL.has(kindOf(d)) || (typeof d === 'string' ? d.includes('[]') : !!d?.many); };
+/** Field kinds a cell can show as text (`kindOf`); a relation shows its label. */
+const TEXTUAL = new Set(['string', 'text', 'email', 'phone', 'url', 'enum', 'int', 'decimal', 'float', 'money', 'date', 'datetime', 'time', 'boolean', 'relation', 'slug', 'percent']);
+const enumValues = (c: Ctx) => {
+  for (const [f, d] of Object.entries(c.e.fields ?? {})) {
+    const values = (d as { values?: string[] })?.values;
+    if (kindOf(d) === 'enum' && Array.isArray(values) && values.length >= 2 && values.length <= 6) {
+      return { field: f, values, word: (v: string) => humanize(v.toLowerCase()) };
+    }
+  }
+  return undefined;
+};
 const open = (c: Ctx) => (c.flow ? c.flow.states.filter((s) => !(c.flow!.final ?? []).includes(s)) : []);
 const tabs = (c: Ctx) => (c.flow && c.flow.states.length > 1 && c.flow.states.length <= 7 ? [{ label: 'All' }, ...c.flow.states.map((s) => ({ label: c.stateWord(s), state: [s] }))] : undefined);
 
@@ -123,6 +137,33 @@ function listRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
     const groups = open(c).slice(0, 4).map((s) => ({ el: 'section', class: 'grid gap-3', children: [{ el: 'h2', class: 'text-lede font-medium text-foreground', text: c.stateWord(s) }, rows({ filter: { state: [s] }, limit: 20 }, { caption: c.stateWord(s) })] }));
     return { ...base(p), layout: 'wide', view: [head, { el: 'div', class: 'grid gap-10', children: groups }] };
   }
+  // grouped with no workflow to group by: the values of its first kind field (a category, a type), each a short run of rows
+  const kinds = enumValues(c);
+  if (axis === 'grouped' && kinds) {
+    const groups = kinds.values.slice(0, 5).map((v) => ({ el: 'section', class: 'grid gap-3', children: [{ el: 'h2', class: 'text-lede font-medium text-foreground', text: kinds.word(v) }, rows({ filter: { where: { [kinds.field]: v } }, limit: 20 }, { caption: kinds.word(v), empty: `No ${c.nouns} here yet.` })] }));
+    return { ...base(p), layout: 'wide', view: [head, { el: 'div', class: 'grid gap-10', children: groups }] };
+  }
+  // a board, a column per state: records that move through a workflow, moved by dragging
+  if (axis === 'board' && c.flow && open(c).length > 1) {
+    const listed: string[] = c.e.ui?.list ?? [];
+    // the card's own name (the board's default), a line naming who or what it is about, never the column's own state
+    const title = undefined as string | undefined;
+    const subtitle = listed.find((f) => f !== 'state' && !many(c, f) && kindOf(c.e.fields?.[f]) === 'relation' && (c.e.fields?.[f] as { relation?: string }).relation !== 'User')
+      ?? listed.find((f) => f !== 'state' && ['string', 'enum'].includes(kindOf(c.e.fields?.[f])));
+    const due = listed.find((f) => ['date', 'datetime'].includes(kindOf(c.e.fields?.[f])));
+    return { ...base(p), layout: 'wide', view: [head, { el: 'board', variant: 'columns', source: { entity: p.entity }, as: 'b', ...(title ? { title: `{$b.${title}}` } : {}), ...(subtitle ? { subtitle: `{$b.${subtitle}}` } : {}), ...(due ? { due: `$b.${due}` } : {}), ...rowTo(c, 'b') }] };
+  }
+  // the list and the chosen record side by side, the choice kept in the address
+  if (axis === 'split' && c.record) {
+    const pick = 'pick';
+    const fieldsShown = (c.e.ui?.list ?? Object.keys(c.e.fields ?? {})).filter((f: string) => f !== 'id' && f !== 'state' && c.e.fields?.[f] !== undefined && (c.e.fields?.[f] as { relation?: string } | undefined)?.relation !== 'User').slice(0, 6);
+    const detail = { el: 'div', class: 'grid content-start gap-5 p-1', children: [
+      { el: 'facts', record: `$page.${pick}`, fields: fieldsShown },
+      { el: 'a', to: { page: c.record.id, params: { [param(c.record) ?? 'id']: `$page.${pick}.id` } }, class: 'text-sm font-medium text-primary underline-offset-4 hover:underline', text: `Open this ${c.noun}` },
+    ] };
+    const listing = { el: 'dataTable', variant: 'rows', source: { entity: p.entity, ...(sort ? { sort } : {}), limit: 50 }, as: 'r', columns: columns(c, 'r').slice(0, 3), to: { page: p.id, query: { [pick]: '$r.id' } }, caption: p.title, ...empty };
+    return { ...base(p), layout: 'wide', load: { [pick]: { entity: p.entity, by: { id: `$query.${pick}` } } }, view: [head, { el: 'splitView', variant: 'panes', param: pick, record: `$page.${pick}`, empty: `Choose a ${c.noun} to see it here`, children: [listing, detail] }] };
+  }
   if (axis === 'cards') {
     const listed: string[] = c.e.ui?.list ?? [];
     const title = listed.find((f) => kindOf(c.e.fields?.[f]) === 'string') ?? c.e.label?.[0];
@@ -142,11 +183,16 @@ function formRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
   const back = c.list ? { back: { to: c.list.id, label: c.list.title } } : {};
   const load = id ? { load: { r: { entity: p.entity, by: { [id]: `$param.${id}` } } } } : {};
   const done = c.list ? { onSuccess: { page: c.list.id } } : {};
-  const form = block({ type: 'form', entity: p.entity, mode: id ? 'edit' : 'create', ...(id ? { record: 'r' } : {}), ...(fields.length ? { fields } : {}), ...done });
+  // each drawn form is its own structure (runtime/web/forms.tsx FormLayout), not the same card in another place
+  const form = (layout: string) => block({ type: 'form', entity: p.entity, mode: id ? 'edit' : 'create', ...(id ? { record: 'r' } : {}), ...(fields.length ? { fields } : {}), layout, ...done });
   const head = { el: 'pageHeader', ...back, ...(p.lead ? { lead: p.lead } : {}) };
-  if (axis === 'beside' || axis === 'sections') return { ...base(p), layout: 'wide', ...load, view: [head, { el: 'div', class: 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]', children: [{ el: 'p', class: 'text-sm text-muted-foreground', text: p.lead ?? `The details of this ${c.noun}.` }, { el: 'div', class: 'min-w-0', children: [form] }] }] };
-  if (axis === 'card') return { ...base(p), layout: 'narrow', ...load, view: [{ el: 'band', tone: 'surface', pad: 'sm', width: 'narrow', class: 'rounded-xl', children: [head, form] }] };
-  return { ...base(p), layout: 'narrow', ...load, view: [head, form] };
+  if (axis === 'beside') return { ...base(p), layout: 'wide', ...load, view: [head, { el: 'div', class: 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]', children: [{ el: 'p', class: 'text-sm text-muted-foreground', text: p.lead ?? `The details of this ${c.noun}.` }, { el: 'div', class: 'min-w-0', children: [form('columns')] }] }] };
+  if (axis === 'sections') return { ...base(p), layout: 'wide', ...load, view: [head, form('sections')] };
+  if (axis === 'card') return { ...base(p), layout: 'narrow', ...load, view: [{ el: 'band', tone: 'surface', pad: 'sm', width: 'narrow', class: 'rounded-xl', children: [head, form('columns')] }] };
+  if (axis === 'inline') return { ...base(p), layout: 'wide', ...load, view: [head, form('inline')] };
+  if (axis === 'aside') return { ...base(p), layout: 'wide', ...load, view: [head, form('aside')] };
+  if (axis === 'steps') return { ...base(p), layout: 'narrow', ...load, view: [head, form(id ? 'sections' : 'steps')] };
+  return { ...base(p), layout: 'narrow', ...load, view: [head, form('single')] };
 }
 
 function recordRecipe(p: ScreenPage, c: Ctx, axis: string | undefined, extra: { talk: boolean } = { talk: false }) {
@@ -155,11 +201,12 @@ function recordRecipe(p: ScreenPage, c: Ctx, axis: string | undefined, extra: { 
   // a record with its own conversation shows it, and one that takes files shows them (each in the app's drawn layout)
   const talk = extra.talk ? [{ el: 'chat', record: '$page.r', height: 'h-[28rem]' }] : [];
   const files = c.e.attachments ? [{ el: 'attachments', record: '$page.r' }] : [];
-  const titleField = c.e.label?.[0] ?? 'id';
+  // the record's name as its title: the first label field that reads as text (a list or a group can't be a title)
+  const titleField = ((c.e.label ?? []) as string[]).find((f) => TEXTUAL.has(kindOf(c.e.fields?.[f])) && !String(c.e.fields?.[f]).includes('[]') && (c.e.fields?.[f] as { relation?: string } | undefined)?.relation !== 'User');
   const head = {
     el: 'pageHeader',
     ...(c.list ? { back: { to: c.list.id, label: c.list.title } } : {}),
-    title: `{$page.r.${titleField}}`,
+    ...(titleField ? { title: `{$page.r.${titleField}}` } : {}),
     ...(p.lead ? { lead: p.lead } : {}),
     ...(c.edit ? { actions: [{ label: 'Edit', to: { page: c.edit.id, params: { [param(c.edit) ?? 'id']: `$page.r.${param(c.edit) ?? 'id'}` } }, icon: 'Pencil', variant: 'outline' }] } : {}),
     ...(c.flow ? { children: [{ el: 'status', value: '$page.r.state', size: 'md' }] } : {}),
@@ -221,7 +268,7 @@ async function selfTest(slugs: string[]) {
   const { specOnDisk } = await import('./context.ts');
   const { planManifest } = await import('./screens.ts');
   const root = process.cwd();
-  const AXES = { list: ['lined', 'rows', 'cards', 'filter-side', 'grouped'], record: ['sheet', 'side-actions', 'opening-band', 'timeline'], form: ['narrow', 'beside', 'sections', 'card'] };
+  const AXES = { list: ['lined', 'rows', 'cards', 'filter-side', 'grouped', 'board', 'split'], record: ['sheet', 'side-actions', 'opening-band', 'timeline'], form: ['narrow', 'beside', 'sections', 'card', 'inline', 'aside', 'steps'] };
   const all = slugs.length ? slugs : readdirSync(path.join(root, 'specs')).filter((s) => existsSync(path.join(root, 'specs', s, 'screens.json')));
   let bad = 0;
   let pages = 0;
@@ -231,8 +278,8 @@ async function selfTest(slugs: string[]) {
     const plan = JSON.parse(readFileSync(path.join(root, 'specs', slug, 'screens.json'), 'utf8')) as ScreensPlan & { plan?: ScreensPlan };
     const pl = plan.pages ? plan : plan.plan!;
     const flows = Object.values(spec.files as Record<string, RecipeFlow>).filter((f) => f?.subject && Array.isArray(f.states));
-    for (let n = 0; n < 5; n++) {
-      const axes = { list: AXES.list[n % 5], record: AXES.record[n % 4], form: AXES.form[n % 4] };
+    for (let n = 0; n < 7; n++) {
+      const axes = { list: AXES.list[n % 7], record: AXES.record[n % 4], form: AXES.form[n % 7] };
       // a plan that was never built has no pages yet: the plan's own stubs stand in for them
       const m = spec.manifest.frontend?.pages?.length ? structuredClone(spec.manifest) : planManifest(structuredClone(spec.manifest), pl, spec.users);
       const made = new Map<string, Json>();
@@ -247,7 +294,7 @@ async function selfTest(slugs: string[]) {
       pages += made.size;
       if (wrong.length || !v.ran) {
         bad++;
-        console.log(`BAD ${slug} ${JSON.stringify(axes)}: ${v.ran ? '' : 'the generator could not read it; '}${wrong.slice(0, 4).map((e) => `${e.where.split('#').pop()}: ${e.message}`).join(' | ')}`);
+        console.log(`BAD ${slug} ${JSON.stringify(axes)}: ${v.ran ? '' : 'the generator could not read it; '}${(v.ran ? wrong : v.errors).slice(0, 4).map((e) => `${e.where.split('#').pop()}: ${e.message}`).join(' | ')}`);
       }
     }
     console.log(`ok  ${slug}`);

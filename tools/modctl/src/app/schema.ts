@@ -948,6 +948,8 @@ export const BlockSchema = z.discriminatedUnion('type', [
     mode: z.enum(['create', 'edit']),
     record: Ident.optional(),
     fields: z.array(Ident).optional(),
+    /** how the fields are laid out (runtime/web/forms.tsx FormLayout) */
+    layout: z.enum(['columns', 'single', 'sections', 'inline', 'aside', 'steps']).optional(),
     onSuccess: z.strictObject({ page: z.string().optional(), toast: z.string().optional() }).optional(),
   }),
   block('crud', {

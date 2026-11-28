@@ -26,7 +26,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const flag = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=');
 const SPECS = path.join(ROOT, 'specs');
 
-export const WEIGHTS = { declared: 0.35, structure: 0.4, picture: 0.25 } as const;
+/**
+ * `body` (2026-11-28): what each kind of page is built from, read from the views. The salon review found apps whose seeds
+ * differed scored "different" while every form, list and calendar was the same block: a person sees the pages, not the seed.
+ */
+export const WEIGHTS = { declared: 0.25, structure: 0.25, body: 0.35, picture: 0.15 } as const;
 type LayerName = keyof typeof WEIGHTS;
 /** The seed's axes that are layout (not colour or type). */
 const LAYOUT_AXES = ['navigation', 'accountFrame', 'header', 'footer', 'account', 'home', 'workHome', 'dashboard', 'list', 'record', 'form', 'rhythm', 'signIn', 'density', 'shape'];
@@ -46,7 +50,45 @@ export type App = {
   elements: Set<string>;
   shots: string[];
   pictures: { grey: number[]; hist: number[] }[];
+  /** each kind of page (list, form, record, home, flow …) as the set of its skeleton's tokens */
+  bodies: Map<string, Set<string>>;
 };
+
+const HTML = new Set(['div', 'section', 'p', 'span', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'ul', 'ol', 'li', 'img', 'each', 'use', 'if', 'text', 'grid', 'row', 'stack', 'main', 'header', 'footer', 'nav', 'article', 'aside', 'strong', 'em', 'small', 'br', 'hr', 'label', 'icon', 'button', 'input', 'error', 'band', 'block']);
+/** Chrome left out of a page's body: it is the frame, measured by the seed. */
+const CHROME = new Set(['headerBar', 'sideBar', 'mobileNav', 'navLinks', 'accountMenu', 'brand', 'siteHeader', 'siteFooter', 'footerLinks', 'smallPrint', 'socialLinks', 'themeToggle', 'pageHeader']);
+/**
+ * A view's skeleton: every element as `depth:el` (and a block as its type and layout, a kit element with its variant), to
+ * depth 5, words and classes left out — two pages built the same way give the same tokens whatever they say or wear.
+ */
+function skeleton(node: unknown, out: Set<string>, depth = 0, presets: Record<string, string> = {}) {
+  if (depth > 5) return;
+  if (Array.isArray(node)) { for (const n of node) skeleton(n, out, depth, presets); return; }
+  if (!node || typeof node !== 'object') return;
+  const o = node as Record<string, unknown>;
+  const el = typeof o.el === 'string' ? o.el : undefined;
+  if (el && CHROME.has(el)) return;
+  if (el) {
+    const b = el === 'block' ? (o.block as Record<string, unknown> | undefined) : undefined;
+    const variant = String(o.variant ?? presets[el] ?? '');
+    // the building blocks only: plain HTML scaffolding (div, section, p …) changes with every writer and draws nothing a person tells apart
+    if (b || !HTML.has(el)) out.add(b ? `block:${String(b.type)}${b.layout ? `:${String(b.layout)}` : ''}` : `${el}${variant && variant !== '?' ? `:${variant}` : ''}`);
+  }
+  for (const [k, v] of Object.entries(o)) if (k !== 'block' && v && typeof v === 'object') skeleton(v, out, el ? depth + 1 : depth, presets);
+}
+/** The kind of each page (screens.json), an area's first page as `home`; pages the plan doesn't name by their id's shape. */
+function kindsOf(slug: string, pages: { id: string; path?: string }[]): Map<string, string> {
+  const plan = read<any>(path.join(SPECS, slug, 'screens.json'));
+  const pl = plan?.pages ? plan : plan?.plan;
+  const homes = new Set(Object.values((pl?.surfaces ?? {}) as Record<string, { home?: string }>).map((s) => s.home).filter(Boolean) as string[]);
+  const out = new Map<string, string>();
+  for (const p of pages) {
+    const sp = (pl?.pages ?? []).find((x: { id: string }) => x.id === p.id) as { kind?: string; custom?: boolean } | undefined;
+    const kind = homes.has(p.id) ? 'home' : sp?.kind ?? (/-new$|edit$/.test(p.id) ? 'form' : /\[/.test(p.path ?? '') ? 'record' : 'other');
+    out.set(p.id, sp?.custom && kind !== 'home' ? `custom-${kind}` : kind);
+  }
+  return out;
+}
 
 const read = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
 
@@ -111,6 +153,13 @@ export async function loadApp(slug: string): Promise<App | null> {
   const pictures = [];
   for (const s of shots) { try { pictures.push(await pictureOf(s)); } catch { /* a broken shot is left out */ } }
   const at = Date.parse(look?.drawnAt ?? '') || statSync(path.join(SPECS, slug)).mtimeMs;
+  const kinds = kindsOf(slug, pages);
+  const bodies = new Map<string, Set<string>>();
+  for (const p of (m.frontend.pages ?? []) as { id: string; view?: unknown }[]) {
+    const k = kinds.get(p.id) ?? 'other';
+    if (k === 'other') continue;
+    skeleton(p.view, bodies.get(k) ?? bodies.set(k, new Set()).get(k)!, 0, presets);
+  }
   return {
     slug, at, library: look?.library?.id ?? null,
     palette: { primary: colors.primary, background: colors.background, foreground: colors.foreground },
@@ -118,7 +167,7 @@ export async function loadApp(slug: string): Promise<App | null> {
     theme: String(m.frontend.theme?.mode ?? m.frontend.theme ?? ''),
     styles: new Set(Object.keys(d.styles ?? {})),
     seed: Object.fromEntries(Object.entries(look?.seedIds ?? {}).map(([k, v]) => [k, String(v)])),
-    presets, elements, shots, pictures,
+    presets, elements, shots, pictures, bodies,
   };
 }
 
@@ -170,10 +219,22 @@ function picture(a: App, b: App) {
   }
   return { score: s / n };
 }
+/** Each kind of page both apps have, its skeletons' likeness (Jaccard); the kinds weighed alike. `kinds`: per kind. */
+function body(a: App, b: App) {
+  const kinds: Record<string, number> = {};
+  for (const [k, sa] of a.bodies) {
+    const sb = b.bodies.get(k);
+    if (!sb) continue;
+    const j = jaccard(sa, sb);
+    if (j !== null) kinds[k] = j;
+  }
+  const v = Object.values(kinds);
+  return { score: v.length ? v.reduce((x, y) => x + y, 0) / v.length : null, kinds };
+}
 export function compare(a: App, b: App) {
-  const d = declared(a, b), s = structure(a, b), p = picture(a, b);
-  const score = mean([[d.score, WEIGHTS.declared], [s.score, WEIGHTS.structure], [p.score, WEIGHTS.picture]]) ?? 0;
-  return { a: a.slug, b: b.slug, score, declared: d, structure: s, picture: p };
+  const d = declared(a, b), s = structure(a, b), bd = body(a, b), p = picture(a, b);
+  const score = mean([[d.score, WEIGHTS.declared], [s.score, WEIGHTS.structure], [bd.score, WEIGHTS.body], [p.score, WEIGHTS.picture]]) ?? 0;
+  return { a: a.slug, b: b.slug, score, declared: d, structure: s, body: bd, picture: p };
 }
 
 function recentApps(n: number): string[] {
@@ -210,14 +271,14 @@ async function main() {
   const lines = [
     `# App sameness — ${apps.length} apps, ${pairs.length} pairs${fresh.length ? ` (new: ${fresh.join(', ')})` : ''}`,
     '',
-    `Weights: declared ${WEIGHTS.declared}, structure ${WEIGHTS.structure}, picture ${WEIGHTS.picture} (a missing layer drops out). With pictures: ${apps.filter((a) => a.pictures.length).length}/${apps.length}.`,
+    `Weights: declared ${WEIGHTS.declared}, structure ${WEIGHTS.structure}, body ${WEIGHTS.body}, picture ${WEIGHTS.picture} (a missing layer drops out). With pictures: ${apps.filter((a) => a.pictures.length).length}/${apps.length}.`,
     `Mean ${avg.toFixed(3)}, median ${q(0.5).toFixed(2)}, 90th percentile ${q(0.9).toFixed(2)}, most alike ${f2(scores.at(-1))}; ${pairs.filter((p) => p.score >= bar).length} pair(s) at ${bar} or more.`,
     '',
     '## Most alike pairs',
     '',
-    '| Pair | Score | Declared (library · palette · fonts · styles) | Structure (seed · presets · elements) | Picture |',
-    '|---|---|---|---|---|',
-    ...pairs.slice(0, 20).map((p) => `| ${p.a} × ${p.b} | **${p.score.toFixed(2)}** | ${f2(p.declared.score)} (${f2(p.declared.lib)} · ${f2(p.declared.pal)} · ${f2(p.declared.fonts)} · ${f2(p.declared.styles)}) | ${f2(p.structure.score)} (${f2(p.structure.seed)} · ${f2(p.structure.presets)} · ${f2(p.structure.els)}) | ${f2(p.picture.score)} |`),
+    '| Pair | Score | Declared (library · palette · fonts · styles) | Structure (seed · presets · elements) | Body (per kind of page) | Picture |',
+    '|---|---|---|---|---|---|',
+    ...pairs.slice(0, 20).map((p) => `| ${p.a} × ${p.b} | **${p.score.toFixed(2)}** | ${f2(p.declared.score)} (${f2(p.declared.lib)} · ${f2(p.declared.pal)} · ${f2(p.declared.fonts)} · ${f2(p.declared.styles)}) | ${f2(p.structure.score)} (${f2(p.structure.seed)} · ${f2(p.structure.presets)} · ${f2(p.structure.els)}) | ${f2(p.body.score)} (${Object.entries(p.body.kinds).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' · ')}) | ${f2(p.picture.score)} |`),
     '',
     '## What most apps share',
     '',

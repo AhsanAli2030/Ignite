@@ -2889,6 +2889,7 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 | `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
 | `lat` | string |  | each row's latitude field (a map of places) |
 | `lng` | string |  | each row's longitude field (a map of places) |
+| `geo` | string |  | each row's position as ONE `geo` field (e.g. "location"), instead of `lat` and `lng`: a record with a geo field is mapped this way |
 | `scale` | number |  | stored as an int ×scale (1000000 for microdegrees: the default for a map with `ends`) |
 | `label` | row template |  | the pin's label (e.g. a price) |
 | `title` | row template |  | the card title |
