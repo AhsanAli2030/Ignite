@@ -147,7 +147,8 @@ async function stockSource(found: Candidate): Promise<{ file: string; credit: st
   const dir = path.join(cacheDir(), `${provider}-${id}`);
   const file = path.join(dir, 'source.mp4');
   const meta = path.join(dir, 'meta.json');
-  if (existsSync(file) && existsSync(meta)) return JSON.parse(readFileSync(meta, 'utf8'));
+  // the clip is the one beside its record: a record written from a replica that has since been removed named a path there (2026-11-28)
+  if (existsSync(file) && existsSync(meta)) return { ...(JSON.parse(readFileSync(meta, 'utf8')) as { credit: string; alt: string }), file };
   mkdirSync(dir, { recursive: true });
   const r = await fetch(found.file, { signal: AbortSignal.timeout(180_000) });
   if (!r.ok || !r.body) throw new Error(`Downloading ${found.id} failed (${r.status})`);

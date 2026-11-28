@@ -805,3 +805,15 @@ html:not([data-hydrated]) [data-reveal] {
     display: none !important;
   }
 }
+
+/* SiteHeader's rail and bottom bar (2026-11-28): the page moves over beside the rail, and clears the bar on phones */
+:root { --rail-width: 15rem; }
+@media (min-width: 768px) {
+  body:has([data-kit-rail]) #main,
+  body:has([data-kit-rail]) footer { margin-left: var(--rail-width); }
+  /* a film's pause switch sits beside the rail, not on it */
+  body:has([data-kit-rail]) [data-motion-toggle] { left: calc(var(--rail-width) + 1rem); }
+}
+@media (max-width: 767px) {
+  body:has([data-kit-bottom-bar]) { padding-bottom: 4.75rem; }
+}

@@ -9,7 +9,7 @@
  *
  *   bun studio/builder/src/site/library-match.ts --check
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -98,8 +98,36 @@ export function eligible(slug: string, brief: SiteBrief, assets: SiteAsset[], op
 
 /** How many saved designs worn least lately join the judge's shortlist, beside the keyword top. */
 const LEAST_WORN = 4;
-/** Designs rated within this of the best count as good as the best: of those, the one worn least lately wins. */
-const NEAR_BEST = 1;
+/** Designs rated within this of the best count as good as the best: of those, the one worn least lately wins (2 since 2026-11-28: a fresh design a little below the best beats a worn one). */
+const NEAR_BEST = 2;
+/** With saved looks only, a design worn by one of this machine's last this many sites rests (2026-11-28: 2 of 10 sites in a row wore the same design). */
+export const REST_WINDOW = Number(process.env.STUDIO_DESIGN_REST ?? 20);
+/** The fewest designs the rest may leave to choose from: below it the window halves. */
+const REST_KEEP = 4;
+
+/**
+ * Picks made but not yet on disk where other sites can see them: a design chosen in a prep job lives in that job's own folder
+ * until Approve, so two sites prepared at once could take the same one. Shared by the main checkout and every replica.
+ */
+const LEDGER_TTL = 6 * 3600_000;
+const ledgerFile = () => path.join(process.cwd().split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0], 'studio-data', 'design-picks.jsonl');
+export function notePick(slug: string, id: string) {
+  try { mkdirSync(path.dirname(ledgerFile()), { recursive: true }); appendFileSync(ledgerFile(), `${JSON.stringify({ slug, library: id, at: Date.now() })}\n`); } catch (e) { log(`design ledger: ${(e as Error).message}`); }
+}
+function ledger(): { slug: string; library: string; at: number }[] {
+  try {
+    return readFileSync(ledgerFile(), 'utf8').split('\n').flatMap((l) => { try { const r = JSON.parse(l); return r && Date.now() - r.at < LEDGER_TTL ? [r] : []; } catch { return []; } });
+  } catch { return []; }
+}
+
+/** The designs that may be worn now with saved looks only: none worn within REST_WINDOW sites, the window halving until at least REST_KEEP remain. */
+export function rested<T extends { id: string }>(list: T[], ago: Map<string, number>): T[] {
+  for (let w = REST_WINDOW; w >= 1; w = Math.floor(w / 2)) {
+    const ok = list.filter((c) => !ago.has(c.id) || ago.get(c.id)! >= w);
+    if (ok.length >= Math.min(REST_KEEP, list.length)) return ok;
+  }
+  return list;
+}
 
 /** This machine's other sites, newest first (as `history` orders them), and the design each wore: its library id, or its family. */
 export function recentWear(slug: string): { slug: string; library?: string; family?: string }[] {
@@ -116,6 +144,9 @@ export function recentWear(slug: string): { slug: string; library?: string; fami
       } catch { /* a broken file */ }
     }
   }
+  // picks still in a prep folder count as the newest wear (unless their site is already on disk)
+  const seen = new Set(rows.map((r) => r.slug));
+  for (const p of ledger()) if (p.slug !== slug && !seen.has(p.slug)) { rows.push({ slug: p.slug, at: p.at, library: p.library }); seen.add(p.slug); }
   return rows.sort((a, b) => b.at - a.at).map(({ at: _at, ...r }) => r);
 }
 
@@ -187,7 +218,10 @@ export async function matchDesign(slug: string, brief: SiteBrief, assets: SiteAs
     if (!list.length) return { ...none, closest: 0 };
     // with saved looks only, the judge also sees the saved designs worn least lately, so the reuse spreads over them
     const ago = opts.savedOnly ? wornAgo(list, opts.skipRecent ? [] : recentWear(slug)) : new Map<string, number>();
-    const short = opts.savedOnly ? spreadShortlist(list, brief, ago) : shortlist(list, brief);
+    // with saved looks only, a design worn lately rests: never the same design twice within REST_WINDOW sites
+    const open = opts.savedOnly ? rested(list, ago) : list;
+    if (open.length < list.length) log(`design library: ${list.length - open.length} saved design(s) rest, worn by the last sites`);
+    const short = opts.savedOnly ? spreadShortlist(open, brief, ago) : shortlist(open, brief);
     const scores = await rate(short, brief, assets);
     if (!scores.size) return { ...none, considered: list.length };
     const rated = short.filter((c) => scores.has(c.id)).map((c) => ({ id: c.id, name: c.name, ...scores.get(c.id)! }));
@@ -197,6 +231,7 @@ export async function matchDesign(slug: string, brief: SiteBrief, assets: SiteAs
     if (opts.savedOnly) {
       const pick = spreadPick(short.filter((c) => scores.has(c.id)).map((c) => ({ c, score: scores.get(c.id)!.score })), ago, uses);
       const best = Math.max(...rated.map((r) => r.score));
+      if (pick && !opts.skipRecent) notePick(slug, pick.c.id);
       return { chosen: pick ? { candidate: pick.c, score: pick.score, why: scores.get(pick.c.id)!.why, spread: { best: pick.best, near: pick.near, ago: pick.ago } } : null, closest: best, rated, considered: list.length };
     }
     const bar = opts.at ?? matchBar();
@@ -242,7 +277,8 @@ if (import.meta.main && process.argv.includes('--check')) {
   const pick = (r: [Candidate, number][]) => spreadPick(r.map(([x, score]) => ({ c: x, score })), ago, none);
   ok('of two equally rated, the one never worn wins', pick([[a, 8], [d, 8]])?.c.id === 'd');
   ok('within a point of the best, the one worn least lately wins', pick([[a, 9], [d, 8]])?.c.id === 'd');
-  ok('two points below the best stays out', pick([[a, 9], [d, 7]])?.c.id === 'a');
+  ok('two points below the best still counts as near (NEAR_BEST 2)', pick([[a, 9], [d, 7]])?.c.id === 'd');
+  ok('three points below the best stays out', pick([[a, 9], [d, 6]])?.c.id === 'a');
   ok('worn longer ago beats worn lately', pick([[a, 8], [b, 8], [e, 8]])?.c.id === 'e');
   ok('a low best still finds a saved design (never a new one while one can be used)', pick([[a, 2]])?.c.id === 'a');
   ok('it says how near and how long ago', JSON.stringify(pick([[a, 9], [d, 8]])) .includes('"near":2') && pick([[a, 9], [d, 8]])?.ago === null);
@@ -254,6 +290,15 @@ if (import.meta.main && process.argv.includes('--check')) {
   ok('the shortlist is still twelve', short.length === 12, String(short.length));
   ok('the designs never worn make the shortlist', ['s16', 's17', 's18', 's19'].every((id) => short.some((x) => x.id === id)), short.map((x) => x.id).join(','));
   ok('the keyword top is kept', short.slice(0, 8).every((x) => Number(x.id.slice(1)) < 10), short.map((x) => x.id).join(','));
+  // the rest: a design worn within the window is left out, the window halving until enough remain
+  const pool = Array.from({ length: 30 }, (_, i) => c(`r${i}`));
+  const poolAgo = new Map(pool.slice(0, 25).map((x, i) => [x.id, i] as const));
+  const free = rested(pool, poolAgo);
+  ok('a design worn within the last 20 sites rests', free.every((x) => !poolAgo.has(x.id) || poolAgo.get(x.id)! >= 20), free.map((x) => x.id).join(','));
+  ok('the never-worn and long-ago ones stay', free.length === 10, String(free.length));
+  const tight = rested(pool.slice(0, 22), poolAgo);
+  ok('with too few left, the window halves', tight.length >= 4 && tight.every((x) => poolAgo.get(x.id)! >= 10), tight.map((x) => x.id).join(','));
+  ok('a small library is never emptied', rested([a], new Map([['a', 0]])).length === 1);
   console.log(bad ? `${bad} failed` : 'all passed');
   process.exit(bad ? 1 : 0);
 }

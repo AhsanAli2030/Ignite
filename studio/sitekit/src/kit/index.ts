@@ -113,3 +113,7 @@ export { Testimonials } from './blocks/Testimonials';
 export { ChartBlock } from './blocks/ChartBlock';
 export { cn } from './cn';
 export type { SiteConfig, SiteAssets, SiteAsset, SiteVideos, SiteVideo, SiteModels, SiteModel, SiteModelLook, SiteModelHotspot, SiteModelPart, SitePictures, SitePicture, SiteFormDef, SiteFormField, SiteLink } from './types';
+export { SiteHeader } from './SiteHeader';
+export type { HeaderForm } from './SiteHeader';
+export { HomeOpening } from './HomeOpening';
+export type { OpeningLayout } from './HomeOpening';

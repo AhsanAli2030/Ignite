@@ -33,7 +33,7 @@ const MOVE_OF = new Map(Object.entries(MOTION_KIT).flatMap(([move, names]) => na
 /** In every section already, or the header's: naming them says nothing about what a section does. */
 const NOT_NAMED: Record<string, string> = {
   Section: 'is in every section', Container: 'is in every section', Button: 'is in every section that has a button', LinkButton: 'is in every section that has a link', cn: 'is a helper',
-  Photo: 'draws every picture already', Logo: 'belongs to the header', ScrollHeader: 'belongs to the header', MobileMenu: 'belongs to the header', ActiveLink: 'belongs to the header',
+  Photo: 'draws every picture already', Logo: 'belongs to the header', ScrollHeader: 'belongs to the header', MobileMenu: 'belongs to the header', ActiveLink: 'belongs to the header', SiteHeader: 'belongs to the header',
 };
 
 /** Each piece's job, where KIT.md's first sentence says how it works rather than what it is for. Ready-made sections take theirs from BLOCKS. */
@@ -50,6 +50,7 @@ const JOB: Record<string, string> = {
   Chart: `a chart of real figures from the plan (${Object.keys(CHART_ADAPTERS).slice(0, 6).join(', ')} …)`,
   Grain: 'film grain over a section',
   GradientField: 'a slow drift of the accent and surface behind a section',
+  HomeOpening: 'the home page\'s opening, in the layout its variety card gives (statement, caption, split, overlap, collage, index, marquee, form)',
 };
 
 /** What a piece needs in its section's words and pictures: the page writers plan these, the composer can't add them. */
@@ -64,6 +65,7 @@ const GROUPS: [string, string[]][] = [
   ['Pictures', ['GalleryGrid', 'Lightbox', 'Carousel', 'ImageCompare', 'DeviceFrame']],
   ['Finding and asking', ['Accordion', 'Tabs', 'Countdown', 'MapEmbed', 'SiteForm']],
   ['Lists and facts', ['PriceTable', 'DataTable', 'Timeline', 'TeamGrid', 'Testimonials', 'FaqList', 'StatsBand', 'FeatureList', 'CompareTable', 'LogoWall', 'MapBlock', 'ContactBlock', 'CtaBand']],
+  ['Openings', ['HomeOpening']],
   ['Charts', ['Chart', 'ChartBlock']],
   ['Texture', ['Grain', 'GradientField']],
 ];

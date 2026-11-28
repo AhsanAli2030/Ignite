@@ -56,6 +56,7 @@ import { recentCinemaLooks } from './depth-worlds.ts';
 import { dropPicture, preparePictureFor, readPictures } from './picture-source.ts';
 import { recentDepthWorlds } from './depth-worlds.ts';
 import { shapeText, structureFor, type Structure } from './structure.ts';
+import { cardLookProblems, cardText, cardWorldProblems, drawCard, MARKS, neutralMark, readCard, saveCard, type VarietyCard } from './variety.ts';
 
 const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
@@ -159,6 +160,11 @@ function structureProblems(p: PlanPage, ctx: Ctx, recent: { kind: string }[] = p
   if (p.path !== '/' && last.kind === 'cta' && !isActionPage(p, ctx)) {
     const pages = actionTitles(ctx);
     out.push(`"${last.id}": ${p.title} doesn't end on a call to action. The main action lives in the navigation's button, and a cta section closes only the home page and the pages whose job it is${pages.length ? ` (${pages.join(', ')})` : ''}. End this page on its own last word: what it exists for, or one quiet line onward`);
+  }
+  // the home page ends the way its drawn shape says (structure.ts): told up front, and refused here, since every writer ended on a cta band anyway (2026-11-28, 10 of 10)
+  const end = ctx.structure?.end.kinds;
+  if (p.path === '/' && end?.length && !end.includes(last.kind)) {
+    out.push(`"${last.id}": this home page ends on a "${last.kind}" section, but its shape ends with ${end.map((k) => `"${k}"`).join(' or ')} (${ctx.structure!.end.job}). Make the last section that kind: the main action stays in the navigation's button, so the page doesn't need a closing band that asks for it again`);
   }
   if (p.path === '/') {
     const kind = p.sections[0].kind;
@@ -461,8 +467,9 @@ async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], fa
 function lab(hex: string) { return hexLab(hex) ?? [0, 0, 0]; }
 const distance = (a: string, b: string) => { const x = lab(a); const y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 
-function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: SiteAsset[], family: Family | null): string[] {
+function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: SiteAsset[], family: Family | null, card?: VarietyCard | null): string[] {
   const out = contrastIssues(look);
+  if (card) out.push(...cardLookProblems(card, look));
   const fonts = new Set(supportedFonts(ROOT));
   for (const k of [look.type.heading, look.type.body]) if (!fonts.has(k)) out.push(`there is no font "${k}" (use a key from the list)`);
   if (look.type.heading === look.type.body && !(brief.source?.exploredAt && brief.source.design !== 'new')) out.push('one typeface for headings and text: give the site two voices');
@@ -499,6 +506,14 @@ function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: Si
   }
   if (!brief.design.fromPerson && !logo) {
     if (isCream(look.palette.light.canvas) && !family?.paper) out.push(`canvas ${look.palette.light.canvas} is a cream or warm off-white, which this studio has used too often: take a page colour from this organisation's own world, or a true white`);
+    const hue = hueName(look.palette.light.accent);
+    const lastHues = recentLooks(slug).slice(0, 3).map((r) => hueName(r.look.palette.light.accent));
+    // a tinted or coloured page in the hue of one of the last three sites' pages reads as the same site (2026-11-28: two mint pages, judged one template)
+    const ground = canvasTemperature(look.palette.light.canvas);
+    const groundHue = hueName(look.palette.light.canvas);
+    const lastGrounds = recentLooks(slug).slice(0, 3).filter((r) => ['tinted', 'mid'].includes(canvasTemperature(r.look.palette.light.canvas))).map((r) => hueName(r.look.palette.light.canvas));
+    if ((ground === 'tinted' || ground === 'mid') && groundHue !== 'neutral' && lastGrounds.includes(groundHue)) out.push(`the page colour ${look.palette.light.canvas} is a ${groundHue} wash, like one of the last three sites' pages: wash this one in another hue from this organisation's world`);
+    if (hue !== 'neutral' && lastHues.includes(hue)) out.push(`the accent ${look.palette.light.accent} is ${hue}, like one of the last three sites' (${lastHues.join(', ')}): take this organisation's accent from another part of the colour wheel`);
     for (const r of recentLooks(slug)) {
       if (r.look.type.heading === look.type.heading && r.look.type.body === look.type.body) out.push(`another site (${r.slug}) has this font pair: choose a different one`);
       const d = distance(r.look.palette.light.canvas, look.palette.light.canvas) + distance(r.look.palette.light.accent, look.palette.light.accent);
@@ -540,6 +555,8 @@ type Ctx = {
   reference: SiteReference | null;
   /** The home page's shape, drawn once for this site (structure.ts): its writer follows it. */
   structure?: Structure | null;
+  /** The site's variety card (variety.ts): drawn once before its look, told to the agents and checked. */
+  card?: VarietyCard | null;
   /** It should look like that site. Off for a new design, which takes only the information. */
   follow: boolean;
   ingested: Set<string>;
@@ -805,6 +822,8 @@ function setDepthWorld(ctx: Ctx, world: unknown) {
   const parsed = depthWorldSchema.safeParse(world);
   if (!parsed.success) return reply(zodWhy(parsed.error), true);
   if (parsed.data.world === 'landscape' && !parsed.data.landscape) return reply('A landscape world says what it draws: landscape is one of mountains, hills, dunes, sea, city, forest, canyon, shapes.', true);
+  const off = ctx.card && !ctx.editing ? cardWorldProblems(ctx.card, parsed.data) : [];
+  if (off.length) return reply(`Not set: ${off.join('; ')}.`, true);
   ctx.plan = { ...ctx.plan, depth: parsed.data };
   savePlan(ctx);
   lane(ctx.worldBy === 'look' ? 'look' : 'content', 'working', `Chose the depth world: ${parsed.data.world}${parsed.data.landscape ? ` (${parsed.data.landscape})` : ''}`);
@@ -963,7 +982,7 @@ function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone
   const accept = (raw: unknown) => {
     const parsed = siteLookSchema.safeParse(raw);
     if (!parsed.success) return reply(zodWhy(parsed.error), true);
-    const problems = lookProblems(parsed.data, ctx.slug, ctx.brief, ctx.assets, ctx.editing ? null : ctx.family);
+    const problems = lookProblems(parsed.data, ctx.slug, ctx.brief, ctx.assets, ctx.editing ? null : ctx.family, ctx.editing ? null : ctx.card);
     if (problems.length) {
       // keep it, so adjust_look can fix exactly these
       ctx.look = parsed.data;
@@ -994,15 +1013,15 @@ function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone
       return reply({ ok: true });
     })));
     tools.push(def(tool('done', 'Finish: one line about the look. Refused until the look, the pieces and the header and footer are in.', { summary: z.string() }, async ({ summary }) => {
-      if (!readLook(ctx.slug) || !ctx.look || lookProblems(ctx.look, ctx.slug, ctx.brief, ctx.assets, ctx.family).length) return reply('The look hasn’t passed yet.', true);
+      if (!readLook(ctx.slug) || !ctx.look || lookProblems(ctx.look, ctx.slug, ctx.brief, ctx.assets, ctx.family, ctx.card).length) return reply('The look hasn’t passed yet.', true);
       const reuse = ctx.reuse;
       const sameIdea = !!reuse && !!reuse.oldIdea && ctx.look.language.trim().split(/(?<=[.!?])\s/)[0] === reuse.oldIdea;
       const missing = [
         !ctx.look.language.trim() && 'the design language (look.language, through adjust_look)',
         sameIdea && 'the first sentence of the design language is still the other organisation\'s idea: write this one\'s (adjust_look)',
         ctx.pieces.size < 2 && 'at least two signature pieces (put_piece)',
-        !!reuse && reuse.ideaBefore !== null && ctx.pieces.get(IDEA_FILE) === reuse.ideaBefore && 'the idea piece is still the other organisation\'s: put_piece idea-mark with this one\'s idea, keeping its props',
-        !!reuse && reuse.ideaBefore === null && !ctx.pieces.has(IDEA_FILE) && 'the first signature piece draws the idea: put_piece idea-mark, exporting IdeaMark',
+        ctx.card?.mark !== 'none' && !!reuse && reuse.ideaBefore !== null && ctx.pieces.get(IDEA_FILE) === reuse.ideaBefore && 'the idea piece is still the other organisation\'s: put_piece idea-mark with this one\'s idea, keeping its props',
+        ctx.card?.mark !== 'none' && !!reuse && reuse.ideaBefore === null && !ctx.pieces.has(IDEA_FILE) && 'the first signature piece draws the idea: put_piece idea-mark, exporting IdeaMark',
         !ctx.plan.chrome.header && 'the header and footer directions (set_chrome)',
         ctx.worldBy === 'look' && ctx.cinema && footageOn(ctx.slug) && !ctx.plan.cinema && 'the film\'s look (set_cinema_look)',
         ctx.worldBy === 'look' && ctx.depth && !ctx.plan.depth && 'the depth world (set_depth_world)',
@@ -1206,6 +1225,17 @@ async function composer(ctx: Ctx, key: string) {
       }
       const composition = x.composition ?? '';
       for (const r of designRules(ctx.family)) if (!r.must && !r.files && r.re.test(composition)) problems.push(`"${x.id}": ${r.why}`);
+      // the home page opens with the card's Opening layout (unless its first section is a film, depth or 3D moment)
+      const sectionNow = page.sections.find((s) => s.id === x.id);
+      const styled = !!sectionNow?.motion.some((m) => { const st = styleOfEffect(m); return st !== null && ctx.styles.includes(st); });
+      if (ctx.card?.opening && page.path === '/' && page.sections[0]?.id === x.id && !styled && !(x.kit ?? []).includes('HomeOpening')) problems.push(`"${x.id}": this home page opens with the kit's HomeOpening, layout="${ctx.card.opening}" (the variety card): name HomeOpening in its kit and say the layout in the composition`);
+      // where the drawn mark may appear (variety card): never above a page's first heading unless the card puts it there
+      const mark = ctx.card?.mark;
+      if (mark && /\bIdeaMark\b|idea[- ]mark/i.test(composition)) {
+        const first = page.sections[0]?.id === x.id;
+        if (mark === 'none' || mark === 'logo') problems.push(`"${x.id}": ${MARKS[mark]}: leave IdeaMark out of the composition`);
+        else if (first && mark !== 'over-heading' && mark !== 'opening-large') problems.push(`"${x.id}": on this site ${MARKS[mark]}, so it doesn't open a page: leave IdeaMark out of this first section`);
+      }
       if (composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
       // long enough for anything worth saying: a refusal costs a whole page's compositions written out again
       if (composition.length > 1400) problems.push(`"${x.id}": ${composition.length} characters: keep it to three sentences`);
@@ -1251,7 +1281,7 @@ async function composer(ctx: Ctx, key: string) {
 
 /** Every composer of a site reads the same system prompt (one cached prompt): its rules, the blocks it may choose, its styles, and the kit. */
 function composerSystem(ctx: Ctx, useBlocks: boolean): string {
-  return `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${stylePrompt('plan-compose', ctx.brief)}\n\n${siteKitDigest(ctx, 'compose')}\n`;
+  return `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${stylePrompt('plan-compose', ctx.brief)}\n\n${siteKitDigest(ctx, 'compose')}\n${ctx.card ? `\n${cardText(ctx.card)}\n` : ''}`;
 }
 
 /**
@@ -1411,7 +1441,7 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
         ctx.family = family;
         const drawn = drawDirection(ctx.slug, ctx.brief, family, {}, old, found);
         ctx.direction = keep(drawn, { library: { id: candidate.id, name: candidate.name, score, why, status: candidate.status }, tried: [...tried, candidate.id] });
-        ctx.reuse = { candidate, system: candidate.system ?? null, score, why, ideaBefore: null, oldIdea: (candidate.system?.look.language.trim().split(/(?<=[.!?])\s/)[0]) ?? '' };
+        ctx.reuse = { candidate, system: candidate.system ?? null, score, why, ideaBefore: null, oldIdea: (neutralMark(candidate.system?.look.language ?? '').trim().split(/(?<=[.!?])\s/)[0]) ?? '' };
         writeDirection(ctx.slug, ctx.direction);
         emit({ type: 'note', text: `Reusing the “${candidate.name}” design from the library (${score}/10${savedOnly ? `, ${savedOnlyWhy(m.chosen.spread)}` : ''}): ${why}` });
         return;
@@ -1604,7 +1634,7 @@ async function prefill(ctx: Ctx): Promise<string> {
   return [
     `<existing_pieces>\n${shown || 'none: write your own signature pieces'}\n</existing_pieces>`,
     notes.length ? dataBlock('left_out', notes.join('\n')) : '',
-    sys ? dataBlock('design_language_template', sys.look.language) : '',
+    sys ? dataBlock('design_language_template', neutralMark(sys.look.language)) : '',
     sys ? 'The header and footer directions are already set from the design; set_chrome only if this organisation needs them to differ.' : '',
   ].filter(Boolean).join('\n\n');
 }
@@ -1631,6 +1661,16 @@ function worldHint(ctx: Ctx): string {
   return lines.join('\n');
 }
 
+/** The site's variety card: the one already drawn for it (a design made before Approve carries its own), else drawn now. Not for a site rebuilt from an existing one or an edit. */
+function ensureCard(ctx: Ctx) {
+  if (ctx.card !== undefined && ctx.card !== null) return;
+  if (ctx.reference || ctx.follow || ctx.editing) { ctx.card = null; return; }
+  const pictures = ctx.direction && ctx.direction.from !== 'site' ? String(fingerprintOf(ctx.direction).pictures) : 'full-bleed';
+  ctx.card = readCard(ctx.slug) ?? drawCard(ctx.slug, ctx.brief, ctx.family?.moves ?? [...MOTION_EFFECTS], undefined, undefined, pictures);
+  saveCard(ctx.card);
+  log(`variety card: mark ${ctx.card.mark}, ground ${ctx.card.ground ?? 'the person\'s'}, mood ${ctx.card.mood}, lead ${ctx.card.lead ?? 'none'}, fade-ins ${ctx.card.reveal ? 'yes' : 'no'}${ctx.card.worlds ? `, worlds ${ctx.card.worlds.join('/')}` : ''}`);
+}
+
 async function lookAgent(ctx: Ctx, extra = '') {
   const tailoring = !!ctx.reuse;
   lookLabel = tailoring ? 'Design tailor' : 'Art director';
@@ -1650,9 +1690,11 @@ async function lookAgent(ctx: Ctx, extra = '') {
     onThinking: thinking('look'),
   };
   lane('look', 'working', tailoring ? 'Making the design its own' : 'Choosing colours and type');
+  ensureCard(ctx);
   const accents = ctx.follow ? [] : [...new Set(recentLooks(ctx.slug).slice(0, 4).map((r) => hueName(r.look.palette.light.accent)))];
-  const clear = accents.length ? `The studio's last sites used these accent colours: ${accents.join(', ')}. Keep clear of them unless this organisation's own brand says otherwise.` : '';
-  const text = [dataBlock('brief', briefText(ctx.brief)), pics.note, sliceFiles.length ? `After those, ${sliceFiles.length} screenshots of the existing site, top of the home page first.` : '', ctx.brief.source?.changes.length ? dataBlock('person_request', ctx.brief.source.changes.join('\n')) : '', ctx.reference && !ctx.follow ? dataBlock('old_site', JSON.stringify({ colours: ctx.reference.colours, fonts: ctx.reference.fonts })) : '', ctx.direction ? directionText(ctx.direction, ctx.brief) : '', ctx.follow && !ctx.family ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '', clear, worldHint(ctx), reused, extra, tailoring ? `Make this design the organisation's own: set_look (with the language)${worldPrompt(ctx) ? ', the film\'s look or the depth world' : ''}, the idea piece and any others that need it, then done.` : `Direct the design: set_look (with the language)${worldPrompt(ctx) ? ', the film\'s look or the depth world' : ''}, the signature pieces, set_chrome, then done.`].filter(Boolean).join('\n\n');
+  const pairs = ctx.follow ? [] : [...new Set(recentLooks(ctx.slug).slice(0, 8).map((r) => `${r.look.type.heading} + ${r.look.type.body}`))];
+  const clear = [accents.length ? `The studio's last sites used these accent colours: ${accents.join(', ')}. Keep clear of them unless this organisation's own brand says otherwise.` : '', pairs.length ? `Type pairings used lately, not to repeat: ${pairs.join('; ')}.` : ''].filter(Boolean).join('\n');
+  const text = [dataBlock('brief', briefText(ctx.brief)), pics.note, sliceFiles.length ? `After those, ${sliceFiles.length} screenshots of the existing site, top of the home page first.` : '', ctx.brief.source?.changes.length ? dataBlock('person_request', ctx.brief.source.changes.join('\n')) : '', ctx.reference && !ctx.follow ? dataBlock('old_site', JSON.stringify({ colours: ctx.reference.colours, fonts: ctx.reference.fonts })) : '', ctx.direction ? directionText(ctx.direction, ctx.brief) : '', ctx.follow && !ctx.family ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '', clear, ctx.card ? cardText(ctx.card) : '', worldHint(ctx), reused, extra, tailoring ? `Make this design the organisation's own: set_look (with the language)${worldPrompt(ctx) ? ', the film\'s look or the depth world' : ''}, the idea piece and any others that need it, then done.` : `Direct the design: set_look (with the language)${worldPrompt(ctx) ? ', the film\'s look or the depth world' : ''}, the signature pieces, set_chrome, then done.`].filter(Boolean).join('\n\n');
   await run(agent, text, 'look');
   for (let round = 1; !ctx.lookDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Fix what the checker sent back, put whatever is missing, then call done.', `look-${round}`);
@@ -1723,7 +1765,9 @@ async function applyDesign(ctx: Ctx, from: string, look: SiteLook): Promise<bool
   if (!direction) return false;
   ctx.direction = direction;
   ctx.family = familyOf(direction);
-  const problems = lookProblems(look, ctx.slug, ctx.brief, ctx.assets, ctx.family);
+  ctx.card = readCard(ctx.slug, from) ?? ctx.card ?? null;
+  if (ctx.card) saveCard({ ...ctx.card, slug: ctx.slug }, false);
+  const problems = lookProblems(look, ctx.slug, ctx.brief, ctx.assets, ctx.family, ctx.card);
   if (problems.length) { log(`the design made before Approve no longer passes: ${problems.slice(0, 3).join('; ')}`); return false; }
   ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key), checkOptions(ctx.slug, ctx.brief))), design: designRules(ctx.family) };
   ctx.types ??= new LiveTypes(KIT_DIR);
@@ -1775,7 +1819,7 @@ async function throughDesign(ctx: Ctx, prep: string | undefined, onDirection: ()
       // its family once it has chosen it (the direction copied in at its start is the one it moves on from)
       if (await waitUntil(() => existsSync(path.join(prep, 'direction.ready')) || !!out(), ended, WAIT_DESIGN_MS)) {
         const d = readJson<Direction>(path.join(from, 'direction.json'));
-        if (d) { ctx.direction = d; ctx.family = familyOf(d); onDirection(); }
+        if (d) { ctx.direction = d; ctx.family = familyOf(d); ctx.card = readCard(ctx.slug, from) ?? ctx.card ?? null; onDirection(); }
       }
       await waitUntil(() => !!out(), ended, WAIT_DESIGN_MS);
       const o = out();
@@ -1786,6 +1830,7 @@ async function throughDesign(ctx: Ctx, prep: string | undefined, onDirection: ()
   }
   // designed here: on the background design's family when it had one (pages may already be written in it)
   if (!ctx.family) await setDirection(ctx);
+  ensureCard(ctx);
   onDirection();
   rmSync(piecesDir(ctx.slug), { recursive: true, force: true });
   ctx.look = null;
@@ -1811,6 +1856,7 @@ function pageWriterSystem(ctx: Ctx, formPage: Record<string, string>): string {
     `<site_map>\n${siteMap}\n</site_map>`,
     `<forms>\n${forms}\n</forms>`,
     world ? `<world>\n${world}\n</world>` : '',
+    ctx.card ? cardText(ctx.card) : '',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -2039,6 +2085,19 @@ function mirrorMedia(from: string, ctx: Ctx) {
   }
 }
 
+/** The clips, models and depth pictures a prepared page names that aren't finished in the prep folder (listed in its record, files present). */
+function unreadyMedia(page: PlanPage, root: string): string[] {
+  const refs = page.sections.flatMap((s) => [...s.media, ...(Array.isArray(s.copy.items) ? s.copy.items.flatMap((it) => (typeof it === 'object' && it && typeof (it as { media?: unknown }).media === 'string' ? [(it as { media: string }).media] : [])) : [])]);
+  const kinds: Record<string, (typeof MEDIA_KINDS)[number]> = { video: 'videos', model: 'models', scene: 'pictures' };
+  return [...new Set(refs)].filter((r) => {
+    const [prefix, key] = r.split(':');
+    const kind = kinds[prefix];
+    if (!kind || !key) return false;
+    const listed = readJson<{ key: string }[]>(path.join(root, `${kind}.json`)) ?? [];
+    return !listed.some((x) => x.key === key) || !existsSync(path.join(root, kind, key));
+  });
+}
+
 /**
  * A site map planned before Approve (the design's LOOK job with `--pages`, in its own folder), taken by the one run's Plan: each page it planned for this
  * same Brief (`map.key` = this Brief's `siteMapKey`) adopted as it is — its words and layout, its lanes said done — and handed to the Build, as the map
@@ -2053,6 +2112,7 @@ async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<Set<s
   if (mapKey() !== key) { if (mapKey()) emit({ type: 'note', text: 'The site map planned before Approve was for the brief as it was: planning the pages now' }); return adopted; }
   const pagesDir = path.join(prep, 'pages');
   const versions: Record<string, number> = {};
+  const waiting = new Map<string, string[]>();
   const root = path.join(prep, 'prep', ctx.slug);
   const structure = readJson<Structure>(path.join(root, 'structure.json'));
   if (structure) { ctx.structure = structure; try { writeFileSync(path.join(specDir(ctx.slug), 'structure.json'), JSON.stringify(structure, null, 2)); } catch { /* the next site reads it from the prep's record */ } }
@@ -2062,6 +2122,11 @@ async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<Set<s
       const got = readJson<{ v: number; page: PlanPage }>(path.join(pagesDir, f));
       const page = got?.page;
       if (!page?.sections?.length || got!.v <= (versions[page.key] ?? 0) || !ctx.plan.pages.some((p) => p.key === page.key && p.path === page.path)) continue;
+      // a page whose clips, models or depth pictures aren't finished isn't taken: Approve can stop the prep mid-encode, and a page naming a
+      // half-made clip failed the plan's check (2026-11-28: emberoak); unless they land while the map is followed, its writer plans it again
+      const missing = unreadyMedia(page, root);
+      if (missing.length) { waiting.set(page.key, missing); continue; }
+      waiting.delete(page.key);
       versions[page.key] = got!.v;
       ctx.plan = { ...ctx.plan, pages: ctx.plan.pages.map((p) => (p.key === page.key ? page : p)) };
       ctx.composed[page.key] = wordsOf(page);
@@ -2082,6 +2147,7 @@ async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<Set<s
   mirrorMedia(root, ctx);
   take();
   if (adopted.size) emit({ type: 'note', text: `${adopted.size} of ${ctx.plan.pages.length} pages were planned before you approved` });
+  for (const [k, m] of waiting) log(`prepared page ${k} not taken: its media weren't finished before Approve (${m.join(', ')})`);
   return adopted;
 }
 
@@ -2387,7 +2453,9 @@ async function selfTest() {
     ['a booking page may close on one', pg('book', '/book', ['intro', 'events', 'cta']), fake(), [], null],
     ['the nav button\'s page may', pg('order', '/order', ['intro', 'cta']), fake(), [], null],
     ['a page holding a form may', pg('cakes', '/cakes', ['gallery', 'cta'], { form: 'cake' }), fake(), [], null],
-    ['the home page may', pg('home', '/', ['intro', 'gallery', 'cta']), fake(), heroes, null],
+    ['the home page may, with no drawn shape', pg('home', '/', ['intro', 'gallery', 'cta']), fake(), heroes, null],
+    ['a home page ending against its drawn shape', pg('home', '/', ['intro', 'gallery', 'cta']), fake({ structure: { archetype: 'place', name: 'place', open: { job: 'o', kinds: ['intro'] }, body: [], end: { job: 'how to get there', kinds: ['map', 'contact'] }, why: '' } as Structure }), [], 'its shape ends with "map" or "contact"'],
+    ['a home page ending as its shape says', pg('home', '/', ['intro', 'gallery', 'map']), fake({ structure: { archetype: 'place', name: 'place', open: { job: 'o', kinds: ['intro'] }, body: [], end: { job: 'how to get there', kinds: ['map', 'contact'] }, why: '' } as Structure }), [], null],
     ['an inner page ending on its own content', pg('about', '/about', ['intro', 'story', 'team']), fake(), [], null],
     ['a fourth hero opening in a row', pg('home', '/', ['hero', 'gallery']), fake(), heroes, 'opened their home page with a "hero"'],
     ['another opening after three heroes', pg('home', '/', ['gallery', 'story']), fake(), heroes, null],

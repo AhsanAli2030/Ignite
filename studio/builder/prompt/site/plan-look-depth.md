@@ -1,8 +1,8 @@
 
 # This site is 3D Parallax
 
-This site uses depth, 3D parallax (the brief's `kit` says what for): the home page opens on a world in depth (a landscape drawn in the site's
-colours, photos cut into planes, a product taken apart) and the camera moves through the page. The kit's depth pieces
+This site uses depth, 3D parallax (the brief's `kit` says what for): the home page opens on a world in depth (the world the `<variety_card>` gives: photos cut into planes, a product taken apart,
+a gallery, architecture, or a landscape drawn in the site's colours) and the camera moves through the page. The kit's depth pieces
 are described with the kit. Direct for it:
 - The palette draws the world: a drawn landscape takes its sky from the canvas, its haze and glow from the accent, and
   its nearest hills from the ink. Choose them to make a place worth looking at: a dusk sky, a sea at noon, a city at
