@@ -18,10 +18,12 @@ export interface MobileMenuProps {
   cta?: SiteLink | null;
   /** For the menu button. */
   className?: string;
+  /** At every width, not only on phones: the header's only navigation (SiteHeader form "overlay"). */
+  always?: boolean;
 }
 
 /** The phone navigation: a menu button and a full-screen panel. Shows only below `md`, so put it beside the desktop links. */
-export function MobileMenu({ links, cta, className }: MobileMenuProps) {
+export function MobileMenu({ links, cta, className, always = false }: MobileMenuProps) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -35,8 +37,8 @@ export function MobileMenu({ links, cta, className }: MobileMenuProps) {
   // Closes on any navigation, including the browser's back button, and if the window grows past the phone layout.
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
-    if (wide) setOpen(false);
-  }, [wide]);
+    if (wide && !always) setOpen(false);
+  }, [wide, always]);
   useOverlay(open, close, panel);
 
   const quick = reduced ? { duration: 0 } : { duration: 0.4, ease: EASE };
@@ -58,7 +60,7 @@ export function MobileMenu({ links, cta, className }: MobileMenuProps) {
         aria-controls={panelId}
         data-kit-menu-button=""
         onClick={() => setOpen(true)}
-        className={cn('inline-flex size-11 items-center justify-center rounded-button md:hidden', className)}
+        className={cn('inline-flex size-11 items-center justify-center rounded-button', !always && 'md:hidden', className)}
       >
         <Menu aria-hidden="true" className="size-6" />
       </button>
@@ -75,7 +77,7 @@ export function MobileMenu({ links, cta, className }: MobileMenuProps) {
                 aria-label="Menu"
                 tabIndex={-1}
                 data-lenis-prevent=""
-                className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-canvas text-ink md:hidden"
+                className={cn('fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-canvas text-ink', !always && 'md:hidden')}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

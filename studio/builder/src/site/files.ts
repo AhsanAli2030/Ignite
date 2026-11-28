@@ -42,6 +42,9 @@ export class SiteFiles {
     this.dir = siteDir(slug);
   }
 
+  /** The check this site's files are held to (the build adds media to it as they land). */
+  checkCtx(): CheckCtx { return this.ctx; }
+
   /** The checker, then the live compiler, then the disk: code that doesn't type-check never reaches the site. */
   put(rel: string, code: string): PutResult {
     if (this.types && !(this.types instanceof LiveTypes)) throw new Error('This site’s compiler answers later: write with putChecked');

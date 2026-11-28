@@ -145,7 +145,7 @@ export function shapeText(s: Structure): string {
     'This home page is made this way, drawn for this business and clear of the sites made before it. Follow its order; the words, the headings, how many sections and what each says are yours.',
     `1. It opens: ${line(s.open)}.`,
     ...s.body.map((x, i) => `${i + 2}. ${line(x)}.`),
-    `${s.body.length + 2}. It ends: ${line(s.end)}.`,
+    `${s.body.length + 2}. It ends: ${line(s.end)}. This is checked: the last section must be that kind, whatever the design family's closing says.`,
     'One more section of your own between them where the page needs it is fine; a section that repeats one already there is not.',
     '</page_shape>',
   ].join('\n');

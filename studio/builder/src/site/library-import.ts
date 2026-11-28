@@ -70,6 +70,7 @@ export async function importBrand(entry: Entry, dir: string): Promise<Imported> 
     if (HEX.test(text)) problems.push('no hex colours: say what each colour does, not what it is');
     problems.push(...findLeaks({ design: text }, terms).slice(0, 4));
     if (!said.language.trim().split(/(?<=[.!?])\s/)[0]?.includes('IdeaMark')) problems.push('the first sentence of the language mentions IdeaMark');
+    if (/every page/i.test(said.language.trim().split(/(?<=[.!?])\s/)[0] ?? '')) problems.push('the first sentence doesn\'t place IdeaMark (not "at the head of every page"): each site decides where it appears');
     if (!problems.length && isFingerprint(said.fingerprint)) {
       const f = said.fingerprint as Fingerprint;
       const system = {

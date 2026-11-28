@@ -32,6 +32,31 @@ import { loadCheckContext, missingKit, blockLayoutProblems } from './checker.ts'
 import { kitAsk } from './kit-digest.ts';
 import type { Fingerprint } from './axes.ts';
 import { designRules, familyOf, fingerprintOf, readFullDirection } from './seed.ts';
+import { cardFileRules, cardText, readCard } from './variety.ts';
+
+/** Adds the site's clips, models and depth pictures on disk to the writers' check (the sets exist only for the styles the site uses). */
+function knowMedia(slug: string, check: { videoKeys?: Set<string>; modelKeys?: Set<string>; sceneKeys?: Set<string> }) {
+  if (check.videoKeys) for (const v of readVideos(slug)) check.videoKeys.add(v.key);
+  if (check.modelKeys) for (const m of readModels(slug)) check.modelKeys.add(m.key);
+  if (check.sceneKeys) for (const x of readPictures(slug)) check.sceneKeys.add(x.key);
+}
+
+/** The variety card's rules on the sections (variety.ts): where the drawn mark may be, and no fade-ins on a still site. */
+function cardRules(slug: string, plan: () => SitePlan) {
+  const card = readCard(slug);
+  if (!card) return [];
+  // the home page's first section, once planned: its file is where the opening's layout is checked
+  const homeFirst = () => { const h = plan().pages.find((p) => p.path === '/'); return h?.sections[0] ? `src/sections/${h.key}/${h.sections[0].id}.tsx` : null; };
+  // relaxed (a writer's last try, a repairer), a card rule always passes: variety is never worth a section left as a skeleton (2026-11-28: physio's
+  // opening, refused for a missing depth photo and then for its layout, stayed a stub)
+  return cardFileRules(card, [], homeFirst).map((r) => {
+    const re = new RegExp(r.regex);
+    return { re: { test: (code: string) => (cardRelax.on ? !!r.must : re.test(code)) } as unknown as RegExp, why: r.why, must: !!r.must, ...(r.at ? { files: { test: (rel: string) => rel === r.at!() } as unknown as RegExp } : r.files ? { files: new RegExp(r.files) } : {}) };
+  });
+}
+/** While on, the variety card's rules pass whatever is written. */
+const cardRelax = { on: false };
+const relaxed = async <T>(on: boolean, f: () => T | Promise<T>): Promise<T> => { if (!on) return f(); cardRelax.on = true; try { return await f(); } finally { cardRelax.on = false; } };
 import { SiteFiles } from './files.ts';
 import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
 import { shaderRules } from './industry.ts';
@@ -95,6 +120,7 @@ function systemPrompt(ctx: Ctx, config: string): string {
     `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.key}: ${p.path} (${p.title})`).join('\n')}\n</site_map>`,
     `<forms>\n${ctx.plan.forms.map((f) => `- ${f.key}: ${f.title}`).join('\n') || 'none'}\n</forms>`,
     `<site>\n${config}\n</site>`,
+    readCard(ctx.slug) ? cardText(readCard(ctx.slug)!) : '',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -176,8 +202,11 @@ async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, o
       return reply(why, true);
     };
     if (!exportsIt(code, t.component)) return refused(`Not written. The file must export \`${t.component}\` by name.`);
+    // the clips, models and depth pictures on disk now: media planned before Approve, or still encoding when the build began, land later, and a check
+    // that knew only the first ones refused them all as "There is no clip" and the site lost its film (2026-11-28)
+    knowMedia(ctx.slug, ctx.files.checkCtx());
     // with the running site's looks, the file's types are read there, after this call (a part that fails them goes back to a writer once)
-    const r = ctx.looks || FAST ? ctx.files.putQuick(t.file, code) : await ctx.files.putChecked(t.file, code);
+    const r = await relaxed(last, () => (ctx.looks || FAST ? ctx.files.putQuick(t.file, code) : ctx.files.putChecked(t.file, code)));
     if (!r.ok) return refused(`Not written. ${r.reasons.slice(0, 6).join(' ')}`);
     saved();
     // the file as it was written (its imports repaired), not as it was sent
@@ -411,11 +440,11 @@ function fixerTools(ctx: Ctx, onDone: (stuck?: string) => void): AnyTool[] {
       return text === null ? reply(`There is no ${rel}`, true) : reply(text);
     })),
     def(tool('edit_file', 'Replaces one exact piece of a file.', { path: z.string(), find: z.string(), replace: z.string() }, async ({ path: rel, find, replace }) => {
-      const r = await ctx.files.editChecked(rel, find, replace);
+      const r = await relaxed(true, () => ctx.files.editChecked(rel, find, replace));
       return r.ok ? reply(r.fixed.length ? { ok: true, repaired: r.fixed } : { ok: true }) : reply(`Not changed. ${r.reasons.join(' ')}`, true);
     })),
     def(tool('put_file', 'Writes one file of the site. Checked at once; a refusal says why.', { path: z.string(), code: z.string() }, async ({ path: rel, code }) => {
-      const r = await ctx.files.putChecked(rel, code);
+      const r = await relaxed(true, () => ctx.files.putChecked(rel, code));
       return r.ok ? reply(r.fixed.length ? { ok: true, repaired: r.fixed } : { ok: true }) : reply(`Not written. ${r.reasons.slice(0, 6).join(' ')}`, true);
     })),
     def(tool('done', 'Finish: a line on what you fixed.', { summary: z.string(), stuck: SITE_STUCK }, async ({ stuck }) => { onDone(stuck); return reply('ok — finished; stop here.'); })),
@@ -703,7 +732,7 @@ async function main() {
 
   // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
   // a fixer that rewrites a route has to keep every section's wrapper too
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)], sectionIds: sectionIdsOf(() => plan) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief), ...cardRules(slug, () => plan)], sectionIds: sectionIdsOf(() => plan) };
   const siteRoot = siteDir(slug);
   const types = FAST ? undefined : new LiveTypesClient(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
@@ -964,7 +993,7 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   // the Plan owns site-specs/<slug>/brief.json in a one run: the Build doesn't write it
   scaffold(slug, webPort, { plan: shell, look, brief, assets }, { keepSections: true });
   // a writer or fixer that rewrites a route has to keep every section's wrapper too; the plan grows as pages are handed over
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)], sectionIds: sectionIdsOf(() => ctx.plan) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief), ...cardRules(slug, () => ctx.plan)], sectionIds: sectionIdsOf(() => ctx.plan) };
   const siteRoot = siteDir(slug);
   const types = FAST ? undefined : new LiveTypesClient(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
@@ -1018,9 +1047,11 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   const refreshMedia = () => {
     const at = (f: string) => { try { return statSync(path.join(specDir(slug), f)).mtimeMs; } catch { return 0; } };
     const now = { videos: at('videos.json'), models: at('models.json'), pictures: at('pictures.json') };
-    if (now.videos !== mediaStamp.videos) { syncVideos(slug); for (const v of readVideos(slug)) ready.add(`video:${v.key}`); }
-    if (now.models !== mediaStamp.models) { syncModels(slug); for (const m of readModels(slug)) ready.add(`model:${m.key}`); }
-    if (now.pictures !== mediaStamp.pictures) { syncPictures(slug); for (const x of readPictures(slug)) ready.add(`scene:${x.key}`); }
+    // the writers' check knows each clip, model and picture as it lands too: it was told the ones present when the build started, so a site whose
+    // media came after (planned before Approve, or still encoding) had every one refused as "There is no clip" and its film dropped (2026-11-28)
+    if (now.videos !== mediaStamp.videos) { syncVideos(slug); for (const v of readVideos(slug)) { ready.add(`video:${v.key}`); check.videoKeys?.add(v.key); } }
+    if (now.models !== mediaStamp.models) { syncModels(slug); for (const m of readModels(slug)) { ready.add(`model:${m.key}`); check.modelKeys?.add(m.key); } }
+    if (now.pictures !== mediaStamp.pictures) { syncPictures(slug); for (const x of readPictures(slug)) { ready.add(`scene:${x.key}`); check.sceneKeys?.add(x.key); } }
     Object.assign(mediaStamp, now);
   };
   refreshMedia();

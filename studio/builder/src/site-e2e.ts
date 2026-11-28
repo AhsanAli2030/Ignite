@@ -235,6 +235,10 @@ async function photograph(c: SiteCase, base: string, pages: { key: string; path:
     await page.close();
     const phone = await newContext(browser, { viewport: { width: 390, height: 844 }, mobile: true });
     try { await shoot(phone, `${base}/`, path.join(dir, 'home-phone.png')); taken.push(path.join(dir, 'home-phone.png')); } catch { /* desktop is enough */ }
+    // every page on a phone too, full length (kept for comparison, not sent to the rater)
+    for (const p of pages.filter((x) => !x.path.includes('['))) {
+      try { await shootFull(phone, `${base}${p.path}`, path.join(dir, `${p.key}-phone.png`)); } catch (e) { log(`  ${c.id}: ${p.path} not photographed on a phone — ${(e as Error).message.slice(0, 120)}`); }
+    }
   } finally {
     await Promise.race([browser.close().catch(() => undefined), new Promise((r) => setTimeout(r, 10_000))]);
   }

@@ -36,6 +36,20 @@ type Upload = { originalname: string; size: number; buffer: Buffer };
  * attaching a photo never unapproves a brief) and the messages its forms received. Everything an app keeps in specs/
  * and its manifest, a site keeps here.
  */
+/** Stock clips can be found (a Pixabay or Pexels key; the builder reads the same env, video-source.ts). */
+const stockClips = () => !!(process.env.PIXABAY_API_KEY || process.env.PEXELS_API_KEY);
+
+/**
+ * Studio's own choice of parts, without film when no clip can be found: with no stock key film became a colour grade on photographs and the
+ * site was drawn like a plain one (2026-11-28: 0 videos on 7 film sites). Film the person asked for (in words, or by uploading a clip) stays,
+ * since `settleKit` adds what they asked; a site that would be left with nothing gets depth instead.
+ */
+export function withoutUnfilmable(choice: readonly Style[], heard: { asked?: readonly Style[]; plain?: boolean }): Style[] {
+  if (stockClips() || !choice.includes('cinematic') || heard.asked?.includes('cinematic')) return [...choice];
+  const rest = choice.filter((s) => s !== 'cinematic');
+  return rest.length || heard.plain ? rest : ['depth'];
+}
+
 @Injectable()
 export class SiteService {
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly store: AssetsService) {}
@@ -328,7 +342,8 @@ export class SiteService {
     const heard = hearKit(brief.kit, fresh.map((m) => ({ text: m.text })));
     const fit = kitFit(brief, rows[0]?.text ?? '');
     const fromFit = final && !brief.kit.decided && !brief.experience.length;
-    const parts = settleKit(fromFit ? normaliseExperience([...fit.parts, ...brief.experience]) : brief.experience, heard);
+    const chosen = fromFit ? normaliseExperience([...fit.parts, ...brief.experience]) : brief.experience;
+    const parts = settleKit(withoutUnfilmable(chosen, heard), heard);
     // the interviewer's reason stands when its choice did; the usual parts have their own; anything else, code says why
     const why = !fromFit && brief.kit.why.trim() && sameStyles(parts, brief.experience) ? brief.kit.why.trim()
       : fromFit && sameStyles(parts, fit.parts) && !heard.said.length ? `${fit.why.charAt(0).toUpperCase()}${fit.why.slice(1)}.`

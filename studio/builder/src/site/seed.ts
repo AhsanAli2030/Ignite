@@ -172,7 +172,7 @@ export function drawDirection(slug: string, brief: SiteBrief, family: Family, sc
     `The home page opens like this: ${ids.hero}`,
     `Inner pages open like this: ${ids.inner}`,
     // the closing asks for the main action: on every page it would read as one template (2026-11-27)
-    `The home page, and a page whose job is the main action (contact, booking, prices), ends like this: ${ids.closing.replace(/\.\s*$/, '')}. Other pages end on their own last word.`,
+    `A page whose job is the main action (contact, booking, prices) ends like this: ${ids.closing.replace(/\.\s*$/, '')}. The home page ends the way its drawn shape says (a closing band only when that shape ends on one); other pages end on their own last word.`,
     `Header: ${ids.header}`,
     `Footer: ${ids.footer}`,
     `Rhythm: ${ids.rhythm}`,
@@ -207,7 +207,7 @@ export function familyForContent(f: Family, d?: Direction | null): string {
   const ways = d?.ids?.hero && fp ? [
     `How the home page opens (${AXES.opening.values[fp.opening]}): ${d.ids.hero}`,
     d.ids.inner ? `How an inner page opens: ${d.ids.inner}` : '',
-    d.ids.closing ? `How the home page, and a page whose job is the main action, ends (${AXES.ending.values[fp.ending]}): ${d.ids.closing}` : '',
+    d.ids.closing ? `How a page whose job is the main action ends (${AXES.ending.values[fp.ending]}): ${d.ids.closing}. The home page ends as its <page_shape> says, not with this, unless the shape ends on a cta` : '',
   ].filter(Boolean) : [];
   return `<design_family>\n${f.name}. ${f.idea}\nWhat its pages lead with: ${f.pageShape}\n${ways.length ? `${ways.join('\n')}\n` : ''}Pictures: ${f.pictures}\nThe motion moves it allows: ${f.moves.join(', ')}\n</design_family>`;
 }

@@ -23,7 +23,7 @@ Code enforces most of these on what gets written, so don't declare what you don'
 - `colour`: one sentence saying what canvas, surface, ink and accent do, with no colour names and no hex.
 - `opening`, `innerOpening`, `closing`, `header`, `footer`, `rhythm`: one or two concrete sentences each, with utilities. They must agree with the fingerprint, and work at 390 px with nothing wider than the screen.
 - `pageShape`: which kinds of section and in what order a home page has here, and what it leads with. `example`: one section's composition in 2 or 3 sentences, as a composer would write it.
-- `language`: the design language, 5 to 8 short sentences, exact enough that forty sections written by different hands look like one site. Name real utilities and the kit's pieces, not adjectives. Its first sentence says the site has one recurring drawn mark, `IdeaMark`, set at the head of every page.
+- `language`: the design language, 5 to 8 short sentences, exact enough that forty sections written by different hands look like one site. Name real utilities and the kit's pieces, not adjectives. Its first sentence says the site has one drawn mark, `IdeaMark`; where it appears is decided per site, so don't place it.
 
 ## What can't change
 - Only these colours exist: canvas, surface, ink, muted, accent, accentInk, rule. A section has one of four tones. No other colours.

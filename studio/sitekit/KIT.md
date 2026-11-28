@@ -38,7 +38,7 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 (`as="h1"`, `as="ul"`). All take `className`; wrappers pass on `id`, `style` and `aria-*`.
 
 **Entrances**
-- `Reveal({ as?, delay?, y?, x?, blur?, scale?, once?, amount?, children })`: fades and slides a block in on scrolling to it. The default.
+- `Reveal({ as?, delay?, y?, x?, blur?, scale?, once?, amount?, children })`: fades and slides a block in on scrolling to it. Use it only where the section's `motion` names reveal, on one block, not on every section; some sites don't fade anything in.
 - `Stagger({ as?, gap?, delay?, once?, amount?, children })` + `StaggerItem({ as?, children })`: items arrive one after another. `as="ul"` with `as="li"` for lists. Items may be nested in other elements.
 - `SplitText({ text, as?, by?: 'word'|'char'|'line', delay?, gap?, once?, amount? })`: a headline rising by word, character or wrapped line. `\n` in `text` forces a break. `as` defaults to `span`, so write `as="h1"`. `char` loses kerning: only for a few large words.
 - `ImageReveal({ src, alt, aspect?, direction?: 'up'|'down'|'left'|'right', sizes?, priority?, position?, delay?, once?, imgClassName? })`: a clip wipes a picture open as its scale settles. For one or two pictures that matter.
@@ -92,10 +92,14 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 
 **Ready-made sections.** A whole section from props, in the site's design: `FeatureList`, `StatsBand`, `FaqList`, `CtaBand`, `ContactBlock`, `MapBlock`, `Timeline`, `PriceTable`, `CompareTable`, `DataTable`, `GalleryGrid`, `LogoWall`, `TeamGrid`, `Testimonials`, `ChartBlock`. A section file holding one of these (it starts `// @studio-block`) was drawn from the plan: change its props, or replace it with your own markup if a change needs more than they offer.
 
+**Openings**
+- `HomeOpening({ layout, heading, body?, eyebrow?, cta?, second?, photos?, media?, side?, items?, aside?, split?, tone?, className?, headingClassName?, bodyClassName? })`: the home page's opening section in one of eight layouts: `statement` (one huge centred line), `caption` (a picture or film filling the screen, words small at its foot), `split` (words in one half, picture or film in the other; `side`), `overlap` (a large picture, a panel of words over its corner), `collage` (three or four `photos` scattered round the heading), `index` (`items`: the site's contents as a large numbered list), `marquee` (the heading as a slow ticker), `form` (the heading beside `aside`: the SiteForm). `media` takes a film (`BackgroundVideo`), a depth scene or the design's mark in place of the lead photo. Its h1 is the page's.
+
 **Chrome**
 - `ScrollHeader({ hideOnScroll?, threshold?, className, scrolledClassName, children })`: the `<header>`. Sticky; add `fixed inset-x-0` to float over a hero. Style the scrolled state in `scrolledClassName`.
 - `MobileMenu({ links, cta? })`: menu button and full-screen panel, only below `md`. Pass `site.nav.links` and `site.nav.cta`.
 - `ActiveLink({ href, className, activeClassName, children })`: a nav link that knows its page is open.
+- `SiteHeader({ form, links, cta?, strip?, floating?, hideOnScroll?, className?, scrolledClassName?, linkClassName?, activeClassName?, logoHeight? })`: the whole header in one of seven forms: `bar`, `centred` (links either side of the mark), `pill` (floating), `strip` (a thin strip of `strip` words above a bar), `overlay` (a Menu button at every width), `rail` (a rail down the left on wide screens; the page moves beside it), `bottom` (a tab bar at the foot of phones). Pass `site.nav.links` and `site.nav.cta`; the design styles it, the form stays.
 
 ```tsx
 <ScrollHeader hideOnScroll scrolledClassName="bg-canvas/90 backdrop-blur-md">
