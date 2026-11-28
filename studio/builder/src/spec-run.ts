@@ -50,7 +50,7 @@ import { dropMislinked, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
-import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './ownership.ts';
+import { mergeScopes, ownedByOf, ownershipScopes, withoutClaims, type RoleScope } from './ownership.ts';
 import { behaviourExample, briefElements, dataPack, designPack, usableElements, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { CANVAS_WORDS, GENERIC, contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentCanvases, recentHueBands, takenLooks } from './distinct.ts';
@@ -791,7 +791,7 @@ function manifestOf(a: Args, brief: Brief) {
   const owners = { roles: spec.roles, entities, workflows: [...spec.workflows.values()], ownedBy: ownedByOf(brief), shared: spec.shared };
   const scopes = a.mode === 'build'
     ? ownershipScopes(owners)
-    : mergeScopes(ownershipScopes(owners), prev?.backend?.scopes as RoleScope[] | undefined, ownershipScopes({ ...owners, entities: (prev?.backend?.entities ?? []) as RawEntity[] }), entities, spec.shared);
+    : withoutClaims(mergeScopes(ownershipScopes(owners), prev?.backend?.scopes as RoleScope[] | undefined, ownershipScopes({ ...owners, entities: (prev?.backend?.entities ?? []) as RawEntity[] }), entities, spec.shared), owners);
   const auth = authFor(scopes);
   const m = {
     ...(prev ?? {}),
@@ -1037,6 +1037,101 @@ function dropStaleNames(a: Args, nameable: Nameable): boolean {
 
 type Issue = { level: 'error' | 'warning'; where: string; message: string; rule?: string; proof?: boolean };
 
+/** Role lists as the spec writes them ("CUSTOMER|ADMIN"), with some roles taken out; undefined when none is left. */
+const withoutRoles = (expr: unknown, out: string[]): string | undefined => {
+  if (typeof expr !== 'string') return undefined;
+  const kept = expr.split('|').map((r) => r.trim()).filter((r) => r && !out.includes(r));
+  return kept.length ? kept.join('|') : undefined;
+};
+
+/**
+ * The access findings with a fix that needs no judgement, made in place before anyone is asked (each mirrors the
+ * checker's own advice): a lock on a record once its first state is past, a delete or a plain create taken from the
+ * people who should go through a move, chat staff added, a money default written in minor units.
+ * The rest (a price to copy, a published state to filter by, a quiz's score) go to the fix rounds. Returns what changed.
+ */
+function repairAccess(issues: Issue[]): string[] {
+  const fixed: string[] = [];
+  const put = (model: string, next: RawEntity, what: string) => {
+    const c = checkEntity(next);
+    if (!c.ok) return;
+    spec.entities.set(model, c.entity);
+    emit({ type: 'spec.entity', op: 'put', model, entity: c.entity, by: 'merge' });
+    fixed.push(what);
+  };
+  for (const i of issues) {
+    let m: RegExpExecArray | null;
+    if (i.rule === 'unlocked-record' && (m = /can change a (\w+) in any state[\s\S]*"\$old\.state": ("[A-Z0-9_]+")/.exec(i.message))) {
+      const e = spec.entities.get(m[1]) as (RawEntity & { invariants?: unknown[] }) | undefined;
+      if (!e) continue;
+      const lock = { on: ['edit'], test: { '$old.state': JSON.parse(m[2]) }, message: 'This can no longer be changed: it is being handled.' };
+      put(m[1], { ...e, invariants: [...(e.invariants ?? []), lock] } as RawEntity, `${m[1]} locked after ${JSON.parse(m[2])}`);
+    } else if (i.rule === 'unlocked-record' && (m = /^([A-Z0-9_, ]+) can delete a (\w+) in any state/.exec(i.message))) {
+      const e = spec.entities.get(m[2]) as (RawEntity & { api?: Record<string, unknown> }) | undefined;
+      if (!e?.api) continue;
+      const roles = m[1].split(',').map((r) => r.trim());
+      const api = { ...e.api, delete: withoutRoles(e.api.delete, roles) ?? (spec.admin ? 'ADMIN' : undefined) };
+      if (api.delete === undefined) delete api.delete;
+      put(m[2], { ...e, api } as RawEntity, `${m[2]} delete closed to ${roles.join('|')}`);
+    } else if (i.rule === 'create-bypass' && (m = /^(\w+) is made by [\s\S]*?leave ([A-Z0-9_|]+) out of \w+'s api\.create/.exec(i.message))) {
+      const e = spec.entities.get(m[1]) as (RawEntity & { api?: Record<string, unknown> }) | undefined;
+      if (!e?.api) continue;
+      const roles = m[2].split('|');
+      const api = { ...e.api, create: withoutRoles(e.api.create, roles) ?? (spec.admin ? 'ADMIN' : undefined) };
+      if (api.create === undefined) delete api.create;
+      put(m[1], { ...e, api } as RawEntity, `${m[1]} plain create closed to ${m[2]}`);
+    } else if (i.rule === 'money-literal' && (m = /^(\w+)\.(\w+) defaults to (\d+), which is/.exec(i.message))) {
+      const e = spec.entities.get(m[1]);
+      const f = e?.fields?.[m[2]];
+      if (!e || typeof f !== 'string' || !f.endsWith(`=${m[3]}`)) continue;
+      put(m[1], { ...e, fields: { ...e.fields, [m[2]]: `${f.slice(0, -m[3].length)}${Number(m[3]) * 100}` } }, `${m[1]}.${m[2]} default in minor units`);
+    } else if (i.rule === 'staff-picks-user' && (m = /add a (\w+) by choosing its sign-in account \(([\w, ]+)\)/.exec(i.message))) {
+      // the account link becomes optional: staff add the person, who is linked when they sign up or are invited
+      const e = spec.entities.get(m[1]);
+      if (!e) continue;
+      const fields = { ...e.fields };
+      for (const n of m[2].split(',').map((x) => x.trim())) {
+        const f = fields[n];
+        if (typeof f === 'object' && f && 'relation' in f) fields[n] = { ...f, optional: true, onDelete: 'SetNull' } as RawField;
+        else if (typeof f === 'string' && !f.includes('?')) fields[n] = `${f}?`;
+      }
+      put(m[1], { ...e, fields }, `${m[1]}.${m[2]} optional for staff`);
+    } else if (i.rule === 'draft-visible' && (m = /^([A-Z0-9_, ]+) can read every (\w+), also those in/.exec(i.message))) {
+      // they read what is out: the record's first published-like state (a lesson once live, an event on sale)
+      const e = spec.entities.get(m[2]) as (RawEntity & { rows?: Record<string, unknown> }) | undefined;
+      const w = [...spec.workflows.values()].find((x) => (x as { subject?: string }).subject === m![2]) as { states?: unknown } | undefined;
+      const states = Array.isArray(w?.states) ? (w!.states as unknown[]).map((x) => (typeof x === 'string' ? x : String((x as { name?: string }).name ?? ''))) : [];
+      const live = states.find((s) => /PUBLISH|LIVE|ON_SALE|LISTED|OPEN|ACTIVE|ANNOUNCED/.test(s));
+      if (!e || !live) continue;
+      const rows = { ...(e.rows ?? {}), [m[1].split(',').map((r) => r.trim()).join('|')]: { state: live } };
+      put(m[2], { ...e, rows } as RawEntity, `${m[2]} rows: ${m[1]} read ${live} only`);
+    } else if (i.rule === 'time-order' && (m = /(?:can end before it starts|starts in the past): add the invariant (\{[\s\S]*\})$/.exec(i.message))) {
+      // the invariant the checker spells out, on the record it names
+      const name = /a (\w+) (?:can end|that starts)/.exec(i.message)?.[1];
+      const e = name ? (spec.entities.get(name) as (RawEntity & { invariants?: unknown[] }) | undefined) : undefined;
+      let inv: unknown;
+      try { inv = JSON.parse(m[1]); } catch { continue; }
+      if (!e || !name) continue;
+      put(name, { ...e, invariants: [...(e.invariants ?? []), inv] } as RawEntity, `${name} time rule`);
+    } else if (i.rule === 'quiz-not-scored' && (m = /^(\w+)\.(\w+) is never worked out[\s\S]*?: make it "\w+": (\{[\s\S]*\})$/.exec(i.message))) {
+      // the server scores the answers against the form's right answers
+      const e = spec.entities.get(m[1]);
+      let field: RawField;
+      try { field = JSON.parse(m[3]) as RawField; } catch { continue; }
+      if (!e) continue;
+      put(m[1], { ...e, fields: { ...e.fields, [m[2]]: field } }, `${m[1]}.${m[2]} scored by the server`);
+    } else if (i.rule === 'chat-no-staff' && spec.chat && (m = /can open a (\w+) but not its chat[\s\S]*"staff": "([A-Z0-9_|]+)"/.exec(i.message))) {
+      const c = spec.chat as { records?: { entity: string; staff?: string }[] };
+      const r = c.records?.find((x) => x.entity === m![1]);
+      if (!r) continue;
+      r.staff = m[2].split('|').filter((x) => x !== 'ADMIN').join('|') || undefined;
+      if (!r.staff) delete r.staff;
+      fixed.push(`${m[1]} chat staff ${m[2]}`);
+    }
+  }
+  return fixed;
+}
+
 /**
  * The checker's "<Model>.<field> is system + required" warnings, repaired in place: a field the server
  * sets needs a default or must be optional, or no create could ever supply it. Numbers default to 0 and
@@ -1100,6 +1195,14 @@ async function check(a: Args, round: number, rewrite: () => void): Promise<Issue
   const repaired = repairSystemRequired((j?.warnings ?? []).map((x) => ({ ...x, level: 'warning' as const })));
   if (repaired.length) {
     log(`repaired system + required: ${repaired.join(', ')}`);
+    rewrite();
+    r = await cli(['app:check', a.slug, '--scope=data', '--json', '--strict-behaviour']);
+    j = lastJson(r.out) as { errors?: Issue[]; warnings?: Issue[] } | null;
+  }
+  // the access findings with a mechanical fix: made before anyone is asked (repairAccess)
+  const access = repairAccess([...(j?.errors ?? []), ...(j?.warnings ?? []).filter((x) => x.rule === 'time-order')].map((x) => ({ ...x, level: 'error' as const })));
+  if (access.length) {
+    log(`repaired access: ${access.join(', ')}`);
     rewrite();
     r = await cli(['app:check', a.slug, '--scope=data', '--json', '--strict-behaviour']);
     j = lastJson(r.out) as { errors?: Issue[]; warnings?: Issue[] } | null;
@@ -1192,9 +1295,21 @@ async function loadData(a: Args): Promise<Issue[]> {
   return [issue];
 }
 
+/**
+ * The shapes that make an app unsafe or wrong with money, whatever else it does (QA of 20 Studio apps, 2026-11-27):
+ * people changing what staff have acted on, records made around the step that checks them, prices typed by the person
+ * who pays, a hidden author, amounts 100 times too small, staff shut out of a record's chat, drafts shown to customers,
+ * a quiz that can't take answers. They are repaired here where a mechanical fix exists, then sent to the fix rounds,
+ * and an app that still has one is not built.
+ */
+const BLOCKING_RULES = new Set(['unlocked-record', 'create-bypass', 'customer-writes-money', 'typed-author', 'money-literal', 'chat-no-staff', 'draft-visible', 'scope-leak', 'scope-hides-claim', 'quiz-not-scored', 'staff-picks-user']);
 /** Who fixes an issue: the workflow files are the workflows agent's; everything else the schema agent's. */
 /** A problem that shouldn't stop the app being built: it can't be proven, or it's a shape that looks wrong. Listed for the person. */
-const nonBlocking = (i: Issue) => !!i.proof || !!i.rule;
+/** A money figure or a quantity nothing writes: an order's lines with no price, a total that stays 0 (QA 2026-11-27, 2026-11-28). */
+const deadMoney = (i: Issue) => i.rule === 'dead-field' && /^\w+\.\w*(price|amount|total|fee|cost|quantity|qty|subtotal|vat|tax)\w* is a number/i.test(i.message);
+const nonBlocking = (i: Issue) =>
+  !!i.proof || (!!i.rule && !deadMoney(i) && (!BLOCKING_RULES.has(i.rule) || (i.rule === 'scope-leak' && /\/api\/(list|detail)$/.test(i.where))));
+// (a role seeing every review or listing can be the brief's intent; changing or removing other people's is never)
 
 const ownerOf = (i: Issue) => (/^workflows\//.test(i.where) || /workflow|transition|effect|step|\$row/i.test(i.message) ? 'workflows' : 'schema');
 const issueList = (xs: Issue[]) => xs.slice(0, 30).map((i) => `- ${i.where}: ${i.message}`).join('\n');
@@ -1303,6 +1418,28 @@ async function proveLogic(a: Args, round: number): Promise<Issue[]> {
   const issues = j.results.filter((x) => !x.ok).map((x) => ({ level: 'error' as const, where: `workflows/${x.id}`, message: `The test "${x.name}" failed: ${x.error ?? 'no detail'}`, proof: true }));
   for (const i of issues) emit({ type: 'spec.issue', level: i.level, where: i.where, message: i.message });
   return issues;
+}
+
+/**
+ * What people outside the business may do to records, tried for real on a throwaway copy of the app's database: two
+ * customers can't see each other's rows (G7) or act on them (G8), can't rewrite or delete what someone else has moved on
+ * (G11), and can't write a value the server works out (G12). Every app, every build, in seconds: the static checks
+ * stop these shapes, and this proves the running API agrees. What fails is listed for the person (QA 2026-11-27).
+ */
+async function proveSafety(a: Args): Promise<void> {
+  const out = path.join(a.dir, 'proof-safety.json');
+  rmSync(out, { force: true });
+  await cli(['app:test', a.slug, '--scope=data', '--fresh', '--only=G7,G8,G11,G12', `--out=${out}`]);
+  const j = readJson(out) as { passed: number; failed: number; results: { id: string; name: string; ok: boolean; error?: string }[] } | null;
+  if (!j) {
+    log('safety: the API could not be run for testing');
+    return;
+  }
+  log(`safety: ${j.passed} passed, ${j.failed} failed`);
+  const failed = j.results.filter((x) => !x.ok).map((x) => ({ where: `api/${x.id}`, rule: 'safety', message: `${x.name}: ${x.error ?? 'failed'}` }));
+  const was = ((readJson(path.join(specDir(a), 'proof.json')) ?? {}) as { unproven?: unknown[] }).unproven ?? [];
+  writeProof(a, { safety: { passed: j.passed, failed: j.failed, results: j.results }, ...(failed.length ? { unproven: [...was, ...failed] } : {}) });
+  for (const f of failed) emit({ type: 'spec.issue', level: 'error', where: f.where, message: f.message });
 }
 
 /**
@@ -2139,7 +2276,9 @@ async function main() {
   // the data model, the workflows and the demo data are final and in the app's database: nothing below changes them or
   // touches the app's folder, so the Build following this run starts the app now instead of at this run's end
   if (loaded) markDataReady(a);
-  await Promise.all([lookRun, screensRun, plannerRun]);
+  // the access rules tried against the running API with the demo people, while the look and the screens are planned
+  const safetyRun = loaded && a.mode === 'build' ? proveSafety(a) : Promise.resolve();
+  await Promise.all([lookRun, screensRun, plannerRun, safetyRun]);
   // the plan, against the data model as it ended up (an edit's plan is checked the same way)
   if (a.mode === 'build' || spec.screens) await finishScreens(a, brief, a.mode === 'edit' ? editor : screens);
   writeSpec(a, brief, true);

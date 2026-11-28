@@ -25,6 +25,8 @@ type Say = { label?: string; minText?: string; maxText?: string };
 const missing = (input: unknown) => input === undefined || input === null || input === '';
 
 export const zf = {
+  /** A field with a default that can't be empty: '' or null from a form leaves it as it is (the default on create). */
+  unset: <T extends z.ZodTypeAny>(s: T) => z.preprocess((v) => (v === null || v === '' ? undefined : v), s),
   string: (o: Opt & { max?: number; min?: number } & Say = {}) => {
     const L = o.label;
     const max = o.max ?? 191;

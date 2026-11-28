@@ -791,7 +791,8 @@ function RepeaterInput(p: KindControlProps) {
  * day, or after a number of times; and days it skips.
  */
 function RecurrenceInput(p: KindControlProps) {
-  const r = (p.value && typeof p.value === 'object' ? p.value : null) as Recurrence | null;
+  // an empty object (a form's blank start) is "never", not a rule with its fields missing
+  const r = (p.value && typeof p.value === 'object' && (p.value as Recurrence).freq ? p.value : null) as Recurrence | null;
   const set = (patch: Partial<Recurrence> | null) => p.onChange(patch === null ? null : { ...(r ?? { freq: 'WEEKLY', interval: 1 }), ...patch });
   const [skip, setSkip] = React.useState('');
   const ends = r?.until ? 'until' : r?.count ? 'count' : 'never';

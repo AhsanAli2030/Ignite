@@ -25,6 +25,14 @@ export const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** IN_PROGRESS → inProgress */
 export const camelOf = (s: string) => lowerFirst(s.toLowerCase().replace(/_+([a-z0-9])/g, (_, c: string) => c.toUpperCase()));
 /** the generator's plural (model.ts pluralize) */
+/** Two link names that are opposites of each other ("homeTeam" and "awayTeam", "pickup" and "dropoff", "sender" and "recipient"). */
+const OPPOSITES: [string, string][] = [['home', 'away'], ['from', 'to'], ['sender', 'recipient'], ['sender', 'receiver'], ['pickup', 'dropoff'], ['origin', 'destination'], ['buyer', 'seller'], ['source', 'target'], ['challenger', 'opponent'], ['host', 'visitor'], ['winner', 'loser'], ['lender', 'borrower']];
+function opposite(a: string, b: string): boolean {
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  return OPPOSITES.some(([p, q]) => [[p, q], [q, p]].some(([m, n]) => x.includes(m) && y.includes(n) && x.replace(m, '') === y.replace(n, '')));
+}
+
 export function pluralize(word: string): string {
   if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
   if (/(s|x|z|ch|sh)$/i.test(word)) return `${word}es`;
@@ -137,7 +145,12 @@ function accessOf(b: Brief, r: BriefRecord): Record<string, string> {
   // a profile is made by its sign-up; anything else by its owner, else by the staff
   const create = a.create ?? (r.profileOf ? allStaff.filter((k) => k !== r.profileOf) : [...(r.ownedBy ? [r.ownedBy, ...(adminRole(b) ? b.roles.filter((x) => manifestRole(x.key) === 'ADMIN').map((x) => x.key) : [])] : allStaff), ...own]);
   const edit = a.edit ?? [...create, ...(r.profileOf ? [r.profileOf] : [])];
-  const del = a.delete ?? create;
+  // a record somebody else moves on (staff pick up a ticket, confirm a booking, ship an order) is left by its lifecycle's
+  // own way out (a cancel), never deleted by the person outside the team: that skipped the move, its notices and its
+  // history, and erased paid orders (QA 2026-11-27)
+  const isStaff = (k: string) => !!b.roles.find((x) => x.key === k)?.staff;
+  const movedByOthers = (k: string) => !!lc?.moves.some((m) => m.roles.some((x) => x !== k));
+  const del = a.delete ?? create.filter((k) => isStaff(k) || !movedByOthers(k));
   const out: Record<string, string> = {};
   const put = (k: string, keys: string[]) => { const e = roleExpr(keys.filter((x) => b.roles.some((y) => y.key === x))); if (e) out[k] = e; };
   put('list', see);
@@ -174,7 +187,7 @@ export function compileSchema(b: Brief): CompiledSchema {
   const withLifecycle = new Map(b.lifecycles.map((l) => [l.record, l]));
   const entities: RawEntity[] = [];
   const shared: string[] = [];
-  const chatRecords: { entity: string; members: string[] }[] = [];
+  const chatRecords: { entity: string; members: string[]; staff?: string }[] = [];
   /** the rows a no-double-booking rule claims (the walker), and the stamp it writes on them */
   const claims: { model: string; field: string }[] = [];
 
@@ -227,12 +240,27 @@ export function compileSchema(b: Brief): CompiledSchema {
     if (r.rank) e.ui = { rank: true };
     const api = accessOf(b, r);
     if (Object.keys(api).length) e.api = api;
+    // the staff who may open the record join its chat: without them a customer writes into a conversation nobody on the
+    // team can open (a helpdesk's tickets, a shop's orders, QA 2026-11-27)
+    const chatStaff = (api.detail ?? '').split('|').filter((k) => b.roles.some((x) => x.staff && roleExpr([x.key]) === k));
     if (r.rows && Object.keys(r.rows).length) {
       // a state named as the person wrote it ("approved") is the machine's (APPROVED)
       const states = (v: unknown): unknown => (lc && v && typeof v === 'object' && !Array.isArray(v) && 'state' in v ? { ...v, state: [(v as { state: unknown }).state].flat().map((x) => screaming(String(x))) } : v);
       e.rows = Object.fromEntries(Object.entries(r.rows).map(([k, v]) => [manifestRole(k), states(v)]));
     }
     if (r.checks?.length) e.invariants = r.checks.map((c) => ({ ...(c.on ? { on: c.on } : {}), test: c.test, message: c.message }));
+    // two opposite links to the same kind of record (a match's home and away team, a delivery's pickup and drop-off) are
+    // two different ones: a team can't play itself (QA 2026-11-28, a league's demo had one doing so, and nothing refused it)
+    const twins = r.fields.filter((f) => f.relation && !f.relation.many && f.key in fields);
+    for (const [i, a] of twins.entries()) {
+      for (const z of twins.slice(i + 1)) {
+        if (!a.required || !z.required || modelName(a.relation!.to) !== modelName(z.relation!.to) || !opposite(a.key, z.key)) continue;
+        const said = JSON.stringify(r.checks ?? []);
+        if (said.includes(`$row.${a.key}`) && said.includes(`$row.${z.key}`)) continue;
+        const test = { [`$row.${a.key}`]: { ne: `$row.${z.key}` } };
+        e.invariants = [...((e.invariants as unknown[]) ?? []), { test, message: `${a.label} and ${z.label} can't be the same.` }];
+      }
+    }
     if (r.noOverlap) {
       const o = r.noOverlap;
       const states = (o.states ?? []).map(screaming);
@@ -273,7 +301,7 @@ export function compileSchema(b: Brief): CompiledSchema {
         if (to?.profileOf) members.add(`$row.${f.key}.user`);
       }
       if (!members.size) members.add('$row.createdById');
-      chatRecords.push({ entity: model, members: [...members] });
+      chatRecords.push({ entity: model, members: [...members], ...(chatStaff.length ? { staff: chatStaff.join('|') } : {}) });
     }
   }
 

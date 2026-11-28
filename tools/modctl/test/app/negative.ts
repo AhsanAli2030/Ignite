@@ -88,6 +88,83 @@ const cases: Case[] = [
     message: /CUSTOMER can type Address\.amountPaid directly/,
     level: 'warning',
   },
+  // ── access and money shapes the 2026-11-27 QA campaign found in generated apps ──
+  {
+    name: 'a customer may rewrite an order staff are handling',
+    file: M,
+    mutate: (d) => {
+      const e = entity(d, 'Order');
+      e.api.update = 'CUSTOMER|SUPPORT|ADMIN';
+      e.invariants = (e.invariants ?? []).filter((i: Json) => !JSON.stringify(i).includes('state'));
+    },
+    where: /entities\/\d+\/api\/update/,
+    message: /CUSTOMER can change a Order in any state/,
+    level: 'warning',
+  },
+  {
+    name: 'a price a customer types on a record that points at the thing priced',
+    file: M,
+    mutate: (d) => {
+      const e = entity(d, 'Order');
+      e.fields.shippingFee = 'money?';
+      e.ui.form = [...e.ui.form, 'shippingFee'];
+      e.api.update = 'CUSTOMER|SUPPORT|ADMIN';
+    },
+    where: /entities\/\d+\/ui\/form/,
+    message: /CUSTOMER can type Order\.shippingFee/,
+    level: 'warning',
+  },
+  {
+    name: 'a form that says who wrote it',
+    file: M,
+    mutate: (d) => {
+      d.backend.entities.push({ model: 'OrderNote', fields: { body: 'text', authorName: 'string' }, api: { list: 'CUSTOMER', detail: 'CUSTOMER', create: 'CUSTOMER' }, ui: { list: ['body'], form: ['body', 'authorName'] } });
+    },
+    where: /entities\/\d+\/ui\/form/,
+    message: /OrderNote\.authorName says who wrote it/,
+    level: 'warning',
+  },
+  {
+    name: 'a fixed amount written in pounds, not pence',
+    file: M,
+    mutate: (d) => { entity(d, 'Product').fields.handlingFee = 'money=75'; },
+    where: /entities\/\d+\/fields\/handlingFee/,
+    message: /defaults to 75, which is 0\.75/,
+    level: 'warning',
+  },
+  {
+    name: 'a record chat the staff who handle the record cannot join',
+    file: M,
+    mutate: (d) => { d.backend.chat = { records: [{ entity: 'Order', members: ['$row.customer.user'] }] }; },
+    where: /backend\/chat\/records\/0/,
+    message: /can open a Order but not its chat/,
+    level: 'warning',
+  },
+  {
+    name: 'customers read records still in draft',
+    file: M,
+    mutate: (d) => {
+      const e = entity(d, 'Product');
+      e.fields.status = { values: ['DRAFT', 'PUBLISHED'], default: 'DRAFT' };
+      e.api.list = 'CUSTOMER|@STAFF';
+    },
+    where: /entities\/\d+\/api\/list/,
+    message: /CUSTOMER can read every Product, also those in DRAFT/,
+    level: 'warning',
+  },
+  {
+    name: 'staff add a person by picking a sign-in account they cannot list',
+    file: M,
+    mutate: (d) => {
+      const e = entity(d, 'Customer');
+      e.api.create = 'SUPPORT|ADMIN';
+      e.system = (e.system ?? []).filter((n: string) => n !== 'email' && n !== 'user');
+      e.ui.form = [...e.ui.form, 'email', 'user'];
+    },
+    where: /entities\/\d+\/ui\/form/,
+    message: /SUPPORT add a Customer by choosing its sign-in account/,
+    level: 'warning',
+  },
   {
     name: 'a slot checked by reading, with nothing to stop two people at once',
     file: M,
@@ -195,6 +272,16 @@ const cases: Case[] = [
     mutate: (d) => entity(d, 'Order').ui.list.push('totalCent'),
     where: /shopcart\.manifest\.json#\/backend\/entities\/\d+\/ui\/list/,
     message: /totalCent/,
+  },
+  {
+    name: 'a role scoped by the link its own first move fills in (a fan holding a seat)',
+    file: 'workflows/order-fulfillment.workflow.json',
+    mutate: (d) => {
+      d.transitions.push({ action: 'claim', label: 'Claim', from: 'PENDING_PAYMENT', to: 'PAID', roles: 'CUSTOMER', effects: [{ set: { customer: '$actor.customer.id' } }] });
+    },
+    where: /shopcart\.manifest\.json#\/backend\/entities\/\d+\/scope/,
+    message: /CUSTOMER only sees the Orders whose customer is them, but customer is empty until their "claim" move/,
+    level: 'warning',
   },
   {
     name: 'a transition to an undeclared state',

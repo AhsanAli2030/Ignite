@@ -353,7 +353,9 @@ export class CrudService {
       if (field === 'distance') continue;
       if (!sortable.includes(field) || hidden.includes(field)) throw new BadRequestException({ message: `can't sort by ${field}`, statusCode: 400 });
       const rel = meta.relations[field];
-      out.push(rel ? { [field]: { [rel.target === 'User' ? 'firstName' : (rel.label[0] ?? 'id')]: dir } } : { [field]: dir });
+      // an empty value sorts last either way: "soonest due first" never opens on a project with no date (QA 2026-11-28)
+      const empty = !rel && !!meta.fields[field]?.optional;
+      out.push(rel ? { [field]: { [rel.target === 'User' ? 'firstName' : (rel.label[0] ?? 'id')]: dir } } : empty ? { [field]: { sort: dir, nulls: 'last' } } : { [field]: dir });
     }
     out.push({ id: 'asc' });
     return out;
@@ -728,7 +730,7 @@ export class CrudService {
         const data: Record<string, unknown> = { ...changes };
         const existing = await this.db(tx, meta).findUnique({ where: { id } });
         if (!existing) throw new NotFoundException({ message: `${meta.name} not found`, statusCode: 404 });
-        await this.scope.assertCanSee(tx, meta, existing, actor);
+        await this.scope.assertCanSee(tx, meta, existing, actor, { write: true });
         // L9: someone else saved after the editor opened it: refuse instead of overwriting their change
         if (since && existing.updatedAt instanceof Date && existing.updatedAt.getTime() !== since.getTime()) {
           throw new ConflictException({ message: `Someone changed this ${meta.name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()} after you opened it. Reload to see their change, then try again.`, statusCode: 409, code: 'STALE' });
@@ -827,7 +829,7 @@ export class CrudService {
       this.prisma.$transaction(async (tx) => {
         const existing = await this.db(tx, meta).findUnique({ where: { id } });
         if (!existing) throw new NotFoundException({ message: `${meta.name} not found`, statusCode: 404 });
-        await this.scope.assertCanSee(tx, meta, existing, actor);
+        await this.scope.assertCanSee(tx, meta, existing, actor, { write: true });
         // delete invariants, the row and its files, then the delete hooks
         await this.rt.write.delete(tx, this.wctx(actor), meta.name, id);
       }, TX_OPTS),
@@ -881,7 +883,7 @@ export class CrudService {
         const db = this.db(tx, meta);
         const existing = await db.findUnique({ where: { id } });
         if (!existing) throw new NotFoundException({ message: `${meta.name} not found`, statusCode: 404 });
-        await this.scope.assertCanSee(tx, meta, existing, actor);
+        await this.scope.assertCanSee(tx, meta, existing, actor, { write: true });
         if (t) await this.workflows.httpInTx(tx, meta.name, id, t.action as string, actor, { note: t.note, input: t.input, fields: t.fields });
         if (set && Object.keys(set).length) {
           if (meta.audit) set.updatedById = actor.system ? null : actor.id;

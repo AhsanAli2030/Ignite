@@ -59,16 +59,42 @@ export const TITLES = [
   'Draft the monthly newsletter', 'Call back about the refund', 'Set up the new workstation', 'Approve the holiday requests',
 ];
 
-export const SENTENCES = [
-  'Requested by phone; prefers a morning slot.', 'Repeat customer — keep the usual arrangement.',
-  'Needs confirmation before the end of the week.', 'Discussed at the last team meeting; all agreed.',
-  'Waiting on a reply from the supplier.', 'Paid in full; receipt sent by email.', 'Flagged for a follow-up call next month.',
-  'Delivered on time and in good condition.', 'Please double-check the figures before sending.',
-  'Linked to the spring promotion.', 'Handled by the front desk.', 'Quiet week, so this can wait until Monday.',
-  'Priority for the regional manager.', 'Includes the usual 10% loyalty discount.', 'Accessible entrance requested.',
-  'Notes from the first visit are attached.', 'Second reminder sent; no response yet.', 'Covered under the standard terms.',
-  'Agreed a revised date with the customer.', 'Everything checked and signed off.',
+/**
+ * Free text for a demo row, by what the field is for. It must fit any record of any business: a line that claims
+ * something specific ("Delivered on time", "10% loyalty discount") contradicts the record it lands on (QA 2026-11-27), and
+ * a line about the demo itself ("Sample text: edit it…") reads as unfinished on every screen (QA 2026-11-28, 4 of 6 apps).
+ * So each says something a person would really write there, and nothing a record could contradict.
+ */
+export const NOTES = [
+  'Spoke on the phone on Monday; all fine.', 'Waiting to hear back.', 'Follow up next week.', 'Checked and up to date.',
+  'Asked for a reminder the day before.', 'Prefers email to phone calls.', 'Confirmed by message this morning.',
+  'Second time this month.', 'Passed on to the team.', 'Nothing more needed for now.',
 ];
+export const MESSAGES = [
+  'Thanks, that works for me.', 'Could we make it a little later in the day?', 'Just checking this is still on.',
+  'Great, see you then.', 'All sorted on my side, thank you.', 'Can you confirm the time for me?',
+  'Happy to go ahead with this.', 'I have a question before we confirm, can you call me?', 'Brilliant, thanks for the quick reply.',
+];
+export const REVIEWS = [
+  'Friendly and on time. Would happily come back.', 'Really helpful from start to finish.', 'Good overall, a little slow to reply at first.',
+  'Exactly what I needed, thank you.', 'Easy to arrange and well worth it.', 'Lovely people, great experience.',
+];
+export const REASONS = [
+  'Feeling unwell.', 'Clashes with another appointment.', 'Away that week.', 'Family commitment.', 'Running late from work.',
+  'Need to move it to another day.', 'Plans changed.',
+];
+/** Why someone came, booked or asked (an appointment's reason): not why they cancelled. */
+export const VISIT_REASONS = ['First visit.', 'Follow-up from last time.', 'Routine check-up.', 'Something new to look at.', 'Ongoing problem, a little worse this week.', 'Asked to come back in a month.'];
+/** What someone said (a player's quote, a testimonial): speech, not a note. */
+export const QUOTES = ['We worked hard for that one.', 'Proud of everyone today.', 'Could not have asked for more.', 'On to the next one.', 'A great day for all of us.', 'We will learn from this and come back stronger.'];
+export const INSTRUCTIONS = ['Please ring the bell on arrival.', 'Call when you are outside.', 'Ask for me at the front desk.', 'Side entrance, first door on the left.', 'No special requests.'];
+/** A description ends the thing's own name: "Riverside Listing. Details confirmed with the team this week." */
+export const DESCRIPTIONS = [
+  'Details confirmed with the team this week.', 'Updated with the latest information.', 'First added last month.',
+  'Looked over and agreed by everyone involved.', 'The details below are the current ones.', 'Kept up to date as things change.',
+];
+/** The demo's sentences for anything else free-text: plain, and never about the demo. */
+export const SENTENCES = [...NOTES.slice(0, 6), ...DESCRIPTIONS.slice(0, 4)];
 
 export const COLOURS = ['Black', 'White', 'Navy', 'Sage', 'Terracotta', 'Charcoal', 'Sand', 'Burgundy', 'Olive', 'Sky blue'];
 export const SIZES = ['XS', 'S', 'M', 'L', 'XL'];

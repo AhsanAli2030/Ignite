@@ -24,7 +24,7 @@ import { initials, part, usePrefersReducedMotion, type ElBase, type IconComp } f
 import { menuHref, RING, useActive, useHref } from './el-nav';
 import { imageUrl } from './image';
 import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
-import { hasAny, pathFor, roleLabel, SPEC } from './spec';
+import { footerNote, hasAny, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
 import type { ViewCtx } from './view-hooks';
@@ -1048,7 +1048,7 @@ export function ElSocialLinks({ label, variant = 'icons', studio, parts, classNa
 
 export function ElSmallPrint({ note, payments, variant = 'inline', studio, parts, className }: ElBase & { note?: string; payments?: boolean }) {
   const year = new Date().getFullYear();
-  const noteText = note ?? SPEC.footer?.note;
+  const noteText = footerNote(note ?? SPEC.footer?.note);
   const methods = payments ? (SPEC.footer?.payments ?? []) : [];
   return (
     <div {...part('smallPrint', 'root', parts, cn(variant === 'stacked' ? 'grid gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2', 'text-xs text-muted-foreground', className))} data-studio={studio}>

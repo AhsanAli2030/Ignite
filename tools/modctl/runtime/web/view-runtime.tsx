@@ -21,7 +21,8 @@ import { authService } from '@/lib/services/auth.service';
 import { transformUser } from '@/lib/services/auth.types';
 import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
-import { api, errorMessage, fieldErrors } from './api';
+import { account, api, errorMessage, fieldErrors } from './api';
+import { settleRegister, settleSignIn } from './account';
 import { MINOR, interpolate } from './format';
 import { Gate, SignedInAway, useSignOut } from './layouts';
 import { BlockView as KitBlock, Problem, usePageLoads } from './page';
@@ -170,13 +171,13 @@ function nextOr(v: ViewCtx, href: string | undefined, roles: string[]): string {
 /** Sign in, then go to `?next`, else `href`, else the role's landing page. */
 export function useSignIn(v: ViewCtx, done?: { href?: string }) {
   const router = useRouter();
-  const login = useAuthStore((s) => s.login);
   const qc = useQueryClient();
   return async (email: string, password: string) => {
-    const res = await authService.login({ email, password });
-    login(res.user);
+    // the answer may be the code step or "set up two-factor first", as on the kit's own form (settleSignIn)
+    const answer = SPEC.account ? await account.signIn(email, password) : await authService.login({ email, password });
+    const to = settleSignIn(answer, (roles) => nextOr(v, done?.href, roles));
     await qc.invalidateQueries();
-    router.replace(nextOr(v, done?.href, res.user.roles));
+    router.replace(to);
   };
 }
 
@@ -190,6 +191,8 @@ export function useRegister(v: ViewCtx, o: { href?: string; toast?: string; stay
   const qc = useQueryClient();
   return async (values: Record<string, unknown>) => {
     const res = await api.register(values, o.route);
+    // a role that confirms its address first gets no session yet: their inbox is the next step, wherever the form is
+    if (res?.verify) return router.replace(settleRegister(res, String(values.email ?? ''), (roles) => nextOr(v, o.href, roles)));
     const user = transformUser(res.user);
     login(user);
     await qc.invalidateQueries();

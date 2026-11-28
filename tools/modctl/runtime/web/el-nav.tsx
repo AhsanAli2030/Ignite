@@ -18,7 +18,7 @@ import { ICONS } from '@/app-gen/icons';
 import { initials, part, tintOf, type ElBase, type IconComp } from './el-kit';
 import { imageUrl } from './image';
 import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
-import { hasAny, pathFor, roleLabel, SPEC } from './spec';
+import { footerNote, hasAny, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
 import { useRoles } from './ui';
@@ -526,7 +526,7 @@ export function ElSiteFooter({
   const fromSpec: FooterColumn[] = (f?.columns ?? []).map((c) => ({ title: c.title, lines: c.links.map((l) => ({ label: l.label, to: pathFor(l.page, {}, l.query) })) }));
   const cols = (columns ?? fromSpec).map((c) => ({ ...c, lines: c.lines.filter(shown) })).filter((c) => c.lines.length > 0);
   const aboutText = about ?? f?.about;
-  const noteText = note ?? f?.note;
+  const noteText = footerNote(note ?? f?.note);
   const year = new Date().getFullYear();
   const line = (l: FooterLine) => {
     const cls = cn('rounded-sm text-sm text-muted-foreground transition-colors', (l.to || l.href) && 'hover:text-foreground', RING);

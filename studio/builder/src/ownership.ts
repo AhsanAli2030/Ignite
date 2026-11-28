@@ -15,12 +15,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAdminKey, modelName, roleName, type Brief } from 'studio-shared';
 
-export type OwnerEntry = { entity: string; via: string } | { entity: string; through: string };
+/** `reads: "all"`: a shared record (a community's posts): everyone of the role reads it, only its owner changes it. */
+export type OwnerEntry = ({ entity: string; via: string } | { entity: string; through: string }) & { reads?: 'all' };
 export type RoleScope = { role: string; principal: string; userField?: string; entities: OwnerEntry[] };
 
 type Model = { model: string; fields: Record<string, unknown> };
 type Role = { name: string; label?: string; staff: boolean };
-type Flow = { kind?: string; role?: string; principal?: string; userField?: string };
+type Flow = {
+  kind?: string;
+  role?: string;
+  principal?: string;
+  userField?: string;
+  subject?: string;
+  initial?: string;
+  transitions?: { from?: string | string[]; roles?: string; effects?: unknown[] }[];
+};
 type Rel = { name: string; relation: string; optional?: boolean };
 export type OwnershipInput = {
   roles: Role[];
@@ -37,6 +46,29 @@ const relations = (m: Model): Rel[] =>
   Object.entries(m.fields).flatMap(([name, f]) => (f && typeof f === 'object' && 'relation' in f ? [{ name, ...(f as { relation: string; optional?: boolean }) }] : []));
 /** Required links before optional ones: a row is owned through the link it can't be without. */
 const required = (a: Rel, b: Rel) => Number(!!a.optional) - Number(!!b.optional);
+
+/**
+ * A link the role fills in by claiming a row (a seat's `heldBy`, a shift's `takenBy`): its own move out of the first state sets
+ * it. Rows start with it empty, so scoping the role by it would hide every row there is to claim (QA 2026-11-28: fans of a
+ * ticketing app saw no free seats to hold).
+ */
+function claimedBy(m: Model, link: string, role: string, i: OwnershipInput): boolean {
+  return i.workflows.some(
+    (w) =>
+      w.kind === 'stateMachine' &&
+      w.subject === m.model &&
+      (w.transitions ?? []).some((t) => {
+        const from = Array.isArray(t.from) ? t.from : t.from ? [t.from] : [];
+        const by = (t.roles ?? '').split('|').map((s) => s.trim());
+        // set to the person making the move: `{ "set": { "heldBy": "$actor.fanProfile.id" } }`
+        const sets = (t.effects ?? []).some((e) => {
+          const set = e && typeof e === 'object' ? (e as { set?: Record<string, unknown> }).set : undefined;
+          return !!set && typeof set === 'object' && /^\$actor\b/.test(String(set[link] ?? ''));
+        });
+        return (!w.initial || from.includes(w.initial)) && by.includes(role) && sets;
+      }),
+  );
+}
 
 /** The entity a signed-in person of this role is: the one they register as, or the one named for them with a link to the account. */
 function principalOf(r: Role, i: OwnershipInput): { entity: string; userField: string } | null {
@@ -63,7 +95,9 @@ export function ownershipScopes(i: OwnershipInput): RoleScope[] {
   for (const r of i.roles) {
     const named = i.ownedBy?.get(r.name);
     if (r.staff && !named?.size) continue;
-    const inPlay = (m: Model) => !i.shared?.has(m.model) && (!r.staff || named!.has(m.model));
+    // a shared record (a community's posts) is everyone's to read, but still only its author's to change or delete
+    const sharedRead = (m: Model) => !r.staff && !!i.shared?.has(m.model);
+    const inPlay = (m: Model) => sharedRead(m) || (!i.shared?.has(m.model) && (!r.staff || named!.has(m.model)));
     const person = principalOf(r, i);
     // with no profile of their own, rows hang straight off the account (a notebook's notes)
     const target = person?.entity ?? 'User';
@@ -72,9 +106,12 @@ export function ownershipScopes(i: OwnershipInput): RoleScope[] {
     const open = (m: Model) => m.model !== person?.entity && !bound.has(m.model) && inPlay(m);
     for (const m of i.entities) {
       if (!open(m)) continue;
-      const link = relations(m).filter((x) => x.relation === target).sort(required)[0];
+      const links = relations(m).filter((x) => x.relation === target).sort(required);
+      // a row the role claims is open to them until it's claimed: not theirs to be scoped by
+      if (links.some((x) => claimedBy(m, x.name, r.name, i))) continue;
+      const link = links[0];
       if (link) {
-        entries.push({ entity: m.model, via: link.name });
+        entries.push({ entity: m.model, via: link.name, ...(sharedRead(m) ? { reads: 'all' as const } : {}) });
         bound.add(m.model);
       }
     }
@@ -85,7 +122,8 @@ export function ownershipScopes(i: OwnershipInput): RoleScope[] {
         if (!open(m)) continue;
         const link = relations(m).filter((x) => bound.has(x.relation)).sort(required)[0];
         if (link) {
-          entries.push({ entity: m.model, through: link.name });
+          const parent = entries.find((e) => e.entity === link.relation);
+          entries.push({ entity: m.model, through: link.name, ...(sharedRead(m) || parent?.reads ? { reads: 'all' as const } : {}) });
           bound.add(m.model);
           grew = true;
         }
@@ -94,6 +132,17 @@ export function ownershipScopes(i: OwnershipInput): RoleScope[] {
     if (person || entries.length) out.push({ role: r.name, principal: target, ...(person ? { userField: person.userField } : {}), entities: entries });
   }
   return out;
+}
+
+/** Scopes without the links a role claims rows by (see `claimedBy`): an edit keeps a written scope, but never that one. */
+export function withoutClaims(scopes: RoleScope[], i: OwnershipInput): RoleScope[] {
+  return scopes.map((s) => ({
+    ...s,
+    entities: s.entities.filter((e) => {
+      const m = i.entities.find((x) => x.model === e.entity);
+      return !('via' in e) || !m || !claimedBy(m, e.via, s.role, i);
+    }),
+  }));
 }
 
 const key = (e: OwnerEntry) => ('via' in e ? `via:${e.via}` : `through:${e.through}`);
@@ -119,7 +168,7 @@ export function mergeScopes(computed: RoleScope[], existing: RoleScope[] | undef
       if (now) out.push(now);
       continue;
     }
-    const kept = was.entities.filter((e) => !shared.has(e.entity) && stillValid(e, was, entities));
+    const kept = was.entities.filter((e) => (!shared.has(e.entity) || e.reads === 'all') && stillValid(e, was, entities));
     const lost = new Set(was.entities.filter((e) => !kept.includes(e)).map((e) => e.entity));
     const have = new Set(kept.map((e) => e.entity));
     const decided = new Set((before.find((s) => s.role === role)?.entities ?? []).map((e) => e.entity));
@@ -162,7 +211,17 @@ async function selfTest() {
     }],
     ['a shared catalogue has no owner', () => !ownershipScopes(shop)[0].entities.some((x) => x.entity === 'Product')],
     ['staff are left alone', () => ownershipScopes(shop).length === 1],
-    ['what the brief calls shared stays shared', () => !ownershipScopes({ ...shop, shared: new Set(['Order']) })[0].entities.some((x) => x.entity === 'Order')],
+    ['a seat a fan claims stays open to every fan until it is claimed', () => {
+      const s = ownershipScopes({
+        roles: [{ name: 'FAN', staff: false }],
+        entities: [{ model: 'FanProfile', fields: { user } }, { model: 'Seat', fields: { heldBy: rel('FanProfile', true) } }, { model: 'Ticket', fields: { owner: rel('FanProfile') } }],
+        workflows: [{ kind: 'stateMachine', subject: 'Seat', initial: 'AVAILABLE', transitions: [{ from: ['AVAILABLE'], roles: 'FAN', effects: [{ set: { heldBy: '$actor.fanProfile.id' } }] }] }],
+      });
+      return s[0].entities.map((x) => x.entity).join() === 'Ticket';
+    }],
+    // QA 2026-11-28: a community's posts were left with no owner, so any resident could edit anyone's post
+    ['what the brief calls shared is read by all, changed by its owner', () => JSON.stringify(ownershipScopes({ ...shop, shared: new Set(['Order']) })[0].entities.find((x) => x.entity === 'Order')) === '{"entity":"Order","via":"customer","reads":"all"}'],
+    ['the parts of a shared record are shared too', () => ownershipScopes({ ...shop, shared: new Set(['Order']) })[0].entities.find((x) => x.entity === 'OrderLine')?.reads === 'all'],
     ['the registration names the principal', () => ownershipScopes({ ...shop, entities: [{ model: 'Member', fields: { login: user } }, { model: 'Post', fields: { author: rel('Member') } }], workflows: [{ kind: 'registration', role: 'CUSTOMER', principal: 'Member', userField: 'login' }] })[0].principal === 'Member'],
     ['a staff role owns what the brief says it does, on the account itself', () => {
       const s = ownershipScopes({ roles: [{ name: 'AUTHOR', staff: true }, { name: 'MANAGER', staff: true }], entities: [{ model: 'Note', fields: { author: { relation: 'User', onDelete: 'Cascade' } } }, { model: 'Attachment', fields: { note: rel('Note') } }], workflows: [], ownedBy: new Map([['AUTHOR', new Set(['Note', 'Attachment'])]]) });

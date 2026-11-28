@@ -14,8 +14,9 @@ import {
 } from './auth.types';
 
 class AuthService {
+    /** A wrong password is a 401 too: it must come back as the server's message, not be taken for an expired session. */
     async login(payload: LoginPayload): Promise<LoginResponse> {
-        const response = await apiClient.post<BackendLoginResponse>('/auth/login', payload);
+        const response = await apiClient.post<BackendLoginResponse>('/auth/login', payload, { skipAuth: true, noRedirect: true });
         return { user: transformUser(response.user), expiresAt: response.expiresAt };
     }
 

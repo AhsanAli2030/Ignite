@@ -77,7 +77,7 @@ function cleaned(f: BuiltForm, quiz: boolean): BuiltForm {
 
 /** A `form` field's control in a record form: the builder, its form kept by the surrounding form. */
 export function FormBuilderInput(p: KindControlProps) {
-  return <ElFormBuilder v={undefined as never} variant="list" info={p.info} entity={p.info.entity} value={p.value} onChange={p.onChange} save="auto" readOnly={p.disabled} />;
+  return <ElFormBuilder v={undefined as unknown as ElBase['v']} variant="list" info={p.info} entity={p.info.entity} value={p.value} onChange={p.onChange} save="auto" readOnly={p.disabled} />;
 }
 
 export function ElFormBuilder({
@@ -282,7 +282,7 @@ export function ElFormBuilder({
   });
 
   if (!info || !entity) return null;
-  if (record === undefined && v.loading) {
+  if (!controlled && record === undefined && v?.loading) {
     return (
       <div aria-busy data-variant={look} {...part(EL, 'root', parts, cn('grid gap-3 rounded-2xl border border-border bg-card p-4', className), 'loading')} data-studio={studio}>
         <span className="sr-only">{t('el.formBuilder.loading')}</span>

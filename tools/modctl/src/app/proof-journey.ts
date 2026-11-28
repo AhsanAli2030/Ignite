@@ -236,3 +236,49 @@ export function browserDoStep(p: BrowserProof): DoStep {
     }
   };
 }
+
+/** Words a page shows only when its own code broke: a programming error's text, never meant for a person. */
+const CODE_ERROR = /cannot read propert|is not a function|is not defined|undefined \(reading|unexpected token|\[object Object\]/i;
+
+/**
+ * A new person signs up through a sign-up page, as they would: a fresh browser, every box filled, the button pressed. They
+ * must land somewhere real (their page, or "check your inbox" when their role confirms its address first), with no
+ * programming error on screen (QA 2026-11-29: a Join page said "Cannot read properties of undefined (reading 'id')").
+ * Returns what went wrong, or undefined.
+ */
+export async function playSignUp(p: BrowserProof, offer: { path: string }, confirmsEmail: boolean): Promise<string | undefined> {
+  const ctx = await p.browser.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.route(`${p.appApi}/**`, (route: any) => route.continue({ url: route.request().url().replace(p.appApi, p.testApi) }));
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${p.web}${offer.path}`, { waitUntil: 'domcontentloaded' });
+    const form = page.locator('form:has(input[type="password"])').first();
+    await shown(page, form, 'a sign-up form');
+    await settled(page);
+    const email = `new-${Date.now().toString(36)}@example.com`;
+    for (const box of await form.locator('input:visible, textarea:visible').all()) {
+      const type = (await box.getAttribute('type')) ?? 'text';
+      if (['checkbox', 'radio', 'hidden', 'file', 'submit'].includes(type) || (await box.inputValue())) continue;
+      const v = type === 'email' ? email : type === 'password' ? 'Proof-pass-2026' : type === 'tel' ? '+447700900123' : type === 'number' ? '1' : type === 'date' ? '2000-01-01' : 'Test Person';
+      await box.fill(v);
+    }
+    for (const sel of await form.locator('select:visible').all()) {
+      const opts = await sel.locator('option').evaluateAll((os: HTMLOptionElement[]) => os.map((o) => o.value).filter(Boolean));
+      if (opts.length) await sel.selectOption(opts[0]);
+    }
+    for (const box of await form.locator('input[type="checkbox"]:visible[required]').all()) await box.check({ force: true });
+    const from = new URL(page.url()).pathname;
+    await form.locator('[type="submit"]').first().click();
+    await page.waitForURL((u: URL) => u.pathname !== from, { timeout: 20_000 }).catch(() => undefined);
+    await settled(page);
+    const body: string = await page.locator('body').innerText();
+    const broke = body.match(CODE_ERROR);
+    if (broke) return `the page shows a programming error ("${broke[0]}…").${await stuck(page, 'sign-up')}`;
+    const to = new URL(page.url()).pathname;
+    if (to === from) return `the sign-up stayed on its page.${await stuck(page, 'sign-up')}`;
+    if (confirmsEmail && to !== '/verify/sent') return `this role confirms its email first, but the sign-up went to ${to}, not the check-your-inbox page.${await stuck(page, 'sign-up')}`;
+    return undefined;
+  } finally {
+    await ctx.close();
+  }
+}

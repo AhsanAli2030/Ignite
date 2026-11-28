@@ -41,6 +41,13 @@ const CONTENT_TYPES: Record<string, string> = {
   '.txt': 'text/plain',
 };
 
+/**
+ * Programs and scripts are never taken: a stored `.exe` or `.sh` could be handed to someone else as a download
+ * (QA 2026-11-28: an import form stored "virus.exe").
+ */
+const REFUSED = /\.(exe|msi|bat|cmd|com|scr|pif|cpl|sh|bash|ps1|psm1|vbs|vbe|wsf|jar|apk|app|dmg|dll|so|dylib|bin|run|html?|xhtml|php|jsp|asp|aspx)$/i;
+const REFUSED_MIME = /^(application\/(x-msdownload|x-msdos-program|x-executable|x-sh|x-bat|java-archive|vnd\.android\.package-archive|x-apple-diskimage)|text\/html)/i;
+
 interface MulterFile {
   originalname: string;
   mimetype: string;
@@ -56,6 +63,9 @@ export class UploadsController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: maxUploadBytes() } }))
   async upload(@UploadedFile() file: MulterFile | undefined, @Query('kind') kind?: string) {
     if (!file) throw new BadRequestException('no file uploaded (expected multipart field "file")');
+    if (REFUSED.test(file.originalname) || REFUSED_MIME.test(file.mimetype)) {
+      throw new BadRequestException('this kind of file can\'t be uploaded (programs and scripts are refused)');
+    }
     if (kind === 'image' && !file.mimetype.startsWith('image/')) {
       throw new BadRequestException(`expected an image, got ${file.mimetype}`);
     }

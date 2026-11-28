@@ -834,7 +834,7 @@ export function ElUserAdmin({ variant = 'table', studio, parts, className }: ElB
           ))}
         </ul>
       ) : (
-        <div {...part('userAdmin', 'table', parts, 'overflow-x-auto rounded-2xl border border-border bg-card')}>
+        <div {...part('userAdmin', 'table', parts, 'relative overflow-x-auto rounded-2xl border border-border bg-card')}>
           <table className="w-full min-w-[42rem] text-sm">
             <thead className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>

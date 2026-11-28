@@ -25,7 +25,7 @@ import { PaymentBadge, SOCIAL } from './brand-icons';
 import { useCartCount } from './cart';
 import { useWorkspaceReady } from './workspace-state';
 import { timeAgo } from './format';
-import { afterSignIn, entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC } from './spec';
+import { afterSignIn, entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC, footerNote } from './spec';
 import type { MenuSection, NavLink } from './types';
 import { Avatar, Icon, ImageBox, Spinner, useRoles } from './ui';
 import { t, tn } from './text';
@@ -568,7 +568,7 @@ function StorefrontFooter() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:px-6">
           <p className="text-center sm:text-left">
             {t('shell.copyright', { year: String(new Date().getFullYear()) })}
-            {f?.note ? ` · ${f.note}` : ''}
+            {footerNote(f?.note) ? ` · ${footerNote(f?.note)}` : ''}
           </p>
           {f?.payments?.length ? (
             <div className="flex flex-wrap items-center justify-center gap-1.5" aria-label={t('shell.paymentMethods')}>

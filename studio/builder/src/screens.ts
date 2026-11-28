@@ -32,6 +32,27 @@ const DEFAULT_THEME = { preset: 'default', font: 'inter' };
 /* ---------- the plan, as the generator sees it ---------- */
 
 /**
+ * The screens plan says who may do what on each record, for its screens; it never widens what the data model allows (a
+ * screens writer gave customers delete on paid orders and edit on picked-up tickets, QA 2026-11-27). Each operation keeps
+ * only roles the data model already has for it; one the data model leaves unsaid stays as the plan wrote it.
+ */
+function withinAccess(model: Record<string, unknown> | undefined, plan: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(model ?? {}) };
+  for (const [op, roles] of Object.entries(plan)) {
+    const allowed = model?.[op];
+    if (typeof allowed !== 'string' || typeof roles !== 'string') {
+      if (allowed === undefined) out[op] = roles;
+      continue;
+    }
+    const ok = new Set(allowed.split('|').map((r) => r.trim()));
+    // a group (@STAFF) can't be compared by name: the data model's wins
+    const kept = roles.split('|').map((r) => r.trim()).filter((r) => ok.has(r) || r === 'ADMIN');
+    out[op] = kept.length ? kept.join('|') : allowed;
+  }
+  return out;
+}
+
+/**
  * `base` (the manifest's app, backend and look) with the plan's shell and entity keys, the seeded people as
  * demo accounts, and `pages` (a stub for each planned page unless given).
  */
@@ -39,7 +60,11 @@ const DEFAULT_THEME = { preset: 'default', font: 'inter' };
 export function planManifest(base: Manifest, plan: ScreensPlan, _users: SeedUser[], pages?: unknown[]): Manifest {
   const fe = base?.frontend ?? {};
   const roles = (base?.backend?.roles ?? []) as RawRole[];
-  const entities = ((base?.backend?.entities ?? []) as RawEntity[]).map((e) => ({ ...e, ...(plan.entities?.[e.model] ?? {}) }));
+  const entities = ((base?.backend?.entities ?? []) as RawEntity[]).map((e) => {
+    const over = plan.entities?.[e.model] as (Record<string, unknown> & { api?: Record<string, unknown> }) | undefined;
+    if (!over) return e;
+    return { ...e, ...over, ...(over.api ? { api: withinAccess((e as { api?: Record<string, unknown> }).api, over.api) } : {}) };
+  });
   return {
     ...base,
     backend: { ...base?.backend, entities },

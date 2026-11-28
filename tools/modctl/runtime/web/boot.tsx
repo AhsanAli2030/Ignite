@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { ThemeProvider as NextThemesProvider, useTheme } from 'next-themes';
 // filters a benign React 19 dev warning about next-themes' pre-paint script (import for its side effect)
 import '@/lib/suppress-next-themes-warning';
@@ -10,12 +11,20 @@ import { errorStatus } from './api';
 import { CallProvider } from './el-call';
 import { LiveProvider } from './live';
 import { SPEC } from './spec';
+import { t } from './text';
 
 /** React Query with app defaults: no retries on 4xx (a 403/404 should show at once). */
 export function AppQueryProvider({ children }: { children: React.ReactNode }) {
   const [client] = React.useState(
     () =>
       new QueryClient({
+        // a list an element draws (a diary, a chart, a map) that fails to load says so, instead of looking empty
+        queryCache: new QueryCache({
+          onError: (err, query) => {
+            const s = errorStatus(err);
+            if (query.queryKey[0] === 'view' && (s === undefined || s >= 500)) toast.error(t('error.list'), { id: 'list-load-failed' });
+          },
+        }),
         defaultOptions: {
           queries: {
             staleTime: 30_000,

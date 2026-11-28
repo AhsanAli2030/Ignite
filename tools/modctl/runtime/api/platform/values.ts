@@ -190,6 +190,11 @@ export class Values implements OnApplicationBootstrap {
           continue;
         }
       }
+      // a value the DTO cleared (a blank on a field that keeps its default) is left out, not written as null
+      if (has && data[name] === undefined) {
+        delete data[name];
+        continue;
+      }
       if (!has) {
         if (op === 'create' && f.type === 'list') data[name] = [];
         continue;
@@ -273,6 +278,16 @@ export class Values implements OnApplicationBootstrap {
    * The files a body names (`{ id }` from an upload, or the value already stored), as the JSON the column keeps.
    * An uploaded file must be the caller's own, uploaded for this entity's field, or already this record's.
    */
+  /** Whether `url` is one of the files this record's field already holds (a form sending back what it was given). */
+  private async storedUrl(tx: Tx, meta: EntityMeta, field: string, recordId: string | undefined, url: string): Promise<boolean> {
+    if (!recordId) return false;
+    const row: Row | null = await this.db(tx, meta)
+      .findUnique({ where: { id: recordId }, select: { [field]: true } })
+      .catch(() => null);
+    const held = row?.[field];
+    return (Array.isArray(held) ? held : [held]).some((x) => !!x && typeof x === 'object' && (x as Row).url === url);
+  }
+
   private async resolveFiles(tx: Tx, meta: EntityMeta, field: string, values: unknown[], actor: Actor, recordId?: string): Promise<Row[]> {
     if (values.length > LIST_MAX) this.fail(400, `${field}: at most ${LIST_MAX} files`);
     const out: Row[] = [];
@@ -281,7 +296,7 @@ export class Values implements OnApplicationBootstrap {
       if (typeof id !== 'string' || !id) {
         // a file that lives elsewhere (seed data, an outside link): kept as it is, if it is a web address
         const url = (raw as { url?: unknown } | null)?.url;
-        if (typeof url === 'string' && /^(https?:\/\/|unsplash:)/.test(url)) {
+        if (typeof url === 'string' && (/^(https?:\/\/|unsplash:|\/(?!\/))/.test(url) || (await this.storedUrl(tx, meta, field, recordId, url)))) {
           out.push({ url, name: String((raw as { name?: unknown }).name ?? url.split('/').pop() ?? 'file').slice(0, 200), mime: String((raw as { mime?: unknown }).mime ?? '') || null });
           continue;
         }
@@ -379,6 +394,8 @@ export class Values implements OnApplicationBootstrap {
         if (f?.type === 'int' || f?.type === 'money') v = v === null || v === undefined || Number.isNaN(Number(v)) ? null : Math.round(Number(v));
         if (f?.type === 'string' && v !== null && v !== undefined) v = String(v).slice(0, 191);
         if (!this.same(v, row[name])) patch[name] = v;
+        // the next computed value may read this one (a total from the VAT): it sees the new value, not the stored one
+        (c.row as Row)[name] = v;
       }
     }
     if (meta.tree) Object.assign(patch, await this.treePatch(tx, meta, { ...row, ...patch }, old));

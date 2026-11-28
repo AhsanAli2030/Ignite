@@ -183,7 +183,9 @@ function movesTo(wf: WorkflowModel, state: string): TransitionModel[] {
 const allSteps = (steps: unknown): Record<string, any>[] => (Array.isArray(steps) ? (steps as Record<string, any>[]) : []).flatMap((st) => [st, ...allSteps(st.then), ...allSteps(st.else), ...allSteps(st.do)]);
 const setBy = (t: TransitionModel): [string, unknown][] => allSteps(t.effects).flatMap((s) => (s.set ? Object.entries(s.set as Record<string, unknown>).filter(([, v]) => v !== null) : []));
 const stampedBy = (t: TransitionModel): string[] => setBy(t).filter(([, v]) => v === '$now').map(([k]) => k);
-const filledOnTheWayTo = (wf: WorkflowModel, state: string): string[] => [...new Set(movesTo(wf, state).flatMap((t) => setBy(t).map(([k]) => k)))];
+/** What a move asks to be there before it can be made (a delivery's proof photo): filled in by the time it has happened. */
+const neededBy = (t: TransitionModel): string[] => t.requireFields ?? [];
+const filledOnTheWayTo = (wf: WorkflowModel, state: string): string[] => [...new Set(movesTo(wf, state).flatMap((t) => [...setBy(t).map(([k]) => k), ...neededBy(t)]))];
 
 /**
  * A row's dates agree with its state: what the moves that led there stamp is filled in, oldest first, and what they
@@ -196,7 +198,8 @@ function stampRow(row: Row, wf: WorkflowModel, e: EntityModel, r: Rand, made?: S
   for (const k of stamped) row[k] = `now-${days--}d@${clock(r)}`;
   // what a move fills in is empty where that move has not happened (a booking still waiting has no driver yet)
   const reached = new Set(filledOnTheWayTo(wf, String(row.state)));
-  for (const k of new Set(wf.transitions.flatMap((t) => setBy(t).map(([f]) => f)))) if (!reached.has(k) && !made?.has(`${e.name}.${k}`) && e.field.get(k)?.optional) delete row[k];
+  // (and what a move needs, before it: a job still waiting has no proof of delivery, QA 2026-11-28)
+  for (const k of new Set(wf.transitions.flatMap((t) => [...setBy(t).map(([f]) => f), ...neededBy(t)]))) if (!reached.has(k) && !made?.has(`${e.name}.${k}`) && e.field.get(k)?.optional) delete row[k];
 }
 
 /** A city's worth of spread around a point: a few kilometres, in stored whole numbers (degrees × 1,000,000). */
@@ -443,6 +446,12 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
     const userRel = e.fields.find((f) => f.type === 'relation' && f.external && f.unique);
     const role = userRel ? ownerRole(model, e) : undefined;
     let count = rowsFor(e, model, base);
+    // the business named its rows (categories, products): that many rows, never numbered copies ("Chairs-2") or repeats
+    const named = e.fields
+      .filter((f) => f.unique || e.label?.includes(f.name))
+      .map((f) => opts.names?.[e.name]?.[f.name]?.filter((x) => typeof x === 'string' && x.trim()).length ?? 0)
+      .filter((n) => n > 0);
+    if (named.length) count = Math.min(count, Math.max(3, Math.max(...named)));
     if (userRel) {
       if (!role && !userRel.optional) { skipped[e.name] = `belongs to a user (${userRel.name}) of no known role`; continue; }
       count = Math.max(3, Math.round(base * 0.6));
@@ -511,7 +520,10 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       // sits in the weeks around today, and agrees with its state: done is behind us, under way is today, waiting is ahead
       const booked = e.fields.some((x) => x.type === 'datetime' && START_MOMENT.test(x.name.toLowerCase())) && e.fields.some((x) => x.type === 'datetime' && END_MOMENT.test(x.name.toLowerCase()));
       const undone = !!wf && !!goal && wf.final.includes(goal) && !/cancel|reject|declin|expire|void|refus/i.test(goal);
-      const offset = !booked ? r.int(-30, 45) : !wf || !goal ? r.int(-4, 9) : undone ? -r.int(1, 5) : wf.final.includes(goal) ? r.int(-4, 9) : goal === wf.initial ? r.int(0, 9) : 0;
+      // a dated row with a lifecycle (a gig on sale, a course open for sign-up) is ahead while it is still open and behind
+      // once it is done (QA 2026-11-28: the featured "next gig on sale" was a past one)
+      const dated = !wf || !goal ? r.int(-30, 45) : undone ? -r.int(1, 30) : wf.final.includes(goal) ? r.int(-30, 45) : r.int(1, 45);
+      const offset = !booked ? dated : !wf || !goal ? r.int(-4, 9) : undone ? -r.int(1, 5) : wf.final.includes(goal) ? r.int(-4, 9) : goal === wf.initial ? r.int(0, 9) : 0;
       const span = r.int(1, 7);
       const startClock = clock(r);
       // a start and end at moments (an appointment) are minutes apart, unless the row says how many hours it lasts
@@ -553,23 +565,29 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
           }
           const parent = catalog[f.target!];
           if (!parent?.length) continue;
-          if (f.optional && !must.has(f.name) && !r.chance(0.85)) continue;
+          // the demo login's own profile has every link filled (their plan, their team): their first screen is never "none yet"
+          if (f.optional && !must.has(f.name) && !(i === 0 && userRel) && !r.chance(0.85)) continue;
           const t = model.entity.get(f.target!)!;
           const tk = naturalKey(t) ?? 'id';
           // people only see their own rows, and the first of them is the demo login: about a third go to them, so their area isn't empty
           // a link a state needs (a booking's driver) goes to the demo login's own row too, so their screens aren't empty
           const ownedTarget = t.fields.some((x) => x.type === 'relation' && x.external && x.unique);
           const theirs = (i % 3 === 0 && [...e.scopes.values()].some((s) => s.via === f.name)) || (must.has(f.name) && ownedTarget && i % 2 === 0);
-          row[f.name] = f.unique ? parent[i % parent.length][tk] : theirs ? parent[0][tk] : parent[(i + r.int(0, parent.length - 1)) % parent.length][tk];
+          // a parent that totals these rows (an order's lines) gets at least one, or it reads $0.00 (QA 2026-11-28: 4 of 14 orders)
+          const totals = t.fields.some((x) => x.derived?.kind === 'rollup' && x.derived.agg === 'sum' && x.derived.child === e.name && (!x.derived.fk || x.derived.fk === f.fk));
+          row[f.name] = f.unique || (totals && i < parent.length) ? parent[i % parent.length][tk] : theirs ? parent[0][tk] : parent[(i + r.int(0, parent.length - 1)) % parent.length][tk];
           continue;
         }
         // an optional field nothing ever fills in (a "started at" no step stamps) stays empty: no real row could have it
-        if (f.optional && !written(e.name, f.name) && !always.has(`${e.name}.${f.name}`) && f.type !== 'relation') continue;
+        // the row's natural key is never left out: the seed loader finds the row by it (an optional unique email, too)
+        const keyField = f.name === key;
+        if (f.optional && !keyField && !written(e.name, f.name) && !always.has(`${e.name}.${f.name}`) && f.type !== 'relation') continue;
         // optional fields: mostly filled; a field with a default is sometimes left to it
         // a picture is never left out at random: a menu, a catalogue or a sticker book with blank tiles reads as broken (2026-11-27)
         const picture = f.kind === 'image' && (f.type === 'file' || (f.type === 'list' && f.of === 'file'));
-        if (f.optional && !picture && !must.has(f.name) && !always.has(`${e.name}.${f.name}`) && !(booked && (START_MOMENT.test(f.name.toLowerCase()) || END_MOMENT.test(f.name.toLowerCase()))) && !r.chance(0.8)) continue;
-        if (f.default !== undefined && r.chance(0.5)) continue;
+        if (f.optional && !keyField && !picture && !must.has(f.name) && !always.has(`${e.name}.${f.name}`) && !(booked && (START_MOMENT.test(f.name.toLowerCase()) || END_MOMENT.test(f.name.toLowerCase()))) && !r.chance(0.8)) continue;
+        // a default of nothing (an amount of 0) is never what a demo row shows: an invoice of $0.00 reads as broken
+        if (f.default !== undefined && !(f.type === 'money' && f.default === 0) && r.chance(0.5)) continue;
         let v = f === hoursField ? hoursValue : value(f, { r, i, who, person, thing, Label, model, e, offset, span, startClock, lasts, owner });
         // the business's own words for it, in order (drawn after the list's, so every other value stays the same)
         const given = typeof v === 'string' && wordsField(f, person) ? opts.names?.[e.name]?.[f.name]?.filter((x) => typeof x === 'string' && x.trim()) : undefined;
@@ -597,6 +615,22 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
         const v = row[f.name] === undefined ? undefined : copied(c, row, catalog, users, model);
         if (v !== undefined) row[f.name] = unique(f, clip(v, f), i);
       }
+      // a line's price is what the thing it's for costs (an order line of a £6.50 dish says £6.50), not a random amount
+      for (const f of e.fields) {
+        if (f.type !== 'money' || f.derived || !/price|rate|fee|cost|amount/i.test(f.name) || row[f.name] === undefined) continue;
+        for (const rf of e.fields) {
+          if (rf.type !== 'relation' || rf.external || rf.many || rf.target === e.name || row[rf.name] === undefined) continue;
+          const t = model.entity.get(rf.target!);
+          const src = t?.fields.find((x) => x.type === 'money' && !x.derived && x.name === f.name) ?? t?.fields.find((x) => x.type === 'money' && !x.derived && /^(unit)?price/i.test(x.name)) ?? t?.fields.find((x) => x.type === 'money' && !x.derived && /price|rate|fee/i.test(x.name));
+          if (!t || !src) continue;
+          const tk = naturalKey(t) ?? 'id';
+          const p = (catalog[t.name] ?? []).find((x) => x[tk] === row[rf.name]);
+          if (typeof p?.[src.name] === 'number') {
+            row[f.name] = p[src.name];
+            break;
+          }
+        }
+      }
       // derived after the rest: a slug from the row's own name or title
       for (const f of e.fields) {
         if (f.type === 'string' && /slug/i.test(f.name)) {
@@ -610,6 +644,18 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
         const place = knockoutPlace(n, knockRounds);
         row[knock.round] = place.round;
         row[knock.slot] = place.slot;
+      }
+      // two links to the same kind of row (a match's home and away team, a transfer's from and to) name two different ones
+      // (QA 2026-11-28: a team played itself)
+      const twins = e.fields.filter((f) => f.type === 'relation' && !f.external && !f.many && f.target !== e.name);
+      for (const [a, f] of twins.entries()) {
+        for (const g of twins.slice(a + 1)) {
+          if (g.target !== f.target || row[f.name] === undefined || row[g.name] !== row[f.name]) continue;
+          const parent = catalog[g.target!] ?? [];
+          const tk = naturalKey(model.entity.get(g.target!)!) ?? 'id';
+          const other = parent.find((x, k) => x[tk] !== row[f.name] && k >= (i % Math.max(1, parent.length))) ?? parent.find((x) => x[tk] !== row[f.name]);
+          if (other) row[g.name] = other[tk];
+        }
       }
       // a row that repeats a composite unique takes other parents; when none are left, it isn't seeded
       const clash = () => groups.findIndex((g, gi) => { const k = groupKey(g, row, e); return k !== null && taken[gi].has(k); });
@@ -846,10 +892,34 @@ function copied(c: Copy, row: Row, catalog: Record<string, Row[]>, users: SeedUs
   return account ? person(parent[account.name]) : undefined;
 }
 
+/** Free text, by what the field is for and what the record is (a comment reads like one, a reason like a reason). */
+function prose(f: FieldModel, c: Ctx): string {
+  const { r, who } = c;
+  const n = f.name.toLowerCase();
+  const e = words(c.e.name);
+  const two = (list: readonly string[]) => {
+    const a = r.pick(list);
+    if (f.type !== 'text') return a;
+    const b = r.pick(list.filter((x) => x !== a));
+    return `${a} ${b}`;
+  };
+  // a note about the record (a moderator's, staff's): a note, whatever the record is
+  if (has(n, 'note', 'remark', 'internal')) return two(L.NOTES);
+  if (has(n, 'cancel', 'decline', 'reject', 'refus', 'withdraw')) return r.pick(L.REASONS);
+  if (has(n, 'reason', 'why')) return has(e, 'appointment', 'booking', 'visit', 'session', 'consult', 'referral', 'admission') ? r.pick(L.VISIT_REASONS) : r.pick(L.REASONS);
+  if (has(n, 'instruction', 'direction', 'access')) return r.pick(L.INSTRUCTIONS);
+  if (has(n, 'quote', 'testimonial', 'saying') || has(e, 'quote', 'testimonial')) return r.pick(L.QUOTES);
+  if (has(e, 'review', 'feedback', 'rating') && !has(n, 'reply', 'response')) return r.pick(L.REVIEWS);
+  if (has(n, 'comment', 'message', 'reply', 'response', 'body', 'content') || has(e, 'comment', 'message', 'reply', 'thread', 'post', 'chat')) return two(L.MESSAGES);
+  if (has(n, 'bio', 'about') && c.person) return `${who.first} joined in ${r.int(2015, 2024)}. ${r.pick(L.NOTES.slice(5, 7))}`;
+  if (has(n, 'bio', 'about')) return `${c.thing}, since ${r.int(2005, 2023)}. ${r.pick(L.DESCRIPTIONS)}`;
+  if (has(n, 'description', 'summary', 'details', 'blurb', 'overview')) return `${c.thing}. ${r.pick(L.DESCRIPTIONS)}`;
+  return two(L.NOTES);
+}
+
 function value(f: FieldModel, c: Ctx): unknown {
   const { r, i, who } = c;
   const n = f.name.toLowerCase();
-  const sentence = () => r.pick(L.SENTENCES);
   // the richer types (D1–D10): by their kind first, then by what they are
   switch (f.kind) {
     case 'email':
@@ -867,12 +937,12 @@ function value(f: FieldModel, c: Ctx): unknown {
     case 'percent':
       return r.pick([0, 5, 10, 12.5, 15, 20, 25]);
     case 'markdown':
-      return `**${sentence()}**\n\n${sentence()} ${sentence()}`;
+      return `**${c.thing}**\n\n${prose(f, c)}`;
     case 'richtext': {
       // a real article: a heading, paragraphs, a list, and in an app about code a code block, so the reader shows what it formats
       const coding = /code|coding|program|develop|software|tech|tutorial|dev\b/i.test(`${c.model.name} ${c.model.title} ${c.e.name}`);
       const snippet = coding ? `<pre><code>${r.pick(L.CODE_SNIPPETS).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>` : '';
-      return `<h2>${r.pick(L.ADJECTIVES)} ${c.Label.toLowerCase()} notes</h2><p>${sentence()} ${sentence()}</p><ul><li>${sentence()}</li><li>${sentence()}</li></ul>${snippet}<p><strong>${sentence()}</strong> ${sentence()}</p>`;
+      return `<h2>${c.thing}</h2><p>${r.pick(L.DESCRIPTIONS)}</p><ul><li>${r.pick(L.NOTES)}</li><li>${r.pick(L.DESCRIPTIONS)}</li></ul>${snippet}<p>${r.pick(L.NOTES)}</p>`;
     }
     // media the app makes itself (web/src/app/demo): plays, shows and opens offline
     case 'signature':
@@ -955,7 +1025,7 @@ function value(f: FieldModel, c: Ctx): unknown {
       }
       if (has(n, 'passenger', 'guest', 'adult', 'traveller', 'traveler', 'headcount', 'partysize')) return r.int(1, 4);
       if (has(n, 'stock')) return r.int(0, 80);
-      if (has(n, 'quantity', 'qty', 'units', 'count', 'items')) return r.int(1, 12);
+      if (has(n, 'quantity', 'qty', 'units', 'count', 'items')) return has(words(c.e.name), 'line', 'item', 'entry') ? r.pick([1, 1, 1, 2, 2, 3]) : r.int(1, 12);
       if (has(n, 'hour')) return r.int(7, 20);
       if (has(n, 'nights', 'days')) return r.int(1, 14);
       if (has(n, 'pets', 'children', 'kids', 'infants')) return r.int(0, 2);
@@ -965,6 +1035,11 @@ function value(f: FieldModel, c: Ctx): unknown {
       // a match's goals, runs or points per side: a believable scoreline, not a random number up to 100
       if (has(n, 'goals', 'tries', 'sets', 'frames', 'wickets')) return r.pick([0, 0, 1, 1, 1, 2, 2, 3, 4]);
       if (/^(home|away)(score|points)$/.test(n)) return r.pick([0, 1, 1, 2, 2, 3, 4]);
+      // a league's points for a result (3 for a win, 1 for a draw), and a table's points: small, never up to 100 (QA 2026-11-28: 81)
+      if (has(n, 'points', 'pts') && has(n, 'win', 'won')) return 3;
+      if (has(n, 'points', 'pts') && has(n, 'draw', 'tie')) return 1;
+      if (has(n, 'points', 'pts') && has(n, 'loss', 'lose', 'lost')) return 0;
+      if (has(n, 'points', 'pts')) return r.int(0, 30);
       if (has(n, 'score')) return r.int(0, 10);
       if (has(n, 'shirt', 'jersey', 'squadnumber')) return r.int(1, 30);
       if (has(n, 'matchweek', 'gameweek', 'round', 'week')) return r.int(1, 12);
@@ -1028,8 +1103,8 @@ function value(f: FieldModel, c: Ctx): unknown {
       // task-like rows get a to-do title; anything else is titled like a thing ("Riverside Listing")
       if (has(n, 'title', 'subject', 'headline')) return has(words(c.e.name), 'task', 'ticket', 'job', 'issue', 'request', 'todo', 'action', 'assignment', 'enquiry', 'inquiry') ? r.pick(L.TITLES) : c.thing;
       if (n === 'name' || n.endsWith('name') || n === 'label') return c.thing;
-      if (f.type === 'text' || has(n, 'description', 'notes', 'note', 'summary', 'bio', 'details', 'comment', 'message', 'body', 'content', 'reason', 'instructions', 'remarks')) {
-        return f.type === 'text' ? `${r.pick(L.SENTENCES)} ${r.pick(L.SENTENCES)}` : r.pick(L.SENTENCES);
+      if (f.type === 'text' || has(n, 'description', 'notes', 'note', 'summary', 'bio', 'details', 'comment', 'message', 'body', 'content', 'reason', 'instructions', 'remarks', 'blurb', 'about')) {
+        return prose(f, c);
       }
       return `${c.Label} ${i + 1}`;
     }

@@ -66,6 +66,9 @@ const STAGE_TTL_MS = 24 * 3600_000;
 /** What a file is, from its bytes (and, for zip-based office files, its name). Null: not something we keep. */
 export function sniff(buf: Buffer, name: string): { kind: FileKind; mime: string } | null {
   const ext = extname(name).toLowerCase();
+  // a program or script by its name is never taken, whatever its bytes look like (QA 2026-11-28: a text file named
+  // "virus.exe" was stored, and would be downloaded as virus.exe)
+  if (/^\.(exe|msi|bat|cmd|com|scr|pif|cpl|sh|bash|ps1|psm1|vbs|vbe|wsf|jar|apk|app|dmg|dll|so|dylib|bin|run|php|jsp|asp|aspx)$/.test(ext)) return null;
   const at = (i: number, ...bytes: number[]) => bytes.every((b, k) => buf[i + k] === b);
   const ascii = (i: number, s: string) => buf.subarray(i, i + s.length).toString('latin1') === s;
   if (at(0, 0x89, 0x50, 0x4e, 0x47)) return { kind: 'image', mime: 'image/png' };

@@ -25,6 +25,18 @@ import { RING, useHref } from './el-nav';
 import { useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
 import { pageForPath, pathFor, SPEC } from './spec';
 import { t } from './text';
+import { interpolate } from './format';
+
+/** A page's title as a crumb: this page's filled in from its records; another page's templated title becomes its name. */
+const crumbLabel = (page: { id: string; title: string }, v: ElBase['v']): string => {
+  if (!page.title.includes('{')) return page.title;
+  if (page.id === v.pageId) {
+    const filled = interpolate(page.title, { page: v.page, params: v.params, query: v.query }).trim();
+    if (filled && !filled.includes('{')) return filled;
+  }
+  const plain = page.title.replace(/\{[^{}]*\}/g, '').replace(/\s+/g, ' ').trim();
+  return plain || page.id.replace(/[-_]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+};
 import type { MenuSection } from './types';
 
 type Parts = Record<string, string> | undefined;
@@ -190,15 +202,15 @@ function useCrumbs(v: ElBase['v'], home: string | undefined): Crumb[] {
     const segs = pathname.split('/').filter(Boolean);
     const out: Crumb[] = [];
     const start = home ? SPEC.pages[home] : v.surface ? SPEC.pages[SPEC.surfaces[v.surface]?.home ?? ''] : undefined;
-    if (start) out.push({ href: pathFor(start.id), label: start.title });
+    if (start) out.push({ href: pathFor(start.id), label: crumbLabel(start, v) });
     for (let i = 1; i <= segs.length; i++) {
       const at = `/${segs.slice(0, i).join('/')}`;
       const { page } = pageForPath(at);
       if (!page || out.some((c) => c.href === at)) continue;
-      out.push({ href: at, label: page.title });
+      out.push({ href: at, label: crumbLabel(page, v) });
     }
     return out;
-  }, [pathname, home, v.surface]);
+  }, [pathname, home, v.surface, v.pageId, v.page, v.params, v.query]);
 }
 
 /**

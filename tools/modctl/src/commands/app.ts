@@ -36,9 +36,11 @@ import type { ModulePins } from '../types';
 import { writeOutputs } from '../gen/writer';
 import { appOwner } from '../app/owner';
 import { autoseed, type SeedNames, type Volume } from '../app/autoseed';
-import { loadApp } from '../app/model';
+import { loadApp, type AppModel } from '../app/model';
 import { planApp, type AppPlan } from '../app/pipeline';
 import { pointAtOwnClient } from '../app/prisma-client';
+import { applySetupAdmin } from '../app/setup-admin';
+import { applyBaseFixes } from '../app/base-fixes';
 import { isPristineChassis, pruneChassis, type PruneResult } from '../app/prune';
 import { ManifestSchema, SeedCatalogSchema, SeedScenariosSchema, SeedUsersSchema, WorkflowFileSchema } from '../app/schema';
 import { TEXTS, textDoc } from '../app/text';
@@ -253,7 +255,10 @@ export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: 
 }
 
 /** The base files now importing the app's own Prisma client; a file still on the shared client fails the run. */
-function ownPrismaClient(root: string, check: boolean): boolean {
+function ownPrismaClient(root: string, check: boolean, model?: AppModel): boolean {
+  // no starter accounts in a generated app: a setup administrator only when the app seeds none (setup-admin.ts)
+  if (model && applySetupAdmin(root, !model.seed.users?.users.some((u) => u.role === 'ADMIN'), { check })) console.log(`  seed:   ${check ? 'would drop' : 'dropped'} the starter accounts (admin@codecraft.dev, sam@codecraft.dev)`);
+  for (const w of applyBaseFixes(root, { check })) console.log(`  base:   ${check ? 'would fix' : 'fixed'}: ${w}`);
   const r = pointAtOwnClient(root, { check });
   if (r.rewritten.length) console.log(`  prisma: ${check ? 'would point' : 'pointed'} ${r.rewritten.length} base file(s) at the app's own client (src/prisma/client.ts)`);
   for (const f of r.left) console.error(`  ✗ ${f} still imports the shared '@prisma/client'`);
@@ -324,7 +329,7 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   await ensureEnginePackages(root, webPackages(webEngines(plan.model)));
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
-  if (!ownPrismaClient(root, false)) return 1;
+  if (!ownPrismaClient(root, false, plan.model)) return 1;
 
   await dbPushAndSeed(root, { reset: false, seed: true });
 
@@ -377,7 +382,7 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
   clock.lap('pins');
-  if (!ownPrismaClient(root, false)) return 1;
+  if (!ownPrismaClient(root, false, plan.model)) return 1;
   // --reset-db: a data model the rows already loaded can't take (Studio's Spec stage, as its user approved)
   await dbPushAndSeed(root, { reset: !!opts.resetDb, seed: true });
   clock.lap('db');
@@ -415,7 +420,7 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
   const prune = () => { if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { check: opts.check, gone: result.removed }), !!opts.check); };
   if (opts.check) {
     prune();
-    ownPrismaClient(root, true);
+    ownPrismaClient(root, true, plan.model);
     return 0;
   }
   await ensureWebPackages(root);
@@ -427,7 +432,7 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
   clock.lap('pins');
-  if (!ownPrismaClient(root, false)) return 1;
+  if (!ownPrismaClient(root, false, plan.model)) return 1;
   clock.lap('client');
   if (opts.noDb) {
     prune();

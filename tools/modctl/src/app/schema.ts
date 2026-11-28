@@ -653,7 +653,8 @@ export const BackendSchema = z.strictObject({
          * `via`: the relation that points at the principal; a path of relations (`"appointment.patient"`, A2); or several
          * (`["sender", "recipient"]`: a row belongs to whoever either one points at). `through`: a parent the role owns.
          */
-        entities: z.array(z.union([z.strictObject({ entity: Pascal, via: z.union([ViaPath, z.array(ViaPath).min(1).max(4)]) }), z.strictObject({ entity: Pascal, through: Ident })])),
+        /** `reads: "all"`: every person of the role reads every row (a feed's posts); only the owner changes or deletes one. */
+        entities: z.array(z.union([z.strictObject({ entity: Pascal, via: z.union([ViaPath, z.array(ViaPath).min(1).max(4)]), reads: z.literal('all').optional() }), z.strictObject({ entity: Pascal, through: Ident, reads: z.literal('all').optional() })])),
       }),
     )
     .optional(),

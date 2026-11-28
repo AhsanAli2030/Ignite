@@ -120,6 +120,7 @@ still wins over both. Rules:
 | Key | Default | Placeholders |
 | --- | --- | --- |
 | `error.generic` | `Something went wrong` |  |
+| `error.list` | `Part of this page couldn’t load, so it may look emptier than it is. Try again in a moment.` | |
 | `error.page.eyebrow` | `Something went wrong` |  |
 | `error.page.title` | `This page didn’t load` |  |
 | `error.page.text` | `It’s not something you did. Try again, and if it keeps happening, come back in a little while.` |  |
@@ -1226,6 +1227,7 @@ still wins over both. Rules:
 | `el.scanner.turnOn` | `Turn on the camera` |  |
 | `el.scanner.read` | `Read {code}` | `{code}` |
 | `el.scanner.used` | `Using {code}` | `{code}` |
+| `el.scanner.notFound` | `No record has the code {code}. Check it and try again.` | `{code}` |
 | `el.scanner.runFailed` | `That code could not be used` |  |
 | `el.scanner.copied` | `Copied` |  |
 | `el.scanner.copyFailed` | `It could not be copied` |  |

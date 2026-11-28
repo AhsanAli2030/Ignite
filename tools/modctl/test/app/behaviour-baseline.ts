@@ -52,7 +52,8 @@ const summary = (group: Row[]) => Object.fromEntries(rules.map((r) => [r, { apps
 const studio = rows.filter((r) => r.studio);
 const hand = rows.filter((r) => !r.studio);
 const proven = rows.filter((r) => PROVEN.includes(r.app));
-const wrong = proven.filter((r) => Object.keys(r.rules).some((k) => k !== 'dead-stamp'));
+// advisory rules (diagnostics.ts ADVISORY_RULES) never block, so a proven app may carry them
+const wrong = proven.filter((r) => Object.keys(r.rules).some((k) => k !== 'dead-stamp' && k !== 'time-order'));
 
 if (json) {
   log(JSON.stringify({ apps: rows.length, studio: { apps: studio.length, rules: summary(studio) }, hand: { apps: hand.length, rules: summary(hand) }, rows }, null, 2));

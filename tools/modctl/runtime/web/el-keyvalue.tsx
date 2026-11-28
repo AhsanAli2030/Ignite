@@ -38,18 +38,30 @@ function flat(v: unknown, name: (k: string) => string): string {
   if (typeof v === 'number') return v.toLocaleString(SPEC.app.locale);
   if (Array.isArray(v)) return v.map((x) => flat(x, name)).join(', ');
   if (isNode(v)) return Object.entries(v).map(([k, x]) => `${name(k)}: ${flat(x, name)}`).join(' · ');
-  return String(v);
+  return moment(v);
 }
+
+/** A stored moment ("2026-11-28T13:13:03.309Z") as people read one; any other text as it is. */
+const moment = (v: unknown): string => {
+  const s = String(v);
+  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d)/.test(s)) return s;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s : d.toLocaleString(SPEC.app.locale, { dateStyle: 'medium', timeStyle: 'short', ...(SPEC.app.timezone ? { timeZone: SPEC.app.timezone } : {}) });
+};
 
 function leaf(v: unknown, name: (k: string) => string): React.ReactNode {
   if (v === null || v === undefined || v === '') return <span className="text-muted-foreground">—</span>;
   if (typeof v === 'boolean') return v ? t('common.yes') : t('common.no');
   if (typeof v === 'number') return <span className="tabular-nums">{v.toLocaleString(SPEC.app.locale)}</span>;
   if (isNode(v)) return flat(v, name);
-  return String(v);
+  return moment(v);
 }
 
-const entries = (v: Record<string, unknown> | unknown[]): [string, unknown][] => (Array.isArray(v) ? v.map((x, i) => [String(i + 1), x]) : Object.entries(v));
+/** The bookkeeping of a stored record (its id, links by id, stamps): never shown when a whole record is handed over. */
+const INTERNAL = /^(id|.+Id|createdAt|updatedAt|deletedAt|searchText|version|treePath|treeDepth|_count)$/;
+const rowLike = (v: Record<string, unknown>) => typeof v.id === 'string' && ('createdAt' in v || 'updatedAt' in v);
+const entries = (v: Record<string, unknown> | unknown[]): [string, unknown][] =>
+  Array.isArray(v) ? v.map((x, i) => [String(i + 1), x]) : Object.entries(v).filter(([k]) => !rowLike(v) || !INTERNAL.test(k));
 
 function Branch({ name, value, depth, parts, words }: { name: string; value: unknown; depth: number; parts: Parts; words: (k: string) => string }) {
   const [open, setOpen] = React.useState(depth < 1);

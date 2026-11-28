@@ -23,7 +23,7 @@ import { Camera, CameraOff, Check, Copy, Flashlight, FlashlightOff, Keyboard, Lo
 import { cn } from '@/lib/utils';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { errorMessage } from './api';
+import { api, errorMessage } from './api';
 import { Engine } from './engine';
 import { part, usePrefersReducedMotion, type ElBase, type ElForm } from './el-kit';
 import { t } from './text';
@@ -368,6 +368,8 @@ export function ElScanner({
   param,
   onScan,
   inputName,
+  lookup,
+  lookupEntity,
   formats,
   label,
   hint,
@@ -382,6 +384,9 @@ export function ElScanner({
     param?: string;
     onScan?: { spec: RunSpec; record: ViewRow | null };
     inputName?: string;
+    /** the field of the input's record a code is found by (a ticket's `reference`): its id fills the input */
+    lookup?: string;
+    lookupEntity?: string;
     formats?: string[];
     label?: string;
     hint?: string;
@@ -399,7 +404,10 @@ export function ElScanner({
   const wanted = React.useMemo(() => (formats?.length ? formats.map((f) => FORMATS[f.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? f) : []), [formats]);
   const heading = label ?? t('el.scanner.label');
   const intoForm = !!(form && input);
-  const formValue = intoForm ? String(form!.values[input!] ?? '') : '';
+  // a looked-up code fills the input with the record's id: the person sees the code they scanned
+  const [shown, setShown] = React.useState<{ id: string; code: string } | null>(null);
+  const held = intoForm ? String(form!.values[input!] ?? '') : '';
+  const formValue = shown && shown.id === held ? shown.code : held;
   const sheetLike = variant === 'sheet' || variant === 'button';
 
   /** What a read does; true when the camera can close. */
@@ -412,6 +420,28 @@ export function ElScanner({
     keepRecent(list);
     setSaid(how === 'camera' ? t('el.scanner.read', { code }) : t('el.scanner.used', { code }));
     if (intoForm) {
+      // a code that names a record (a ticket number): the input takes that record's id
+      if (lookup && lookupEntity) {
+        setBusy(true);
+        try {
+          const page = await api.list(lookupEntity, { [lookup]: code, limit: 1 });
+          const row = page.data?.[0] as { id?: string } | undefined;
+          if (!row?.id) {
+            setSaid(t('el.scanner.notFound', { code }));
+            toast.error(t('el.scanner.notFound', { code }));
+            return false;
+          }
+          form!.set(input!, row.id);
+          setShown({ id: row.id, code });
+        } catch (err) {
+          toast.error(errorMessage(err));
+          return false;
+        } finally {
+          setBusy(false);
+        }
+        if (sheetLike) setOpen(false);
+        return true;
+      }
       form!.set(input!, code);
       if (sheetLike) setOpen(false);
       return true;

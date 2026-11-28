@@ -61,12 +61,12 @@ const NONE = '__none__';
 
 function EnumSelect({ id, c, value, onChange }: { id?: string; c: Control; value: any; onChange: (v: any) => void }) {
   return (
-    <Select value={value ? String(value) : c.required ? undefined : NONE} onValueChange={(v) => onChange(v === NONE ? null : v)}>
+    <Select value={value ? String(value) : c.required || c.field?.notNull ? undefined : NONE} onValueChange={(v) => onChange(v === NONE ? null : v)}>
       <SelectTrigger id={id} className="w-full">
         <SelectValue placeholder={t('input.choose', { field: c.label })} />
       </SelectTrigger>
       <SelectContent>
-        {!c.required && <SelectItem value={NONE}>—</SelectItem>}
+        {!c.required && !c.field?.notNull && <SelectItem value={NONE}>—</SelectItem>}
         {(c.values ?? []).map((v) => (
           <SelectItem key={v} value={v}>
             {c.valueLabels?.[v] ?? v}

@@ -51,7 +51,7 @@ export interface ActivityLogProps extends ElBase {
 export function ElActivityLog({ variant = 'feed', studio, parts, className, entity, record: row, title, comments = true }: ActivityLogProps) {
   const id = typeof row === 'string' ? row : row?.id ? String(row.id) : undefined;
   const spec = entitySpec(entity);
-  const changes = useQuery({ queryKey: ['activity', 'audit', entity, id], queryFn: () => audit.of(entity, id!), enabled: !!id, retry: false });
+  const changes = useQuery({ queryKey: ['activity', 'audit', entity, id], queryFn: () => audit.of(entity, id!), enabled: !!id && !!spec.auditLog, retry: false });
   const moves = useQuery({ queryKey: ['activity', 'history', entity, id], queryFn: () => api.history(entity, id!), enabled: !!id && !!spec.workflow, retry: false });
   const talk = useQuery({ queryKey: ['comments', entity, id], queryFn: () => commentsApi.thread(entity, id!), enabled: !!id && !!spec.comments && comments, retry: false });
   useLive(id ? `entity:${entity}` : null, () => {

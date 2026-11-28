@@ -23,7 +23,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertCircleIcon, CalendarCheckIcon, CalendarX2Icon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, GlobeIcon, Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { addDays, dayDate, formatDay, part, today as localToday, type Day, type ElBase, type ElForm } from './el-kit';
+import { addDays, dayDate, formatDay, part, type Day, type ElBase, type ElForm } from './el-kit';
 import { errorMessage } from './api';
 import { entity, SPEC } from './spec';
 import { t, tn } from './text';
@@ -82,15 +82,19 @@ function wallTime(day: Day, minutes: number, zone: string | undefined): number {
   return second;
 }
 
-/** The viewer's calendar day of a moment. */
-const dayOf = (ms: number): Day => {
-  const n = new Date(ms);
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-};
-const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+/**
+ * Times are read on the business's clock (`app.timezone`): a salon in London opens 10:00–18:00 for everyone, wherever
+ * they look from; the zone is named when the viewer's own differs. Without one, the viewer's clock.
+ */
+const ZONE: string | undefined = SPEC.app.timezone || undefined;
+/** A moment as the business's wall clock, read with the UTC getters. */
+const wall = (ms: number) => new Date(ZONE ? ms + zoneOffset(ZONE, ms) * MIN : ms - new Date(ms).getTimezoneOffset() * MIN);
+/** The business's calendar day of a moment. */
+const dayOf = (ms: number): Day => wall(ms).toISOString().slice(0, 10) as Day;
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', ...(ZONE ? { timeZone: ZONE } : {}) });
 const minuteOfDay = (ms: number) => {
-  const d = new Date(ms);
-  return d.getHours() * 60 + d.getMinutes();
+  const d = wall(ms);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
 };
 const viewerZone = () => {
   try {
@@ -109,8 +113,8 @@ function lengthText(minutes: number): string {
   return t('el.slotPicker.minutes', { m });
 }
 
-/** "Thu 14 Nov, 14:30" in the viewer's zone. */
-const whenText = (ms: number) => `${new Date(ms).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(ms)}`;
+/** "Thu 14 Nov, 14:30" on the business's clock. */
+const whenText = (ms: number) => `${new Date(ms).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(ZONE ? { timeZone: ZONE } : {}) })}, ${clock(ms)}`;
 
 /** Overlapping ranges joined, in order. */
 function merge(rs: Range[]): Range[] {
@@ -138,7 +142,7 @@ const idOf = (v: unknown): string => (v && typeof v === 'object' ? String((v as 
 
 /** A part of the day a time falls in (the chips are grouped by it). */
 const partOfDay = (ms: number): 'morning' | 'afternoon' | 'evening' => {
-  const h = new Date(ms).getHours();
+  const h = wall(ms).getUTCHours();
   return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
 };
 
@@ -257,11 +261,8 @@ export function ElSlotPicker({
   const lengthMin = Math.max(5, Math.round(Number(lengthFrom) > 0 ? Number(lengthFrom) : length));
   const stepMin = Math.max(5, Math.round(step ?? lengthMin));
   const span = Math.max(1, Math.min(90, Math.round(daysAhead)));
-  const first = localToday();
-  const fromIso = React.useMemo(() => {
-    const [y, m, d] = first.split('-').map(Number);
-    return new Date(y, m - 1, d).toISOString();
-  }, [first]);
+  const first = dayOf(Date.now());
+  const fromIso = React.useMemo(() => new Date(wallTime(first, 0, zone)).toISOString(), [first, zone]);
 
   // ── data: the bookings over the days shown, availability rows, the people ──
   const startKey = startField ?? 'startsAt';
@@ -732,7 +733,7 @@ export function ElSlotPicker({
               <thead>
                 <tr role="row">
                   {cols.map((c) => (
-                    <th key={c.key} role="columnheader" scope="col" {...part('slotPicker', 'column', parts, cn('px-1 pb-1 text-center font-medium', c.day === localToday() && !perPerson ? 'text-primary' : 'text-muted-foreground'))}>
+                    <th key={c.key} role="columnheader" scope="col" {...part('slotPicker', 'column', parts, cn('px-1 pb-1 text-center font-medium', c.day === dayOf(Date.now()) && !perPerson ? 'text-primary' : 'text-muted-foreground'))}>
                       <span className="block text-xs ds-label">{c.label}</span>
                       {c.sub ? <span className="block text-sm font-semibold tabular-nums text-foreground">{c.sub}</span> : null}
                     </th>
@@ -794,7 +795,7 @@ export function ElSlotPicker({
           {zone && here && zone !== here ? (
             <span {...part('slotPicker', 'zone', parts, 'inline-flex items-center gap-1')}>
               <GlobeIcon aria-hidden className="size-3.5" />
-              {t('el.slotPicker.zone', { zone: here })}
+              {t('el.slotPicker.zone', { zone })}
             </span>
           ) : null}
         </span>

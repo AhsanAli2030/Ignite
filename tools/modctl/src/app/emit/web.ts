@@ -697,6 +697,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         type: f.type,
         // a value the server fills in when a form leaves it out (a slug, a list, `$actor`) is never required of a person
         optional: f.optional || f.default !== undefined || serverMade(f),
+        // only a truly optional field may be emptied: a defaulted one offers no blank choice
+        ...(f.optional ? {} : { notNull: true }),
         ...(f.values ? { values: f.values } : {}),
         ...(f.type === 'relation' ? { target: f.external ? 'User' : f.target, fk: f.fk } : {}),
         ...(f.many ? { many: true } : {}),
@@ -719,6 +721,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       search: e.ui.search.length > 0,
       dateField: e.ui.dateField,
       workflow: e.workflow,
+      // its changes are logged (`audit: "log"`): only then is there a change history to read
+      ...(e.auditLog ? { auditLog: true } : {}),
       access: e.api,
       // scoped role → the relation that is always the caller's own principal (stamped by the API)
       owner: Object.fromEntries([...e.scopes.values()].filter((sc) => sc.via).map((sc) => [sc.role, sc.via])),
@@ -1393,6 +1397,9 @@ export const ACCOUNT_ROUTES: { path: string; flow: string; token?: boolean; titl
   { path: '/magic/[token]', flow: 'magicLink', token: true, titleKey: 'account.magic.signInTitle', needs: (m) => !!m.auth?.magicLink },
   { path: '/invite/[token]', flow: 'invite', token: true, titleKey: 'account.invite.signIn', needs: (m) => !!m.auth },
   { path: '/two-factor/setup', flow: 'twoFactorSetup', titleKey: 'account.twoFactor.requiredTitle', needs: (m) => !!m.auth?.twoFactor.offered },
+  // where a page's own sign-up and sign-in forms send people next: their inbox, and the code step (QA 2026-11-29)
+  { path: '/verify/sent', flow: 'verifySent', titleKey: 'account.signUp.checkTitle', needs: (m) => !!m.auth?.verify.length },
+  { path: '/two-factor', flow: 'twoFactor', titleKey: 'account.twoFactor.stepTitle', needs: (m) => !!m.auth?.twoFactor.offered },
   { path: '/signup', flow: 'signUp', titleKey: 'account.signUp.title', needs: (m) => !!m.tenancy?.signUp },
 ];
 

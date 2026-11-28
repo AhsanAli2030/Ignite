@@ -26,6 +26,9 @@ import { twJoin } from './tw';
 import { CHROME_BLOCKS, FRAMES, HEADER_LINKS_MAX, SIDE_MENU_ADVICE, TABS_LINKS_MAX, handRolledRail, offsetMain, presetLayout, type FrameSpec } from './chrome-lint';
 import { WIDGETS, type Prop as WidgetProp, type WidgetEl, type WidgetSpec } from './widgets';
 
+/** The look of a form's submit button that has none of its own: the same as the kit's own form button (`el-field.tsx`). */
+const SUBMIT_LOOK = 'ds-shape inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60';
+
 type Json = any;
 
 export interface ViewDeps {
@@ -635,6 +638,7 @@ class Compiler {
 
   page(p: PageSpec): { file: string; route: string; blocks: Json[] } {
     const where = `${this.W}#/frontend/pages/${p.id}`;
+    if (p.view) repeatedHeaderText(p.view as Json, `${where}/view`, this.d);
     const fe = this.model.frontend;
     if (p.content) this.d.error(where, 'a page has `view` or `content`, not both');
     if (p.header) this.d.error(`${where}/header`, 'a view page puts its heading in its view: { "el": "pageHeader", "eyebrow": …, "lead": … } (the title is the page\'s) — `header` is for block pages');
@@ -1769,10 +1773,24 @@ class Compiler {
       if (e && !e.comments) this.d.error(where, `${e.name} has no comments: give it "comments": true`);
       if (e) attrs.push(`entity=${q(e.name)}`);
     }
+    if (n.el === 'scanner' && typeof n.input === 'string' && scope.form) {
+      // a scanned code is text: a record input needs the field the code is found by
+      const info = scope.form.inputs.get(n.input);
+      if (info?.kind === 'ref') {
+        if (typeof n.lookup !== 'string') this.d.error(`${where}/input`, `"${n.input}" picks a ${info.entity ?? 'record'}, but a scan reads a code: add "lookup": "<the ${info.entity ?? 'record'} field the code holds, e.g. reference>"`);
+        else if (info.entity) {
+          const te = this.model.entity.get(info.entity);
+          if (te && !te.field.has(n.lookup)) this.d.error(`${where}/lookup`, `${info.entity} has no field "${n.lookup}"`);
+          attrs.push(`lookupEntity=${q(info.entity)}`);
+        }
+      } else if (typeof n.lookup === 'string') this.d.error(`${where}/lookup`, '"lookup" is for an input that picks a record');
+    }
     if (n.el === 'schedule') {
       const e = ctx.sources?.source?.entity;
       if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
     }
+    // a whole record is read with `facts` and its fields; keyValue is for a json value, and would show ids and stamps
+    if (n.el === 'keyValue' && typeof n.value === 'string' && /^\$(page|row|item)\.[A-Za-z]\w*$/.test(n.value)) this.d.warn(`${where}/value`, `keyValue shows a json value; to show a record use { "el": "facts", "record": ${JSON.stringify(n.value)}, "fields": [ … ] }`);
     // a record's field, read (prose, keyValue) or changed in place (fileInput, richText): the field's kind decides
     if (n.el === 'fileInput' || n.el === 'richText' || n.el === 'prose' || n.el === 'keyValue' || spec.binds) {
       const e = ctx.rows?.record;
@@ -2218,6 +2236,11 @@ class Compiler {
           if ((it.entity === undefined) === (it.value === undefined)) this.d.error(w, 'a figure reads an `entity` or shows a `value`');
           if (it.entity === undefined) continue;
           const e = entityOf(it.entity, `${w}/entity`);
+          // counts come from the signed-in summary: a visitor's read answers 401, and the app sends them to sign in
+          // (QA 2026-11-28: a league's public home redirected every visitor to /sign-in)
+          const surface = ctx.scope.page ? this.model.frontend.surfaces[ctx.scope.page.surface] : undefined;
+          const forVisitors = surface?.access === 'public' && !(ctx.scope.page?.roles ?? []).length && !ctx.scope.chrome;
+          if (e && forVisitors) this.d.error(`${w}/entity`, `visitors can't read ${e.name} counts, so this sends everyone to sign in: on a public page a figure shows a \`value\` (or move the figures to a signed-in page)`);
           const metric = String(it.metric ?? 'total');
           const m = /^(?:total|(sum|avg)\.(\w+)|by\.(\w+)(?:\.(\w+))?)$/.exec(metric);
           if (!m) this.d.error(`${w}/metric`, `"${metric}" isn't a metric: total, sum.<field>, avg.<field>, by.<field> or by.<field>.<VALUE>`);
@@ -2291,6 +2314,16 @@ class Compiler {
           if (node.link !== undefined) fieldOf(e, node.link, `${where}/link`, ['relation']);
           if (node.score !== undefined) fieldOf(e, node.score, `${where}/score`, ['int']);
           if (!e.api.create.length) this.d.error(`${where}/create`, `nobody may create ${e.name}, so answers can't be kept: add "create" to its api`);
+          // the answers a person gives are a json value; a "form" field holds a form's questions, and refuses answers (QA 2026-11-27)
+          const answers = e.field.get(String(node.answers ?? 'answers'));
+          if (answers?.kind === 'form') this.d.behaviour(`${where}/answers`, 'quiz-not-scored', `${e.name}.${answers.name} is a form definition (questions), so every set of answers is refused: make it a plain json field ("json")`);
+          // a quiz scores itself on the server: a computed { "score": [<the form>, <the answers>] }, never a number the student sends
+          if (node.mode === 'quiz') {
+            // the score named here, or the record's own computed score (the server works it out either way)
+            const score = node.score !== undefined ? e.field.get(String(node.score)) : e.fields.find((f) => /^(score|points|result|mark)$/.test(f.name) && f.derived?.kind === 'computed');
+            const scored = score?.derived?.kind === 'computed' && /"score"/.test(JSON.stringify(score.derived.expr));
+            if (!scored) this.d.behaviour(`${where}/score`, 'quiz-not-scored', `a quiz scores itself, so ${e.name} needs a score the server works out: "score": { "type": "int", "computed": { "score": ["$row.<link>.<form field>", "$row.${answers?.name ?? 'answers'}"] } }, named in this formRenderer's "score"`);
+          }
         }
         break;
       }
@@ -2638,7 +2671,9 @@ class Compiler {
       if (a === 'back' && form.handle !== 'w') this.d.error(`${where}/action`, 'a "back" button belongs in a wizard');
       const h = form.handle;
       if (a === 'back') return wrap('button', ['type="button"', `onClick={${h === 'w' ? 'w.back' : 'undefined'}}`, `disabled={${h}.pending}`, ...label, ...classes], kids);
-      return wrap('button', ['type="submit"', `disabled={${h}.pending}`, `aria-busy={${h}.pending}`, ...label, ...classes], pendingKids(`${h}.pending`));
+      // a submit button the page gave no look of its own is drawn as the kit's form button, never as bare text
+      const look = n.class || n.classIf?.length ? classes : [this.studio(where), `className=${q(SUBMIT_LOOK)}`, 'data-slot="button"'];
+      return wrap('button', ['type="submit"', `disabled={${h}.pending}`, `aria-busy={${h}.pending}`, ...label, ...look], pendingKids(`${h}.pending`));
     }
     if (a === 'signOut') {
       f.kit.add('useSignOut');
@@ -3194,6 +3229,12 @@ class Compiler {
     const say = 'auth' in n.action ? '' : ', say: run.wording';
     hooks.push(`const f = useViewForm({ required: ${required}, submit: ${submit}${say}${done && !('auth' in n.action) ? `, done: ${done.obj}` : ''}${initial ? `, initial: ${initial}` : ''} });`);
     if (!('auth' in n.action)) this.offer(n.action, 'form', scope);
+    // a sign-in or sign-up form too: the browser proof signs up through it, as a new person would (QA 2026-11-29)
+    else if (scope.page) {
+      const au = n.action as { auth: unknown; route?: unknown };
+      const key = `auth.${String(au.auth)}${au.route ? `:${String(au.route)}` : ''}`;
+      if (!this.offers.some((o) => o.action === key && o.page === scope.page!.id)) this.offers.push({ action: key, page: scope.page.id, path: scope.page.path, kind: 'form', roles: scope.roles });
+    }
     // the record a form acts on may be one of its own inputs (`x.plan` inside submit): outside submit that is the form's value
     const marked = act.run?.record?.replace(/^x\b/, 'f.values');
     const hook = actionKey(n.action) ? [`data-cc-action=${q(actionKey(n.action)!)}`, ...(marked ? [`data-cc-record={${marked}?.id}`] : [])] : [];
@@ -3877,12 +3918,16 @@ class Compiler {
     for (const m of tpl.matchAll(re)) {
       if (m.index! > last) out.push(this.literal(tpl.slice(last, m.index), where));
       const b = this.path(f, m[2], scope, where);
-      if (m[1] === 'plural') out.push(b ? this.plural(f, b, m[3], where) : '""');
+      let code = '""';
+      if (m[1] === 'plural') code = b ? this.plural(f, b, m[3], where) : '""';
       else {
         if (m[3]) this.d.error(where, `"${m[0]}": only {plural:$n|one|other} takes forms after "|"`);
-        out.push(b ? this.format(f, b, m[1], where) : '""');
+        code = b ? this.format(f, b, m[1], where) : '""';
       }
+      out.push(code);
       last = m.index! + m[0].length;
+      // a percent already reads "70%": a "%" written after it would show twice (QA 2026-11-28: "0%%")
+      if (code.startsWith('fmt.percent(') && tpl[last] === '%') last++;
     }
     if (last < tpl.length) out.push(this.literal(tpl.slice(last), where));
     return out;
@@ -4141,6 +4186,22 @@ function defaultType(info: InputInfo): string {
 }
 
 /** Compile every view page, surface chrome and the 404 view of the app. */
+/** A sentence the page header already says, written again under it (QA 2026-11-28: "Keep contact details current" twice). */
+function repeatedHeaderText(view: Json, where: string, d: Diagnostics): void {
+  const said = new Set<string>();
+  const nodes: { n: Record<string, unknown>; at: string }[] = [];
+  const walk = (n: unknown, at: string) => {
+    if (Array.isArray(n)) return n.forEach((x, i) => walk(x, `${at}/${i}`));
+    if (!n || typeof n !== 'object') return;
+    const o = n as Record<string, unknown>;
+    if (o.el === 'pageHeader') for (const k of ['title', 'lead', 'eyebrow']) if (typeof o[k] === 'string' && (o[k] as string).trim().length > 12) said.add((o[k] as string).trim().toLowerCase());
+    if (typeof o.el === 'string' && o.el !== 'pageHeader' && typeof o.text === 'string') nodes.push({ n: o, at });
+    if (o.children) walk(o.children, `${at}/children`);
+  };
+  walk(view, where);
+  for (const { n, at } of nodes) if (said.has((n.text as string).trim().toLowerCase())) d.warn(`${at}/text`, `"${n.text}" is already the page header's text: say something else here, or leave it out`);
+}
+
 export function compileViews(model: AppModel, d: Diagnostics, deps: ViewDeps): ViewOutput {
   const c = new Compiler(model, d, deps);
   c.lintMarkup();

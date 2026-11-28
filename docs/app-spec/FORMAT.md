@@ -196,6 +196,7 @@ under `roles`. `staff: true` marks back-office roles, which can sign in to the c
 | `principal` | The entity that represents a signed-in person of that role. Here, `Customer`. |
 | `userField` | Its relation to the chassis `User`. Here, `Customer.user`. |
 | `entities[].via` | The relation from each scoped entity to the principal. It may be optional (a guest's order has no owner, and only staff see it). It may also be a **path** of up to four relations that ends at the principal (`"appointment.patient"`: an invoice is the patient's whose appointment it is), or a **list** of them (`["sender", "recipient"]`: a message is its sender's and its recipient's). On create, the first one that points straight at the principal is filled in with the caller. |
+| `entities[].reads` | `"all"`: every person of the role reads every row (a community's posts, its comments), and the scope limits only what they change, delete or move: their own. Creates still stamp the owner. |
 | `entities[].through` | Instead of `via`: the relation to a row this role already owns, for the parts of it (`{ "entity": "OrderLine", "through": "order" }`). The parent must come earlier in the list. |
 
 `"principal": "User"` (no `userField`) is for rows that point straight at the signed-in account, with no
@@ -663,7 +664,7 @@ around through the frame's menu.
   }
 },
 "footer": {
-  "note": "© ShopCart",
+  "note": "Free delivery over $50",
   "about": "Thoughtfully designed tech and everyday essentials.",
   "columns": [ { "title": "Help", "links": [ { "label": "Returns", "page": "account-returns" } ] } ],
   "social": [ { "network": "instagram", "href": "https://instagram.com" } ],   // instagram, facebook, x, youtube, linkedin

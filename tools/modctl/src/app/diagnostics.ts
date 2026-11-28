@@ -13,7 +13,8 @@ export interface Diagnostic {
 }
 
 /** Too many and too routine to stop a build for, even in strict mode: reported, never an error. */
-const ADVISORY_RULES = new Set(['dead-stamp']);
+// time-order: Studio adds the rule itself (spec-run.ts repairAccess); a hand-made app may keep its slots in a procedure
+const ADVISORY_RULES = new Set(['dead-stamp', 'time-order']);
 
 export class Diagnostics {
   readonly items: Diagnostic[] = [];

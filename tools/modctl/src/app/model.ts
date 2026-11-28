@@ -157,6 +157,8 @@ export interface ScopeBinding {
    * last one, `fk` the last hop's key (on the entity the hops reach); `direct` when there are no hops before it.
    */
   paths?: { rels: string[]; fk: string; direct: boolean }[];
+  /** Every person of the role reads every row; ownership limits only changes, deletes and moves. */
+  reads?: 'all';
 }
 
 /** A role's row ownership, once read: never a straight-to-the-account one (those live only on their entities). */
@@ -1402,7 +1404,7 @@ function normalize(
           d.error(`${where}/entities/${ei}`, `${ent.entity} is owned through ${parent.name}, which ${s.role} doesn't own yet: put ${parent.name} earlier in this scope`);
           continue;
         }
-        e.scopes.set(s.role, { role: s.role, principal: s.principal, via: '', fk: rel.fk!, through: { relation: ent.through, entity: parent.name } });
+        e.scopes.set(s.role, { role: s.role, principal: s.principal, via: '', fk: rel.fk!, through: { relation: ent.through, entity: parent.name }, ...(ent.reads ? { reads: ent.reads } : {}) });
         continue;
       }
       // A2: one relation to the principal, a path of relations that ends at it, or several (any of them)
@@ -1442,7 +1444,7 @@ function normalize(
       }
       if (bad || !paths.length) continue;
       const simple = paths.length === 1 && paths[0].direct;
-      e.scopes.set(s.role, { role: s.role, principal: s.principal, via: vias[0], fk: paths[0].direct ? paths[0].fk : '', ...(simple ? {} : { paths }) });
+      e.scopes.set(s.role, { role: s.role, principal: s.principal, via: vias[0], fk: paths[0].direct ? paths[0].fk : '', ...(simple ? {} : { paths }), ...(ent.reads ? { reads: ent.reads } : {}) });
     }
   }
 

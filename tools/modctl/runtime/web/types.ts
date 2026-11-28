@@ -23,6 +23,8 @@ export interface FieldSpec {
   label: string;
   type: FieldType;
   optional: boolean;
+  /** the field can't be emptied (it may still be left out on create, when it has a default) */
+  notNull?: boolean;
   values?: string[];
   target?: string;
   fk?: string;
@@ -49,6 +51,8 @@ export interface EntitySpec {
   search: boolean;
   dateField?: string;
   workflow?: string;
+  /** its changes are logged, so the activity log can read them */
+  auditLog?: boolean;
   access: Record<'list' | 'detail' | 'create' | 'update' | 'delete', string[]>;
   /** Scoped role → the relation that is always the caller's own principal (never asked for). */
   owner: Record<string, string>;

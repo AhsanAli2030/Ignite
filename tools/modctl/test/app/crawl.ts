@@ -275,11 +275,16 @@ async function gate(ctx: any, who: string, id: string, url: string, surface: str
   try {
     await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 90_000 });
     await settle(p);
+    // the gate sends them away once the session is known: under load that takes a few seconds (QA 2026-11-28: a false error)
+    const here = url.replace(WEB, '').split('?')[0];
+    await p.waitForURL((u: URL) => u.pathname !== here, { timeout: 8_000 }).catch(() => {});
     const final = p.url().replace(WEB, '');
-    const stayed = final.split('?')[0] === url.replace(WEB, '');
+    const stayed = final.split('?')[0] === here;
     const text: string = await p.locator('body').innerText();
+    // the gate's own waiting state: a spinner and nothing of the surface
+    const nothing = (await p.locator('main, [data-frame]').count()) === 0 && text.trim().length < 40;
     // Staying is fine only if the page shows a sign-in prompt / no-access note instead of content.
-    if (stayed && !/sign in|log in|don.t have access|not allowed/i.test(text)) {
+    if (stayed && !nothing && !/sign in|log in|don.t have access|not allowed/i.test(text)) {
       issues.push({ who, page: id, level: 'error', what: `gate: ${surface} surface rendered for a role outside it` });
     }
   } catch (err) {

@@ -127,7 +127,9 @@ export function repairSeed(model: AppModel, seed: Seed, problems: SeedProblem[])
       let value: string;
       let i = ri;
       do {
-        value = n && n.field === key ? `${n.prefix}${String(n.start + i).padStart(n.pad, '0')}` : `${kebab(name)}-${i + 1}`;
+        // a key that is an email stays one (QA 2026-11-28: "donor-contact-9" failed the email check three rounds running)
+        const email = e.field.get(key)?.kind === 'email' || /email/i.test(key);
+        value = n && n.field === key ? `${n.prefix}${String(n.start + i).padStart(n.pad, '0')}` : email ? `${kebab(name)}-${i + 1}@example.com` : `${kebab(name)}-${i + 1}`;
         i++;
       } while (taken.has(value));
       row[key] = value;

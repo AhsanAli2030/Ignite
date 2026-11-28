@@ -76,9 +76,10 @@ export class ScopeService {
   }
 
   /** Ownership alone: the rows of `meta` that belong to the actor's principal; `{}` when unrestricted. */
-  private async ownerWhere(tx: Tx, meta: EntityMeta, actor: Actor): Promise<Record<string, unknown>> {
+  private async ownerWhere(tx: Tx, meta: EntityMeta, actor: Actor, write = false): Promise<Record<string, unknown>> {
     const s = this.isScoped(meta, actor) ? meta.scopes[actor.role] : undefined;
-    if (!s) return {};
+    // a shared read (a feed's posts): every one of them reads it, only its owner changes it
+    if (!s || (s.reads === 'all' && !write)) return {};
     if (s.through) return { [s.through.relation]: await this.where(tx, this.registry.entity(s.through.entity), actor) };
     const pid = await this.owner(tx, s, actor);
     if (!pid) return { id: '__no_principal__' };
@@ -88,7 +89,7 @@ export class ScopeService {
   }
 
   /** Prisma where restricting `meta` to the rows the actor may see at all; `{}` when unrestricted. */
-  async where(tx: Tx, meta: EntityMeta, actor: Actor, o: { trashed?: boolean } = {}): Promise<Record<string, unknown>> {
+  async where(tx: Tx, meta: EntityMeta, actor: Actor, o: { trashed?: boolean; write?: boolean } = {}): Promise<Record<string, unknown>> {
     const and: Record<string, unknown>[] = [];
     // A1: only the workspace this request works in (nothing at all outside one)
     const ws = this.tenantWhere(meta, actor);
@@ -96,7 +97,7 @@ export class ScopeService {
     // P5: what is in the trash is hidden from every read (the trash list asks for it instead)
     if (meta.trash) and.push(o.trashed ? { trashedAt: { not: null } } : { trashedAt: null });
     const base: Record<string, unknown>[] = [];
-    const own = await this.ownerWhere(tx, meta, actor);
+    const own = await this.ownerWhere(tx, meta, actor, !!o.write);
     if (Object.keys(own).length) base.push(own);
     const rows = !actor.system ? this.rowsFor(meta, actor.role, actor.id) : undefined;
     if (rows && Object.keys(rows).length) base.push(rows);
@@ -107,17 +108,18 @@ export class ScopeService {
     return and.length === 0 ? {} : and.length === 1 ? and[0] : { AND: and };
   }
 
-  async assertCanSee(tx: Tx, meta: EntityMeta, row: Record<string, unknown>, actor: Actor): Promise<void> {
+  /** `write`: the caller is about to change, delete or move the row, so a shared read (`reads: "all"`) doesn't let them. */
+  async assertCanSee(tx: Tx, meta: EntityMeta, row: Record<string, unknown>, actor: Actor, o: { write?: boolean } = {}): Promise<void> {
     if (!this.isRestricted(meta, actor)) return;
     const notFound = () => new NotFoundException({ message: `${meta.name} not found`, statusCode: 404 });
-    const s = this.isScoped(meta, actor) ? meta.scopes[actor.role] : undefined;
+    const s = this.isScoped(meta, actor) && (o.write || meta.scopes[actor.role].reads !== 'all') ? meta.scopes[actor.role] : undefined;
     // the plain case answers from the row itself
     if (s && !s.through && !s.paths?.length && !meta.rows?.[actor.role]) {
       const pid = await this.owner(tx, s, actor);
       if (!pid || row[s.fk] !== pid) throw notFound();
       return;
     }
-    const mine = await (tx as any)[meta.delegate].findFirst({ where: { AND: [{ id: row.id }, await this.where(tx, meta, actor)] }, select: { id: true } });
+    const mine = await (tx as any)[meta.delegate].findFirst({ where: { AND: [{ id: row.id }, await this.where(tx, meta, actor, { write: o.write })] }, select: { id: true } });
     if (!mine) throw notFound();
   }
 
@@ -250,7 +252,7 @@ export class ScopeService {
     const rows = meta.rows?.[role] && !JSON.stringify(meta.rows[role]).includes('$actor.id') ? this.rowsFor(meta, role) : undefined;
     if (rows && !(await (tx as any)[meta.delegate].findFirst({ where: { AND: [{ id: recordId }, rows] }, select: { id: true } }))) return [];
     const s = meta.scopes[role];
-    if (!s) return 'all';
+    if (!s || s.reads === 'all') return 'all';
     const owners = await this.ownersOf(tx, meta, recordId, role);
     if (s.user) return owners;
     const p = this.registry.principals.get(role);

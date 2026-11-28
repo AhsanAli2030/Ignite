@@ -6,6 +6,7 @@
  */
 import { checkCode } from './code-modules';
 import { lintBehaviour } from './behaviour-lint';
+import { claimsRows } from './behaviour-lint-access';
 import type { Diagnostics } from './diagnostics';
 import { suggest } from './diagnostics';
 import { serverMade, type AppModel } from './model';
@@ -69,7 +70,8 @@ function checkFields(model: AppModel, d: Diagnostics): void {
         const scope = (model.scopes ?? []).find((s) => s.role === r);
         // a shared catalogue has no owner to be scoped to: only what links to the person, or to something they own, is theirs
         const theirs = !!scope && e.fields.some((f) => f.type === 'relation' && !f.external && (f.target === scope.principal || !!model.entity.get(f.target!)?.scopes.has(r)));
-        if (theirs && !e.scopes.has(r)) d.warn(`${e.where}/api/${op}`, `${r} has a scope but ${e.name} isn't in it — ${r} would see every ${e.name}`);
+        // a pool they take from (free seats, open shifts) is everyone's until one is claimed: see `scope-hides-claim`
+        if (theirs && !e.scopes.has(r) && !claimsRows(model, e, r)) d.behaviour(`${e.where}/api/${op}`, 'scope-leak', op === 'list' || op === 'detail' ? `${r} has a scope but ${e.name} isn't in it — ${r} would see every ${e.name} (scope it by its link to ${scope!.principal}, with "reads": "all" when every ${r} should read every one)` : `${r} has a scope but ${e.name} isn't in it — any ${r} could ${op === 'update' ? 'change' : 'delete'} anyone's ${e.name}: scope it by its link to ${scope!.principal} ("reads": "all" keeps it readable by every ${r})`);
       }
     }
   }

@@ -120,6 +120,8 @@ export interface ScopeMeta {
    * hop's key on the entity they reach. Absent for the plain case (one relation, `fk`).
    */
   paths?: readonly { rels: readonly string[]; fk: string; direct: boolean }[];
+  /** Every person of the role reads every row; ownership limits only changes, deletes and moves. */
+  reads?: 'all';
 }
 
 export interface EntityMeta {

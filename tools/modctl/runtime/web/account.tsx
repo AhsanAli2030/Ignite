@@ -372,7 +372,92 @@ export function TwoFactorEnrol({ onDone }: { onDone: () => void }) {
 
 // ── the signed-out pages ────────────────────────────────────────────────────────
 
-export type AccountFlowKind = 'forgot' | 'reset' | 'verify' | 'magic' | 'magicLink' | 'invite' | 'twoFactorSetup' | 'signUp';
+export type AccountFlowKind = 'forgot' | 'reset' | 'verify' | 'magic' | 'magicLink' | 'invite' | 'twoFactorSetup' | 'signUp' | 'verifySent' | 'twoFactor';
+
+// ── what a sign-in or a sign-up answers, wherever the form is (the kit's, or a page's own view) ──────────────────
+
+/** A sign-in's code step waits here, in this tab only, never in the address. */
+const SECOND_STEP = 'cc-second-step';
+
+/**
+ * Where a sign-in's answer leads, signing the person in on the way when it carries a session: the code step when
+ * two-factor is on, setting two-factor up when the role must, otherwise `nextFor` their roles. A view's own sign-in form
+ * used to read `answer.user` whatever came back, and showed "Cannot read properties of undefined" (QA 2026-11-29).
+ */
+export function settleSignIn(a: SignInAnswer, nextFor: (roles: string[]) => string): string {
+  if (a.twoFactor?.ticket) {
+    try {
+      sessionStorage.setItem(SECOND_STEP, JSON.stringify({ ticket: a.twoFactor.ticket, next: nextFor([]) }));
+    } catch {
+      /* private mode: the step page asks them to sign in again */
+    }
+    return '/two-factor';
+  }
+  if (!a.user) return pathFor(SPEC.auth.signInPage);
+  const user = transformUser(a.user);
+  useAuthStore.getState().login(user);
+  const next = nextFor(user.roles);
+  return a.twoFactorSetup ? `/two-factor/setup?next=${encodeURIComponent(next)}` : next;
+}
+
+/** Where a sign-up's answer leads: their inbox first when the role confirms its address, otherwise as a sign-in. */
+export function settleRegister(a: SignInAnswer, email: string, nextFor: (roles: string[]) => string): string {
+  if (a.verify) return `/verify/sent?email=${encodeURIComponent(a.email ?? email)}`;
+  return settleSignIn(a, nextFor);
+}
+
+/** After a sign-up whose role confirms its address first: the link is in their inbox. */
+function CheckInbox() {
+  const email = useSearchParams().get('email') ?? '';
+  return (
+    <div className="grid gap-4">
+      <h1 className="ds-display ds-page text-[28px] font-semibold leading-tight tracking-tight">{t('account.signUp.checkTitle')}</h1>
+      <p role="status" className="text-sm text-muted-foreground">{t('account.signUp.checkInbox', { email })}</p>
+      {email && <ResendConfirmation email={email} />}
+      <Link href={pathFor(SPEC.auth.signInPage)} className="text-sm font-medium underline underline-offset-4">{t('auth.signIn.submit')}</Link>
+    </div>
+  );
+}
+
+/** The code step of a sign-in made on a page's own form (its ticket left in this tab by `settleSignIn`). */
+function SecondStep() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [step, setStep] = React.useState<{ ticket: string; next: string } | null | undefined>(undefined);
+  React.useEffect(() => {
+    try {
+      setStep(JSON.parse(sessionStorage.getItem(SECOND_STEP) ?? 'null'));
+    } catch {
+      setStep(null);
+    }
+  }, []);
+  const again = () => router.replace(pathFor(SPEC.auth.signInPage));
+  if (step === undefined) return null;
+  if (!step) {
+    return (
+      <div className="grid gap-3">
+        <p className="text-sm text-muted-foreground">{t('account.twoFactor.stepExpired')}</p>
+        <Button onClick={again}>{t('auth.signIn.submit')}</Button>
+      </div>
+    );
+  }
+  return (
+    <TwoFactorStep
+      ticket={step.ticket}
+      onRestart={again}
+      onDone={(a) => {
+        try {
+          sessionStorage.removeItem(SECOND_STEP);
+        } catch {
+          /* nothing kept */
+        }
+        const to = settleSignIn(a, (roles) => afterSignIn(step.next, roles));
+        void qc.invalidateQueries();
+        router.replace(to);
+      }}
+    />
+  );
+}
 
 function Title({ children, sub }: { children: React.ReactNode; sub?: React.ReactNode }) {
   return (
@@ -757,6 +842,10 @@ export function AccountFlow({ flow, token = '' }: { flow: AccountFlowKind; token
       <AcceptInvite token={token} />
     ) : flow === 'signUp' ? (
       <SignUpWithWorkspace />
+    ) : flow === 'verifySent' ? (
+      <CheckInbox />
+    ) : flow === 'twoFactor' ? (
+      <SecondStep />
     ) : (
       <SetUpTwoFactor />
     );

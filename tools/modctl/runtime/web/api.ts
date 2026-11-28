@@ -56,7 +56,8 @@ export const api = {
       previous?: { total: number; sum: Record<string, number> };
     }>(
       `${apiPrefix}/${entity(e).path}/summary`,
-      { params: qs(params) },
+      // a count that can't be read is a missing number, never a trip to the sign-in page (a public page's figures)
+      { params: qs(params), noRedirect: true },
     ),
   detail: (e: string, id: string) => apiClient.get<any>(`${apiPrefix}/${entity(e).path}/${encodeURIComponent(id)}`),
   create: (e: string, body: unknown) => apiClient.post<any>(`${apiPrefix}/${entity(e).path}`, body),
@@ -570,6 +571,13 @@ export const audit = {
 /** A readable message out of whatever the API client threw. */
 export function errorMessage(err: unknown, fallback = t('error.generic')): string {
   const e = err as { message?: unknown; status?: number } | undefined;
+  // a mistake in the page's own code (a TypeError) or a request that never got an answer is not something to show a person
+  // in its own words ("Cannot read properties of undefined", QA 2026-11-29): the plain message, the detail in the console
+  if (err instanceof Error && e?.status === undefined) {
+    console.error(err);
+    const offline = (err instanceof TypeError && /fetch|network|load failed/i.test(err.message)) || err.message === 'network';
+    return offline ? t('error.offline') : fallback;
+  }
   const m = e?.message;
   if (Array.isArray(m)) return m.map((x) => (typeof x === 'string' ? x : (x as { message?: string })?.message ?? '')).filter(Boolean).join('; ') || fallback;
   if (typeof m === 'string' && m) return m;

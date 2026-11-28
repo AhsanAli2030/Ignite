@@ -7,7 +7,7 @@ import { RequestContextInterceptor, SessionCheckInterceptor } from './context';
 import { FEATURE_CONTROLLERS, FEATURE_INTERCEPTORS, FEATURE_MIDDLEWARE, FEATURE_PROVIDERS } from './features';
 import { CrudService } from './crud';
 import { DispatchEngine } from './dispatch';
-import { PrismaExceptionFilter } from './errors';
+import { PrismaExceptionFilter, PrismaValidationFilter } from './errors';
 import { ProtectMiddleware } from './protect';
 import { AttachmentService, AttachmentsController } from './attachments';
 import { CallService, CallsController } from './calls';
@@ -66,6 +66,7 @@ import { WriteGateway } from './write';
     SessionCheckInterceptor,
     ...FEATURE_PROVIDERS,
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
+    { provide: APP_FILTER, useClass: PrismaValidationFilter },
     // S21: an account change counts on the next request; and every request runs in its own context (who, from where)
     { provide: APP_INTERCEPTOR, useExisting: SessionCheckInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },

@@ -120,6 +120,7 @@ export const CAPTURE_WIDGETS = {
       param: lit('string', 'the query value `to` gets the code in (default "code")'),
       onScan: run('or an action a read runs (the code as its input `inputName`)'),
       inputName: lit('string', 'the action\'s input that gets the code (default "code")'),
+      lookup: lit('string', 'when `input` picks a record (a ticket): the field the code is found by (its `reference`); the record found fills the input'),
       formats: lit('strings', 'the codes it reads: qr, ean13, ean8, upca, upce, code128, code39, code93, itf, codabar, datamatrix, pdf417, aztec (default all)'),
       label: text('its heading (default "Scan a code")'),
       hint: text('a line of help'),

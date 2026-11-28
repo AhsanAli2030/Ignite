@@ -102,7 +102,7 @@ export class WorkflowEngine {
     const db = (tx as any)[meta.delegate];
     const row = await db.findUnique({ where: { id } });
     if (!row) throw new NotFoundException({ message: `${meta.name} not found`, statusCode: 404 });
-    if (!opts.via) await this.scope.assertCanSee(tx, meta, row, actor);
+    if (!opts.via) await this.scope.assertCanSee(tx, meta, row, actor, { write: true });
     // D15: the column this machine moves (`state`, or the enum field a second machine names)
     const col = wf.field ?? 'state';
     if (!t.from.includes(row[col])) {

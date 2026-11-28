@@ -621,7 +621,7 @@ export function ElTable({
                         'dataTable',
                         'cell',
                         parts,
-                        cn('border-b border-e border-border bg-card px-3 py-[calc(var(--ds-pad,0.75rem)*0.66)] align-middle text-foreground last:border-e-0', c.align === 'end' && 'text-end', i === 0 && 'sticky start-12 z-10 font-medium', c.hide && HIDE[c.hide], c.edit && 'relative z-10 px-1'),
+                        cn('border-b border-e border-border bg-card px-3 py-[calc(var(--ds-pad,0.75rem)*0.66)] align-middle text-foreground last:border-e-0', c.align === 'end' && 'text-end', i === 0 && 'sticky start-12 z-10 font-medium', c.hide && HIDE[c.hide], c.edit && (i === 0 ? 'px-1' : 'relative z-10 px-1')),
                       )}
                     >
                       {i === 0 ? firstCell(c, r) : cell(c, r)}

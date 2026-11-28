@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { Session, ok, waitForHttp, type Res } from './client';
 import { kebab, type AppModel } from './model';
 import type { ScenarioStep } from './schema';
+import { setupAdmin } from './setup-admin';
 
 const DAY = 86_400_000;
 
@@ -342,7 +343,7 @@ export async function replayScenarios(model: AppModel, root: string, opts: { por
   const scenarios = model.seed.scenarios?.scenarios ?? [];
   if (!scenarios.length) return 0;
   // The test clock is ADMIN-only: a seeded ADMIN, else the chassis one (prisma/seed.ts).
-  const admin = model.seed.users?.users.find((u) => u.role === 'ADMIN') ?? { email: 'admin@codecraft.dev', password: 'admin123' };
+  const admin = model.seed.users?.users.find((u) => u.role === 'ADMIN') ?? setupAdmin(root);
   let api: Awaited<ReturnType<typeof ensureApi>>;
   try {
     api = await ensureApi(root, opts.port ?? model.apiPort);

@@ -85,3 +85,19 @@ export class PrismaExceptionFilter implements ExceptionFilter {
     res.status(status).json({ statusCode: status, message, code: err.code });
   }
 }
+
+/**
+ * A write the database refused before running it (a required value missing or null, a wrong type): the client sent
+ * something the form should not have, so a 400 with the field's name, not a 500.
+ */
+@Catch(Prisma.PrismaClientValidationError)
+export class PrismaValidationFilter implements ExceptionFilter {
+  catch(err: Prisma.PrismaClientValidationError, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse<Response>();
+    const arg = /Argument `([^`]+)`/.exec(err.message)?.[1];
+    const message = arg ? `${arg.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())} is missing or not valid` : 'Some values are missing or not valid';
+    // eslint-disable-next-line no-console
+    console.error(err.message.split('\n').slice(-3).join(' '));
+    res.status(HttpStatus.BAD_REQUEST).json({ statusCode: HttpStatus.BAD_REQUEST, message, code: 'INVALID_VALUE' });
+  }
+}

@@ -28,12 +28,13 @@ import { acceptanceCases } from './acceptance';
 import { ok, Session, waitForHttp, type Res } from './client';
 import { Diagnostics } from './diagnostics';
 import { dispatchChecks } from './dispatch-checks';
-import { browserDoStep, startBrowserProof } from './proof-journey';
+import { browserDoStep, playSignUp, startBrowserProof, type BrowserProof } from './proof-journey';
 import { dropThrowaway, freePort, proofDbName, readEnvUrl, startTestApi, withDatabase } from './proof-db';
-import type { AppModel, EntityModel } from './model';
+import { kebab, type AppModel, type EntityModel } from './model';
 import { Replayer, replayScenarios } from './scenarios';
 import type { ScenarioStep } from './schema';
 import { localBin } from './local-bin';
+import { setupAdmin } from './setup-admin';
 
 export interface TestCase {
   id: string;
@@ -43,8 +44,8 @@ export interface TestCase {
 
 class Failure extends Error {}
 
-/** Seeded by every project's chassis seed (prisma/seed.ts). */
-export const CHASSIS_ADMIN = { email: 'admin@codecraft.dev', password: 'admin123', role: 'ADMIN' };
+/** The administrator a generated app's base seed keeps when it seeds none of its own (setup-admin.ts). */
+export const chassisAdmin = (root: string) => setupAdmin(root);
 
 /** What a test gets: sessions per account, the scenario DSL, the clock, assertions. */
 export class TestKit {
@@ -230,6 +231,25 @@ const customerSignUps = (model: AppModel) =>
     .filter((r) => model.roles.some((x) => x.name === r.role && !x.staff))
     .map((r) => ({ role: r.role, name: r === model.registration ? undefined : r.name }));
 
+/** J1: each sign-up page, played by a new person in a fresh browser (proof-journey.ts `playSignUp`). */
+function signUpJourneys(model: AppModel, proof: BrowserProof): TestCase[] {
+  return proof.offers
+    .filter((o) => o.action.startsWith('auth.register'))
+    .map((o, i) => {
+      const route = o.action.split(':')[1];
+      const reg = route ? model.registrations.find((r) => kebab(r.name) === route || r.name === route) : model.registration;
+      const confirms = !!reg && !!model.auth?.verify.includes(reg.role);
+      return {
+        id: `J${i + 1}`,
+        name: `a new person signs up on ${o.path} and lands ${confirms ? 'on "check your inbox"' : 'signed in'}, with no error on screen`,
+        run: async () => {
+          const wrong = await playSignUp(proof, o, confirms);
+          if (wrong) throw new Error(wrong);
+        },
+      };
+    });
+}
+
 function ownershipChecks(model: AppModel): TestCase[] {
   const app = `/${model.name}`;
   return [
@@ -240,7 +260,8 @@ function ownershipChecks(model: AppModel): TestCase[] {
         for (const { role, name } of customerSignUps(model)) {
           const a = (await t.register({}, name)).session;
           const b = (await t.register({}, name)).session;
-          for (const e of personalEntities(model, role).filter((x) => x.api.list.includes(role))) {
+          // a shared read (`reads: "all"`, a community's posts) is everyone's to see: G8 proves only its owner changes it
+          for (const e of personalEntities(model, role).filter((x) => x.api.list.includes(role) && x.scopes.get(role)?.reads !== 'all')) {
             const of = async (s: Session) => {
               const res = await s.get(`${app}/${e.path}?limit=100`);
               t.assert(res.status < 500, `${role} GET ${e.path}: ${res.status}`);
@@ -267,9 +288,20 @@ function ownershipChecks(model: AppModel): TestCase[] {
             const own = e.api.list.includes(role) ? new Set(((await stranger.get(`${app}/${e.path}?limit=100`)).body?.data ?? []).map((r: { id: string }) => r.id)) : new Set<string>();
             const rows = all.filter((r) => !own.has(r.id));
             if (!rows.length) continue;
-            if (e.api.detail.includes(role)) {
+            const shared = e.scopes.get(role)?.reads === 'all';
+            if (e.api.detail.includes(role) && !shared) {
               const res = await stranger.get(`${app}/${e.path}/${rows[0].id}`);
               t.assert(res.status === 403 || res.status === 404, `a new ${role} opened someone else's ${e.name}: ${res.status}`);
+            }
+            // readable by everyone, but changed only by its owner
+            const text = e.fields.find((f) => (f.type === 'string' || f.type === 'text') && !f.system && !f.derived && e.ui.form.includes(f.name));
+            if (shared && e.api.update.includes(role) && text) {
+              const res = await stranger.patch(`${app}/${e.path}/${rows[0].id}`, { [text.name]: 'changed by a stranger' });
+              t.assert(res.status === 403 || res.status === 404, `a new ${role} changed someone else's ${e.name}: ${res.status}`);
+            }
+            if (shared && e.api.delete.includes(role)) {
+              const res = await stranger.del(`${app}/${e.path}/${rows[0].id}`);
+              t.assert(res.status === 403 || res.status === 404, `a new ${role} deleted someone else's ${e.name}: ${res.status}`);
             }
             const wf = e.workflow ? model.workflow.get(e.workflow) : undefined;
             for (const tr of wf?.transitions.filter((x) => x.roles.includes(role)) ?? []) {
@@ -332,6 +364,78 @@ function integrityChecks(model: AppModel): TestCase[] {
             const won = results.filter((r) => r.status >= 200 && r.status < 300).length;
             t.assert(results.every((r) => r.status < 500), `${wf.name}.${tr.action} pressed twice at once crashed: ${results.map((r) => r.status).join(', ')}`);
             t.assert(won <= 1, `${wf.name}.${tr.action} pressed twice at once succeeded ${won} times`);
+          }
+        }
+      },
+    },
+  ];
+}
+
+/**
+ * What people outside the business may not do to their own records (QA of 20 Studio apps, 2026-11-27): rewrite or
+ * delete one after somebody else has moved it on (a picked-up ticket, a confirmed stay, a reviewed submission), or write
+ * a value the server works out (a price, a total). Run as the seeded customers, on their own rows.
+ */
+function customerLockChecks(model: AppModel): TestCase[] {
+  const app = `/${model.name}`;
+  const outside = new Set(model.roles.filter((r) => !r.staff && !r.chassis).map((r) => r.name));
+  const people = (model.seed.users?.users ?? []).filter((u) => outside.has(u.role));
+  const firstOf = (role: string) => people.find((u) => u.role === role);
+  return [
+    {
+      id: 'G11',
+      name: "a customer can't rewrite or delete a record somebody else has moved on",
+      run: async (t) => {
+        for (const e of model.entities.filter((x) => x.expose === 'crud' && x.workflow && x.states?.length)) {
+          const wf = model.workflow.get(e.workflow!);
+          for (const role of [...new Set([...e.api.update, ...e.api.delete])].filter((r) => outside.has(r))) {
+            // only where someone else moves it on: what a person keeps for themselves stays theirs to edit
+            if (!wf?.transitions.some((tr) => tr.roles.some((r) => r !== role && r !== 'ADMIN'))) continue;
+            if (e.ui.public.length || e.publicWhere) continue;
+            const who = firstOf(role);
+            if (!who) continue;
+            const s = await t.session(who.email);
+            const list = await s.get(`${app}/${e.path}?limit=100`);
+            if (list.status !== 200) continue;
+            const initial = e.initial ?? e.states![0];
+            const row = ((list.body as any).data as any[]).find((r) => r.state && r.state !== initial && !(wf?.final ?? []).includes(r.state)) ?? ((list.body as any).data as any[]).find((r) => r.state && r.state !== initial);
+            if (!row) continue;
+            if (e.api.update.includes(role)) {
+              const f = e.ui.form.map((n) => e.field.get(n)).find((x) => x && !x.system && other(row[x.name], x.type) !== undefined && row[x.name] !== undefined);
+              if (f) {
+                const res = await s.patch(`${app}/${e.path}/${row.id}`, { [f.name]: other(row[f.name], f.type) });
+                t.assert(res.status >= 400 && res.status < 500, `${role} changed ${e.name}.${f.name} on a ${row.state} ${e.name} (${res.status}): once others act on it, it changes by its moves`);
+              }
+            }
+            if (e.api.delete.includes(role)) {
+              const res = await s.del(`${app}/${e.path}/${row.id}`);
+              t.assert(res.status >= 400 && res.status < 500, `${role} deleted a ${row.state} ${e.name} (${res.status}): that skips its lifecycle`);
+            }
+          }
+        }
+      },
+    },
+    {
+      id: 'G12',
+      name: "a customer can't write a value the server works out",
+      run: async (t) => {
+        for (const e of model.entities.filter((x) => x.expose === 'crud')) {
+          const fields = e.fields.filter((f) => (f.system || f.derived) && (f.type === 'money' || f.type === 'int'));
+          if (!fields.length) continue;
+          for (const role of e.api.update.filter((r) => outside.has(r))) {
+            const who = firstOf(role);
+            if (!who) continue;
+            const s = await t.session(who.email);
+            const list = await s.get(`${app}/${e.path}?limit=20`);
+            const row = list.status === 200 ? ((list.body as any).data as any[])[0] : undefined;
+            if (!row) continue;
+            const body = Object.fromEntries(fields.filter((f) => row[f.name] !== undefined).map((f) => [f.name, other(row[f.name], f.type)]));
+            if (!Object.keys(body).length) continue;
+            const res = await s.patch(`${app}/${e.path}/${row.id}`, body);
+            t.assert(res.status < 500, `${role} PATCH ${e.name} with server-worked values: ${res.status}`);
+            const after = await s.get(`${app}/${e.path}/${row.id}`);
+            if (after.status !== 200) continue;
+            for (const k of Object.keys(body)) t.eq((after.body as any)[k], row[k], `${e.name}.${k} after ${role} tried to write it`);
           }
         }
       },
@@ -464,6 +568,7 @@ function genericChecks(model: AppModel): TestCase[] {
     },
     ...ownershipChecks(model),
     ...integrityChecks(model),
+    ...customerLockChecks(model),
     ...dispatchChecks(model),
   ];
 }
@@ -476,7 +581,7 @@ export async function runApiSuite(model: AppModel, root: string, opts: { only?: 
     return 1;
   }
   // The test clock and timers are ADMIN-only: a seeded ADMIN, else the chassis one.
-  const admin = model.seed.users?.users.find((u) => u.role === 'ADMIN') ?? CHASSIS_ADMIN;
+  const admin = model.seed.users?.users.find((u) => u.role === 'ADMIN') ?? chassisAdmin(root);
   const devUrl = readEnvUrl(root);
   const testDb = opts.fresh ? proofDbName(model.name) : `${model.name}_test_db`;
   const testUrl = withDatabase(devUrl, testDb);
@@ -532,7 +637,7 @@ async function runOn(
     const proof = opts.browser ? await startBrowserProof(model, root, { web: opts.browser, testApi: api.base, headed: opts.headed }) : undefined;
     closeProof = proof?.close;
     const all = proof
-      ? acceptanceCases(model, new Diagnostics(), { only: (c) => !!c.browser, doStep: browserDoStep(proof) })
+      ? [...signUpJourneys(model, proof), ...acceptanceCases(model, new Diagnostics(), { only: (c) => !!c.browser, doStep: browserDoStep(proof) })]
       : [...genericChecks(model), ...appTests, ...acceptanceCases(model, new Diagnostics())];
     const only = opts.only?.split(',').map((s) => s.trim().toUpperCase());
     const selected = only ? all.filter((c) => only.includes(c.id.toUpperCase())) : all;

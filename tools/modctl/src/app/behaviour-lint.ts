@@ -9,6 +9,7 @@
 import type { Diagnostics } from './diagnostics';
 import { serverMade, type AppModel, type EntityModel } from './model';
 import type { Step } from './schema';
+import { lintAccess } from './behaviour-lint-access';
 
 /** A step list and every step list nested in it (fragments are already inlined by the model). */
 function walk(steps: readonly Step[], visit: (s: Step) => void): void {
@@ -347,6 +348,7 @@ export function lintBehaviour(model: AppModel, d: Diagnostics): void {
   checkCustomerMoney(model, d);
   checkDemoProfiles(model, all, d);
   checkCheckThenAct(model, all, d);
+  lintAccess(model, d);
   // at the Spec stage a frontend is only its look: there are no pages yet
   if (model.frontend?.pages) checkDecorativeSteps(model, d);
 }

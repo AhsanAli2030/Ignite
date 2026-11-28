@@ -1,0 +1,53 @@
+# Apps 11-20, built through Studio after the fixes (28 Nov 2026), and what they turned up.
+# Each app: its Studio result, the 12 automated safety and money tests (app:test --fresh), and the reviewer's notes we checked.
+APPS2=[
+# case, app, business, spec, build, rating, safety tests, note
+('c11','brasstablestudio','Restaurant','PASSED','PASSED',6.5,'12/12','Orders with no lines showed $0.00; floor-plan tables overlap.'),
+('c12','neighbourhoodgazettestudio','Community news','FAILED','-',2.0,'-','Spec stopped: any resident could edit anyone\'s post, and the format had no way to say "everyone reads, only the author changes". Fixed (see N01); rebuilt below.'),
+('c13','studioproofboard','Creative agency proofs','PASSED','PASSED',5.5,'12/12','Image crop, whiteboard and sketch canvas not built; demo filler text; GET /audit 404.'),
+('c14','matchdaypitch','Football league','PASSED','PASSED',4.5,'12/12','Public home sent visitors to sign-in; a team played itself in the demo; points for a win read 81; cup bracket and team gallery not built.'),
+('c15','tealwork','HR (leave, expenses)','PASSED','PASSED',5.0,'12/12','Free-hours grid, allowance gauge and contract signature not built (Studio lists them as gaps).'),
+('c16','flatfixhub','Property repairs','PASSED','PASSED',5.0,'12/12','Guided tour missing; demo filler text; GET /audit 404; orange accent ignored.'),
+('c17','calmphysio','Physio clinic','PASSED','PASSED',4.5,'12/12','Signature pad, weekly repeat and drawing on a body picture not built. "Reception sees date of birth" was checked: it doesn\'t.'),
+('c18','ledgerlightstudio','SaaS billing','PASSED','PASSED',3.5,'12/12','Half the invoices $0.00; demo customer showed "no plan"; marketing site thin; GET /audit 404.'),
+('c19','pantrypledge','Food-bank charity','FAILED','-',1.5,'-','Spec stopped: the demo-data repair wrote "donor-contact-9" as an email, three rounds running. Fixed (see N07); rebuilt below.'),
+('c12 again','blockpartygazette','Community news (rebuilt)','PASSED','PASSED',5.0,'12/12','Built with the fix: residents read every post, comment, reaction and story; only the author changes them; reports and saved articles stay private. Moderator page shows "NaN comments".'),
+('c19 again','pantrypledgestudio','Food-bank charity (rebuilt)','PASSED','PASSED',5.0,'12/12','Built with the fix. Parcel labels with QR codes missing; donor import simpler than planned (Studio lists it); priority list not sorted by urgency.'),
+('c20','voltcourier','Courier delivery','PASSED','PASSED',5.5,'12/12','Waiting jobs already had proof of delivery in the demo; failed-delivery alert not visible; driver area not phone-style; electric blue ignored.'),
+]
+# New problems from apps 11-20: id, severity, problem, apps, status (status.py codes), what changed, how the fix was checked
+NEW=[
+('N01','critical','Community app could not be built: any resident could change or delete anyone\'s post, story or reaction','neighbourhoodgazettestudio','LIVE',
+ 'New scope option `reads: "all"`: everyone in the role reads every row, only its owner changes, deletes or moves it. Studio gives records the brief marks as shared that scope instead of none.',
+ 'Rebuilt through Studio (blockpartygazette): spec and build pass, 12/12 tests. Before that, on the first app\'s API: a resident reads another\'s post (200) but can\'t edit it (404); edits own (200); new posts stamped with their author; deleting another\'s reaction 404; saved articles stay private.'),
+('N02','critical','A public home page sends every visitor to the sign-in page','matchdaypitch','CODE',
+ 'Counts of records on a public page are now a build error (figures there show fixed values); a count that can\'t be read never redirects.',
+ 'app:check flags the league app and an older app (skybounddirect) with the same bug; view tests 129/129.'),
+('N03','critical','Charity app could not be built: demo emails like "donor-contact-9"','pantrypledge','LIVE',
+ 'Demo data always fills the field each row is found by; the repair writes a real address when that field is an email.',
+ 'Rebuilt through Studio (pantrypledgestudio): spec and build pass, 12/12 tests.'),
+('N04','major','Orders and invoices show $0.00','brasstablestudio, ledgerlightstudio','CODE',
+ 'Every order that totals its lines gets at least one line; a line\'s price is its item\'s price; an amount that defaults to 0 is filled; an invoice takes its plan\'s price.',
+ 'Seeding again: 14/14 orders have lines with menu prices; 14/14 invoices equal their plan\'s price; 0 at $0.00.'),
+('N05','major','Demo text reads as placeholder ("Sample text: edit it to say what you need")','studioproofboard, matchdaypitch, tealwork, flatfixhub, ledgerlightstudio','LIVE',
+ 'Demo text is chosen by what the field is for: notes read like notes, comments like messages, reasons like reasons, quotes like quotes, descriptions name the thing.',
+ 'Seen in the demo data of the charity and courier apps built after the change.'),
+('N06','minor','A team plays itself in the demo data, and nothing stops it','matchdaypitch','BUILD',
+ 'Demo data never gives two opposite links (home/away, pickup/drop-off) the same record. Studio adds a "can\'t be the same" rule for such links.',
+ 'Seeding the league again: 0 of 14 matches against itself. Studio\'s data model for the league brief now has "Home team and Away team can\'t be the same"; not yet seen in a fresh build.'),
+('N07','minor','Points for a win read 81','matchdaypitch','CODE','Points for a win, draw and loss seed as 3, 1 and 0; other points stay small.','Seeding the league again: points for a win = 3.'),
+('N08','minor','Record pages call GET /audit and get 404','studioproofboard, flatfixhub, ledgerlightstudio','CODE',
+ 'The activity log reads the change history only for records that keep one.','Regenerated flatfixhub; an app with a change log still reads it.'),
+('N09','minor','Demo customer\'s own profile has no plan ("No plan chosen yet")','ledgerlightstudio','CODE','The demo login\'s own profile has every link filled.','Seeding again: the demo customer has a plan.'),
+('N10','minor','Studio\'s crawl reported a visitor reaching the captain area','matchdaypitch','CODE',
+ 'Not an app bug: the gate shows only a spinner, then sends the visitor to sign in. The crawl now waits for that before judging.','Read the gate code; the crawl waits up to 8 s for the redirect.'),
+('N11','major','Requested screen features not built (signature pad, gauge, free-hours grid, cup bracket, gallery, weekly repeat, drawing on a picture, image crop, whiteboard, guided tour)','studioproofboard, matchdaypitch, tealwork, flatfixhub, calmphysio','OPEN',
+ 'Studio now lists each one as a gap instead of saying nothing, but doesn\'t build them.',''),
+('N12','minor','Floor-plan tables overlap and their labels print over each other','brasstablestudio','OPEN','',''),
+('N13','cosmetic','The look ignores an accent colour the person asked for (brass, orange, electric blue)','brasstablestudio, flatfixhub, voltcourier','OPEN','',''),
+('N14','minor','An undated project is listed first under "soonest due first"','studioproofboard','LIVE','Lists sort empty values last, in either direction.','Regenerated agency app: due dates ascending and descending both end with the undated project.'),
+('N15','minor','Demo jobs that are still waiting already carry proof of delivery (photo, signature)','voltcourier','CODE',
+ 'What a move needs before it can be made (a delivery\'s proof) is only in demo rows that have made that move.','Seeding the courier app again: only the delivered job has a photo and signature.'),
+('N16','minor','The moderator\'s comments page shows "NaN comments"','blockpartygazette','OPEN','',''),
+]
+CHECKED_NOT_A_BUG=[('calmphysio','Reception may see date of birth and key facts','Signed in as reception: neither field is in the list or on the record; the therapist sees both.')]

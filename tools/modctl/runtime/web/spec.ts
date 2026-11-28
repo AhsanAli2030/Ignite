@@ -154,3 +154,6 @@ export function pageForPath(pathname: string): { page?: PageSpec; flow?: FlowSpe
   if (!hit) return {};
   return hit.flow ? { flow: SPEC.flows[hit.id] } : { page: SPEC.pages[hit.id] };
 }
+
+/** A footer note, unless it only repeats the copyright line the footer already prints ("© Brand"). */
+export const footerNote = (note: string | undefined): string | undefined => (note && !/^\s*(©|\(c\)|copyright\b)/i.test(note) ? note : undefined);

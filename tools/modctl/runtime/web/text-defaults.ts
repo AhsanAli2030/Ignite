@@ -91,6 +91,8 @@ export const TEXT_DEFAULTS = {
   'field.updatedAt': 'Updated',
   // error
   'error.generic': 'Something went wrong',
+  'error.offline': 'Can’t reach the server. Check your connection and try again.',
+  'error.list': 'Part of this page couldn’t load, so it may look emptier than it is. Try again in a moment.',
   // query
   'query.forbidden': 'You don\'t have access to this.',
   'query.notFound': 'Not found.',
@@ -427,6 +429,7 @@ export const TEXT_DEFAULTS = {
   'account.twoFactor.requiredTitle': 'Turn on two-factor sign-in',
   'account.twoFactor.requiredLead': 'Your role keeps the account safer with a second sign-in step. Set it up to continue.',
   'account.twoFactor.stepTitle': 'Two-factor sign-in',
+  'account.twoFactor.stepExpired': 'This sign-in step has run out. Please sign in again.',
   'account.twoFactor.stepLead': 'Enter the 6-digit code from your authenticator app.',
   'account.twoFactor.recoveryLead': 'Enter one of the recovery codes you saved. Each works once.',
   'account.twoFactor.recoveryLabel': 'Recovery code',

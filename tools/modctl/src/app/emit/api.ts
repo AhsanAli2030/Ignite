@@ -58,6 +58,13 @@ function behaviour(rowType: string, body: (out: Out) => void, extraParams = '', 
   return `async (ctx: StepCtx<${rowType}>${extraParams}): ${ret} => {\n    const { tx, rt } = ctx;\n    void tx;\n    void rt;\n${out.text()}\n  }`;
 }
 
+/** A field that may be left out (it has a default) but can never be empty: a blank or null from a form means "not sent". */
+const keepsDefault = (f: FieldModel): boolean => !f.optional && f.default !== undefined && !f.dynamicDefault && f.type !== 'list';
+const dtoField = (f: FieldModel): string => {
+  const z = zodField(f, f.optional || f.default !== undefined || !!f.dynamicDefault || f.type === 'list');
+  return keepsDefault(f) ? `zf.unset(${z})` : z;
+};
+
 function zodField(f: FieldModel, optional: boolean): string {
   const opts = (...xs: string[]) => `{ ${xs.filter(Boolean).join(', ')} }`;
   const o = optional ? 'optional: true' : '';
@@ -177,7 +184,7 @@ function schemaFile(model: AppModel): string {
   for (const e of model.entities) {
     if (!e.api.create.length && !e.api.update.length) continue;
     const fields = writable(e);
-    const create = fields.map((f) => `  ${col(f)}: ${zodField(f, f.optional || f.default !== undefined || !!f.dynamicDefault || f.type === 'list')},`);
+    const create = fields.map((f) => `  ${col(f)}: ${dtoField(f)},`);
     blocks.push(
       `export const ${e.name}Create = z.object({\n${create.join('\n')}\n});\nexport const ${e.name}Update = ${e.name}Create.partial();`,
     );
@@ -188,7 +195,7 @@ function schemaFile(model: AppModel): string {
   for (const [name, parentField] of nested) {
     const e = model.entity.get(name)!;
     const fields = e.fields.filter((f) => !f.system && f.name !== parentField && !f.derived && (e.ui.form.includes(f.name) || !f.optional));
-    const rows = fields.map((f) => `  ${col(f)}: ${zodField(f, f.optional || f.default !== undefined || !!f.dynamicDefault || f.type === 'list')},`);
+    const rows = fields.map((f) => `  ${col(f)}: ${dtoField(f)},`);
     blocks.push(`export const ${e.name}Nested = z.object({\n  id: z.string().min(1).optional(),\n${rows.join('\n')}\n});`);
   }
   return `import { z } from 'zod';\nimport { zf } from '../platform/zod';\n\n${blocks.join('\n\n')}\n`;
@@ -313,7 +320,7 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
   const scopes = [...e.scopes.values()].map((s) => {
     const through = s.through ? `, through: { relation: ${q(s.through.relation)}, entity: ${q(s.through.entity)} }` : '';
     // A2: owned through a path of relations, or through any of several
-    const paths = s.paths ? `, paths: [${s.paths.map((p) => `{ rels: ${arr(p.rels)}, fk: ${q(p.fk)}, direct: ${p.direct} }`).join(', ')}]` : '';
+    const paths = (s.paths ? `, paths: [${s.paths.map((p) => `{ rels: ${arr(p.rels)}, fk: ${q(p.fk)}, direct: ${p.direct} }`).join(', ')}]` : '') + (s.reads ? `, reads: 'all'` : '');
     if (s.principal === 'User') return `    ${s.role}: { principal: 'user', userFk: 'id', fk: ${q(s.fk)}, user: true${through}${paths} },`;
     const p = model.entity.get(s.principal)!;
     const sc = model.scopes?.find((x) => x.role === s.role);
@@ -470,7 +477,24 @@ ${changeParts.join('\n')}
     },`);
   // D13: computed values, from the row as written
   const computedParts: string[] = [];
-  for (const f of e.fields) {
+  // a computed value that reads another is worked out after it (VAT from the subtotal, the total from the VAT)
+  const computedFields = e.fields.filter((f) => f.derived?.kind === 'computed');
+  const readsOf = (f: FieldModel) => new Set(computedFields.filter((g) => g !== f && new RegExp(`\\$row\\.${g.name}\\b`).test(JSON.stringify(f.derived?.kind === 'computed' ? f.derived.expr : null))).map((g) => g.name));
+  const ordered: FieldModel[] = [];
+  const visiting = new Set<string>();
+  const visit = (f: FieldModel) => {
+    if (ordered.includes(f)) return;
+    if (visiting.has(f.name)) {
+      d.error(`${e.where}/fields/${f.name}/computed`, `computed fields read each other in a circle (${[...visiting].join(' → ')} → ${f.name})`);
+      return;
+    }
+    visiting.add(f.name);
+    for (const n of readsOf(f)) visit(computedFields.find((g) => g.name === n)!);
+    visiting.delete(f.name);
+    ordered.push(f);
+  };
+  for (const f of computedFields) visit(f);
+  for (const f of ordered) {
     if (f.derived?.kind !== 'computed') continue;
     const w = `${e.where}/fields/${f.name}/computed`;
     const b = compileComputed(f.derived.expr, computedScope(model, e, d, w), w);

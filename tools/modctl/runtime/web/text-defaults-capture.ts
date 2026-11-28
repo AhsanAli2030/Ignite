@@ -157,6 +157,7 @@ export const CAPTURE_TEXT = {
   'el.scanner.turnOn': 'Turn on the camera',
   'el.scanner.read': 'Read {code}',
   'el.scanner.used': 'Using {code}',
+  'el.scanner.notFound': 'No record has the code {code}. Check it and try again.',
   'el.scanner.runFailed': 'That code could not be used',
   'el.scanner.copied': 'Copied',
   'el.scanner.copyFailed': 'It could not be copied',
