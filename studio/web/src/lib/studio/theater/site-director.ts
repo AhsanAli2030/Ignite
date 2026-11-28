@@ -19,24 +19,27 @@ import type { RunEvents } from './types';
 import type { SitePrepared } from 'studio-shared';
 import { chromeTile, designOrigin, siteMilestones, siteTile, tileLook, type DesignOrigin, type SiteMilestones, type SiteRun } from './site-run';
 import { compressTimeline, pictureTimes, type Compressed } from './timeline';
-import { AREA_IN, END_IN, LAUNCH_IN, RELEASE, REVEAL_HOLD, REVEAL_MAX, TILE_DRAFT, TILE_MIN, TILE_STEP } from './pace';
+import { AREA_IN, DESIGN_SPAN, END_IN, LAUNCH_IN, RELEASE, REVEAL_MAX, SITE_HOLD, SITE_WARM, TILE_DRAFT, TILE_MIN, TILE_STEP } from './pace';
 
 export type SiteScene = 'design' | 'sitemap' | 'pages' | 'launch';
 export type RailStatus = 'upcoming' | 'playing' | 'waiting' | 'live' | 'done' | 'failed' | 'skipped';
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
-/** The design scene's length (ms). The board's reveal (the first card, the cards one after another, a card's Drafted, a hold), the pages finished meanwhile
- * shown ready one after another, the launch and the end card are paced as the app's (./pace.ts). */
-export const DESIGN_MS = 7500;
-/** From the burst's start to the pages scene (the person's character charges up, the crew flies out). */
+/** The design scene's length (ms), when the design is made after Approve (one made before it was seen on the Brief: no scene). The board's reveal, the pages
+ * finished meanwhile shown ready one after another, the launch and the end card are paced as ./pace.ts says. */
+export const DESIGN_MS = DESIGN_SPAN;
+/** The person's character charging up and letting the crew go (ms): played over the board, which does not wait for it. */
 export const BURST_MS = 1500;
 
 /* ---------- the schedule ---------- */
 
 export type SiteSchedule = {
+  /** The design and the site map were made before Approve: no design scene, the board quick and real from its first moment. */
+  warm: boolean;
   designStart: number | null; designEnd: number | null;
-  mapStart: number | null; step: number; mapEnd: number | null;
+  /** The board's reveal: its first card `areaIn` after it starts, one card every `step`, each Drafted for `draft` first. */
+  mapStart: number | null; areaIn: number; step: number; draft: number; mapEnd: number | null;
   burstAt: number | null; burst: boolean; pagesAt: number | null;
   /** When each page that is ready is shown ready (its key): one after another, never before the pages scene. */
   released: Record<string, number>;
@@ -55,15 +58,20 @@ export function siteSchedule(m: SiteMilestones, n: number, o: { skipAt: number |
   const cut = o.skipAt !== null || halt !== null ? Math.min(o.skipAt ?? Number.POSITIVE_INFINITY, halt ?? Number.POSITIVE_INFINITY) : null;
   const endOf = (start: number | null, d: number) => (start === null ? null : cut === null ? start + d : start >= cut ? start : Math.min(start + d, cut));
   const rd = o.reduced;
+  // a design made before Approve was seen on the Brief: it is not played again, the board comes at once
+  const warm = m.designAt === 0;
   const designStart = m.designAt;
-  const designEnd = endOf(designStart, rd ? 1200 : DESIGN_MS);
-  const step = rd ? 0 : clamp(REVEAL_MAX / Math.max(1, n), TILE_MIN, TILE_STEP);
+  const designEnd = warm ? 0 : endOf(designStart, rd ? 1200 : DESIGN_MS);
+  const areaIn = rd ? 0 : warm ? SITE_WARM.AREA_IN : AREA_IN;
+  const draft = rd || warm ? 0 : TILE_DRAFT;
+  const step = rd ? 0 : warm ? clamp(SITE_WARM.REVEAL_MAX / Math.max(1, n), TILE_MIN, SITE_WARM.TILE_STEP) : clamp(REVEAL_MAX / Math.max(1, n), TILE_MIN, TILE_STEP);
   const mapStart = designEnd !== null && m.shellAt !== null ? Math.max(designEnd, m.shellAt) : null;
-  const mapEnd = endOf(mapStart, rd ? 400 : AREA_IN + Math.max(0, n - 1) * step + TILE_DRAFT + REVEAL_HOLD);
+  const mapEnd = endOf(mapStart, rd ? 400 : areaIn + Math.max(0, n - 1) * step + draft + (warm ? SITE_WARM.HOLD : SITE_HOLD));
   const burstAt = mapEnd !== null && m.workAt !== null ? Math.max(mapEnd, m.workAt) : null;
   // (a burst that falls after the cut is not played: the crew is simply there)
   const burst = burstAt !== null && !rd && (cut === null || burstAt < cut);
-  const pagesAt = burstAt === null ? null : burstAt + (burst ? BURST_MS : 0);
+  // the cards are real once the board is drawn: what the writers are doing shows at once, whether or not the crew is out yet
+  const pagesAt = mapEnd;
   const released: Record<string, number> = {};
   let last = Number.NEGATIVE_INFINITY;
   const gap = rd || (cut !== null && pagesAt !== null && pagesAt <= cut + 1) ? 0 : RELEASE;
@@ -75,9 +83,11 @@ export function siteSchedule(m: SiteMilestones, n: number, o: { skipAt: number |
   }
   const from = pagesAt ?? mapEnd ?? 0;
   const checks = m.checkAt ?? m.doneAt;
-  const launchAt = halt !== null ? halt : checks === null ? null : Math.max(checks, Number.isFinite(last) ? last + LAUNCH_IN : 0, from + LAUNCH_IN);
-  const endAt = halt !== null ? halt : m.doneAt === null || launchAt === null ? null : Math.max(m.doneAt, launchAt + (rd ? 300 : END_IN));
-  return { designStart, designEnd, mapStart, step, mapEnd, burstAt, burst, pagesAt, released, launchAt, endAt, cut };
+  // a build with no checks (no check phase) is ready with its last page: no launch is performed, the Ready card comes as the last card turns ready
+  const plain = m.checkAt === null;
+  const launchAt = halt !== null ? halt : checks === null ? null : plain ? Math.max(checks, Number.isFinite(last) ? last : 0, from) : Math.max(checks, Number.isFinite(last) ? last + LAUNCH_IN : 0, from + LAUNCH_IN);
+  const endAt = halt !== null ? halt : m.doneAt === null || launchAt === null ? null : Math.max(m.doneAt, launchAt + (rd ? 300 : plain ? 360 : END_IN));
+  return { warm, designStart, designEnd, mapStart, areaIn, step, draft, mapEnd, burstAt, burst, pagesAt, released, launchAt, endAt, cut };
 }
 
 /* ---------- the board at a moment ---------- */
@@ -94,6 +104,10 @@ export type SiteBoard = {
   live: ReadonlySet<string>;
   newest: string | null;
   counts: { ready: number; building: number; fixing: number; toGo: number };
+  /** Every page's sections: how many are written and checked, of how many (none before the board is real). */
+  sections: { ready: number; total: number };
+  /** The pages with no sections yet (their words are still being planned). */
+  unplanned: number;
   /** The running site's pictures are being taken: a ready card still waiting for its own says so. */
   snapping: boolean;
 };
@@ -107,10 +121,10 @@ export function boardOf(r: SiteRun, sc: SiteSchedule, t: number, o: { over: bool
   const inPages = sc.pagesAt !== null && t >= sc.pagesAt;
   const wait = new Set<string>();
   const tiles: PageCardTile[] = r.pages.map((p, i) => {
-    const at = sc.mapStart === null ? Number.POSITIVE_INFINITY : sc.mapStart + AREA_IN + i * sc.step;
+    const at = sc.mapStart === null ? Number.POSITIVE_INFINITY : sc.mapStart + sc.areaIn + i * sc.step;
     const key = `page:${p.key}`;
     if (t < at && !inPages) wait.add(key);
-    const drafted = !inPages && t >= at && t < at + TILE_DRAFT && sc.step > 0;
+    const drafted = !inPages && t >= at && t < at + sc.draft && sc.step > 0;
     if (!inPages) {
       const look = drafted ? { phase: 'drafted' as const, pill: 'Drafted', more: null, foot: null } : { phase: 'planned' as const, pill: 'Planned', more: null, foot: null };
       return siteTile(p, look, { planned: true });
@@ -120,7 +134,7 @@ export function boardOf(r: SiteRun, sc: SiteSchedule, t: number, o: { over: bool
     const look = tileLook(p, { stopped, ready: shown });
     return siteTile(p, look, { shot: look.phase === 'ready' ? p.shot : null });
   });
-  const chromeAt = sc.mapStart === null ? Number.POSITIVE_INFINITY : sc.mapStart + AREA_IN + r.pages.length * sc.step;
+  const chromeAt = sc.mapStart === null ? Number.POSITIVE_INFINITY : sc.mapStart + sc.areaIn + r.pages.length * sc.step;
   const chromeKey = 'area:site';
   if (!inPages && t < chromeAt) wait.add(chromeKey);
   const chrome = r.pages.length ? chromeTile(r.chrome, { stopped, held: !inPages }) : null;
@@ -130,7 +144,9 @@ export function boardOf(r: SiteRun, sc: SiteSchedule, t: number, o: { over: bool
   const c = (f: (x: PageCardTile) => boolean) => tiles.filter(f).length;
   const counts = { ready, building: c((x) => x.phase === 'writing' || x.phase === 'checking' || x.phase === 'mapping'), fixing: c((x) => x.phase === 'fixing'), toGo: c((x) => x.phase === 'planned' || x.phase === 'drafted' || x.phase === 'mapped') };
   const revealing = sc.mapStart !== null && sc.mapEnd !== null && t >= sc.mapStart && t < sc.mapEnd;
-  return { tiles, chrome, wait, revealing, ready, total: tiles.length, live, newest, counts, snapping: !!r.liveUrl && !o.over && tiles.some((x) => x.phase === 'ready' && !x.shot) };
+  const sections = { ready: inPages ? r.pages.reduce((n, p) => n + p.ready, 0) : 0, total: r.pages.reduce((n, p) => n + p.sections.length, 0) };
+  const unplanned = inPages ? r.pages.filter((p) => !p.sections.length).length : 0;
+  return { tiles, chrome, wait, revealing, ready, total: tiles.length, live, newest, counts, sections, unplanned, snapping: !!r.liveUrl && !o.over && tiles.some((x) => x.phase === 'ready' && !x.shot) };
 }
 
 /* ---------- the final checks as steps ---------- */
@@ -201,7 +217,7 @@ export function directSite(r: SiteRun, sc: SiteSchedule, board: SiteBoard, t: nu
 
   const st = (done: boolean, now: boolean, waiting = false): RailStatus => (done ? 'done' : now ? (waiting ? 'waiting' : 'live') : 'upcoming');
   const rail: SiteFrame['rail'] = [
-    { scene: 'design', label: 'Design', status: designDone ? 'done' : sc.designStart !== null && t >= sc.designStart ? 'playing' : t > 0 && scene === 'design' ? 'waiting' : 'upcoming', text: design ? (design.from === 'library' ? 'Saved design' : 'New design') : '—' },
+    { scene: 'design', label: 'Design', status: designDone ? 'done' : sc.designStart !== null && t >= sc.designStart ? 'playing' : t > 0 && scene === 'design' ? 'waiting' : 'upcoming', text: design ? (sc.warm ? 'Made before' : design.from === 'library' ? 'Saved design' : 'New design') : '—' },
     { scene: 'sitemap', label: 'Site map', status: scene === 'design' ? 'upcoming' : mapDone ? 'done' : sc.mapStart === null ? 'waiting' : 'playing', text: n ? `${n} page${n === 1 ? '' : 's'}` : '—' },
     { scene: 'pages', label: 'Pages', status: scene === 'design' || scene === 'sitemap' ? 'upcoming' : st(launching && allReady, scene === 'pages', sc.pagesAt === null || t < sc.pagesAt), text: n ? `${board.ready} / ${n}` : '—' },
     { scene: 'launch', label: 'Launch', status: r.end.kind === 'failed' && over ? 'failed' : over && r.end.kind === 'ready' ? 'done' : st(false, scene === 'launch' && !over), text: over && r.end.kind === 'ready' ? 'Live' : scene === 'launch' && started ? `${Object.values(r.gates).filter((g) => g?.ok).length} / 4` : '—' },
@@ -212,8 +228,8 @@ export function directSite(r: SiteRun, sc: SiteSchedule, board: SiteBoard, t: nu
     ? { title: 'The design', line: !design ? 'Designing the look' : design.from === 'library' ? `“${design.name}” from the design library, made ${o.name}’s own` : design.fallback ? 'No saved design fits this site, so Studio designed a new one' : `A new design for ${o.name}: ${design.name}` }
     : scene === 'sitemap' ? { title: 'The site map', line: `${n} page${n === 1 ? '' : 's'} and the navigation that joins them` }
     : scene === 'pages' ? { title: 'The pages', line: sc.pagesAt === null || t < sc.pagesAt ? 'The writers are getting to work' : `${board.ready} of ${n} pages ready${board.counts.building ? ` · ${board.counts.building} being made` : ''}` }
-    : over ? (shownEnd === 'ready' ? { title: `${o.name} is live`, line: 'Every page written, checked on desktop and phone, every form sent' } : shownEnd === 'stopped' ? { title: 'The build stopped', line: 'What was made is kept: carry on to finish it' } : { title: 'The build didn’t finish', line: r.end.summary || 'What was made is kept' })
-    : { title: 'The checks', line: started ? 'Types, the production build, every page, every form' : 'Every page is made: the checks are next' };
+    : over ? (shownEnd === 'ready' ? { title: `${o.name} is live`, line: r.checkAt !== null ? 'Every page written, checked on desktop and phone, every form sent' : 'Every page written and live' } : shownEnd === 'stopped' ? { title: 'The build stopped', line: 'What was made is kept: carry on to finish it' } : { title: 'The build didn’t finish', line: r.end.summary || 'What was made is kept' })
+    : started ? { title: 'The checks', line: 'Types, the production build, every page, every form' } : { title: 'The pages', line: 'Every page is written' };
 
   const crewOut = sc.burstAt !== null && t >= sc.burstAt + (sc.burst ? 450 : 0);
   return {

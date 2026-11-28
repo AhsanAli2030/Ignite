@@ -527,7 +527,9 @@ export function approveSiteBrief(slug: string): { brief: SiteBriefVersion; job: 
   const own = fixturePlan(slug, cur.data);
   const plan = sdb().plans[slug] ?? own?.plan ?? draftPlan(cur.data);
   const look = sdb().looks[slug] ?? sdb().sources[slug]?.look ?? cur.data.prepared?.look ?? own?.look ?? draftLook(cur.data);
-  const script = planRun(plan, look, firstPlan(slug));
+  // the site map made before Approve with the design (the API's prep job): the plan has every page at once, and the build starts in its first second
+  const prepared = !cur.data.source && cur.data.prepared?.key === siteLookKey(cur.data);
+  const script = prepared ? planRun(plan, look, { prepared: true }) : planRun(plan, look, firstPlan(slug));
   sdb().plans[slug] = plan; sdb().looks[slug] = look;
   // a site read from an address keeps its two steps; any other is built in one run, as the API's `siteOneRun`: the plan approved at its
   // creation and its build beside it (`ref`), which takes the pages once the plan has written them all
@@ -536,7 +538,7 @@ export function approveSiteBrief(slug: string): { brief: SiteBriefVersion; job: 
   const row = siteRow(slug);
   if (row) row.awake = true;
   const after = Math.max(0, ...script.filter(([, e]) => e.type === 'site.plan').map(([o]) => o)) + 1;
-  queue(slug, 'BUILD', buildRun(slug, plan, spec.port).map(([o, e]): Scripted => [o + after, e]), { ref: job.id, startedAt: spec.startedAt });
+  queue(slug, 'BUILD', buildRun(slug, plan, spec.port, { pool: {} }).map(([o, e]): Scripted => [o + after, e]), { ref: job.id, startedAt: spec.startedAt });
   return { brief: cur, job };
 }
 
@@ -716,7 +718,7 @@ export function siteLookAfter(slug: string, early = false) {
  * `batchScenario`), its first round waiting with what Studio understood in the brief (`asking`), the round answered and the interview done (`done`), or the read
  * stopped with what it had written (`stalled`). Without it DRAFTING is the older interview (one question a turn) partway, or whole with `finished`.
  */
-export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false, rekey = false, longNames = false, finished = false, interview }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean; interview?: 'reading' | 'asking' | 'done' | 'stalled' } = {}): Project | string {
+export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false, rekey = false, longNames = false, finished = false, interview, oneRun = false, prepared = false, stack = false }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean; interview?: 'reading' | 'asking' | 'done' | 'stalled'; oneRun?: boolean; prepared?: boolean; stack?: boolean } = {}): Project | string {
   const s = sdb();
   const row = siteRow(slug), fixture = SITES.find((f) => f.slug === slug);
   const versions = s.briefs[slug];
@@ -789,7 +791,22 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
     case 'SPECCING': { const r = planRun(plan, look, firstPlan(slug)); add('SPEC', r, 0, play ? {} : held(r, 0.6)); break; }
     case 'SPEC_READY': add('SPEC', planRun(plan, look, firstPlan(slug)), 1); break;
     case 'SPEC_FAILED': add('SPEC', planRun(plan, look, { ...firstPlan(slug), fail: true }), 1); break;
-    case 'BUILDING': { planned(); const b = buildRun(slug, plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
+    case 'BUILDING': {
+      if (oneRun) {
+        // the one run as Approve starts it now (`approveSiteBrief`): its Plan, approved at its start (the site map made before Approve with `prepared`), the Build beside it
+        // (`ref`), its writers a section each, spread over the pages (`stack`: all on the first page that has work, the way the board used to pile them up)
+        const p = planRun(plan, look, prepared ? { prepared: true } : firstPlan(slug));
+        const after = Math.max(0, ...p.filter(([, e]) => e.type === 'site.plan').map(([o]) => o)) + 1;
+        const b = buildRun(slug, plan, port, { pool: stack ? { lead: 12, perPage: 12 } : {} }).map(([o, e]): Scripted => [o + after, e]);
+        const shift = play ? from : at ?? end(b) * 0.4;
+        const timing = (k: number): Partial<JobRow> => (play ? { startedAt: now - shift * 1000 + k } : { hold: shift, startedAt: now - shift * 1000 + k });
+        add('SPEC', p, 0, { ...timing(0), approvedAt: iso(now - shift * 1000) });
+        add('BUILD', b, 0, { ...timing(0), ref: s.jobs[s.jobs.length - 1].id });
+        if (prepared) brief.data = { ...brief.data, prepared: { ...preparedFor(slug, brief.data, 'job_prep'), look } };
+        break;
+      }
+      planned(); const b = buildRun(slug, plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break;
+    }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
       planned();
       const b = buildRun(slug, plan, port, { fail: failAt });

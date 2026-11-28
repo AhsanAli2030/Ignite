@@ -13,7 +13,7 @@
  * The parked website theater's model (`foldSiteRun`, `siteTracks`) is what this grew from; the web read the Build's agent lanes for none of it until now.
  */
 import { familyOf, type DesignTokens, type LaneState, type PageMapSection, type PlanSection, type SiteGateKey, type SiteLook, type SitePageState, type SitePlan, type SitePrepared, type SiteSectionState, type StoredJobEvent } from 'studio-shared';
-import type { PageCardTile } from '@/components/studio/theater/page-card';
+import type { CardPart, PageCardTile } from '@/components/studio/theater/page-card';
 import type { CrewMember } from './crew';
 import { atOf } from './timeline';
 import type { RunEvents } from './types';
@@ -82,10 +82,14 @@ export type SitePageRun = {
   by: string | null;
   shot: string | null; mobileShot: string | null;
   ready: number;
+  /** How many section writers are at work on it now. */
+  writers: number;
+  /** The long errand its page writer is on ("Getting the 3D model"), or null. */
+  errand: string | null;
   phase: RawPhase;
 };
-export type SiteLane = { id: string; job: 's' | 'b' | 'l'; lane: string; label: string; model: string; state: LaneState; text: string; page: string | null; at: number };
-export type ChromeRun = { state: 'planned' | 'writing' | 'fixing' | 'ready' | 'failed'; ready: number; total: number };
+export type SiteLane = { id: string; job: 's' | 'b' | 'l'; lane: string; label: string; model: string; state: LaneState; text: string; page: string | null; pages: string[]; at: number };
+export type ChromeRun = { state: 'planned' | 'writing' | 'fixing' | 'ready' | 'failed'; ready: number; total: number; /** The header's and footer's own states. */ parts: Partial<Record<'header' | 'footer', SiteSectionState>> };
 export type SiteGate = { ok: boolean; errors: number; detail?: string };
 export type SiteEnd = { kind: 'running' | 'ready' | 'failed' | 'stopped'; /** ms since Approve */ at: number | null; summary: string; /** What the run left to look at (a clean run: none). */ gaps: number; /** It ended in the plan, before any page was written. */ plan?: boolean };
 export type SiteRun = {
@@ -117,7 +121,10 @@ export function foldSiteRun(ev: RunEvents, cut: number, prepared: SitePrepared |
   const notes: string[] = [];
   const lanes = new Map<string, SiteLane>();
   const lane = (job: SiteLane['job'], e: Ev<'build.agent'> & { at: string }) => {
-    lanes.set(`${job}:${e.id}`, { id: `${job}:${e.id}`, job, lane: e.id, label: e.label, model: e.model, state: e.state, text: e.text ?? '', page: e.page ?? null, at: atOf(e) });
+    const was = lanes.get(`${job}:${e.id}`);
+    // (since when it is at work on what it is on now: a lane that goes on working keeps its moment)
+    const at = was && was.state === 'working' && e.state === 'working' && was.page === (e.page ?? null) ? was.at : atOf(e);
+    lanes.set(`${job}:${e.id}`, { id: `${job}:${e.id}`, job, lane: e.id, label: e.label, model: e.model, state: e.state, text: e.text ?? '', page: e.page ?? null, pages: e.pages ?? [], at });
   };
   let specEnd: SiteEnd | null = null;
   if (ev.look) {
@@ -169,20 +176,23 @@ export function foldSiteRun(ev: RunEvents, cut: number, prepared: SitePrepared |
   const stoppedAt = cancelled?.endedAt ? Math.max(0, Date.parse(cancelled.endedAt) - ev.t0) : null;
   if (end.kind !== 'ready' && stoppedAt !== null && ev.t0 + stoppedAt <= cut) end = { kind: 'stopped', at: stoppedAt, summary: 'Stopped. Everything made so far is kept.', gaps: 0, plan: !ev.builds.some((b) => b.events.length && atOf(b.events[0]) <= cut) };
 
-  // who works where: a section writer's page, from the lane's words ("Home · Hero"), else the page it said it was on
+  // who works where: a section writer's page (the page its lane names, else its words "Home · Hero"), and how many are on each page
   const writing = new Map<string, string>();
+  const writers = new Map<string, number>();
   const byTitle = new Map((plan?.pages ?? []).map((p) => [p.title, p] as const));
+  const byPathOrKey = new Map((plan?.pages ?? []).flatMap((p) => [[p.path, p], [p.key, p]] as const));
   for (const l of lanes.values()) {
     if (l.job !== 'b' || l.state !== 'working' || !/^w\d+$/.test(l.lane)) continue;
-    const p = byTitle.get(l.text.split(' · ')[0]);
-    if (p) writing.set(p.path, l.lane);
+    const p = (l.page ? byPathOrKey.get(l.page) : undefined) ?? byTitle.get(l.text.split(' · ')[0]);
+    if (p) { writing.set(p.path, l.lane); writers.set(p.path, (writers.get(p.path) ?? 0) + 1); }
   }
 
   const pages: SitePageRun[] = (plan?.pages ?? []).map((p) => {
     const b = page[p.path];
     const sections = p.sections.map((s) => sectionOf(s, section[`${p.path}#${s.id}`] ?? 'planned'));
     const readyN = sections.filter((s) => s.state === 'ready').length;
-    const wl = lanes.get(`s:words-${p.key}`), cl = lanes.get(`s:compose-${p.key}`);
+    // (a page still being planned by the job that began before Approve is told by that job's lanes: its words are being written, never just "planned")
+    const wl = lanes.get(`s:words-${p.key}`) ?? lanes.get(`l:words-${p.key}`), cl = lanes.get(`s:compose-${p.key}`) ?? lanes.get(`l:compose-${p.key}`);
     const words: SitePageRun['words'] = sections.length ? 'done' : wl?.state === 'working' ? 'working' : 'none';
     const composed = sections.length > 0 && sections.every((s) => s.composed);
     const layout: SitePageRun['layout'] = composed || cl?.state === 'done' ? 'done' : cl?.state === 'working' ? 'working' : 'none';
@@ -197,7 +207,7 @@ export function foldSiteRun(ev: RunEvents, cut: number, prepared: SitePrepared |
       : 'planned';
     return {
       key: p.key, path: p.path, title: p.title, purpose: '', sections, words, layout, state: b?.state ?? null, error: b?.error, by: writing.get(p.path) ?? b?.by ?? null,
-      shot: b?.shot ?? null, mobileShot: b?.mobileShot ?? null, ready: readyN, phase,
+      shot: b?.shot ?? null, mobileShot: b?.mobileShot ?? null, ready: readyN, writers: writers.get(p.path) ?? 0, errand: wl?.state === 'working' ? errandOf(wl.text) : null, phase,
     };
   });
 
@@ -207,6 +217,7 @@ export function foldSiteRun(ev: RunEvents, cut: number, prepared: SitePrepared |
     state: chromeStates.some((s) => s === 'failed') ? 'failed' : chromeStates.some((s) => s === 'fixing') ? 'fixing' : chromeStates.some((s) => BUSY.has(s)) ? 'writing'
       : chromeStates.length >= 2 && chromeStates.every((s) => s === 'ready') ? 'ready' : 'planned',
     ready: chromeStates.filter((s) => s === 'ready').length, total: chromeTotal,
+    parts: { ...(section['chrome#header'] ? { header: section['chrome#header'] } : {}), ...(section['chrome#footer'] ? { footer: section['chrome#footer'] } : {}) },
   };
   return { plan, look, notes, pages, chrome, lanes: [...lanes.values()], gates, liveUrl, say, checkAt, end };
 }
@@ -277,15 +288,22 @@ export type TileLook = { phase: PageCardTile['phase']; pill: string; more: strin
 /** The card's words for where a page is (the pill, what follows it, the line under the card). */
 export function tileLook(p: SitePageRun, o: { stopped?: boolean; ready?: boolean } = {}): TileLook {
   const n = p.sections.length;
-  const of = n ? `${p.ready} of ${n} sections` : null;
+  const of = n ? `${p.ready} of ${n} section${n === 1 ? '' : 's'}` : null;
   const phase = (raw: RawPhase): TileLook => {
     switch (raw) {
-      case 'words': return { phase: 'mapping', pill: 'Words', more: null, foot: 'Its writer is putting the words down' };
+      // (a long errand is what the page waits on: said, so a wait is never a mystery)
+      case 'words': return { phase: 'mapping', pill: 'Words', more: null, foot: p.errand ?? 'Its writer is putting the words down' };
       case 'words-in': return { phase: 'mapped', pill: 'Words in', more: null, foot: `${n} section${n === 1 ? '' : 's'} planned` };
       case 'layout': return { phase: 'mapping', pill: 'Layout', more: null, foot: 'Choosing how each section looks' };
       case 'laid-out': return { phase: 'mapped', pill: 'Laid out', more: null, foot: `${n} section${n === 1 ? '' : 's'} laid out` };
-      case 'building': return { phase: 'writing', pill: 'Building', more: of, foot: of };
-      case 'checking': return { phase: 'checking', pill: 'Checking', more: null, foot: 'Every section written: checking the page' };
+      case 'building': {
+        // (its sections waiting for a writer, none at work yet: queued, not building)
+        const waiting = !p.writers && !p.sections.some((x) => BUSY.has(x.state)) && p.sections.some((x) => x.state === 'queued');
+        if (waiting) return { phase: 'writing', pill: 'Queued', more: null, foot: `${n - p.ready} section${n - p.ready === 1 ? '' : 's'} waiting for a writer` };
+        return { phase: 'writing', pill: 'Building', more: of, foot: `${of}${p.writers ? ` · ${p.writers} writer${p.writers === 1 ? '' : 's'}` : ''}` };
+      }
+      // (all its sections in, not yet shown ready: true whether or not this build goes on to check it)
+      case 'checking': return { phase: 'checking', pill: 'Finishing', more: null, foot: 'Every section written' };
       case 'fixing': return { phase: 'fixing', pill: 'Fixing', more: null, foot: p.error ? 'Mending a problem the check found' : 'Being fixed' };
       case 'ready': return { phase: 'ready', pill: 'Ready', more: null, foot: n ? `${n} section${n === 1 ? '' : 's'}` : 'Written and checked' };
       case 'failed': return { phase: 'failed', pill: 'Needs work', more: null, foot: 'Needs work · see the conversation' };
@@ -301,9 +319,15 @@ export function tileLook(p: SitePageRun, o: { stopped?: boolean; ready?: boolean
 
 const NO_SECTIONS: PageMapSection[] = [];
 
+/** A section's state as its row on the card says it (the film holds a page back as planned: so are its rows). */
+const partState = (s: SiteSectionRun['state']): CardPart['state'] => (s === 'queued' || s === 'writing' || s === 'checking' || s === 'fixing' || s === 'ready' || s === 'failed' ? s : 'planned');
+
 /** A page as the board's card: `look` says where it is (and may be held back by the film), `i` its place. */
 export function siteTile(p: SitePageRun, look: TileLook, o: { shot?: string | null; planned?: boolean } = {}): PageCardTile {
   const sections: PageMapSection[] = !o.planned && p.sections.length ? p.sections.map((s) => ({ id: s.id, title: s.heading || kindWords(s.kind), intent: kindWords(s.kind) })) : NO_SECTIONS;
+  // a row per section with where it is (what the card shows while its page is made): its kind's words, its heading after them
+  const held = o.planned || look.phase === 'planned' || look.phase === 'drafted';
+  const parts: CardPart[] | undefined = !o.planned && p.sections.length ? p.sections.map((s) => ({ id: s.id, title: kindWords(s.kind), heading: s.heading, state: held ? 'planned' : partState(s.state) })) : undefined;
   const kind = p.path === '/' ? 'home' : 'content';
   const progress = look.phase === 'writing' && p.sections.length ? Math.min(0.92, p.ready / p.sections.length) : look.phase === 'checking' ? 0.94 : null;
   const shot = o.shot ?? null;
@@ -311,79 +335,168 @@ export function siteTile(p: SitePageRun, look: TileLook, o: { shot?: string | nu
     id: p.key, key: `page:${p.key}`, title: p.title, path: p.path, kind, entity: null, about: p.purpose,
     roles: [], who: '', phase: look.phase, pill: look.pill, more: look.more, aria: `${p.title}, ${look.pill.toLowerCase()}`, state: look.phase === 'writing' ? 'writing' : p.state ?? 'planned',
     progress, by: p.by, errors: p.error ? 1 : 0, sections, actions: 0, sketch: null, drafting: false, shot, recipe: false, fromPlan: false, chrome: false,
-    foot: look.foot,
-    sig: [look.phase, look.pill, look.more, look.foot, p.title, p.path, p.words, p.layout, progress, p.by, shot, sections.map((s) => s.id).join(','), p.ready].join('|'),
+    foot: look.foot, ...(parts ? { parts } : {}),
+    sig: [look.phase, look.pill, look.more, look.foot, p.title, p.path, p.words, p.layout, progress, p.by, shot, sections.map((s) => s.id).join(','), p.ready, parts?.map((x) => x.state[0]).join('') ?? ''].join('|'),
   };
 }
 
 /** The header and footer as a card: what every page of the site shares. */
 export function chromeTile(c: ChromeRun, o: { stopped?: boolean; held?: boolean } = {}): PageCardTile {
+  const parts: CardPart[] = (['header', 'footer'] as const).map((id) => ({ id, title: id === 'header' ? 'Header' : 'Footer', heading: '', state: o.held ? 'planned' : partState(c.parts[id] ?? 'planned') }));
   const phase: PageCardTile['phase'] = o.held ? 'planned' : o.stopped && (c.state === 'writing' || c.state === 'fixing') ? 'stopped' : c.state === 'writing' ? 'writing' : c.state === 'fixing' ? 'fixing' : c.state === 'ready' ? 'ready' : c.state === 'failed' ? 'failed' : 'planned';
   const pill = { planned: 'Planned', writing: 'Building', fixing: 'Fixing', ready: 'Ready', failed: 'Needs work', stopped: 'Stopped' }[phase as 'planned'] ?? 'Planned';
   return {
     id: 'area:site', key: 'area:site', title: 'Header and footer', path: '', kind: 'layout', entity: null, about: '', roles: [], who: '', phase, pill, more: phase === 'writing' ? `${c.ready} of ${c.total}` : null,
     aria: `The header and footer, ${pill}`, state: phase, progress: phase === 'writing' ? Math.min(0.92, c.ready / c.total) : null, by: null, errors: 0, sections: NO_SECTIONS, actions: 0, sketch: null, drafting: false, shot: null,
-    recipe: false, fromPlan: false, chrome: true, foot: 'Shared by every page of the site', sig: `${phase}|${c.ready}`,
+    recipe: false, fromPlan: false, chrome: true, foot: 'Shared by every page of the site', parts, sig: `${phase}|${c.ready}|${parts.map((x) => x.state[0]).join('')}`,
   };
 }
 
 /* ---------- the crew ---------- */
 
-/**
- * The agents at work as the crew on the board: a page's writer and its layout stand on the page (a "mapper" in the crew's words: they listen, they do
- * not build), a section writer on the page it is writing (its lane's words "Home · Hero", else the page its event named; the header and footer on the
- * shared card), a fixer on the page being fixed. The planner and the art director have no page, so no one on the board.
- */
 /** A page writer's long errand, from its lane's line (builder site/plan-run.ts `contentLane`): what its page waits on, or null while it writes. */
-/** (Each fits the crew's tag beside "Words · ", 224px.) */
+/** (Each fits the crew's tag beside "Words · ", 208px.) */
 const ERRANDS: [RegExp, string][] = [
   [/^Looking at \d+ photograph/, 'Choosing photographs'],
   [/^Preparing a photo for depth/, 'Giving a photo depth'],
   [/^Looking for clips/, 'Finding film clips'],
   [/^Cutting a reel/, 'Cutting a film reel'],
   [/^Looking for 3D models/, 'Finding 3D models'],
+  [/^Chose a 3D model/, 'Getting the 3D model'],
   [/^Making a 3D model/, 'Making a 3D model'],
   [/^Looking (closely )?at model:/, 'Studying a 3D model'],
 ];
 export const errandOf = (text: string) => ERRANDS.find(([re]) => re.test(text.trim()))?.[1] ?? null;
 
-export function siteCrew(r: SiteRun): CrewMember[] {
-  const pages = r.pages;
-  const byKey = new Map(pages.map((p) => [p.key, p]));
-  const byTitle = new Map(pages.map((p) => [p.title, p]));
-  const byPath = new Map(pages.map((p) => [p.path, p]));
-  const out: CrewMember[] = [];
-  const fixing = pages.find((p) => p.phase === 'fixing') ?? null;
+/** What an agent at work is, on the board: a page's words or layout (a "mapper": it listens, it does not build), a section's writer, a fixer. */
+type WorkKind = 'words' | 'layout' | 'writer' | 'fixer';
+const RANK: Record<WorkKind, number> = { fixer: 3, writer: 2, layout: 1, words: 0 };
+
+/**
+ * Where an agent at work stands: the card of the page it works on (`page:<key>`), or the header and footer's (`area:site`); null for one with no page (the
+ * planner, the art director, a fixer of the whole site's types). A page's words and layout by their lane (`words-<key>`, `compose-<key>`); a section writer
+ * by the page its lane names (`page`: its address, its key, or `chrome`), else its words ("Home · Hero"); a fixer by the page its lane names (`page`, else the
+ * first of `pages`), else its id (`fix-visit-<key>-<round>`, `fix-polish-<key>`, `fix-stub-<section>-<round>`), never another page being fixed.
+ */
+export function placeOf(l: SiteLane, r: Pick<SiteRun, 'pages'>): { on: string; page: SitePageRun | null; kind: WorkKind } | null {
+  const byKey = new Map(r.pages.map((p) => [p.key, p]));
+  const named = (x: string | null | undefined): { on: string; page: SitePageRun | null } | null => {
+    if (!x) return null;
+    if (x === 'chrome') return { on: 'area:site', page: null };
+    const p = r.pages.find((y) => y.path === x) ?? byKey.get(x);
+    return p ? { on: `page:${p.key}`, page: p } : null;
+  };
+  const words = /^words-(.+)$/.exec(l.lane), layout = /^compose-(.+)$/.exec(l.lane);
+  if (words || layout) { const p = byKey.get((words ?? layout)![1]); return p ? { on: `page:${p.key}`, page: p, kind: words ? 'words' : 'layout' } : null; }
+  if (/^w\d+$/.test(l.lane)) {
+    const at = named(l.page) ?? named(r.pages.find((p) => p.title === l.text.split(' · ')[0])?.key);
+    if (at) return { ...at, kind: 'writer' };
+    return /^(header|footer|header and footer)$/i.test(l.text.trim()) ? { on: 'area:site', page: null, kind: 'writer' } : null;
+  }
+  if (/^fix-/.test(l.lane)) {
+    const at = named(l.page) ?? named(l.pages[0]);
+    if (at) return { ...at, kind: 'fixer' };
+    const own = /^fix-(?:visit|polish)-(.+?)(?:-\d+)?$/.exec(l.lane)?.[1];
+    if (own && byKey.has(own)) return { on: `page:${own}`, page: byKey.get(own)!, kind: 'fixer' };
+    const stub = /^fix-stub-(.+)-\d+$/.exec(l.lane)?.[1];
+    if (stub === 'header' || stub === 'footer') return { on: 'area:site', page: null, kind: 'fixer' };
+    const holder = stub ? r.pages.find((p) => p.sections.some((x) => x.id === stub)) : undefined;
+    if (holder) return { on: `page:${holder.key}`, page: holder, kind: 'fixer' };
+    const bare = /^fix-(.+)$/.exec(l.lane)?.[1];   // (an older run's, or the mock's: `fix-<page key>`)
+    return bare && byKey.has(bare) ? { on: `page:${bare}`, page: byKey.get(bare)!, kind: 'fixer' } : null;
+  }
+  return null;
+}
+
+/** The agents at work on one card: who leads it (the one the board draws), what each is, and how many there are. */
+export type SiteTeam = { on: string; page: SitePageRun | null; lead: SiteLane; kind: WorkKind; size: number };
+
+/**
+ * Every card someone works on now, and who leads its team: a fixer first, then a section writer (the one longest at it, so the words over the card change
+ * least), then the layout, then the words. In the board's order (the pages', then the header and footer).
+ */
+export function siteTeams(r: SiteRun): SiteTeam[] {
+  const by = new Map<string, { page: SitePageRun | null; lanes: { l: SiteLane; kind: WorkKind }[] }>();
   for (const l of r.lanes) {
     if (l.state !== 'working') continue;
-    const id = `${l.job}:${l.lane}`;
-    const words = /^words-(.+)$/.exec(l.lane), layout = /^compose-(.+)$/.exec(l.lane);
-    if (words || layout) {
-      const p = byKey.get((words ?? layout)![1]);
-      if (!p) continue;
-      // a page writer on a long errand (a photo cut for depth can take minutes) says so: its page is waiting on that, not on words
-      const errand = words ? errandOf(l.text) : null;
-      const name = words ? 'Words' : 'Layout', doing = errand ? `${errand} for ${p.title}` : words ? `Writing the words of ${p.title}` : `Laying out ${p.title}`;
-      out.push({ id, kind: 'mapper', lane: l.lane, on: `page:${p.key}`, page: p.key, name, doing, label: errand ? `${name} · ${errand}` : `${name} · ${p.title}`, mood: errand ? 'working' : 'listening' });
-    } else if (/^w\d+$/.test(l.lane)) {
-      const n = l.lane.slice(1);
-      const [first, ...rest] = l.text.split(' · ');
-      const named = l.page ? byPath.get(l.page) ?? byKey.get(l.page) ?? null : null;
-      const p = named ?? byTitle.get(first) ?? null;
-      const chrome = !p && (l.page === 'chrome' || /^(header|footer|header and footer)$/i.test(l.text.trim()));
-      if (!p && !chrome) continue;
-      const what = p ? (rest.join(' · ') || p.title) : l.text.trim() || 'Header and footer';
-      out.push({ id, kind: 'writer', lane: l.lane, on: p ? `page:${p.key}` : 'area:site', page: p?.key ?? null, name: `Writer ${n}`, doing: p ? `Writing ${what}` : 'Header and footer', label: `Writer ${n} · ${p ? `Writing ${what}` : 'Header and footer'}`, mood: 'working' });
-    } else if (/^fix-/.test(l.lane)) {
-      const p = fixing ?? (r.chrome.state === 'fixing' ? null : byTitle.get(l.text) ?? null);
-      const chrome = !p && r.chrome.state === 'fixing';
-      if (!p && !chrome) continue;
-      const doing = chrome ? 'Fixing the header and footer' : `Fixing ${p!.title}`;
-      out.push({ id, kind: 'fixer', lane: l.lane, on: p ? `page:${p.key}` : 'area:site', page: p?.key ?? null, name: 'Fixer', doing, label: `Fixer · ${doing}`, mood: 'working', arriving: 'help' });
-    }
+    const at = placeOf(l, r);
+    if (!at) continue;
+    const g = by.get(at.on) ?? { page: at.page, lanes: [] };
+    g.lanes.push({ l, kind: at.kind });
+    by.set(at.on, g);
   }
-  const num = (m: CrewMember) => Number(/^w(\d+)$/.exec(m.lane)?.[1] ?? 0);
-  return [...out.filter((m) => m.kind === 'writer').sort((a, b) => num(a) - num(b)), ...out.filter((m) => m.kind === 'fixer'), ...out.filter((m) => m.kind === 'mapper')];
+  const order = (on: string) => { const i = r.pages.findIndex((p) => `page:${p.key}` === on); return i === -1 ? r.pages.length : i; };
+  return [...by.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([on, g]) => {
+    const lead = [...g.lanes].sort((a, b) => RANK[b.kind] - RANK[a.kind] || a.l.at - b.l.at)[0];
+    return { on, page: g.page, lead: lead.l, kind: lead.kind, size: g.lanes.length };
+  });
+}
+
+/** A team as the one figure on its card: what its lead is doing, in a word and a few more ("Writing · Opening", "Fixing · Menu"), and how many help it. */
+export function teamMember(t: SiteTeam, id: string): CrewMember {
+  const p = t.page, title = p?.title ?? 'Header and footer', l = t.lead;
+  const helpers = Math.max(0, t.size - 1);
+  if (t.kind === 'words' || t.kind === 'layout') {
+    // a page writer on a long errand (a photo cut for depth can take minutes) says so: its page is waiting on that, not on words
+    const errand = t.kind === 'words' ? errandOf(l.text) : null;
+    const name = t.kind === 'words' ? 'Words' : 'Layout';
+    const doing = errand ? `${errand} for ${title}` : t.kind === 'words' ? `Writing the words of ${title}` : `Laying out ${title}`;
+    return { id, kind: 'mapper', lane: l.lane, on: t.on, page: p?.key ?? null, name, doing, label: `${name} · ${errand ?? title}`, mood: errand ? 'working' : 'listening', helpers };
+  }
+  if (t.kind === 'fixer') return { id, kind: 'fixer', lane: l.lane, on: t.on, page: p?.key ?? null, name: 'Fixing', doing: `Fixing ${title}`, label: `Fixing · ${title}`, mood: 'working', arriving: 'help', helpers };
+  // a section writer: the section it writes ("Home · Hero" → "Hero"); the header's or footer's own name
+  const [first, ...rest] = l.text.split(' · ');
+  const part = p ? (rest.join(' · ') || (first !== p.title ? first : '') || p.title) : l.text.trim() || 'Header and footer';
+  return { id, kind: 'writer', lane: l.lane, on: t.on, page: p?.key ?? null, name: 'Writing', doing: `Writing ${part}`, label: `Writing · ${part}`, mood: 'working', helpers };
+}
+
+/** At most this many figures on the board: one a card, the rest of the cards' teams said in the board's words. */
+export const MAX_LEADS = 6;
+/** A figure whose card has no one at work any more stays on it this long (ms on the film's clock), as the next agent comes: it walks to the next card instead. */
+export const LEAD_LINGER = 1800;
+
+/** The figures as the board keeps them, between two moments of the film: each slot's card, its figure, and since when its card has had no one. */
+export type LeadSlots = { t: number; slots: Map<number, { on: string; m: CrewMember; freedAt: number | null }> };
+export const noLeads = (): LeadSlots => ({ t: Number.NEGATIVE_INFINITY, slots: new Map() });
+
+/**
+ * The crew at `t`: one figure a card (`lead:<slot>`, stable while it works, so it walks from a card that is done to the next one that needs it rather than
+ * vanishing and coming again), at most `cap`. A card whose team is gone keeps its figure `LEAD_LINGER` (unless the page is ready or failed); a new team takes the
+ * figure freed most recently (it walks over), else a free slot, else waits for one. `prev` is the slots of the moment before (a moment earlier than it: the slots
+ * start again, as a replay that went back). Returns the crew and the slots for the next moment.
+ */
+export function siteLeads(r: SiteRun, t: number, prev: LeadSlots, cap = MAX_LEADS): { crew: CrewMember[]; next: LeadSlots } {
+  type Slot = { on: string; m: CrewMember; freedAt: number | null };
+  const slots = new Map<number, Slot>(t + 1000 < prev.t ? [] : [...prev.slots].map(([k, v]): [number, Slot] => [k, { ...v }]));
+  const teams = siteTeams(r);
+  const byOn = new Map(teams.map((x) => [x.on, x]));
+  const settled = (on: string) => { const p = r.pages.find((x) => `page:${x.key}` === on); return !!p && (p.phase === 'ready' || p.phase === 'failed'); };
+  // the slots whose card still has a team: its figure says what the team does now; the others begin to linger, or go
+  for (const [k, s] of slots) {
+    const team = byOn.get(s.on);
+    if (team) { s.m = teamMember(team, `lead:${k}`); s.freedAt = null; continue; }
+    if (s.freedAt === null) s.freedAt = t;
+    if (settled(s.on) || t - s.freedAt >= LEAD_LINGER || r.end.kind !== 'running') slots.delete(k);
+    else s.m = { ...s.m, mood: 'listening', label: `${s.m.kind === 'fixer' ? 'Fixing' : s.m.kind === 'writer' ? 'Checking' : s.m.name} · ${s.m.page ? r.pages.find((p) => p.key === s.m.page)?.title ?? '' : 'Header and footer'}`, helpers: 0 };
+  }
+  const held = new Set([...slots.values()].map((s) => s.on));
+  for (const team of teams) {
+    if (held.has(team.on)) continue;
+    // the figure freed last walks over; else a free slot
+    const lingering = [...slots].filter(([, s]) => s.freedAt !== null).sort((a, b) => b[1].freedAt! - a[1].freedAt!)[0];
+    let k: number | null = lingering ? lingering[0] : null;
+    if (k === null) for (let i = 0; i < cap; i++) if (!slots.has(i)) { k = i; break; }
+    if (k === null) continue;
+    slots.set(k, { on: team.on, m: teamMember(team, `lead:${k}`), freedAt: null });
+    held.add(team.on);
+  }
+  const crew = [...slots.entries()].sort((a, b) => a[0] - b[0]).map(([, s]) => s.m);
+  return { crew, next: { t, slots } };
+}
+
+/** The crew of the board at a moment, with no memory of the one before (a slot a card, in the board's order): for a still frame. */
+export function siteCrew(r: SiteRun): CrewMember[] {
+  return siteTeams(r).slice(0, MAX_LEADS).map((x, i) => teamMember(x, `lead:${i}`));
 }
 
 /** How a member that left the crew goes: its lane's own ending. */
@@ -393,12 +506,13 @@ export function siteCrewExit(m: CrewMember, r: SiteRun): 'done' | 'failed' | 'go
   return l?.state === 'failed' ? 'failed' : 'done';
 }
 
-/** The crew in a few words: "5 writers · 2 layouts · 1 fixer". */
-export function siteCrewWords(crew: readonly CrewMember[]): string {
-  const n = (f: (m: CrewMember) => boolean) => crew.filter(f).length;
-  const w = n((m) => m.kind === 'writer'), f = n((m) => m.kind === 'fixer'), words = n((m) => m.kind === 'mapper' && m.name === 'Words'), lay = n((m) => m.kind === 'mapper' && m.name === 'Layout');
-  return [
-    words ? `${words} page writer${words === 1 ? '' : 's'}` : '', lay ? `${lay} layout${lay === 1 ? '' : 's'}` : '',
-    w ? `${w} writer${w === 1 ? '' : 's'}` : '', f ? `${f} fixer${f === 1 ? '' : 's'}` : '',
-  ].filter(Boolean).join(' · ');
+/** Every agent at work on the board, in a few words: "2 page writers · 9 writers · 1 fixer", and how many that is. */
+export function siteWork(r: SiteRun): { n: number; words: string } {
+  const kinds = r.lanes.filter((l) => l.state === 'working').map((l) => placeOf(l, r)?.kind).filter((k): k is WorkKind => !!k);
+  const n = (k: WorkKind) => kinds.filter((x) => x === k).length;
+  const words = n('words'), lay = n('layout'), w = n('writer'), f = n('fixer');
+  return {
+    n: kinds.length,
+    words: [words ? `${words} page writer${words === 1 ? '' : 's'}` : '', lay ? `${lay} layout${lay === 1 ? '' : 's'}` : '', w ? `${w} writer${w === 1 ? '' : 's'}` : '', f ? `${f} fixer${f === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
+  };
 }

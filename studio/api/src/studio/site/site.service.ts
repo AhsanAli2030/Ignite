@@ -312,16 +312,22 @@ export class SiteService {
    * and the rule that the person's words win. Code, no model. Run before a design is made for the Brief and at Approve, so the turn's own
    * stream stays as it is; written only when it moved.
    */
-  async settleKit(p: ProjectRow) {
+  /**
+   * `final`: the interview is over (the brief is open, or being approved). Before that the kit's default for this kind of site (`kitFit`) is not
+   * written: the interviewer's last read decides the parts, and a default written early only made the design made meanwhile stale (its key changed
+   * when the interviewer took the part away), so Approve made it again (2026-11-27: 4 of the 5 latest sites).
+   */
+  async settleKit(p: ProjectRow, o: { final?: boolean } = {}) {
     const cur = await this.projects.latestBrief(p.id);
     if (!cur || cur.approvedAt) return;
     const brief = this.briefData(cur, p.slug);
+    const final = o.final ?? true;
     const rows = await this.prisma.message.findMany({ where: { projectId: p.id, role: 'PERSON' }, orderBy: { createdAt: 'asc' }, select: { id: true, text: true } });
     const done = new Set(brief.kit.heard);
     const fresh = rows.filter((m) => !done.has(m.id));
     const heard = hearKit(brief.kit, fresh.map((m) => ({ text: m.text })));
     const fit = kitFit(brief, rows[0]?.text ?? '');
-    const fromFit = !brief.kit.decided && !brief.experience.length;
+    const fromFit = final && !brief.kit.decided && !brief.experience.length;
     const parts = settleKit(fromFit ? normaliseExperience([...fit.parts, ...brief.experience]) : brief.experience, heard);
     // the interviewer's reason stands when its choice did; the usual parts have their own; anything else, code says why
     const why = !fromFit && brief.kit.why.trim() && sameStyles(parts, brief.experience) ? brief.kit.why.trim()

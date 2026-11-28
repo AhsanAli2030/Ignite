@@ -1,17 +1,15 @@
 /**
- * 3D models for WebGL sites (a brief whose experience is `webgl`), from five places, all made the same way into one
- * small GLB the site serves itself (meshopt geometry, WebP textures, materials and parts kept apart so they can be
- * recoloured and pulled apart), then looked at in the model studio (model-studio.ts): what it is made of, and renders
- * of it from the fixed views.
+ * 3D models for sites with live 3D (a brief whose experience is `webgl`): ready-made models taken from a library, or the person's own, and shown as they
+ * are (2026-11-27: "taken from somewhere, no self creation"). One is downloaded, compressed once into a small GLB the site serves itself (meshopt geometry,
+ * WebP textures), described from its own file, with the library's own preview as its still. Studio draws nothing of it.
  *
  *   upload:<key>         the person's own model (.glb), uploaded on the interview (site-specs/<slug>/own-models/)
  *   khronos:<Name>       a curated Khronos sample model (khronos-models.ts): a sneaker, sofas, chairs, lamps …
  *   polyhaven:<id>       Poly Haven's CC0 models: furniture, props, food, plants, tools, lighting
  *   sketchfab:<uid>      CC0 / CC BY models on Sketchfab, with the operator's own token (remote-models.ts)
- *   ai:meshy:<task>      a model Meshy made from one of the person's photos (remote-models.ts)
  *
  *   searchModels(query, slug)        → candidates the Plan agent looks at, each with a picture
- *   prepareModel(slug, key, found)   → site-specs/<slug>/models/<key>/{model.glb, poster.png, views/*} + models.json
+ *   prepareModel(slug, key, found)   → site-specs/<slug>/models/<key>/{model.glb, poster.png} + models.json
  *
  *   bun studio/builder/src/site/model-source.ts --search "armchair" [--slug s]
  *   bun studio/builder/src/site/model-source.ts --prepare khronos:MaterialsVariantsShoe [slug]
@@ -25,8 +23,8 @@ import { siteModelSchema, type SiteModel } from 'studio-shared';
 import { z } from 'zod';
 import { ROOT, specDir, writeAtomic } from './common.ts';
 import { KHRONOS_MODELS, khronosByName, khronosLink, khronosSource, khronosThumb, searchKhronos } from './khronos-models.ts';
-import { openModel, renderCut, renderInto, renderTurn } from './model-studio.ts';
-import { MESHY_CREDIT, meshySource, searchSketchfab, sketchfabCredit, sketchfabOn, sketchfabSource, type SketchfabModel } from './remote-models.ts';
+import sharp from 'sharp';
+import { meshySource, searchSketchfab, sketchfabCredit, sketchfabOn, sketchfabSource, type SketchfabModel } from './remote-models.ts';
 
 const run = promisify(execFile);
 const API = 'https://api.polyhaven.com';
@@ -64,23 +62,6 @@ export function readOwnModels(slug: string): OwnModel[] {
   } catch {
     return [];
   }
-}
-
-/** An uploaded model's picture: rendered once from its three-quarter view. */
-async function ownThumb(slug: string, m: OwnModel): Promise<string> {
-  const src = path.join(ownModelsDir(slug), path.basename(m.file));
-  const hash = createHash('md5').update(readFileSync(src)).digest('hex').slice(0, 12);
-  const file = path.join(cacheDir(), 'upload', `${hash}.webp`);
-  if (existsSync(file)) return file;
-  const st = await openModel(src, 512);
-  try {
-    const shots = await st.views(512);
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, shots['three-quarter']);
-  } finally {
-    await st.close();
-  }
-  return file;
 }
 
 /* ---------- Poly Haven ---------- */
@@ -185,8 +166,7 @@ export async function searchModels(query: string, count = 8, slug?: string): Pro
   const own: ModelCandidate[] = [];
   if (slug) {
     for (const m of readOwnModels(slug).slice(0, 6)) {
-      const thumb = await ownThumb(slug, m).catch(() => '');
-      own.push({ id: `upload:${m.key}`, name: m.label || m.key, tags: [], categories: [], polycount: 0, thumb, render: thumb, licence: 'own', credit: '', link: '', source: 'upload', note: 'the business\'s own model' });
+      own.push({ id: `upload:${m.key}`, name: m.label || m.key, tags: [], categories: [], polycount: 0, thumb: '', render: '', licence: 'own', credit: '', link: '', source: 'upload', note: 'the business\'s own model (no preview picture: go by its name)' });
     }
   }
   const khronos = searchKhronos(query).slice(0, 3).map((k) => khronosCandidate(k.name)!).filter(Boolean);
@@ -263,56 +243,139 @@ async function sourceOf(slug: string, found: ModelCandidate): Promise<{ file: st
   }
 }
 
-/** A model chosen for this site, made ready under `key`: optimised, looked at, rendered. */
+/** The longest a site waits for a model (its download and its one compression): past it, its pages show photographs instead. */
+const PREPARE_LIMIT = 60_000;
+
+type GlbInfo = { triangles: number; meshes: number; materials: string[]; variants: string[] };
+
+/** What a GLB is made of, read from its own header (its JSON chunk): no browser, nothing drawn. */
+export function glbInfo(file: string): GlbInfo {
+  const buf = readFileSync(file);
+  if (buf.length < 20 || buf.toString('ascii', 0, 4) !== 'glTF') throw new Error('it isn\'t a GLB file');
+  const length = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.toString('utf8', 20, 20 + length)) as {
+    accessors?: { count: number }[];
+    meshes?: { primitives?: { indices?: number; mode?: number; attributes?: { POSITION?: number } }[] }[];
+    nodes?: { mesh?: number }[];
+    materials?: { name?: string }[];
+    extensions?: { KHR_materials_variants?: { variants?: { name?: string }[] } };
+  };
+  const count = (i: number | undefined) => (i === undefined ? 0 : json.accessors?.[i]?.count ?? 0);
+  // a mesh's primitives count once for every node that shows it
+  const shown = (json.nodes ?? []).flatMap((n) => (n.mesh === undefined ? [] : [json.meshes?.[n.mesh]])).filter(Boolean);
+  const prims = shown.flatMap((m) => m!.primitives ?? []);
+  return {
+    triangles: Math.round(prims.reduce((n, p) => n + ((p.mode ?? 4) === 4 ? count(p.indices ?? p.attributes?.POSITION) / 3 : 0), 0)),
+    // (as three.js counts them: each primitive is a mesh of its own)
+    meshes: prims.length,
+    materials: (json.materials ?? []).map((m, i) => m.name || `material-${i + 1}`),
+    variants: (json.extensions?.KHR_materials_variants?.variants ?? []).flatMap((v) => (v.name ? [v.name] : [])),
+  };
+}
+
+const hex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+
 /**
- * Makes a candidate into this site's model:<key>: one optimised GLB, Studio's renders of it, and what it is made of.
- * `flat`: for a 3D parallax site, which has no WebGL: also the model taken apart into pictures of its parts, and a
- * turn of it as stills (model-studio.ts renderCut, renderTurn).
+ * The model's own colourways (KHR_materials_variants) as the looks the 3D pieces offer as swatches: each by its own name, its swatch the main colour of the
+ * material it puts on (that material's texture inside the file, else its base colour). Only what the model came with: nothing is painted.
  */
-export async function prepareModel(slug: string, key: string, found: ModelCandidate, opts: { alt?: string; flat?: boolean } = {}): Promise<SiteModel> {
+export async function ownColourways(file: string): Promise<{ name: string; swatch: string; variant: string }[]> {
+  const buf = readFileSync(file);
+  const jsonLength = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.toString('utf8', 20, 20 + jsonLength)) as {
+    meshes?: { primitives?: { extensions?: { KHR_materials_variants?: { mappings?: { material: number; variants: number[] }[] } } }[] }[];
+    materials?: { pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: { index: number } } }[];
+    textures?: { source?: number; extensions?: { EXT_texture_webp?: { source: number } } }[];
+    images?: { bufferView?: number }[];
+    bufferViews?: { byteOffset?: number; byteLength: number }[];
+    extensions?: { KHR_materials_variants?: { variants?: { name?: string }[] } };
+  };
+  const bin = 20 + jsonLength + 8;   // (the binary chunk's data, after its own length and type)
+  const names = (json.extensions?.KHR_materials_variants?.variants ?? []).map((v) => v.name ?? '');
+  if (names.filter(Boolean).length < 2) return [];
+  const mappings = (json.meshes ?? []).flatMap((m) => m.primitives ?? []).flatMap((x) => x.extensions?.KHR_materials_variants?.mappings ?? []);
+  const colourOf = async (index: number): Promise<string> => {
+    const mat = json.materials?.[mappings.find((x) => x.variants.includes(index))?.material ?? -1];
+    const tex = json.textures?.[mat?.pbrMetallicRoughness?.baseColorTexture?.index ?? -1];
+    const view = json.bufferViews?.[json.images?.[tex?.extensions?.EXT_texture_webp?.source ?? tex?.source ?? -1]?.bufferView ?? -1];
+    if (view) {
+      try {
+        const at = bin + (view.byteOffset ?? 0);
+        // the colour that tells it apart: a texture's commonest pixel is often its dark trim, so each pixel counts by how coloured it is
+        const px = await sharp(buf.subarray(at, at + view.byteLength)).resize(64, 64, { fit: 'fill' }).removeAlpha().toColourspace('srgb').raw().toBuffer();
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i + 2 < px.length; i += 3) {
+          const hi = Math.max(px[i], px[i + 1], px[i + 2]), lo = Math.min(px[i], px[i + 1], px[i + 2]);
+          const w = ((hi - lo) / 255) ** 2 + 0.002;
+          r += px[i] * w; g += px[i + 1] * w; b += px[i + 2] * w; n += w;
+        }
+        return `#${hex2(r / n)}${hex2(g / n)}${hex2(b / n)}`;
+      } catch { /* its base colour */ }
+    }
+    const [r, g, b] = mat?.pbrMetallicRoughness?.baseColorFactor ?? [0.55, 0.55, 0.55];
+    return `#${hex2(r * 255)}${hex2(g * 255)}${hex2(b * 255)}`;
+  };
+  const title = (x: string) => x.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 40);
+  return Promise.all(names.map(async (variant, i) => ({ variant, name: title(variant), swatch: await colourOf(i) })).slice(0, 8)).then((all) => all.filter((x) => x.variant));
+}
+
+/** The still shown before the model draws: the library's own preview picture of it; a clear one where it has none (the site's surface shows). */
+async function libraryPoster(found: ModelCandidate, to: string): Promise<void> {
+  const from = found.render || found.thumb;
+  try {
+    if (/^https:/.test(from)) {
+      await sharp(Buffer.from(await (await get(from, 20_000)).arrayBuffer())).resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).png().toFile(to);
+      return;
+    }
+    if (from && existsSync(from)) { await sharp(from).png().toFile(to); return; }
+  } catch { /* the clear one */ }
+  await sharp({ create: { width: 8, height: 8, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toFile(to);
+}
+
+/**
+ * A ready-made model taken for a site as `model:<key>`, used as it is (2026-11-27: "taken from somewhere, no self creation"): downloaded from its library
+ * (once), compressed for the web (once, kept), described from its own file, with the library's own preview as its still. Studio draws nothing of it and
+ * makes nothing from it: no views, no parts cut out, no turn in stills, no painted looks.
+ */
+async function prepare(slug: string, key: string, found: ModelCandidate, opts: { alt?: string }): Promise<SiteModel> {
   const { file, cache } = await sourceOf(slug, found);
   const out = path.join(modelsDir(slug), key);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const glb = path.join(out, 'model.glb');
-  // made once per size in the cache: a second site choosing it costs nothing
-  const cached = (size: number, simplify: boolean) => path.join(cache, `opt-${size}${simplify ? '-s' : ''}.glb`);
-  let simplify = found.polycount > TRIANGLE_BUDGET;
-  for (const size of [1024, 512]) {
-    if (!existsSync(cached(size, simplify))) await optimise(file, cached(size, simplify), size, simplify);
-    copyFileSync(cached(size, simplify), glb);
-    if (statSync(glb).size <= MODEL_BUDGET) break;
+  if (file.endsWith('.glb') && statSync(file).size <= MODEL_BUDGET && found.polycount <= TRIANGLE_BUDGET) copyFileSync(file, glb);   // light enough as it comes
+  else {
+    // made once per size in the cache: a second site choosing it costs nothing
+    const cached = (size: number, simplify: boolean) => path.join(cache, `opt-${size}${simplify ? '-s' : ''}.glb`);
+    const simplify = found.polycount > TRIANGLE_BUDGET;
+    for (const size of [1024, 512]) {
+      if (!existsSync(cached(size, simplify))) await optimise(file, cached(size, simplify), size, simplify);
+      copyFileSync(cached(size, simplify), glb);
+      if (statSync(glb).size <= MODEL_BUDGET) break;
+    }
   }
   if (statSync(glb).size > MODEL_BUDGET * 1.6) throw new Error(`it is still ${(statSync(glb).size / 1048576).toFixed(1)} MB after compressing: too heavy for a web page`);
-  let st = await openModel(glb);
-  if (st.info.triangles > TRIANGLE_BUDGET && !simplify) {
-    // heavier than its listing said: simplify it once
-    await st.close();
-    simplify = true;
-    if (!existsSync(cached(512, true))) await optimise(file, cached(512, true), 512, true);
-    copyFileSync(cached(512, true), glb);
-    st = await openModel(glb);
-  }
-  try {
-    const files = await renderInto(st, out);
-    const cut = opts.flat ? await renderCut(st, out) : undefined;
-    const turn = opts.flat ? await renderTurn(st, out, 48, 960) : undefined;
-    const model = siteModelSchema.parse({
-      key, source: found.id, name: found.name, alt: opts.alt || found.name, credit: found.credit, licence: found.licence, link: found.link,
-      triangles: st.info.triangles, bytes: statSync(glb).size, files: { glb: 'model.glb', ...files },
-      materials: st.info.materials.map((name) => ({ name, area: '' })), meshes: st.info.meshes, variants: st.info.variants, size: st.info.size,
-      ...(cut ? { cut } : {}), ...(turn ? { turn } : {}),
-    });
-    writeModels(slug, [...readModels(slug).filter((m) => m.key !== key), model]);
-    return model;
-  } finally {
-    await st.close();
-  }
+  const info = glbInfo(glb);
+  await libraryPoster(found, path.join(out, 'poster.png'));
+  const model = siteModelSchema.parse({
+    key, source: found.id, name: found.name, alt: opts.alt || found.name, credit: found.credit, licence: found.licence, link: found.link,
+    triangles: info.triangles, bytes: statSync(glb).size, files: { glb: 'model.glb', poster: 'poster.png' },
+    materials: info.materials.map((name) => ({ name, area: '' })), meshes: info.meshes, variants: info.variants,
+    looks: await ownColourways(glb).catch(() => []),
+  });
+  writeModels(slug, [...readModels(slug).filter((m) => m.key !== key), model]);
+  return model;
 }
 
-/** A model made from the person's photo (Meshy), as a candidate the plan can prepare once it is ready. */
-export function aiCandidate(task: string, name: string): ModelCandidate {
-  return { id: `ai:meshy:${task}`, name, tags: [], categories: [], polycount: 60_000, thumb: '', render: '', licence: 'Meshy output (operator\'s plan)', credit: MESHY_CREDIT, link: '', source: 'ai' };
+/** `prepare`, within PREPARE_LIMIT: a page never waits longer for a model. */
+export async function prepareModel(slug: string, key: string, found: ModelCandidate, opts: { alt?: string } = {}): Promise<SiteModel> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`it wasn't ready in ${PREPARE_LIMIT / 1000} s: use a photograph instead`)), PREPARE_LIMIT); });
+  try {
+    return await Promise.race([prepare(slug, key, found, opts), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export { KHRONOS_MODELS };

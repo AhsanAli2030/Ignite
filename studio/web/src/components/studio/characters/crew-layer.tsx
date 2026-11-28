@@ -74,7 +74,7 @@ type Shown = {
   /** The place it is in (null: on its way to its first), and from when its words may come in (performance ms). */
   landedOn: string | null; tagAt: number;
 };
-type Tag = { id: string; kind: CrewMember['kind']; label: string; leaving: CrewExit | null };
+type Tag = { id: string; kind: CrewMember['kind']; label: string; leaving: CrewExit | null; more: number };
 /**
  * A Cinder where 3D can't be drawn: where it is, the place it stands on, its flight or hop (flight.ts's curve: from where, when it sets off, how long, how high,
  * whether it grows from a spark), the mood it shows, and where it was while it flew (its trail).
@@ -101,7 +101,7 @@ const hashOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h 
 const reduced = () => reducedMotion();
 /** A member's words once it is going: done, or not. */
 const goneWords = (s: Shown) => (s.leaving === 'done' ? `${s.m.name} · Done` : s.leaving === 'failed' ? `${s.m.name} · Didn’t finish` : s.m.label);
-const sigOf = (crew: readonly CrewMember[]) => crew.map((m) => `${m.id}|${m.on}|${m.label}|${m.mood}|${m.arriving ?? ''}`).join('\n');
+const sigOf = (crew: readonly CrewMember[]) => crew.map((m) => `${m.id}|${m.on}|${m.label}|${m.mood}|${m.arriving ?? ''}|${m.helpers ?? 0}`).join('\n');
 
 /**
  * An `anchorOf` that finds what a member stands on by its key (`page:<id>`, `area:<surface>`) in an attribute of the board's own elements, under
@@ -143,8 +143,8 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
 
   /** The words drawn (React's): only when who is on the board, or what one says, changed. */
   const publish = useCallback(() => {
-    const next: Tag[] = [...shown.current.values()].map((s) => ({ id: s.m.id, kind: s.m.kind, label: s.leaving ? goneWords(s) : s.m.label, leaving: s.leaving }));
-    setTags((was) => (was.length === next.length && was.every((x, i) => x.id === next[i].id && x.label === next[i].label && x.leaving === next[i].leaving) ? was : next));
+    const next: Tag[] = [...shown.current.values()].map((s) => ({ id: s.m.id, kind: s.m.kind, label: s.leaving ? goneWords(s) : s.m.label, leaving: s.leaving, more: s.leaving ? 0 : s.m.helpers ?? 0 }));
+    setTags((was) => (was.length === next.length && was.every((x, i) => x.id === next[i].id && x.label === next[i].label && x.leaving === next[i].leaving && x.more === next[i].more) ? was : next));
   }, []);
 
   /** A member's going, where 3D can't be drawn: its mood (Kiln's done, or help), then a fade, then it is taken off. */
@@ -397,6 +397,8 @@ export function CrewLayer({ crew, anchorOf, max = 12, size = 52, exitOf, flat = 
             <span className="s-crew__pill">
               <span className="s-crew__dot" />
               <span className="s-crew__tag-text">{rest.length ? <><span className="s-crew__tag-name">{name}</span> · {rest.join(' · ')}</> : x.label}</span>
+              {/* (the rest of its team: a website's card has one figure for all who work on it) */}
+              {x.more > 0 && <span key={x.more} className="s-crew__plus">+{x.more}</span>}
             </span>
           </span>
         );

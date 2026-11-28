@@ -20,6 +20,16 @@ export const RELEASE = 240;
 export const LAUNCH_IN = 800;
 export const END_IN = 1400;
 
+/**
+ * A website's build film (site-director.ts) when its design and site map were made before Approve (the person saw the design on the Brief, the pages are
+ * planned): no design scene, the board's cards in quickly (`SITE_WARM`), real from the first moment, and the crew out as soon as the first agent works. A
+ * website whose design is made after Approve plays its design for `DESIGN_SPAN` (at least `DESIGN_MIN` before the board, while the site map comes), its
+ * board revealed as an app's, then held only `SITE_HOLD`.
+ */
+export const SITE_WARM = { AREA_IN: 160, TILE_STEP: 90, REVEAL_MAX: 900, HOLD: 240 } as const;
+export const SITE_HOLD = 360;
+export const DESIGN_SPAN = 4200;
+
 /** The stage changing place (the canvas or the design giving way to the board, and back): how long the crossfade takes, and under reduced motion (a fade). */
 export const CROSS_MS = 640;
 export const CROSS_STILL_MS = 240;

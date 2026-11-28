@@ -10,7 +10,7 @@ import type { PlanPage, SiteForm, SiteFormField } from 'studio-shared';
 import { log } from '../events.ts';
 import { launch } from '../shoot.ts';
 import { NO_CHROME, Pixels, measureSection, type Misfit } from './kit-fit.ts';
-import { qualityOn, readQuality, sentence } from './quality.ts';
+import { readQuality, sentence, siteQualityMode, UNREADABLE } from './quality.ts';
 
 /** `quality`: what a reader would notice. It gets one polish round, and never fails a build or leaves a gap. */
 export type Issue = { level: 'error' | 'warn' | 'quality'; page: string; what: string; rule?: string };
@@ -122,17 +122,35 @@ export class Inspector {
   }
 
   private async quick(page: Page, pagePath: string, target: string, names: string[]): Promise<string[]> {
-    const out = new Set<string>();
-    const mine = (t: string) => names.some((n) => t.includes(n));
-    page.on('pageerror', (e) => { if (mine(`${e.message}\n${e.stack ?? ''}`)) out.add(`It throws in the browser: ${e.message.slice(0, 300)}`); });
-    page.on('console', (m) => { if (m.type() === 'error' && !NOISE.some((r) => r.test(m.text())) && mine(m.text())) out.add(`The browser console says: ${m.text().slice(0, 300)}`); });
+    return (await this.quickMany(page, pagePath, [{ target, names }])).get(target) ?? [];
+  }
+
+  /**
+   * Several landed parts of one page, in one load of it: each one's problems by its target. An error is a part's when it names its file or component;
+   * a page that fails to render is each part's whose name its overlay has.
+   */
+  private async quickMany(page: Page, pagePath: string, targets: { target: string; names: string[] }[]): Promise<Map<string, string[]>> {
+    const out = new Map(targets.map((x) => [x.target, new Set<string>()]));
+    const mineOf = (t: string) => targets.filter((x) => x.names.some((n) => t.includes(n)));
+    page.on('pageerror', (e) => { for (const x of mineOf(`${e.message}\n${e.stack ?? ''}`)) out.get(x.target)!.add(`It throws in the browser: ${e.message.slice(0, 300)}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !NOISE.some((r) => r.test(m.text()))) for (const x of mineOf(m.text())) out.get(x.target)!.add(`The browser console says: ${m.text().slice(0, 300)}`); });
+    const done = () => new Map([...out].map(([k, v]) => [k, [...v]]));
     const res = await page.goto(this.base + pagePath, { waitUntil: 'load', timeout: QUICK_LIMIT - 2000 });
     const overlay = async () => page.evaluate(() => document.querySelector('nextjs-portal')?.shadowRoot?.textContent?.slice(0, 1200) ?? '');
     if (!res || res.status() >= 500) {
       const t = await overlay();
-      if (mine(t)) out.add(`The page fails to render: ${t.slice(0, 400)}`);
-      return [...out];
+      for (const x of mineOf(t)) out.get(x.target)!.add(`The page fails to render: ${t.slice(0, 400)}`);
+      return done();
     }
+    for (const { target } of targets) {
+      for (const w of await this.look(page, target, overlay, (t) => targets.find((x) => x.target === target)!.names.some((n) => t.includes(n)))) out.get(target)!.add(w);
+    }
+    return done();
+  }
+
+  /** One part as the page shows it now: what is wrong with it, in sentences its writer can act on. */
+  private async look(page: Page, target: string, overlay: () => Promise<string>, mine: (t: string) => boolean): Promise<string[]> {
+    const out = new Set<string>();
     const found = await page.evaluate(async (want: string) => {
       const pick = (): Element | null => {
         if (want === 'header') return document.querySelector('header');
@@ -166,6 +184,29 @@ export class Inspector {
     if (found.wide.length) out.add(`It is wider than the screen, so the page scrolls sideways: ${found.wide.join(', ')}`);
     for (const b of found.broken) out.add(`A picture shows nothing: ${b}. Use another one you are sure of, or remove it.`);
     return [...out];
+  }
+
+  /**
+   * The parts of one page that landed since its last look, on desktop and phone, one load each: their problems by target (the phone's said so). With `shot`,
+   * the page's first screen on desktop is photographed after (the Build page's picture of a page that is written). Nothing when the site isn't up in `wait`.
+   */
+  async sections(pagePath: string, targets: { target: string; names: string[] }[], o: { shot?: string; wait?: number } = {}): Promise<{ issues: Map<string, string[]>; shot: boolean } | null> {
+    if (!(await this.start()) || !(await this.siteUp(o.wait ?? 240_000))) return null;
+    const look = async (mode: 'desktop' | 'mobile') => {
+      const limit = new Promise<Map<string, string[]>>((r) => setTimeout(() => r(new Map()), QUICK_LIMIT * 2));
+      return Promise.race([limit, this.tab(mode, async (page) => {
+        const found = await this.quickMany(page, pagePath, targets);
+        if (mode === 'desktop' && o.shot) {
+          await page.evaluate(() => window.scrollTo(0, 0)).catch(() => undefined);
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: o.shot }).catch(() => undefined);
+        }
+        return found;
+      }).catch(() => new Map<string, string[]>())]);
+    };
+    const [desktop, mobile] = await Promise.all([look('desktop'), look('mobile')]);
+    const issues = new Map(targets.map(({ target }) => [target, [...new Set([...(desktop.get(target) ?? []), ...(mobile.get(target) ?? []).map((w) => `${w} (on a 390 px phone)`)])].slice(0, 6)]));
+    return { issues, shot: !!o.shot && existsSync(o.shot) };
   }
 
   /**
@@ -262,7 +303,10 @@ export class Inspector {
    */
   async legibility(p: PlanPage): Promise<Issue[]> {
     const ids = p.sections.filter((s) => !s.block).map((s) => s.id);
-    if (!qualityOn() || !ids.length) return [];
+    const mode = siteQualityMode();
+    if (mode === 'off' || !ids.length) return [];
+    // in `legible` only words that clearly can't be read are a fault (a fixer); the rest is noted, never a round of its own
+    const level = (unreadable: boolean): Issue['level'] => (mode === 'full' ? 'quality' : unreadable ? 'error' : 'warn');
     const limit = new Promise<Map<string, Misfit[]>>((r) => setTimeout(() => r(new Map()), LEGIBILITY_LIMIT));
     const found = await Promise.race([limit, this.fit(p.path, ids, true).catch(() => new Map<string, Misfit[]>())]);
     const issues: Issue[] = [];
@@ -272,7 +316,7 @@ export class Inspector {
       for (const m of misfits) {
         if (m.check !== 'contrast' && m.check !== 'overlap' && m.check !== 'clipped') continue;
         const w = m.check === 'contrast' ? /^"(.+?)" is ([\d.]+):1 against what is behind it, and needs ([\d.]+):1(.*)$/.exec(m.what) : null;
-        if (!w) { issues.push({ level: 'quality', page: p.path, rule: m.check, what: `in section ${id}: ${m.what}.` }); continue; }
+        if (!w) { issues.push({ level: level(false), page: p.path, rule: m.check, what: `in section ${id}: ${m.what}.` }); continue; }
         const g = faint.get(`${w[3]}|${w[4]}`) ?? { words: [], worst: Infinity, need: w[3], where: w[4] };
         if (!g.words.includes(w[1])) g.words.push(w[1]);
         g.worst = Math.min(g.worst, Number(w[2]));
@@ -280,7 +324,7 @@ export class Inspector {
       }
       for (const g of faint.values()) {
         const said = g.words.length > 1 ? `the words "${g.words.join(' / ').slice(0, 110)}" are, at worst, ${g.worst.toFixed(2)}:1 against what is behind them, and need` : `"${g.words[0]}" is ${g.worst.toFixed(2)}:1 against what is behind it, and needs`;
-        issues.push({ level: 'quality', page: p.path, rule: 'contrast', what: `in section ${id}: ${said} ${g.need}:1${g.where}.` });
+        issues.push({ level: level(g.worst / Number(g.need) < UNREADABLE), page: p.path, rule: 'contrast', what: `in section ${id}: ${said} ${g.need}:1${g.where}.` });
       }
     }
     return [...new Map(issues.map((i) => [i.what, i])).values()].slice(0, MAX_QUALITY);
@@ -369,7 +413,7 @@ export class Inspector {
       for (const b of found.brokenImgs) say('warn', `A picture shows nothing: ${b.slice(0, 160)}`);
       if (found.words < 3) say('error', 'The page is empty');
       if (found.broken.length && mode === 'desktop') say('error', `A word breaks across two lines: ${found.broken.join(', ')}. Give it room (a smaller size or a wider column); a word is never broken inside`);
-      if (qualityOn() && mode !== 'dark') {
+      if (siteQualityMode() === 'full' && mode !== 'dark') {
         const skip = p.sections.filter((s) => s.block).map((s) => s.id);
         const findings = await page.evaluate(readQuality, { phone: mode === 'mobile', skip }).catch((e: Error) => { log(`quality ${p.path}: ${e.message.split('\n')[0]}`); return []; });
         for (const f of findings.slice(0, MAX_QUALITY)) issues.push({ level: 'quality', page: p.path, rule: f.rule, what: `${sentence(f)}${mode === 'mobile' ? ' (on a 390 px phone)' : ''}` });
@@ -385,8 +429,13 @@ export class Inspector {
     return issues;
   }
 
-  async close() {
-    await this.browser?.close().catch(() => undefined);
+  /** Closes the browser, waiting at most `limit` ms (a close has hung for minutes after a build: the process ends anyway). */
+  async close(limit = 3000) {
+    const t0 = Date.now();
+    const closed = this.browser?.close().catch(() => undefined) ?? Promise.resolve();
+    const inTime = await Promise.race([closed.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), limit))]);
+    if (!inTime) log(`the browser didn't close in ${limit} ms: left to the process's end`);
+    else if (Date.now() - t0 > 1000) log(`the browser took ${Date.now() - t0} ms to close`);
   }
 }
 
@@ -404,8 +453,17 @@ function sample(f: SiteFormField): string {
   }
 }
 
+/** One send at a time: each counts the messages that arrived since it started, and removes them (two at once took each other's). */
+let sending: Promise<unknown> = Promise.resolve();
+
 /** Sends a form once with sample answers. The test message is removed: the Inbox is for visitors. */
-export async function sendForm(base: string, dir: string, f: SiteForm, page: string): Promise<Issue[]> {
+export function sendForm(base: string, dir: string, f: SiteForm, page: string): Promise<Issue[]> {
+  const mine = sending.then(() => sendOnce(base, dir, f, page));
+  sending = mine.catch(() => undefined);
+  return mine;
+}
+
+async function sendOnce(base: string, dir: string, f: SiteForm, page: string): Promise<Issue[]> {
   const box = path.join(dir, '.outbox');
   const list = () => (existsSync(box) ? readdirSync(box) : []);
   const before = new Set(list());

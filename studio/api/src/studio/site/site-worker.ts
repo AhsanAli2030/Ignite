@@ -11,7 +11,7 @@ import { PreviewService, previewHost } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import {
-  LOOK_REQUEST, cleanLead, cleanReason, cleanSay, emptySiteBrief, exploreResultSchema, siteLookKey, sitePreparedSchema,
+  LOOK_REQUEST, MAP_REQUEST, cleanLead, cleanReason, cleanSay, emptySiteBrief, exploreResultSchema, siteLookKey, sitePreparedSchema,
   type ExploreResult, type JobEvent, type LiveJobEvent, type ModelSpend, type Note, type PhaseKey, type SiteBrief, type StopKind, type Target, type TokenTotals,
 } from '../shared';
 import { pointedLabel, storedNotes, targetArgs, withSources } from '../target';
@@ -249,6 +249,8 @@ export class SiteWorker {
       if (pic !== undefined && !(typeof pic === 'string' && pic.startsWith(`/studio/jobs/${run.id}/shots/page-`) && /^[A-Za-z0-9_-]+\.(png|jpg)$/.test(pic.split('/').pop() ?? ''))) return;
     }
     if ((e.type as string) === 'site.scaffolded') { run.site ??= this.startLive(run); return; }
+    // a design job that goes on to plan the site map: its design is in the Brief now, not when the map is done
+    if ((e.type as string) === 'site.prepared') { await this.mergeDesign(run).catch((err) => this.log.warn(`${run.slug}: the design wasn't merged early: ${(err as Error).message}`)); return; }
     if (e.type === 'usage') {
       const u = e as { spend?: ModelSpend[]; session?: string; agent?: string; turns?: number; pending?: number; tokens?: TokenTotals };
       if (u.spend?.length) await this.usage.fromJob(run.id, u).catch((err) => this.log.warn(`usage not recorded: ${(err as Error).message}`));
@@ -332,18 +334,37 @@ export class SiteWorker {
     writeFileSync(brief, JSON.stringify(run.brief, null, 2));
     const another = run.prompt === LOOK_REQUEST;
     const before = another ? await this.lastPrep(run) : null;
-    const args = [SITE_PLAN_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', brief, '--dir', dir, '--mode', 'prelook', '--spec-root', path.join(dir, 'prep'), '--max-cost', this.remaining(run), ...(another ? ['--another'] : []), ...(before ? ['--from-prep', before] : [])];
+    // the site map too (MAP_REQUEST: the interview is over), on the design the Brief already has when it still fits (planned on it, not designed again)
+    const map = run.prompt === MAP_REQUEST;
+    const had = run.brief.prepared;
+    const reuse = map && had && had.key === siteLookKey(run.brief) && existsSync(path.join(jobDir(had.jobId), 'look.out.json')) ? jobDir(had.jobId) : null;
+    const cap = map ? Math.min(Number(this.remaining(run)), Number(process.env.STUDIO_SITE_PREP_COST) || 2.5).toFixed(2) : this.remaining(run);
+    const args = [
+      SITE_PLAN_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', brief, '--dir', dir, '--mode', 'prelook', '--spec-root', path.join(dir, 'prep'), '--max-cost', cap,
+      ...(another ? ['--another'] : []), ...(before ? ['--from-prep', before] : []), ...(map ? ['--pages'] : []), ...(reuse ? ['--reuse-prep', reuse] : []),
+    ];
     try {
-      await this.runner(run, args, 'look.log', 'The design didn’t pass its checks');
+      await this.runner(run, args, 'look.log', map ? 'The site map didn’t pass its checks' : 'The design didn’t pass its checks');
+    } catch (e) {
+      // a map that stopped leaves the design it made (merged as it was made): the Plan at Approve plans what is missing
+      if (!map || run.cancelled || !existsSync(path.join(dir, 'look.out.json'))) throw e;
+      this.log.warn(`${run.slug}: the site map before Approve stopped: ${(e as Error).message}`);
     } finally {
       writeFileSync(path.join(dir, 'prep.end'), new Date().toISOString());
     }
+    const n = await this.mergeDesign(run);
+    if (n === null) throw new SiteStop('The design wasn’t made.');
+    const pages = existsSync(path.join(dir, 'map.ready')) ? (JSON.parse(readFileSync(path.join(dir, 'map.ready'), 'utf8')) as { pages?: number }).pages ?? 0 : 0;
+    return { summary: !n ? 'The design is ready, for an earlier version of the brief.' : pages ? `The design and the site map are ready: ${pages} pages` : 'The design is ready.' };
+  }
+
+  /** The design this job made (its look.out.json), into every Brief version it still fits: how many took it, or null when there is none yet. */
+  private async mergeDesign(run: SiteRun): Promise<number | null> {
     let out: unknown = null;
-    try { out = JSON.parse(readFileSync(path.join(dir, 'look.out.json'), 'utf8')); } catch { /* none */ }
+    try { out = JSON.parse(readFileSync(path.join(jobDir(run.id), 'look.out.json'), 'utf8')); } catch { /* none */ }
     const parsed = sitePreparedSchema.omit({ jobId: true, at: true }).safeParse(out);
-    if (!parsed.success) throw new SiteStop('The design wasn’t made.');
-    const n = await this.sites.mergePrepared(run.projectId, run.slug, run.briefVersion, { ...parsed.data, jobId: run.id, at: new Date().toISOString() });
-    return { summary: n ? `The design is ready: ${parsed.data.look.summary}` : 'The design is ready, for an earlier version of the brief.' };
+    if (!parsed.success) return null;
+    return this.sites.mergePrepared(run.projectId, run.slug, run.briefVersion, { ...parsed.data, jobId: run.id, at: new Date().toISOString() });
   }
 
   /** The earlier background design this one moves on from ("another look"): its prep folder. */
@@ -445,7 +466,8 @@ export class SiteWorker {
     }
     await run.site;
     if (run.cancelled) throw new SiteStop(run.reason);
-    const { gaps, fixRounds } = JSON.parse(readFileSync(path.join(dir, 'result.json'), 'utf8')) as { gaps: string[]; fixRounds: number };
+    // (`checks: 'none'`: the build ran no checks after its writers, STUDIO_SITE_CHECKS: it says what it did, never that it checked)
+    const { gaps, fixRounds, checks } = JSON.parse(readFileSync(path.join(dir, 'result.json'), 'utf8')) as { gaps: string[]; fixRounds: number; checks?: 'none' };
     if (fixRounds) await this.prisma.buildJob.update({ where: { id: run.id }, data: { fixRounds } });
     await this.ensureRunning(run);
     await this.phase(run, 'done', 'Ready');
@@ -454,7 +476,7 @@ export class SiteWorker {
     const plan = this.sites.plan(run.slug);
     const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
     return {
-      summary: `${n(plan?.pages.length ?? 0, 'page')} and ${n(plan?.forms.length ?? 0, 'form')}, checked on desktop and phone${gaps.length ? `; ${n(gaps.length, 'thing')} left to look at` : ''}${fixRounds ? `, after ${n(fixRounds, 'fix round')}` : ''}.`,
+      summary: `${n(plan?.pages.length ?? 0, 'page')} and ${n(plan?.forms.length ?? 0, 'form')}, ${checks === 'none' ? 'written and live' : 'checked on desktop and phone'}${gaps.length ? `; ${n(gaps.length, 'thing')} left to look at` : ''}${fixRounds ? `, after ${n(fixRounds, 'fix round')}` : ''}.`,
       webPort: run.webPort,
       gaps,
     };

@@ -17,8 +17,29 @@ export type QualityRule = 'mid-word' | 'squeezed' | 'tight-leading' | 'crushed-t
 /** `kit`: the app kit element it is inside, if any (its `data-el`): a writer can't change what the kit draws. */
 export type Finding = { rule: QualityRule; section: string; text: string; value: number; kit?: string };
 
-/** Off only by hand: STUDIO_QUALITY=off. */
-export const qualityOn = () => process.env.STUDIO_QUALITY !== 'off';
+/** Off only by hand: STUDIO_QUALITY=off. (An app's polish; a website reads `siteQualityMode`.) */
+export const qualityOn = () => process.env.STUDIO_QUALITY !== 'off' && process.env.STUDIO_QUALITY !== 'legible';
+
+/**
+ * What a website's final pass reads beyond its errors (`STUDIO_QUALITY`): `legible` (the default) only whether its words can be read (words against the
+ * pixels behind them, words on words, words cut off), a fixer only for words that clearly can't be; `full` (or `on`) that and what a reader's eye trips on,
+ * with one polish round; `off` nothing.
+ */
+export type SiteQuality = 'off' | 'legible' | 'full';
+export const siteQualityMode = (): SiteQuality => {
+  const v = process.env.STUDIO_QUALITY?.toLowerCase();
+  return v === 'off' ? 'off' : v === 'full' || v === 'on' ? 'full' : 'legible';
+};
+/**
+ * What a website's Build does once its writers are done (`STUDIO_SITE_CHECKS`): `none` (the default, 2026-11-27: "as the pages are done the site is
+ * Ready") nothing — no type check, no hidden browser, no pictures, no production build, no fixers: the site is Ready the moment its last section is
+ * written; `full` everything it did before (each page looked at as it lands, the ready-made sections measured and judged, the final checks and their fix
+ * rounds, with `STUDIO_QUALITY` as above). Either way each file a writer puts passes the static checker and a syntax parse in the same call.
+ */
+export const siteChecks = (): 'none' | 'full' => (process.env.STUDIO_SITE_CHECKS?.toLowerCase() === 'full' ? 'full' : 'none');
+
+/** Words this far under what they need (a contrast ratio, `worst / need`) can't be read: a fixer, even in `legible`. */
+export const UNREADABLE = 0.55;
 
 /** Reads the page as it stands. Runs in the browser: it can't reach anything out here. */
 export function readQuality(arg: { phone: boolean; skip: string[]; app?: boolean }): Finding[] {

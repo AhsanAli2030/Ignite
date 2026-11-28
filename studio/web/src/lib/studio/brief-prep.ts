@@ -3,7 +3,7 @@
  * an earlier version, or not yet) and its demo rows (ready for this version or not); and, for an app's approval card, the
  * whole of what the build will start from (`prepStateOf`).
  */
-import { LOOK_REQUEST, demoKey, lookKey, type Brief, type DesignTokens } from 'studio-shared';
+import { LOOK_REQUEST, MAP_REQUEST, demoKey, lookKey, type Brief, type DesignTokens } from 'studio-shared';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { compileSkeleton } from './skeleton';
 
@@ -14,6 +14,11 @@ const active = (j: Job) => j.status === 'RUNNING' || j.status === 'QUEUED';
 export const isLookAgain = (j: Job) => j.kind === 'LOOK' && j.prompt === LOOK_REQUEST;
 /** Another look is being made. */
 export const lookAgainOf = (jobs?: Job[]) => !!jobs?.some((j) => isLookAgain(j) && active(j));
+/**
+ * A website's design is being made: a LOOK job at work, but not one whose design is made and that now plans the site map (MAP_REQUEST, in its `plan`
+ * phase): the design is in the Brief by then, and the Brief is read again as that phase begins.
+ */
+export const designingSite = (jobs?: Job[]) => !!jobs?.some((j) => j.kind === 'LOOK' && active(j) && !(j.prompt === MAP_REQUEST && j.phase === 'plan'));
 
 /** A look being made again is `preparing` though the Brief still has the old one: that one is not the look it will wear. */
 export function lookStateOf(b: Brief, jobs?: Job[]): LookState {

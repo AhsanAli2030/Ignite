@@ -176,6 +176,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     // a website's one-run Build is started by its Plan, beside the queue: it is a run like any other here
     this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void done.finally(() => this.runs.delete(run.id)); };
     this.jobs.onCancel = (id, reason) => this.cancel(id, reason);
+    // (a job queued starts now, not up to two seconds later at the next poll: Approve's Plan and Build at once)
+    this.jobs.onQueued = () => { setTimeout(() => void this.poll(), 50); };
     // A build can't survive the API that drove it: close any left RUNNING.
     const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' }, include: { project: { select: { kind: true } } } });
     for (const j of stale) {
@@ -256,6 +258,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async startSite(next: Parameters<SiteWorker['begin']>[0]) {
+    if (next.kind === 'SPEC' || next.kind === 'BUILD') await this.makeRoom({ slug: next.project.slug });
     const run = await this.sites.begin(next, await this.settings.limits());
     this.runs.set(next.id, run);
     void this.sites.execute(run).finally(() => this.runs.delete(next.id));
@@ -285,7 +288,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
    * someone opens them (Wake). Left alone: this build's own app, an app another job is working on, one still being checked after its build, and
    * one a person has open (reading a project keeps its preview seen).
    */
-  private async makeRoom(run: Run) {
+  private async makeRoom(run: Pick<Run, 'slug'>) {
     if (totalmem() > LOW_MEMORY) return;
     const working = new Set([...this.runs.values()].map((r) => r.slug));
     for (const p of this.preview.list()) {

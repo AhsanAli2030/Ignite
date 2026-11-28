@@ -40,6 +40,8 @@ export type CrewMember = {
   arriving?: CrewMood;
   /** A writer's work on what it stands on: writing it (or about to: its next page), or the page it put while the checker reads it. */
   how?: 'writing' | 'next' | 'put';
+  /** How many more agents work on what it stands on (a website's card has one figure for its whole team: "+3" by its words). */
+  helpers?: number;
 };
 
 /** The site map as the mappers see it at the clock. */

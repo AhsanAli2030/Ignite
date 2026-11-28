@@ -66,7 +66,9 @@ export class SiteBuildRun extends BuildRun {
     const chrome: StepState = ok || (f.chrome.length > 0 && f.chrome.every((s) => s.state === 'ready')) ? 'done' : live(f.chrome.some((s) => busySection(s.state)), f.chrome.some((s) => s.state === 'failed'));
     const code: StepState = ok || passed('types', 'bundle') ? 'done' : live(ph === 'check', failed('types', 'bundle'));
     const visit: StepState = ok || passed('pages', 'forms') ? 'done' : live(ph === 'check' && passed('types', 'bundle'), failed('pages', 'forms'));
-    const start: StepState = ok ? 'done' : live(passed(...GATES), false);
+    // the checks are steps only in a build that runs them (its check phase, a gate's word): a build with none is ready with its last page, and never says it checked
+    const checks = f.gates.size > 0 || ph === 'check' || this.at.check !== undefined;
+    const start: StepState = ok ? 'done' : live(checks ? passed(...GATES) : list.length > 0 && list.every((p) => p.show === 'built'), false);
     const secs = (a?: number, b?: number) => (a && b && b > a ? (b - a) / 1000 : undefined);
     this.steps = [
       ...(f.chrome.length ? [{ key: 'chrome', words: CHROME, tool: 'put_chrome', state: chrome, sub: null } as BuildStep] : []),
@@ -80,8 +82,10 @@ export class SiteBuildRun extends BuildRun {
           secs: secs(p.t0, p.t1), errors: p.state === 'failed' ? 1 : undefined,
         };
       }),
-      { key: 'code', words: CODE, tool: 'run_gates types, bundle', state: code, sub: code === 'doing' ? { kind: 'gate', name: f.gates.get('types')?.ok ? 'The site builds' : 'The code has no mistakes' } : null },
-      { key: 'check', words: PAGES, tool: 'visit_pages', state: visit, sub: visit === 'doing' ? { kind: 'gate', name: 'Every page and form' } : null },
+      ...(checks ? [
+        { key: 'code', words: CODE, tool: 'run_gates types, bundle', state: code, sub: code === 'doing' ? { kind: 'gate', name: f.gates.get('types')?.ok ? 'The site builds' : 'The code has no mistakes' } : null } as BuildStep,
+        { key: 'check', words: PAGES, tool: 'visit_pages', state: visit, sub: visit === 'doing' ? { kind: 'gate', name: 'Every page and form' } : null } as BuildStep,
+      ] : []),
       { key: 'start', words: [`Start ${this.app}`, `Starting ${this.app}`, `Started ${this.app}`], tool: 'start_site', state: start, sub: null, secs: ok ? secs(this.at.check, this.at.end) : undefined },
     ];
   }

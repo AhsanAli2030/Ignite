@@ -2,9 +2,8 @@
 ## 3D parallax pieces
 
 This site uses **depth** (3D Parallax): depth as the page scrolls. These pieces exist only on a site that uses depth.
-They are built from real 3D transforms (perspective and depth), SVG and canvas, never WebGL: through
-them a model is pictures of it that Studio rendered (its parts, a turn). Only on a site that is also 3D WebGL do the
-WebGL pieces show the same model live. Each owns its 3D wrappers: never put `overflow-hidden`, `filter`, `opacity`,
+They are built from real 3D transforms (perspective and depth), SVG and canvas, never WebGL: they show
+photographs. A 3D model is shown only by the live (WebGL) pieces, on a site that has live 3D. Each owns its 3D wrappers: never put `overflow-hidden`, `filter`, `opacity`,
 `blur`, `clip-path`, `mask`, `mix-blend-*` or `backdrop-*` classes on them or on their direct wrapper (any of those
 flattens the depth). Every one is the flat, finished layout without JavaScript and under reduced motion, so the words
 are always in the server's HTML.
@@ -33,15 +32,11 @@ wherever a piece takes them, so the whole site is one world.
   page. On the cinema tone. Its own section.
 
 **Things that come apart**
-- `PartsBreakdown({ model? | scene? | parts?, items, heading?, eyebrow?, variant?, tone? })`: the section pins and the
-  object comes apart into its parts as the page scrolls; each part is lit in turn and a line draws out from it to its
-  card, then it closes up again. `model="model:<key>"` (a model Studio took apart; the plan numbers its parts), or a
-  prepared photo's planes. `items: { title, text?, part }[]`, three to eight, `part` the number the plan gave. `variant`
+- `PartsBreakdown({ scene? | parts?, items, heading?, eyebrow?, variant?, tone? })`: the section pins and a prepared
+  photo comes apart into its planes as the page scrolls; each is lit in turn and a line draws out from it to its
+  card, then it closes up again. `items: { title, text?, part }[]`, three to eight, `part` the number the plan gave. `variant`
   explode (out from the middle), stack (lifted into a column, like a cutaway) or peel (front to back, in turn). Default
   tone ink. Once on a site, never first on a page. Its own section.
-- `ScrollTurn({ model, captions, heading?, turns?, tone? })`: the section pins and the object turns frame by frame as
-  the page scrolls, while two to five `captions: { title, text? }[]` change beside it. Once on a site, never first. Its
-  own section.
 - `PhotoShatter({ src, alt?, lines, cut?, tone? })`: the section pins and a photo breaks into tiles (or `cut="strips"`)
   that fly apart in 3D; two to four short `lines: { title, text? }[]` show in the gap, then the pieces settle into a
   looser grid. Never first. Its own section.
@@ -88,8 +83,7 @@ its own, for a figure or a card: give it a size (`aspect-[4/3] rounded-site`).
 
 **Effect ids to pieces**: depth-landscape → `Landscape`; depth-scene → `DepthScene` (its `media`: one `scene:` or the
 layers, back to front); subject-title → `SubjectTitle` (its `media` is the scene, its heading the title);
-parts-breakdown → `PartsBreakdown` (its `media` the model or scene, `copy.items` the cards); scroll-turn → `ScrollTurn`
-(`copy.items` the captions); photo-shatter → `PhotoShatter` (`copy.items` the lines); photo-depth → `PhotoDepth`;
+parts-breakdown → `PartsBreakdown` (its `media` the scene, `copy.items` the cards); photo-shatter → `PhotoShatter` (`copy.items` the lines); photo-depth → `PhotoDepth`;
 depth-reveal → `ShutterReveal`; tilt-reveal → `TiltReveal`; split-scroll → `SplitScroll`; zoom-through → `ZoomThrough`
 (`copy.word` or `copy.shape`); infinite-zoom → `InfiniteZoom` (`copy.items` with media); depth-dolly → `DepthDolly`;
 depth-track → `DepthTrack`; card-stack-3d → `CardStack3D`; carousel-3d → `Carousel3D`; type-3d → `Type3D` on the
