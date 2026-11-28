@@ -80,6 +80,12 @@ interface InputInfo {
   scalar?: string;
 }
 
+/** The kit's own button looks (`el-field.tsx`), for a submit or back button written with no class. */
+const BUTTON_SUBMIT = 'ds-shape inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60';
+/** A button's own classes that give it a look of its own: a fill, a border, an underline, a named style or the kit's classes. */
+const LOOKS_STYLED = /(^|\s)(@|bg-|border|underline|ds-|btn|button)/;
+const BUTTON_BACK = 'ds-shape inline-flex h-11 items-center justify-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground transition hover:bg-muted';
+
 interface FormCtx {
   handle: 'f' | 'w';
   /** where `$form.<input>` reads from when not the form's own values (`x` inside its submit and required checks) */
@@ -96,6 +102,8 @@ interface FormCtx {
   bound: { name: string; step: number }[];
   /** wizard: current step index while compiling a step */
   step: number;
+  /** wizard: the steps holding a submit button (a step with its own children goes on only through one) */
+  submits?: Set<number>;
 }
 
 interface Scope {
@@ -2621,7 +2629,11 @@ class Compiler {
     const inner: Scope = { ...scope, inline: true, interactive: true };
     const kids = this.content(f, n, inner, where);
     const label = n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : [];
-    const classes = [this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)];
+    // a form's own submit (or a wizard's back) with no class of its own is drawn as the kit draws its buttons: never bare text
+    // (a class that only places or sizes it, `w-full` or `mt-4`, still leaves it bare: no fill, border, underline or named style)
+    const bare = !n.classIf?.length && (n.action === 'submit' || n.action === 'back') && !LOOKS_STYLED.test(n.class ?? '');
+    const preset = n.action === 'back' ? BUTTON_BACK : BUTTON_SUBMIT;
+    const classes = [this.studio(where), ...(bare ? ['data-slot="button"', `className=${q([preset, n.class?.trim()].filter(Boolean).join(' '))}`] : this.className(f, n.class, n.classIf, scope, where))];
     const pendingKids = (busy: string) =>
       n.pendingText === undefined
         ? kids
@@ -2637,6 +2649,7 @@ class Compiler {
       }
       if (a === 'back' && form.handle !== 'w') this.d.error(`${where}/action`, 'a "back" button belongs in a wizard');
       const h = form.handle;
+      if (a === 'submit' && h === 'w') (form.submits ??= new Set()).add(form.step);
       if (a === 'back') return wrap('button', ['type="button"', `onClick={${h === 'w' ? 'w.back' : 'undefined'}}`, `disabled={${h}.pending}`, ...label, ...classes], kids);
       return wrap('button', ['type="submit"', `disabled={${h}.pending}`, `aria-busy={${h}.pending}`, ...label, ...classes], pendingKids(`${h}.pending`));
     }
@@ -3244,7 +3257,14 @@ class Compiler {
         this.d.error(w, target ? 'a step lists its `fields` (or holds its own children)' : 'a step holds its children');
         return [];
       }
-      return this.children(f, st.children, inner, `${w}/children`);
+      const body = this.children(f, st.children, inner, `${w}/children`);
+      // a step drawn by hand goes on only through a submit button inside it: without one the person would be stuck on it,
+      // so the kit draws the step's own Back and Continue (the writer is told, to place them itself next time)
+      if (form.submits?.has(i)) return body;
+      this.d.warn(`${w}/children`, `step "${st.id}" holds its own children but no {"el":"button","action":"submit"}: the kit adds Back and Continue at its end`);
+      const back = i > 0 ? wrap('button', ['type="button"', 'onClick={w.back}', 'disabled={w.pending}', 'data-slot="button"', `className=${q(BUTTON_BACK)}`], [`{${q(textFor('common.back', text, { brand }, this.model.locale))}}`]) : [];
+      const next = wrap('button', ['type="submit"', 'disabled={w.pending}', 'aria-busy={w.pending}', 'data-slot="button"', `className=${q(BUTTON_SUBMIT)}`], [`{${q(i === n.steps.length - 1 ? finishWords : say('common.continue'))}}`]);
+      return [...body, ...wrap('div', ['className="flex flex-wrap justify-end gap-2 pt-4"', 'data-cc-step-buttons'], [...back, ...next])];
     });
     const given = this.initialParts(f, n.initial, inputs, scope, `${where}/initial`, form);
     const start = target ? this.recordStart(target.e, inputs, target.rec, given) : objectOf(given);

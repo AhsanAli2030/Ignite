@@ -30,6 +30,8 @@ export const SPEC_ENTRY = path.join(BUILDER_DIR, 'src', 'spec-run.ts');
 export const NAMER_ENTRY = path.join(BUILDER_DIR, 'src', 'namer.ts');
 export const FIRST_READ_ENTRY = path.join(BUILDER_DIR, 'src', 'first-read.ts');
 export const CRAWL = path.join(REPO, 'tools', 'modctl', 'test', 'app', 'crawl.ts');
+/** Every form and wizard that makes something, filled in and sent (nothing saved with --dry). */
+export const FORMS_WALK = path.join(REPO, 'tools', 'modctl', 'test', 'app', 'forms.walk.ts');
 /** Websites: what the Plan stage writes and the person uploads, and the generated sites. */
 export const SITE_SPECS = path.join(REPO, 'site-specs');
 export const GEN_SITES = path.join(REPO, 'gen-sites');

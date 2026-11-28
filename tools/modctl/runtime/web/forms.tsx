@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,7 @@ import { api, errorMessage, fieldErrors } from './api';
 import { controlFromField, FieldInput, initialValue, missingRequired, sendValue, type Control } from './inputs';
 import type { EntitySpec } from './types';
 import { useRoles } from './ui';
+import { cn } from '@/lib/utils';
 import { t } from './text';
 
 function Problem({ text }: { text?: string }) {
@@ -40,6 +41,42 @@ function controlsAt(entity: EntitySpec, fields?: string[], roles: readonly strin
 /** The form fields of an entity, as controls (relations post their FK). */
 export const entityControls = (entity: EntitySpec, fields?: string[], roles: readonly string[] = []): Control[] => controlsAt(entity, fields, roles).map((x) => x.c);
 
+/**
+ * How a record's form is laid out. Each is a different structure, not a different colour, so two apps drawing different
+ * layouts don't share a form: `columns` two columns in a card (the default), `single` one column, `sections` the fields
+ * grouped under headings beside them, `inline` labels beside the fields, row by row, `aside` the form beside a checklist
+ * of what is filled, `steps` one group at a time with a progress line.
+ */
+export type FormLayout = 'columns' | 'single' | 'sections' | 'inline' | 'aside' | 'steps';
+export const FORM_LAYOUTS: readonly FormLayout[] = ['columns', 'single', 'sections', 'inline', 'aside', 'steps'];
+
+type Group = 'details' | 'links' | 'when' | 'amounts' | 'more';
+const GROUP_ORDER: Group[] = ['details', 'links', 'when', 'amounts', 'more'];
+/** Which heading a field sits under when a form is grouped (`sections`, `steps`). */
+function groupOf(c: Control): Group {
+  if (wide(c) || c.type === 'text' || c.type === 'boolean') return 'more';
+  if (c.type === 'ref') return 'links';
+  if (c.type === 'date' || c.type === 'datetime' || (c.type as string) === 'time') return 'when';
+  if (c.type === 'money' || c.type === 'int' || (c.type as string) === 'decimal' || (c.type as string) === 'float') return 'amounts';
+  return 'details';
+}
+/** The fields in their groups, in a fixed order; small groups are merged so no heading stands over a single field when avoidable. */
+export function groupControls<T extends { c: Control }>(placed: T[]): { group: Group; items: T[] }[] {
+  const by = new Map<Group, T[]>();
+  for (const x of placed) by.set(groupOf(x.c), [...(by.get(groupOf(x.c)) ?? []), x]);
+  const out = GROUP_ORDER.filter((g) => by.has(g)).map((g) => ({ group: g, items: by.get(g)! }));
+  // a lone field joins the group before it (or after it, for the first)
+  for (let i = out.length - 1; i >= 0 && out.length > 1; i--) {
+    if (out[i].items.length > 1) continue;
+    const into = i > 0 ? out[i - 1] : out[i + 1];
+    into.items = i > 0 ? [...into.items, ...out[i].items] : [...out[i].items, ...into.items];
+    out.splice(i, 1);
+  }
+  return out;
+}
+const groupWord = (g: Group) => t(({ details: 'form.group.details', links: 'form.group.links', when: 'form.group.when', amounts: 'form.group.amounts', more: 'form.group.more' } as const)[g]);
+const filled = (c: Control, v: unknown) => (c.type === 'boolean' ? true : Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== '');
+
 export function EntityForm({
   entity,
   record,
@@ -49,6 +86,7 @@ export function EntityForm({
   onCancel,
   submitLabel,
   given,
+  layout = 'columns',
 }: {
   entity: EntitySpec;
   record?: any;
@@ -60,6 +98,7 @@ export function EntityForm({
   submitLabel?: string;
   /** What the page already knows, by field (its query string): what someone chose on the way here isn't asked for twice. */
   given?: Record<string, string>;
+  layout?: FormLayout;
 }) {
   const qc = useQueryClient();
   const roles = useRoles();
@@ -72,8 +111,18 @@ export function EntityForm({
   // V3: what the server said about each field, shown beside it
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
+  const groups = React.useMemo(() => groupControls(placed), [placed]);
+  // `steps` with one group is a plain form; so are `sections`
+  const shape: FormLayout = (layout === 'steps' || layout === 'sections') && groups.length < 2 ? 'single' : layout;
+  const [at, setAt] = React.useState(0);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (shape === 'steps' && at < groups.length - 1) {
+      const here = missingRequired(groups[at].items.map((x) => x.c), values);
+      if (here) return setProblem(here);
+      setProblem(undefined);
+      return setAt(at + 1);
+    }
     const missing = missingRequired(controls, values);
     if (missing) return setProblem(missing);
     setBusy(true);
@@ -98,28 +147,96 @@ export function EntityForm({
       setBusy(false);
     }
   };
-  return (
-    <form onSubmit={submit} className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        {placed.map(({ c, k }) => (
-          <div key={c.name} data-studio={fields && studio ? `${studio}/fields/${k}` : undefined} className={c.type === 'text' || c.type === 'boolean' || wide(c) ? 'sm:col-span-2' : undefined}>
-            <FieldInput c={record ? { ...c, recordId: record.id } : c} record={record} error={errors[c.name]} value={values[c.name]} onChange={(v) => setValues((s) => ({ ...s, [c.name]: v }))} />
-          </div>
+  const one = ({ c, k }: { c: Control; k: number }, cls?: string) => (
+    <div key={c.name} data-studio={fields && studio ? `${studio}/fields/${k}` : undefined} className={cls}>
+      <FieldInput c={record ? { ...c, recordId: record.id } : c} record={record} error={errors[c.name]} value={values[c.name]} beside={shape === 'inline'} onChange={(v) => setValues((s) => ({ ...s, [c.name]: v }))} />
+    </div>
+  );
+  const spanned = (c: Control) => (c.type === 'text' || c.type === 'boolean' || wide(c) ? 'sm:col-span-2' : undefined);
+  const last = shape !== 'steps' || at === groups.length - 1;
+  const finish = submitLabel ?? (record ? t('form.saveChanges') : t('form.create', { entity: entity.label }));
+  const buttons = (
+    <div className={shape === 'inline' ? 'flex justify-end gap-2 pt-2' : 'flex justify-end gap-2'}>
+      {onCancel && (
+        <Button type="button" variant="outline" onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+      )}
+      {shape === 'steps' && at > 0 && (
+        <Button type="button" variant="outline" onClick={() => { setProblem(undefined); setAt(at - 1); }}>
+          {t('common.back')}
+        </Button>
+      )}
+      <Button type="submit" disabled={busy}>
+        {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        {last ? finish : t('common.continue')}
+      </Button>
+    </div>
+  );
+  let body: React.ReactNode;
+  if (shape === 'single') body = <div className="grid gap-5">{placed.map((x) => one(x))}</div>;
+  else if (shape === 'inline') body = <div className="grid divide-y divide-border/70">{placed.map((x) => one(x, 'py-4 first:pt-0'))}</div>;
+  else if (shape === 'sections')
+    body = (
+      <div className="grid gap-0">
+        {groups.map(({ group, items }, i) => (
+          <section key={group} className={cn('grid gap-4 py-6 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:gap-10', i > 0 && 'border-t border-border/70', i === 0 && 'pt-0')}>
+            <h3 className="text-sm font-semibold text-foreground">{groupWord(group)}</h3>
+            <div className="grid gap-4 sm:grid-cols-2">{items.map((x) => one(x, spanned(x.c)))}</div>
+          </section>
         ))}
       </div>
-      <Problem text={problem} />
-      <div className="flex justify-end gap-2">
-        {onCancel && (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            {t('common.cancel')}
-          </Button>
-        )}
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {submitLabel ?? (record ? t('form.saveChanges') : t('form.create', { entity: entity.label }))}
-        </Button>
+    );
+  else if (shape === 'steps')
+    body = (
+      <div className="grid gap-5">
+        <div className="grid gap-2">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="font-semibold text-foreground">{groupWord(groups[at].group)}</span>
+            <span className="text-muted-foreground">{t('form.step', { n: at + 1, total: groups.length })}</span>
+          </div>
+          <div className="flex gap-1.5" aria-hidden>
+            {groups.map((g, i) => (
+              <span key={g.group} className={cn('h-1 flex-1 rounded-full', i <= at ? 'bg-primary' : 'bg-muted')} />
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">{groups[at].items.map((x) => one(x, spanned(x.c)))}</div>
       </div>
+    );
+  else body = <div className="grid gap-4 sm:grid-cols-2">{placed.map((x) => one(x, spanned(x.c)))}</div>;
+  const form = (
+    <form onSubmit={submit} className={shape === 'sections' ? 'grid gap-2' : 'grid gap-4'} data-form-layout={shape}>
+      {body}
+      <Problem text={problem} />
+      {buttons}
     </form>
+  );
+  if (shape !== 'aside') return form;
+  const done = controls.filter((c) => filled(c, values[c.name])).length;
+  return (
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+      <div className="min-w-0">{form}</div>
+      <aside className="grid gap-3 rounded-xl border border-border/70 bg-muted/40 p-4 lg:sticky lg:top-6">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-sm font-semibold text-foreground">{t('form.checklist')}</p>
+          <p className="text-xs text-muted-foreground">{t('form.filled', { n: done, total: controls.length })}</p>
+        </div>
+        <ul className="grid gap-2 text-sm">
+          {controls.map((c) => (
+            <li key={c.name} className="flex items-center gap-2">
+              <span className={cn('grid size-4 shrink-0 place-items-center rounded-full border', filled(c, values[c.name]) ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
+                {filled(c, values[c.name]) ? <Check className="size-3" aria-hidden /> : null}
+              </span>
+              <span className={filled(c, values[c.name]) ? 'text-foreground' : 'text-muted-foreground'}>
+                {c.label}
+                {c.required && !filled(c, values[c.name]) ? <span className="text-danger"> *</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    </div>
   );
 }
 

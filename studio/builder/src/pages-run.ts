@@ -42,7 +42,7 @@ import { accountProps, completeSeed, optionOf, seedHistory, seedIdsOf, type Seed
 import { otherStructures } from './distinct.ts';
 import { authProblem } from './auth.ts';
 import { effort, model as modelFor, modelLabel, modelProblem } from './models.ts';
-import { normalizePhotos, repair } from './autofix.ts';
+import { keepDrawnVariants, normalizePhotos, repair } from './autofix.ts';
 import { ChangeShots, type ShotPage } from './change-shots.ts';
 import { OWED_FILE, PageShots, SHOTS_AT_ONCE, nextShot, type OwedShots } from './build-shots.ts';
 import { Checker, planOnDisk, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
@@ -607,7 +607,7 @@ function acceptPage(raw: unknown, by: string, allowed: (id: string) => boolean):
     return { ok: false, why: `"${id}" lives in the area "${planned.surface}" at "${planned.path}" (the plan is fixed)` };
   }
   const key = pieceKey('page', id);
-  const fixed = normalizePhotos(page);
+  const fixed = [...normalizePhotos(page), ...keepDrawnVariants(page, manifest.frontend?.design?.elements ?? {})];
   const r = PageSchema.safeParse(page);
   let json: unknown = page;
   let zod = r.success ? [] : zodOfPage(id, page, r.error.issues);
@@ -637,7 +637,7 @@ function acceptPage(raw: unknown, by: string, allowed: (id: string) => boolean):
  */
 function screen(kind: 'view' | 'chrome' | 'notFound', name: string, raw: unknown): { json: unknown; zod: string[]; fixed: string[] } {
   const json = structuredClone(raw);
-  const fixed = normalizePhotos(json);
+  const fixed = [...normalizePhotos(json), ...keepDrawnVariants(json, manifest.frontend?.design?.elements ?? {})];
   const parse = (j: unknown) => (kind === 'view' ? VIEWS.safeParse({ [name]: j }) : kind === 'chrome' ? SURFACES.safeParse({ [name]: { ...plan.surfaces[name], chrome: j } }) : NOT_FOUND.safeParse(j));
   const first = parse(json);
   if (first.success) return { json, zod: [], fixed };
@@ -2435,6 +2435,8 @@ function directionText(look: (LookFile & { seed?: Record<string, string> | null 
     line('Page headings', seed.pageHeader && `${seed.pageHeader} — the app's pageHeader preset carries it: leave variant and size off each pageHeader`),
     line('Conversations', seed.chat),
     line('Boards', seed.board),
+    line('Schedules (bookings over time)', seed.schedule && `${seed.schedule} — the app's schedule preset carries it: leave variant off each schedule`),
+    line('Calendars (choosing days)', seed.calendar && `${seed.calendar} — the app's calendar preset carries it: leave variant off each calendar`),
     line('Plans with dates', seed.plan),
     line('Notifications page', seed.inbox),
     line('Files on records', seed.files),
@@ -2454,7 +2456,20 @@ function takenStructures(): string {
     '## Frames, chrome and first screens other Studio apps already have — never the same arrangement',
     ...others.map((o) => `- ${o.slug}: ${Object.entries(o.structure.frames ?? {}).map(([k, v]) => `${k === 'console' ? 'staff' : 'customer'} frame ${v}`).join(' · ')}${o.structure.frames && Object.keys(o.structure.frames).length ? ' · ' : ''}header ${o.labels.header ?? o.structure.header} · account ${o.labels.account ?? o.structure.account} · footer ${o.labels.footer ?? o.structure.footer} · home ${o.labels.home ?? o.structure.home.join(' / ')}${o.structure.dashboard.length ? ` · first screen ${o.structure.dashboard.join(' / ')}` : ''}${heads(o).length ? ` · first screens headed ${heads(o).map((h) => `“${h}”`).join(', ')}` : ''}`),
     `A first screen's heading (the pageHeader or h1 of the page a role lands on) is in this business's own words, never one of those above${today >= 2 && !asked ? `, and it doesn't open with “Today” (${today} of these ${others.length} apps' first screens do): where the plan's title does, give the pageHeader a title of its own` : ''}.`,
+    ...takenPhotos(others.map((o) => o.slug)),
   ].join('\n');
+}
+
+/** The photos the newest apps already show (the owner's first): a new app never puts the same photo on its sign-in or home page. */
+function takenPhotos(slugs: string[]): string[] {
+  const seen = new Set<string>();
+  for (const slug of slugs) {
+    try {
+      for (const m of readFileSync(path.join(ROOT, 'specs', slug, `${slug}.manifest.json`), 'utf8').matchAll(/unsplash:[A-Za-z0-9_-]+/g)) seen.add(m[0]);
+    } catch { /* an app with no manifest yet */ }
+  }
+  if (!seen.size) return [];
+  return [`Photos those apps already show — never use one of these; choose another photo of this business: ${[...seen].slice(0, 60).join(', ')}.`];
 }
 
 /** What the look agent decided the design means: every writer holds to it, so pages written at once read as one app. */

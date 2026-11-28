@@ -44,7 +44,19 @@ export type Option = { id: string; label: string; text: string; props?: Record<s
 export type DesignSeed = Partial<Record<Axis, string>> & Record<V1Axis, string>;
 export type SeedIds = Partial<Record<Axis, string>>;
 export type DrawnSeed = { seed: DesignSeed; ids: SeedIds };
-export type SeedHistory = { slug: string; drawnAt: number; ids: SeedIds }[];
+export type SeedHistory = { slug: string; drawnAt: number; ids: SeedIds; owner?: string }[];
+
+/** Whose app this run makes (Studio's STUDIO_OWNER, the project's owner): recorded in look.json beside the draw. */
+export const ownerOf = () => process.env.STUDIO_OWNER?.trim() || undefined;
+export const ownerTag = () => (ownerOf() ? { owner: ownerOf() } : {});
+/**
+ * The owner's own apps first (every one of them, newest first), then everyone else's: a person who makes app after app
+ * sees each new one move away from all of their own before the window reaches other people's.
+ */
+export function ownerFirst<T extends { owner?: string }>(list: T[], owner = ownerOf()): T[] {
+  if (!owner) return list;
+  return [...list.filter((x) => x.owner === owner), ...list.filter((x) => x.owner !== owner)];
+}
 
 const KIT = WIDGETS as unknown as Record<string, WidgetSpec | undefined>;
 /** The generator has the chrome building blocks (accountMenu, navLinks, mobileNav …): the seed may name their settings. */
@@ -231,7 +243,9 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('cards', 'cards', 'records as cards with the most telling field large (`each` with `card`, or `dataTable`, cards), for records people know by sight', { needs: [{ el: 'dataTable', variant: 'cards' }], ...not('desk') }),
     o('filter-side', 'filters beside', 'filters always open in a column beside the results (`filters`, rail), applied as they change, the results narrower and fuller', { needs: [{ el: 'filters', variant: 'rail' }], ...not('field', 'personal') }),
     o('sheet', 'spreadsheet', 'a spreadsheet for people who work through many records: every cell ruled, row numbers, the head and first column fixed (`dataTable`, grid)', { needs: [{ el: 'dataTable', variant: 'grid' }], ...not('field', 'personal', 'community', 'booking') }),
-    o('grouped', 'grouped', 'records grouped under headings by state or by date, each group a short run of rows, its heading carrying its count'),
+    o('grouped', 'grouped', 'records grouped under headings by state or by kind, each group a short run of rows, its heading carrying its count'),
+    o('board', 'board', 'records as cards in a column per state, moved along by dragging (`board`, columns), for records that move through steps', { needs: [{ el: 'board', variant: 'columns' }], ...not('market', 'personal') }),
+    o('split', 'list beside the record', 'the list on one side and the chosen record beside it, the choice kept in the address (`splitView`, panes)', { needs: [{ el: 'splitView', variant: 'panes' }], ...not('field') }),
   ],
   record: [
     o('sheet', 'sheet', 'one sheet: title and status, then the facts as ruled rows, the actions at the end of the sheet, related records below it'),
@@ -336,6 +350,9 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('beside', 'what happens beside', 'the form in the wider column and, beside it, a narrow note of what happens next and what is needed'),
     o('sections', 'sections', 'fields grouped in titled sections, each section’s title and one line of help in a column to the left'),
     o('card', 'a card on a tint', 'one card on a tinted `band`, the form inside it', { needs: [{ el: 'band' }] }),
+    o('inline', 'labels beside', 'each field a ruled row with its label beside it, like a filled-in sheet'),
+    o('aside', 'checklist beside', 'the form with, beside it, a checklist of what is filled and what is still needed'),
+    o('steps', 'a step at a time', 'the fields in a few short steps with a progress line, one group of fields at a time', not('desk')),
   ],
   // how every page's heading sits (design.elements.pageHeader, set from the draw): 78% of apps had the kit's standard one
   pageHeader: [
@@ -645,15 +662,16 @@ export function seedHistory(root: string, opts: { includeSelf?: string; exclude?
     if (slug === opts.exclude && slug !== opts.includeSelf) continue;
     const file = path.join(dir, slug, 'look.json');
     if (!existsSync(file)) continue;
-    let look: { drawnAt?: string; seedIds?: SeedIds; seed?: Record<string, string> } | null = null;
+    let look: { drawnAt?: string; seedIds?: SeedIds; seed?: Record<string, string>; owner?: string } | null = null;
     try { look = JSON.parse(readFileSync(file, 'utf8')); } catch { continue; }
     const ids = look?.seedIds && typeof look.seedIds === 'object' ? { ...seedIdsOf(look.seed), ...look.seedIds } : seedIdsOf(look?.seed);
     if (ids.navigation && LEGACY_NAVIGATION[ids.navigation]) ids.navigation = LEGACY_NAVIGATION[ids.navigation];
     if (!Object.keys(ids).length) continue;
     const at = Date.parse(look?.drawnAt ?? '');
-    out.push({ slug, drawnAt: Number.isFinite(at) ? at : statSync(file).mtimeMs, ids });
+    out.push({ slug, drawnAt: Number.isFinite(at) ? at : statSync(file).mtimeMs, ids, ...(look?.owner ? { owner: look.owner } : {}) });
   }
   out.sort((a, b) => b.drawnAt - a.drawnAt || a.slug.localeCompare(b.slug));
+  out.splice(0, out.length, ...ownerFirst(out));
   if (opts.includeSelf) {
     const i = out.findIndex((h) => h.slug === opts.includeSelf);
     if (i > 0) out.unshift(...out.splice(i, 1));
@@ -691,15 +709,19 @@ export const ELEMENT_AXES: readonly Axis[] = ['chat', 'board', 'plan', 'inbox', 
  * complex element's layout: every other option goes before one comes back, so apps made one after another never
  * show the same chat, board, plan, inbox or files).
  */
-export function windowOf(axis: Axis): number {
+export function windowOf(axis: Axis, options = AXES[axis].length): number {
   if (axis === 'shape' || axis === 'density' || axis === 'emphasis') return 1;
-  if (ELEMENT_AXES.includes(axis)) return Math.max(1, AXES[axis].length - 1);
-  return Math.max(1, Math.min(6, AXES[axis].length - 2));
+  if (ELEMENT_AXES.includes(axis)) return Math.max(1, options - 1);
+  return Math.max(1, Math.min(6, options - 2));
 }
 
-/** The ids the newest `windowOf(axis)` draws that had this axis used. */
-function recentIds(history: SeedHistory, axis: Axis): Set<string> {
-  return new Set(history.filter((h) => h.ids[axis]).slice(0, windowOf(axis)).map((h) => h.ids[axis]!));
+/**
+ * The ids the newest draws that had this axis used. The window is sized from the options that fit this business
+ * (`options`): sized from all of them, a business that fits four of ten never had a fresh one left, and its draws fell
+ * into a fixed rotation of the oldest.
+ */
+function recentIds(history: SeedHistory, axis: Axis, options?: number): Set<string> {
+  return new Set(history.filter((h) => h.ids[axis]).slice(0, windowOf(axis, options)).map((h) => h.ids[axis]!));
 }
 
 type Draw = DrawnSeed & { fallback: Axis[]; narrowed: Axis[] };
@@ -724,7 +746,7 @@ function drawCore(history: SeedHistory, taken: Taken, keep: Partial<Record<Axis,
     // fit before novelty: what doesn't suit this kind of business is dropped first (no Brief given: every option stays)
     const fitted = traits ? fitting(options, traits) : options;
     if (fitted.length < options.length) narrowed.push(axis);
-    const recent = recentIds(history, axis);
+    const recent = recentIds(history, axis, fitted.length);
     if (axis === 'hue') for (const b of taken.hueBands ?? []) recent.add(b);
     // a colour strategy whose every canvas the newest apps keep repeating (cream after cream) rests like a recent pick
     if (axis === 'colour') for (const x of options) { const c = COLOUR_CANVAS[x.id]; if (c?.length && c.every((t) => habit.has(t))) recent.add(x.id); }
@@ -760,6 +782,31 @@ const cryptoRand = (n: number) => randomInt(n);
 export function drawSeed(history: SeedHistory = [], taken: Taken = {}, keep: Partial<Record<Axis, string>> = {}, rand: (n: number) => number = cryptoRand, traits?: readonly Trait[]): DrawnSeed {
   const { seed, ids } = drawCore(history, taken, keep, rand, traits);
   return { seed, ids };
+}
+
+/** The axes that decide how an app is built (its frames and page shapes), weighed when whole draws are compared. */
+export const STRUCTURE_AXES: readonly Axis[] = ['navigation', 'workHome', 'dashboard', 'list', 'record', 'form', 'pageHeader', 'signIn', 'header', 'footer', 'account', 'accountFrame', 'schedule', 'calendar', 'board', 'chat', 'tabs', 'card'];
+/** How many of these axes two draws share (only axes both have). */
+export function sharedStructure(a: SeedIds, b: SeedIds): number {
+  return STRUCTURE_AXES.filter((x) => a[x] && a[x] === b[x]).length;
+}
+/**
+ * The draw least like the apps before it, taken as a whole: `tries` draws (each already avoiding recent options one axis
+ * at a time), kept is the one whose closest earlier app (the owner's own first, `ownerFirst`) shares the fewest
+ * structural axes; between equals, the fewest shared over all of them. One axis at a time can still put back an earlier
+ * app's whole combination; this keeps the combination new too.
+ */
+export function drawFarthest(history: SeedHistory = [], taken: Taken = {}, keep: Partial<Record<Axis, string>> = {}, traits?: readonly Trait[], tries = 24, rand: (n: number) => number = cryptoRand, against = 12): DrawnSeed & { closest: number } {
+  const near = history.slice(0, against);
+  let best: (DrawnSeed & { closest: number; total: number }) | undefined;
+  for (let i = 0; i < Math.max(1, tries); i++) {
+    const d = drawSeed(history, taken, keep, rand, traits);
+    const shared = near.map((h) => sharedStructure(d.ids, h.ids));
+    const closest = shared.length ? Math.max(...shared) : 0;
+    const total = shared.reduce((n, x) => n + x, 0);
+    if (!best || closest < best.closest || (closest === best.closest && total < best.total)) best = { ...d, closest, total };
+  }
+  return { seed: best!.seed, ids: best!.ids, closest: best!.closest };
 }
 
 /** A fresh seed with no history (v1 callers). */

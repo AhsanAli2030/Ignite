@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { ActionButtons, rowActions, RowActionsMenu, useActionRunner, useRecordActions, fromProcedure } from './actions';
 import { api, errorMessage, type StaffUser } from './api';
 import { enumLabel, fieldLabel, formatDate, formatDateTime, formatMoney, interpolate, recordLabel, stateLabel, timeAgo, humanize, TONE_CHIP } from './format';
-import { EntityForm, EntityFormDialog } from './forms';
+import { EntityForm, EntityFormDialog, type FormLayout } from './forms';
 import { controlFromInput, FieldInput, initialValue, missingRequired, RelationSelect } from './inputs';
 import { entity as entityOf, hasAny, linkFor, readPath, recordEntity, relatedLabel, roleLabel, SPEC } from './spec';
 import type { BlockSpec, EffectSpec, EntitySpec, PageCtx, TransitionSpec } from './types';
@@ -628,9 +628,12 @@ export function FormBlock({ block, ctx }: BlockProps) {
   const e = entityOf(block.entity);
   const router = useRouter();
   const record = block.mode === 'edit' && block.record ? ctx.records[block.record] : undefined;
+  // `sections` and `aside` draw their own structure: no card around them
+  const layout = (block.layout ?? 'columns') as FormLayout;
   return (
-    <Panel title={block.title ?? (record ? t('record.edit', { entity: e.label }) : t('record.new', { entity: e.label }))}>
+    <Panel bare={layout === 'sections' || layout === 'aside'} title={block.title ?? (record ? t('record.edit', { entity: e.label }) : t('record.new', { entity: e.label }))}>
       <EntityForm
+        layout={layout}
         key={record ? undefined : JSON.stringify(ctx.query)}
         entity={e}
         record={record}

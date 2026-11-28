@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { CHROME_BLOCKS, presetLayout } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
-import { CANVAS_HABIT, CANVAS_WINDOW, COLOUR_CANVAS, HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, canvasTemperature, degreesOutside, hexLab, lchOf, optionOf, seedIdsOf, type Canvas, type Lab, type SeedIds } from './design-seed.ts';
+import { CANVAS_HABIT, CANVAS_WINDOW, COLOUR_CANVAS, HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, canvasTemperature, degreesOutside, hexLab, lchOf, optionOf, ownerFirst, seedIdsOf, type Canvas, type Lab, type SeedIds } from './design-seed.ts';
 import { usableElements } from './pack.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
@@ -138,6 +138,8 @@ export function paletteOf(design: Json): Palette {
 /* ---------- the apps ---------- */
 
 export type AppLook = {
+  /** whose app it is (look.json `owner`) */
+  owner?: string;
   slug: string;
   /** look.json's drawnAt, else its mtime (golden apps: the manifest's mtime) */
   at: number;
@@ -190,9 +192,10 @@ function readApps(root: string, exceptSlug?: string): AppLook[] {
     const at = Number.isFinite(drawn) ? drawn : statSync(hasLook ? lf : mf).mtimeMs;
     const ids = look ? { ...seedIdsOf(look.seed), ...(look.seedIds ?? {}) } : {};
     if (!hasLook && !m?.frontend?.design) continue;
-    out.push(appLook(slug, m?.frontend ?? {}, at, hasLook, ids, m));
+    out.push({ ...appLook(slug, m?.frontend ?? {}, at, hasLook, ids, m), ...(look?.owner ? { owner: String(look.owner) } : {}) });
   }
-  return out.sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug));
+  // the owner's own apps first (design-seed.ts ownerFirst): every check against "the newest apps" sees theirs before others'
+  return ownerFirst(out.sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug)));
 }
 
 /** Studio apps (they have a look.json), newest first. */
