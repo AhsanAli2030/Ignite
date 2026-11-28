@@ -3,14 +3,15 @@
 
 This site uses **live 3D** (3D WebGL): real 3D, drawn live with three.js. These pieces exist only on a site that uses
 live 3D; three.js itself is never imported (the kit draws it). Every piece loads its 3D only when it nears the
-screen, takes the site's own colours, and has a still in the server's HTML: a glow for a drawn scene, the model's render
+screen, takes the site's own colours, and has a still in the server's HTML: a glow for a drawn scene, the model's picture
 for a model, with its words, features and colourways as real text and buttons. Without WebGL or JavaScript that still is
 what shows. The pieces that show a product are **handled by the visitor**: dragged (or swiped sideways) to turn, pinched
 or buttoned to zoom, turned to a view, a feature, a colourway. Under reduced motion they still draw, but nothing moves
 unless the visitor moves it.
 
-Models are `model:<key>` exactly as the plan gives them. A model's colourways ("looks") and features ("hotspots") were
-set by the plan on the model itself: pieces show them without being told; a `look` prop is one of those names.
+Models are `model:<key>` exactly as the plan gives them: ready-made models shown as they are, with their own colourways
+where the model came with them (pieces show them without being told: leave `look` out). Before one draws, its library's
+own picture shows.
 
 ### The scenes (no product)
 - `Scene3D({ preset, seed?, intensity?, textAt? })`: a scene drawn behind a section, leaning towards the pointer. Put it
@@ -42,20 +43,10 @@ Each is its own block inside a `Section`'s `Container` (except ModelTour and Exp
   `{ model, look?, title, text?, price?, href?, cta? }[]` (2–8). `layout`: `grid` (live 3D cards, each turned by hand),
   `carousel` (a turntable, the chosen one in front, arrows and swipe) or `shelf` (the section holds while the scroll
   walks along them). Each opens in an inspector to hold. One canvas for all of them.
-- `Configurator3D({ model, parts?, colors?, price?, cta? })`: "make it yours": start from a colourway, then choose each
-  part's colour and finish and watch it change. `parts` `{ material, label?, colors?, finishes? }[]` (by default every part
-  the plan named); `finishes` from leather, suede, knit, canvas, rubber, metal, brushed-metal, gloss, matte, velvet, wood,
-  glass; `colors` `{ name, hex }[]` (by default six neutrals and darks). `cta` `{ label, href }`. The build can be shared
-  as a link.
-- `ModelTour({ model, look?, stops?, textAt?, children })`: a whole section: the scroll walks the camera round to each
-  hotspot while its words take the screen. `children` are the words before the first stop (a heading and a line).
-  `stops` `{ hotspot, title?, text? }[]` to choose or reword them; by default every hotspot. Once on a site.
 - `ExplodedView({ model, look?, textAt?, children })`: a whole section: as the page scrolls the product comes apart,
   part by part, turns, and closes again; `children` say what it is made of. Once on a site.
 - `Compare3D({ items })`: two or three products side by side, turned together; `items`
   `{ model, look?, title, price?, specs: { label, value }[] }[]`, the same spec labels in the same order on each.
-- `MaterialStudy({ items })`: the materials up close, as samples the visitor turns and lights with the pointer; `items`
-  `{ finish, color, title, text? }[]` (3–6), `color` as #rrggbb.
 - `rig` (the light): `studio` (default), `warm`, `cool`, `neon` (rims in the accent and mark: night, tech, music) or
   `daylight`. `floor`: `shadow` (default), `plinth` (a turned stand in the surface colour), `mirror` (a soft reflection;
   dark, premium pages) or `none`.
@@ -68,9 +59,9 @@ colours, so give them room (a whole row) rather than squeezing them into a narro
 
 In a section's `motion`: scene-3d → `Scene3D` with the preset the composition names; scene-scroll → `SceneSection`;
 model-3d → `Model3D`; product-hero → `ProductHero`; product-viewer → `ProductViewer`; model-lineup → `ProductLineup`
-(its `copy.items`, with their `model` and `look`); model-configure → `Configurator3D`; model-tour → `ModelTour`;
-model-explode → `ExplodedView`; model-compare → `Compare3D` (its `copy.items`; their other fields are the spec rows);
-material-study → `MaterialStudy` (its `copy.items`). A section's single model is the `model:` in its `media`.
+(its `copy.items`, with their `model`);
+model-explode → `ExplodedView`; model-compare → `Compare3D` (its `copy.items`; their other fields are the spec rows).
+A section's single model is the `model:` in its `media`.
 
 The models' makers are credited as their licences ask: the footer shows every line of
 `import { credits } from '@/site/credits'` (a `string[]`), small, in the footer's quiet text.

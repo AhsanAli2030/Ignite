@@ -215,11 +215,11 @@ export function familyForContent(f: Family, d?: Direction | null): string {
 /* ---------- how home pages open: the last sites', so a new one doesn't open the same way again ---------- */
 
 /** A site's home page opening: its first section's kind and how its family opens (the fingerprint's `opening`), and the design it wears. */
-export type Opening = { slug: string; kind: string; family: string; design?: string; at: number };
+export type Opening = { slug: string; kind: string; family: string; design?: string; /** The home page's shape (structure.ts) and its last section's kind. */ archetype?: string; ending?: string; at: number };
 const openingFile = (dir: string) => path.join(dir, 'opening.json');
 
 /** Records this site's home opening beside its plan, as its home page is accepted. */
-export function writeOpening(slug: string, o: { kind: string; family: string; design?: string }) {
+export function writeOpening(slug: string, o: { kind: string; family: string; design?: string; archetype?: string; ending?: string }) {
   writeAtomic(openingFile(specDir(slug)), JSON.stringify({ ...o, at: new Date().toISOString() }, null, 2));
 }
 
@@ -241,13 +241,14 @@ export function recentOpenings(slug: string, n = 3): Opening[] {
         if (ownSpecDir(slug, dir)) continue;
         const direction = readJsonFile(directionFile(dir)) as Direction | null;
         if (direction?.from === 'site') continue;
-        const rec = readJsonFile(openingFile(dir)) as { kind?: string; family?: string; design?: string; at?: string } | null;
+        const rec = readJsonFile(openingFile(dir)) as { kind?: string; family?: string; design?: string; archetype?: string; ending?: string; at?: string } | null;
         let row: Opening | null = null;
-        if (rec?.kind) row = { slug: s, kind: rec.kind, family: rec.family ?? '', ...(rec.design ? { design: rec.design } : {}), at: Date.parse(rec.at ?? '') || statSync(openingFile(dir)).mtimeMs };
+        if (rec?.kind) row = { slug: s, kind: rec.kind, family: rec.family ?? '', ...(rec.design ? { design: rec.design } : {}), ...(rec.archetype ? { archetype: rec.archetype } : {}), ...(rec.ending ? { ending: rec.ending } : {}), at: Date.parse(rec.at ?? '') || statSync(openingFile(dir)).mtimeMs };
         else {
           const plan = readJsonFile(path.join(dir, 'plan.json')) as { pages?: { path: string; sections?: { kind?: string }[] }[] } | null;
-          const kind = plan?.pages?.find((p) => p.path === '/')?.sections?.[0]?.kind;
-          if (kind) row = { slug: s, kind, family: direction ? String(fingerprintOf(direction).opening) : '', at: statSync(path.join(dir, 'plan.json')).mtimeMs };
+          const home = plan?.pages?.find((p) => p.path === '/')?.sections;
+          const kind = home?.[0]?.kind;
+          if (kind) row = { slug: s, kind, family: direction ? String(fingerprintOf(direction).opening) : '', ...(home?.at(-1)?.kind ? { ending: home.at(-1)!.kind } : {}), at: statSync(path.join(dir, 'plan.json')).mtimeMs };
         }
         const had = row && bySlug.get(s);
         if (row && (!had || had.at < row.at)) bySlug.set(s, row);

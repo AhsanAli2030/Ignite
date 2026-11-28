@@ -20,11 +20,8 @@ real footage of the place tells it better.
    whichever the site has, in the same palette and mood. A warm grade belongs with a dusk or day world in warm colours;
    a cool grade with a sea or mountains at noon; noir with a city at night or shapes. Say in each call's `why` how it
    matches the other.
-2. Then the media: clips (`find_videos`, `choose_video`, `make_reel`), photos for depth (`prepare_picture`), models
-   (`find_models`, `choose_model`, then `look_at_model` and `set_model_details` for live 3D, `model_parts` for a
-   breakdown). On a site that is both 3D Parallax and 3D WebGL, a chosen model is ready both ways, and its parts and
-   turn are drawn in the look `set_model_details` names in `pictures` (its first look by default): use that look on the
-   live pieces too, so it is the same thing both ways.
+2. Then the media: clips (`find_videos`, `choose_video`, `make_reel`), photos for depth (`prepare_picture`), and, on a
+   site with live 3D, ready-made models (`find_models`, `choose_model`): each is shown live, as it is.
 3. Then the pages, home first.
 
 ## Pacing (checked when a page is put)
@@ -38,9 +35,8 @@ real footage of the place tells it better.
 
 ## Recipes (make each the business's own)
 - **A product brand** (audio, cameras, bikes, furniture, watches), all three: a `video-reel` or `video` opening on the
-  product in use; calm; `parts-breakdown` of the product (how it is made); calm; `product-viewer` or `model-configure`
-  (now hold it, choose its colour); calm proof; a `video-band` close. A product page: `product-hero`, then a
-  `scroll-turn` or a `material-study`.
+  product in use; calm; `photo-depth` or `depth-reveal` on how it is made; calm; `product-viewer`
+  (now hold it); calm proof; a `video-band` close. A product page: `product-hero`, then a calm section and a `model-3d`.
 - **A place** (a lodge, a vineyard, a surf school, a trail), Cinematic + 3D Parallax: a `depth-landscape` or
   `video` opening; calm; `video-acts` of a day there; calm; `zoom-through` into the place or a `depth-track` of what you
   do; calm; `video-credits` or a `video-band` close.

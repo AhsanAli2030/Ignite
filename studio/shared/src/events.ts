@@ -332,6 +332,8 @@ export type LiveEvent = LiveJobEvent & { at: string };
 
 /** A Spec job with this prompt designs a new look only; the data model, workflows and demo data stay. */
 export const LOOK_REQUEST = 'Try another look';
+/** A website's LOOK job that plans its site map on the design already made (the brief's `prepared`), before Approve. */
+export const MAP_REQUEST = 'Plan the site map';
 
 /** What one model spent in one call: its tokens and the API-equivalent cost (the SDK's estimate). */
 export type ModelSpend = { model: string; input: number; output: number; cacheRead: number; cacheWrite: number; costUsd: number };

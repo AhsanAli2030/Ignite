@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AssetsService, assetKeys } from '../assets.service';
 import { writeBriefRow } from '../brief-write';
 import { seededLogins } from '../logins';
-import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEnv, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
+import { BUILDER_ENTRY, CRAWL, FORMS_WALK, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEnv, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
 import { PreviewService, previewHost } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
@@ -176,6 +176,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     // a website's one-run Build is started by its Plan, beside the queue: it is a run like any other here
     this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void done.finally(() => this.runs.delete(run.id)); };
     this.jobs.onCancel = (id, reason) => this.cancel(id, reason);
+    // (a job queued starts now, not up to two seconds later at the next poll: Approve's Plan and Build at once)
+    this.jobs.onQueued = () => { setTimeout(() => void this.poll(), 50); };
     // A build can't survive the API that drove it: close any left RUNNING.
     const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' }, include: { project: { select: { kind: true } } } });
     for (const j of stale) {
@@ -256,6 +258,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async startSite(next: Parameters<SiteWorker['begin']>[0]) {
+    if (next.kind === 'SPEC' || next.kind === 'BUILD') await this.makeRoom({ slug: next.project.slug });
     const run = await this.sites.begin(next, await this.settings.limits());
     this.runs.set(next.id, run);
     void this.sites.execute(run).finally(() => this.runs.delete(next.id));
@@ -285,7 +288,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
    * someone opens them (Wake). Left alone: this build's own app, an app another job is working on, one still being checked after its build, and
    * one a person has open (reading a project keeps its preview seen).
    */
-  private async makeRoom(run: Run) {
+  private async makeRoom(run: Pick<Run, 'slug'>) {
     if (totalmem() > LOW_MEMORY) return;
     const working = new Set([...this.runs.values()].map((r) => r.slug));
     for (const p of this.preview.list()) {
@@ -486,7 +489,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       run.current = spawnGroup('bun', args, {
         cwd: REPO,
         log: path.join(dir, 'spec.log'),
-        env: { ...claudeChildEnv(), ...(await this.settings.lookEnv()) },   // "saved looks only" (Settings) reaches the look half
+        env: { ...claudeChildEnv(), ...(await this.settings.lookEnv()), ...(await this.ownerEnv(run)) },   // "saved looks only" (Settings) reaches the look half; the owner, whose earlier apps the design avoids first
         onLine: (line) => void this.builderLine(run, line),
         onErrLine: (line) => { run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
       });
@@ -657,6 +660,12 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
    * `LOOK_REQUEST` as the prompt: the person asked for another look ("Try another look" on the brief's card). The run designs a look clear of the one the Brief has
    * (`--another`) and makes the demo rows only if they no longer fit; a run that fails leaves the look the Brief has.
    */
+  /** Who the project belongs to (STUDIO_OWNER): a design avoids that person's own earlier apps before anyone else's. */
+  private async ownerEnv(run: Run): Promise<Record<string, string>> {
+    const p = await this.prisma.project.findUnique({ where: { id: run.projectId }, select: { ownerId: true } }).catch(() => null);
+    return p?.ownerId ? { STUDIO_OWNER: p.ownerId } : {};
+  }
+
   private async executeLook(run: Run) {
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
     const another = run.prompt === LOOK_REQUEST;
@@ -675,7 +684,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       ], {
         cwd: REPO,
         log: path.join(dir, 'look.log'),
-        env: { ...claudeChildEnv(), ...(await this.settings.lookEnv()) },
+        env: { ...claudeChildEnv(), ...(await this.settings.lookEnv()), ...(await this.ownerEnv(run)) },
         onLine: (line) => void this.builderLine(run, line),
         onErrLine: (line) => { run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
       });
@@ -907,10 +916,22 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         .map((l) => /^\s+([✗!])\s+(\S+)\s+(\S+)\s+(.+)$/.exec(l))
         .filter((m): m is RegExpExecArray => !!m)
         .map((m) => ({ level: m[1] === '✗' ? 'error' : 'warn', who: m[2], page: m[3], what: m[4].trim() }));
+      // every form and wizard that makes something, filled in and sent as each seeded person (nothing saved: --dry). A page
+      // that loads but can't be used (a booking stuck on its first step) is what the crawl never saw.
+      writeFileSync(file, JSON.stringify({ status: 'running', step: 'forms', startedAt: new Date(started).toISOString(), ...(journeys ? { journeys } : {}) }));
+      const formsFile = path.join(jobDir(run.id), 'forms.json');
+      await spawnGroup('bun', [FORMS_WALK, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`, ...logins, '--dry', `--out=${formsFile}`], {
+        cwd: path.join(REPO, 'tools', 'modctl'),
+        env: crawlEnv(pw),
+        log: path.join(jobDir(run.id), 'forms.log'),
+      }).done.catch(() => 1);
+      let forms: { walked: number; sent: number; broken: number; results: { who: string; page: string; level: string; what: string }[] } | undefined;
+      try { forms = JSON.parse(readFileSync(formsFile, 'utf8')); } catch { /* the walk wrote nothing */ }
+      for (const r of forms?.results ?? []) if (r.level === 'error') issues.push({ level: 'error', who: r.who, page: r.page, what: `can't be sent: ${r.what}` });
       // the compile after a launch that didn't wait for it (lateCompile), and an app that didn't start after it (afterStart)
       issues.unshift(...this.compileIssues(run), ...this.startIssues(run));
       const visits = lines.filter((l) => / page visits, /.test(l)).reduce((n, l) => n + Number(/(\d+) page visits/.exec(l)?.[1] ?? 0), 0);
-      writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000), ...(journeys ? { journeys } : {}) }));
+      writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000), ...(journeys ? { journeys } : {}), ...(forms ? { forms: { walked: forms.walked, sent: forms.sent, broken: forms.broken } } : {}) }));
     } catch (e) {
       writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300), ...(journeys ? { journeys } : {}) }));
     }
@@ -1076,7 +1097,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const log = stampedLog(path.join(dir, 'builder.log'));
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
-      env: { ...claudeChildEnv(), ...buildSkipEnv() }, // the subscription by default: no API key reaches the Builder; STUDIO_LIVE / STUDIO_QUALITY / STUDIO_TYPEWATCH pass on
+      env: { ...claudeChildEnv(), ...buildSkipEnv(), ...(await this.ownerEnv(run)) }, // the subscription by default: no API key reaches the Builder; STUDIO_LIVE / STUDIO_QUALITY / STUDIO_TYPEWATCH pass on
       onLine: (line) => { lastOutput = Date.now(); log.line(line); void this.builderLine(run, line); },
       onErrLine: (line) => { lastOutput = Date.now(); log.line(line); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
     });

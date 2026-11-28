@@ -33,6 +33,11 @@ const OUT = flag('out') ?? path.join(ROOT, 'studio-data', 'campaign', new Date()
 const ONLY = flag('only')?.split(',');
 const JOBS = Number(flag('jobs') ?? 2);
 const RERATE = process.argv.includes('--rerate');
+/**
+ * How long the customer reads the Brief before Approve: `prepared` (until Studio's background work for it is done: the design and the site map, at most
+ * 10 minutes), a number of seconds, or nothing (Approve at once, as before).
+ */
+const THINK = flag('think');
 
 export type SiteCase = { id: string; persona: string; prompt: string; design?: string; facts: Record<string, string>; asks: string[] };
 
@@ -330,6 +335,15 @@ async function one(c: SiteCase) {
     log(`${c.id}: interview done in ${result.interview.seconds}s, ${result.interview.rounds.length} round(s); look from the person: ${result.designCaught.fromPerson}`);
     save();
 
+    if (THINK === 'prepared') {
+      const t = Date.now();
+      const looking = async () => (await api<any[]>(`/studio/projects/${p.slug}/jobs`)).some((j) => j.kind === 'LOOK' && ['QUEUED', 'RUNNING'].includes(j.status));
+      // (Studio queues its work a moment after the interview says it is done: wait for it to begin, then for it to end)
+      while (Date.now() - t < 20_000 && !(await looking())) await sleep(1000);
+      while (Date.now() - t < 10 * 60_000 && (await looking())) await sleep(3000);
+      result.thought = Math.round((Date.now() - t) / 1000);
+      log(`${c.id}: read the brief for ${result.thought}s (Studio's work before Approve done)`);
+    } else if (THINK && Number(THINK) > 0) await sleep(Number(THINK) * 1000);
     const approved = await api(`/studio/projects/${p.slug}/brief/approve`, { method: 'POST' });
     const specId = approved.job.id as string;
     const buildId = await buildJobOf(p.slug, specId);

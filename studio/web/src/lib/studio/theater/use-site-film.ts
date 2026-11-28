@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { siteLookKey, type SiteBrief, type SitePrepared } from 'studio-shared';
 import type { CrewMember } from './crew';
 import { boardOf, directSite, hzAt, siteReplayMap, siteSchedule, type SiteBoard, type SiteFrame, type SiteSchedule } from './site-director';
-import { foldSiteRun, siteCrew, siteMilestones, type SiteMilestones, type SiteRun } from './site-run';
+import { foldSiteRun, LEAD_LINGER, noLeads, siteLeads, siteMilestones, siteWork, type LeadSlots, type SiteMilestones, type SiteRun } from './site-run';
 import { SAME, visibleCount, type Compressed } from './timeline';
 import type { RunEvents } from './types';
 import { useReducedMotion } from './use-reduced-motion';
@@ -33,7 +33,10 @@ export type SiteFilm = {
   schedule: SiteSchedule;
   board: SiteBoard;
   frame: SiteFrame;
+  /** One figure a card someone works on (at most six): the card's team, its lead's words and how many help it. */
   crew: CrewMember[];
+  /** Every agent at work on the board, and in a few words ("9 writers · 1 fixer"). */
+  work: { n: number; words: string };
   brief: SiteBrief | null;
   prepared: SitePrepared | null;
   name: string;
@@ -108,7 +111,18 @@ export function useSiteFilm({ slug, project, spec, builds, on }: { slug: string;
   const seen = ev ? [ev.look, ev.spec, ...ev.builds].reduce((n, j) => n + (j ? visibleCount(j.events, cut) : 0), 0) : 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` (the events in view) is what changes the run, not the clock
   const state = useMemo(() => (ev ? foldSiteRun(ev, cut, prepared) : null), [ev, seen, prepared]);
-  const crew = useMemo(() => (state ? siteCrew(state) : []), [state]);
+  // the figures, kept from one moment to the next (a figure walks from a card that is done to the next): again when the run changes, and every half second while one lingers
+  const leads = useRef<LeadSlots>(noLeads());
+  const lingering = [...leads.current.slots.values()].some((x) => x.freedAt !== null && t - x.freedAt < LEAD_LINGER + 500);
+  const tick = lingering ? Math.floor(t / 500) : 0;
+  const crew = useMemo(() => {
+    if (!state) return [];
+    const { crew: c, next } = siteLeads(state, t, leads.current);
+    leads.current = next;
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the run, and the clock only while a figure lingers
+  }, [state, tick]);
+  const work = useMemo(() => (state ? siteWork(state) : { n: 0, words: '' }), [state]);
 
   const result = useMemo(() => {
     if (!ev || !ms || !state) return null;
@@ -126,7 +140,7 @@ export function useSiteFilm({ slug, project, spec, builds, on }: { slug: string;
   if (!run || !ev || !ms || !state || !result || unread) return null;
   const url = state.liveUrl ?? (result.frame.end === 'ready' && mode === 'live' ? project?.preview?.webUrl ?? null : null);
   return {
-    run, ev, mode, clock, map, t, state, ms, schedule: result.sc, board: result.board, frame: result.frame, crew: result.frame.crewOut ? crew : [],
+    run, ev, mode, clock, map, t, state, ms, schedule: result.sc, board: result.board, frame: result.frame, crew: result.frame.crewOut ? crew : [], work,
     brief, prepared, name: brief?.site.name || project?.name || 'Your site', url, reduced, skip,
   };
 }

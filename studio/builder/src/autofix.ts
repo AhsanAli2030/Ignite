@@ -168,3 +168,27 @@ export function normalizePhotos(json: unknown): string[] {
   walk(json);
   return fixed;
 }
+
+/**
+ * The complex elements whose layout is drawn per app (design-seed.ts ELEMENT_AXES, written as design.elements presets): a
+ * writer's own `variant` on one of them is taken off, so the drawn layout shows. Writers tended to pick the same favourite
+ * (a schedule as a grid in most apps) whatever was drawn. Returns what it changed.
+ */
+export const DRAWN_ELEMENTS = new Set(['schedule', 'calendar', 'board', 'chat', 'notificationCenter', 'attachments', 'gantt', 'map', 'chart', 'thread', 'tabs', 'card', 'gallery']);
+export function keepDrawnVariants(json: unknown, presets: Record<string, { variant?: string } | undefined>): string[] {
+  const fixed: string[] = [];
+  const walk = (n: unknown) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    const o = n as Record<string, unknown>;
+    const el = typeof o.el === 'string' ? o.el : undefined;
+    const drawn = el && DRAWN_ELEMENTS.has(el) ? presets[el]?.variant : undefined;
+    if (drawn && typeof o.variant === 'string' && o.variant !== drawn) {
+      fixed.push(`${el} variant "${o.variant}" taken off: this app's ${el} is drawn as "${drawn}" (design.elements)`);
+      delete o.variant;
+    }
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(json);
+  return fixed;
+}

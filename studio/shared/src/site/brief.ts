@@ -169,6 +169,8 @@ export const sitePreparedSchema = z.object({
   savedOnly: z.boolean().optional(),
   /** The film's look and the depth world (plan.ts cinemaLookSchema / depthWorldSchema), when the site has them. */
   world: z.object({ cinema: z.unknown().optional(), depth: z.unknown().optional() }).optional(),
+  /** The site map planned with it, before Approve (every page's words and layout, in its job's folder): for the Brief it was planned for (`siteMapKey`). */
+  map: z.object({ key: z.string(), pages: z.number() }).optional(),
 });
 export type SitePrepared = z.infer<typeof sitePreparedSchema>;
 

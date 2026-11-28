@@ -25,6 +25,9 @@ import './page-card.css';
 /** Where a page is, as its card says it. `drafted`: in the planner's site map as it is written (not landed yet). */
 export type CardPhase = 'drafted' | 'planned' | 'mapping' | 'mapped' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed' | 'stopped';
 
+/** A section of a website's page as its row on the card: what it is ("Opening"), its heading, and where it is. */
+export type CardPart = { id: string; title: string; heading: string; state: 'planned' | 'queued' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed' };
+
 /** A page as the board has it at the film's clock: what its card draws. */
 export type PageCardTile = {
   /** The page's id; an area's header and footer is `area:<surface>`. */
@@ -58,6 +61,8 @@ export type PageCardTile = {
   area?: string;
   /** The line under the card, where the board has its own words for it (a website's: "3 of 8 sections"); else the card's. */
   foot?: string | null;
+  /** A website's page while it is made: a row per section and where it is (the screen shows these until its picture comes). */
+  parts?: readonly CardPart[];
   /** What changes its drawing (the card is drawn again only then). */
   sig: string;
 };
@@ -83,11 +88,14 @@ export function laneWords(by: string | null): string | null {
 const drawable = (s: readonly Sketch[] | null): s is readonly Sketch[] => !!s && (s.length > 1 || !!s[0]?.c?.length);
 
 /** What the screen shows. `pending`: a ready page with too little drawn of it, waiting for its picture. */
-type View = 'wire' | 'sections' | 'sketch' | 'shot' | 'chrome' | 'pending';
+type View = 'wire' | 'sections' | 'parts' | 'sketch' | 'shot' | 'chrome' | 'pending';
 
 function viewOf(x: PageCardTile, picture: string | null): View {
-  if (x.chrome) return 'chrome';
   if (picture) return 'shot';
+  // a website's page (or its header and footer) while it is made: its sections, each where it is; a page that is ready with no picture of it keeps them,
+  // all done (a build with no checks takes none)
+  if (x.parts?.length && x.phase !== 'drafted' && x.phase !== 'planned' && !(x.chrome && x.phase === 'ready')) return 'parts';
+  if (x.chrome) return 'chrome';
   // (ready: what was written, else the page as built waiting for its picture; never what the site map drew of it)
   if (x.phase === 'ready') return drawable(x.sketch) ? 'sketch' : 'pending';
   if (x.phase === 'drafted') return 'wire';
@@ -171,6 +179,42 @@ function Sections({ x, accent }: { x: PageCardTile; accent?: string }) {
   );
 }
 
+/** At most this many rows (a long page: its first rows that are done folded into one, its last that are not begun into "+n more"). */
+const PARTS_SHOWN = 6;
+const PART_WORD: Record<CardPart['state'], string> = { planned: 'Planned', queued: 'Queued', writing: 'Writing', checking: 'Checking', fixing: 'Fixing', ready: 'Done', failed: 'Needs work' };
+
+/** Which rows a long page shows: from the first that is not done (one done row kept before it, the rest counted), as many as fit, the rest counted after. */
+function partsWindow(parts: readonly CardPart[]): { done: number; rows: readonly CardPart[]; more: number } {
+  if (parts.length <= PARTS_SHOWN) return { done: 0, rows: parts, more: 0 };
+  const first = parts.findIndex((p) => p.state !== 'ready');
+  const from = first <= 1 ? 0 : Math.min(first - 1, parts.length - (PARTS_SHOWN - 1));
+  const room = PARTS_SHOWN - (from > 0 ? 1 : 0);
+  const rows = parts.slice(from, from + room);
+  return { done: from, rows, more: parts.length - from - rows.length };
+}
+
+/**
+ * A website's page while it is made: a row per section, each saying where it is in a word as well as its mark (planned: a hollow ring; queued: a dashed
+ * one; writing: lit, a sheen along its row; checking: breathing; fixing: amber; done: a tick that pops once), so a glance says how far the page is.
+ */
+function Parts({ x }: { x: PageCardTile }) {
+  const { done, rows, more } = partsWindow(x.parts ?? []);
+  return (
+    <ol className="s-pc-parts" aria-label={`${x.title}: its sections`}>
+      {done > 0 && <li className="s-pc-part" data-state="ready" data-fold=""><i aria-hidden="true" /><b>{done} done</b></li>}
+      {rows.map((p) => (
+        <li key={p.id} className="s-pc-part" data-state={p.state}>
+          <i key={p.state === 'ready' ? 'tick' : 'mark'} aria-hidden="true" />
+          <b>{p.title}</b>
+          {p.heading && <small>{p.heading}</small>}
+          <em>{PART_WORD[p.state]}</em>
+        </li>
+      ))}
+      {more > 0 && <li className="s-pc-part" data-state="planned" data-fold=""><i aria-hidden="true" /><b>+{more} more</b></li>}
+    </ol>
+  );
+}
+
 /**
  * The area's header and footer: what every page of it shares, in the app's colours once it has them (theater/sketch.tsx `sketchVars`): a header with its
  * brand, its menu and a button, and a footer, round the place where each page goes. (Drawn as a header whatever shape the build gives it: a side menu, a
@@ -209,6 +253,7 @@ function Screen({ s, loaded, onLoaded }: { s: Snap; loaded: boolean; onLoaded: (
   if (view === 'chrome') return <Chrome design={design} />;
   if (view === 'wire') return <Wire x={x} />;
   if (view === 'sections') return <Sections x={x} accent={accent} />;
+  if (view === 'parts') return <Parts x={x} />;
   if (view === 'sketch' && x.sketch) return <PageSketch sketch={x.sketch as Sketch[]} design={design} />;
   if (view === 'pending') return <Pending x={x} design={design} snapping={snapping} />;
   const ready = x.phase === 'ready';
@@ -286,7 +331,8 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
   const [loaded, setLoaded] = useState<string | null>(null);
   const busy = x.phase === 'writing' || x.phase === 'checking' || x.phase === 'fixing';
   // what moves over the screen while it is at work: a sheen while it is written or fixed, a scan while it is checked, a sweep while it is mapped
-  const fx = reduced ? null : x.phase === 'checking' ? 'scan' : x.phase === 'writing' || x.phase === 'fixing' ? 'sheen' : x.phase === 'mapping' ? 'sweep' : null;
+  // (a website's rows carry their own sheen: the screen's would run over them all)
+  const fx = reduced ? null : x.phase === 'checking' ? 'scan' : (x.phase === 'writing' || x.phase === 'fixing') && cur.view !== 'parts' ? 'sheen' : x.phase === 'mapping' && cur.view !== 'parts' ? 'sweep' : null;
   const pillPhase = live ? (showing ? 'showing' : 'live') : x.phase;
   const pill = live ? (showing ? 'On screen' : 'Live') : x.pill;
   const more = live ? null : x.more;

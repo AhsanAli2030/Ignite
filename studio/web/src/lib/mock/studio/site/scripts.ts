@@ -21,8 +21,9 @@ const shot = (slug: string, path: string, mode: 'desktop' | 'mobile') => `/api/m
  * the real worker does. `fail`: the checker finds the plan can't be built. `say`: a first plan's line about its own choices, sent when the
  * content agent finishes (a change or another look has none).
  */
-export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boolean; edit?: string; before?: { plan: SitePlan; look: SiteLook }; fail?: boolean; say?: string } = {}): Scripted[] {
+export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boolean; edit?: string; before?: { plan: SitePlan; look: SiteLook }; fail?: boolean; say?: string; prepared?: boolean } = {}): Scripted[] {
   const agent = (id: string, label: string, model: string, state: 'working' | 'done' | 'failed', text: string): JobEvent => ({ type: 'build.agent', id, label, model, state, text });
+  if (opts.prepared) return preparedPlanRun(plan, look, agent);
   const content = (state: 'working' | 'done', text: string) => agent('content', 'Pages and words', 'claude-sonnet-5-5', state, text);
   const art = (state: 'working' | 'done', text: string) => agent('look', 'Art director', 'claude-opus-5-5', state, text);
   const lay = (key: string, title: string, state: 'working' | 'done', n = 0) => agent(`compose-${key}`, `Layout: ${title}`, 'claude-opus-5-5', state, state === 'working' ? 'Composing its sections' : `${n} section${n === 1 ? '' : 's'} composed`);
@@ -84,11 +85,93 @@ export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boole
 }
 
 /**
+ * The Plan of a one run whose site map was made before Approve (the API's prep job: the design, every page's words and its layout): it says the design
+ * and the whole plan at once, each page's words and layout done ("Planned before you approved"), and hands every page to the Build in its first second.
+ */
+function preparedPlanRun(plan: SitePlan, look: SiteLook, agent: (id: string, label: string, model: string, state: 'working' | 'done' | 'failed', text: string) => JobEvent): Scripted[] {
+  const out: Scripted[] = [
+    [0, { type: 'phase', phase: 'plan', label: 'Reading the brief' }],
+    [0.3, { type: 'site.look', look }],
+    [0.3, agent('look', 'Design tailor', 'claude-sonnet-5-5', 'done', `Made before you approved: ${look.summary}`)],
+    [0.3, { type: 'note', text: `The design: “${look.summary.split(/[.:—,]/)[0].trim().slice(0, 40) || 'Studio'}” from the library, made this organisation's own before you approved` }],
+    [0.4, { type: 'site.plan', plan }],
+    [0.5, { type: 'note', text: `${plan.pages.length} of ${plan.pages.length} pages were planned before you approved` }],
+  ];
+  for (const p of plan.pages) {
+    out.push([0.5, agent(`words-${p.key}`, `Words: ${p.title}`, 'claude-sonnet-5-5', 'done', 'Planned before you approved')]);
+    out.push([0.5, agent(`compose-${p.key}`, `Layout: ${p.title}`, 'claude-sonnet-5-5', 'done', 'Planned before you approved')]);
+  }
+  out.push(
+    [1, { type: 'spec.check', ok: true, errors: 0, warnings: 0, round: 1 }],
+    [1.2, { type: 'phase', phase: 'done', label: 'Done' }],
+    [1.2, { type: 'done', ok: true, summary: `${plan.pages.length} pages, ${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'} and a look, planned before you approved.`, gaps: [] }],
+  );
+  return byTime(out);
+}
+
+/** How the mock's section writers share the work (the real Build's `Pool`): at most `writers` at once, the lead page (the first with work left) up to `lead`, any other `perPage`. */
+export type WriterPool = { writers?: number; perPage?: number; lead?: number };
+
+/**
+ * The pages of a one run written as the real Build writes them: a writer per section (not per page), at most `writers` at once, the lead page first up to
+ * `lead` writers and every other page up to `perPage` (a slot that would sit idle takes the page with the fewest at work). Each writer's lane names the page
+ * it is on (`page`), as the real Pool's does; the second page is fixed once after its sections are in, by a fixer standing on it. Returns the events and when
+ * the last page was ready (s from `t0`).
+ */
+function poolPages(slug: string, pages: PlanPage[], t0: number, o: Required<WriterPool>, busyUntil: Record<number, number> = {}): { out: Scripted[]; last: number } {
+  const out: Scripted[] = [];
+  const lane = (n: number, state: 'waiting' | 'working' | 'done', text: string, page?: string): JobEvent => ({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: 'claude-sonnet-5-5', state, text, ...(page ? { page } : {}) });
+  const section = (page: string, id: string, title: string, state: SiteSectionState, error?: string): JobEvent => ({ type: 'site.section', page, id, title, state, ...(error ? { error } : {}) });
+  type Job = { page: PlanPage; s: PlanPage['sections'][number]; pi: number; si: number };
+  const queue: Job[] = pages.flatMap((page, pi) => page.sections.map((s, si) => ({ page, s, pi, si })));
+  // the first writer alone a moment (its prompt cached for the rest), the others a little apart; a slot still busy elsewhere (the header) from when it is free
+  const free = Array.from({ length: o.writers }, (_, i) => Math.max(t0 + (i === 0 ? 0 : 1.2 + i * 0.15), busyUntil[i + 1] ?? 0));
+  const busy: { page: string; until: number }[] = [];
+  const doneAt = new Map<string, number>(), startAt = new Map<string, number>();
+  const left = new Map(pages.map((p) => [p.path, p.sections.length]));
+  while (queue.length) {
+    const n = free.indexOf(Math.min(...free)), t = free[n];
+    const inFlight = (path: string) => busy.filter((b) => b.page === path && b.until > t).length;
+    const lead = queue[0].page.path;
+    const cap = (path: string) => (path === lead ? o.lead : o.perPage);
+    let i = queue.findIndex((j) => inFlight(j.page.path) < cap(j.page.path));
+    if (i === -1) {   // every page at its cap: the page with the fewest at work
+      const fewest = [...new Set(queue.map((j) => j.page.path))].sort((a, b) => inFlight(a) - inFlight(b))[0];
+      i = queue.findIndex((j) => j.page.path === fewest);
+    }
+    const j = queue.splice(i, 1)[0];
+    const title = j.s.heading.slice(0, 70) || j.s.kind;
+    const d = 4 + ((j.pi * 3 + j.si * 7) % 5) * 0.7;
+    if (!startAt.has(j.page.path)) { startAt.set(j.page.path, t); out.push([t, { type: 'site.page', path: j.page.path, title: j.page.title, state: 'writing', by: `Writer ${n + 1}` }]); }
+    out.push([t, section(j.page.path, j.s.id, title, 'writing')], [t, lane(n + 1, 'working', `${j.page.title} · ${title}`, j.page.path)]);
+    out.push([t + d * 0.7, section(j.page.path, j.s.id, title, 'checking')], [t + d, section(j.page.path, j.s.id, title, 'ready')]);
+    busy.push({ page: j.page.path, until: t + d });
+    free[n] = t + d + 0.2;
+    // the slot rests a moment between sections when nothing is left for it
+    if (!queue.length) out.push([t + d + 0.1, lane(n + 1, 'waiting', 'Waiting for the next page')]);
+    const k = left.get(j.page.path)! - 1;
+    left.set(j.page.path, k);
+    if (k === 0) doneAt.set(j.page.path, t + d);
+  }
+  // a page is ready the moment its last section lands (no checks after the writers: no picture, no fixer)
+  let last = t0;
+  for (const p of pages) {
+    const at = doneAt.get(p.path) ?? t0;
+    out.push([at + 0.05, { type: 'site.page', path: p.path, title: p.title, state: 'checked' }]);
+    last = Math.max(last, at + 0.05);
+  }
+  for (let n = 1; n <= o.writers; n++) out.push([last + 0.3, lane(n, 'done', 'Finished')]);
+  return { out, last: last + 0.3 };
+}
+
+/**
  * The Build job: the kit, the header and footer, every page's sections written and checked by parallel writers, then the final
  * checks (the code, the production build, a visit to every page, every form). `fail`: the page at that index can't be written, and
- * the build stops there with what it had made.
+ * the build stops there with what it had made. `pool`: the pages are written as the real Build writes them (a writer per section, spread over the pages:
+ * `poolPages`); without it, a writer per page (the older shape, kept for the thread's tests).
  */
-export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fail?: number; kept?: string[] } = {}): Scripted[] {
+export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fail?: number; kept?: string[]; pool?: WriterPool } = {}): Scripted[] {
+  if (opts.pool && opts.fail === undefined) return pooledBuildRun(slug, plan, port, opts.pool, opts.kept ?? []);
   const all = plan.pages, kept = new Set(opts.kept ?? []);
   const pages = all.filter((p) => !kept.has(p.key));   // `kept`: pages an earlier build had written and checked, which this one only takes up again
   const writers = Math.min(8, Math.max(2, Math.ceil(pages.length * 0.75)));
@@ -188,6 +271,42 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     [u + 1, { type: 'usage', turns: 38, costUsd: 2.61 }],
     [u + 2, { type: 'phase', phase: 'done', label: 'Ready' }],
     [u + 2, { type: 'done', ok: true, summary: `${all.length} pages and ${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'}, checked on desktop and phone.`, webPort: port, gaps: [] }],
+  );
+  return byTime(out);
+}
+
+/** A one run's Build as the real one goes now: set up in a second, the header and footer first, every section by the pool, the site answering early, and ready with its last page (no checks after). */
+function pooledBuildRun(slug: string, plan: SitePlan, port: number, pool: WriterPool, keptKeys: string[]): Scripted[] {
+  const all = plan.pages, kept = new Set(keptKeys);
+  const pages = all.filter((p) => !kept.has(p.key));
+  const o = { writers: pool.writers ?? 12, perPage: pool.perPage ?? 2, lead: pool.lead ?? 6 };
+  const section = (page: string, id: string, title: string, state: SiteSectionState): JobEvent => ({ type: 'site.section', page, id, title, state });
+  const lane = (n: number, state: 'waiting' | 'working' | 'done', text: string, page?: string): JobEvent => ({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: 'claude-sonnet-5-5', state, text, ...(page ? { page } : {}) });
+  const out: Scripted[] = [
+    [0, { type: 'phase', phase: 'scaffold', label: 'Setting up the site' }],
+    ...all.map((p): Scripted => [0, { type: 'site.page', path: p.path, title: p.title, state: 'planned' }]),
+    ...pages.flatMap((p) => p.sections.map((s): Scripted => [0.3, section(p.path, s.id, s.heading.slice(0, 70) || s.kind, 'queued')])),
+    [0.4, { type: 'note', text: 'Set up the kit, the colours, fonts, forms and navigation; each page joins as soon as it is planned' }],
+    [0.4, { type: 'phase', phase: 'pages', label: 'Writing the site' }],
+    ...(pages[0] ? [[0.5, { type: 'build.lead', page: pages[0].path }] as Scripted] : []),
+  ];
+  for (const p of all.filter((x) => kept.has(x.key))) {
+    p.sections.forEach((s) => out.push([0.3, section(p.path, s.id, s.heading.slice(0, 70) || s.kind, 'ready')]));
+    out.push([0.3, { type: 'site.page', path: p.path, title: p.title, state: 'checked' }]);
+  }
+  // the header and footer: the first two parts in the queue (writers 1 and 2, the first alone until its prompt is cached)
+  out.push(
+    [0.5, section('chrome', 'header', 'Header', 'writing')], [0.5, lane(1, 'working', 'Header', 'chrome')], [3.5, section('chrome', 'header', 'Header', 'checking')], [4.5, section('chrome', 'header', 'Header', 'ready')],
+    [2, section('chrome', 'footer', 'Footer', 'writing')], [2, lane(2, 'working', 'Footer', 'chrome')], [4.5, section('chrome', 'footer', 'Footer', 'checking')], [5.5, section('chrome', 'footer', 'Footer', 'ready')],
+  );
+  // the pages start beside them (writers 3 on; 1 and 2 join once the header and footer are in)
+  const { out: written, last } = poolPages(slug, pages, 2, o, { 1: 4.7, 2: 5.7 });
+  out.push(...written);
+  out.push([6, { type: 'site.live', url: `/api/mock/studio/site-preview/${slug}` }], [last, { type: 'usage', turns: 31, costUsd: 1.62 }]);
+  // no checks after the writers (the real Build's default now): ready with its last page
+  out.push(
+    [last + 0.2, { type: 'phase', phase: 'done', label: 'Ready' }],
+    [last + 0.2, { type: 'done', ok: true, summary: `${all.length} pages and ${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'}, written and live.`, webPort: port, gaps: [] }],
   );
   return byTime(out);
 }

@@ -9,6 +9,7 @@
 import type { SiteBrief } from 'studio-shared';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { emptySpec } from '@/lib/studio/spec-state';
+import { designingSite } from '@/lib/studio/brief-prep';
 import type { RegionKey } from '../theater/types';
 import type { CameraAim } from '@/components/studio/theater/canvas';
 import type { SiteScene } from '../theater/site-film-world';
@@ -24,7 +25,7 @@ export const SITE_FILM: RegionKey[] = ['intro', 'sitepages', 'visitors', 'feel']
  */
 export function siteStageOf(b: SiteBrief, jobs: Job[] | undefined, idea?: string | null): Stage {
   // (while a LOOK job makes the design, how it feels says so)
-  const designing = !!jobs?.some((j) => j.kind === 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'));
+  const designing = designingSite(jobs);
   const film = withDesigning(siteFilmOf(b, idea ?? ''), designing);
   return { spec: emptySpec(), brief: null, drafted: null, built: [], name: film.intro.name, sample: null, regions: SITE_FILM, site: film };
 }

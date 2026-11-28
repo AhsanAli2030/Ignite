@@ -273,6 +273,35 @@
 }
 
 /* ---------- motion ---------- */
+/* a website's page while it is made: a row per section, its state in a mark and a word (never colour alone) */
+.s-pc-parts { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 6px 8px; list-style: none; overflow: hidden; }
+.s-pc-part {
+  position: relative; display: flex; align-items: center; gap: 6px; flex: none; height: 18px; padding: 0 6px; border-radius: 5px; overflow: hidden;
+  font: 400 10.5px/14px var(--font-sans); color: var(--text-subtle);
+  animation: s-pc-sec-in var(--film-enter-sm) var(--ease-film) both;
+}
+.s-pc-part > b { flex: 0 0 auto; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-secondary); }
+.s-pc-part > small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; color: var(--text-subtle); }
+.s-pc-part > em { flex: none; margin-left: auto; font: 500 9.5px/13px var(--font-sans); font-style: normal; color: var(--text-subtle); }
+.s-pc-part > i { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--pc-wire-strong); }
+.s-pc-part[data-state="queued"] > i { box-shadow: none; border: 1.5px dashed var(--pc-wire-strong); }
+.s-pc-part[data-state="writing"] { background: color-mix(in oklab, var(--ember) 8%, transparent); }
+.s-pc-part[data-state="writing"] > i { background: var(--ember); box-shadow: none; }
+.s-pc-part[data-state="writing"] > em, .s-pc-part[data-state="writing"] > b { color: var(--text); }
+.s-pc-part[data-state="writing"]::after {
+  content: ''; position: absolute; inset: 0 auto 0 -40%; width: 40%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ember) 16%, transparent), transparent);
+  animation: s-pc-sheen 1.8s var(--ease-in-out) infinite;
+}
+.s-pc-part[data-state="checking"] > i { background: var(--text-muted); box-shadow: none; animation: s-pc-breathe 1.1s var(--ease-in-out) infinite alternate; }
+.s-pc-part:is([data-state="fixing"], [data-state="failed"]) > i { background: var(--warning, #c98a1c); box-shadow: none; }
+.s-pc-part[data-state="failed"] > i { background: var(--danger); }
+.s-pc-part:is([data-state="fixing"], [data-state="failed"]) > em { color: var(--text); }
+.s-pc-part[data-state="ready"] > i { position: relative; background: var(--success, #2f8f5b); box-shadow: none; animation: s-pc-pill 260ms var(--ease-out, ease-out) both; }
+.s-pc-part[data-state="ready"] > i::after { content: ''; position: absolute; left: 2.6px; top: 1.4px; width: 2.2px; height: 4px; border: solid var(--surface, #fff); border-width: 0 1.4px 1.4px 0; transform: rotate(40deg); }
+.s-pc-part[data-state="ready"] > b { color: var(--text-secondary); }
+.s-pc-part[data-fold] > b { font-weight: 500; color: var(--text-subtle); }
+
 @keyframes s-pc-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 @keyframes s-pc-xfade { from { opacity: 0; } }
 @keyframes s-pc-sec-in { from { opacity: 0; transform: translateY(5px); } }
@@ -290,7 +319,8 @@
 
 /* still: what changes is simply there (a fade at most); nothing sweeps, scans, breathes or runs */
 [data-motion="reduce"] .s-pc, [data-motion="reduce"] .s-pc :is(.s-pc-pill, .s-pc__words, .s-pc__line) { animation: s-pc-fade 200ms ease both !important; }
-[data-motion="reduce"] .s-pc :is(.s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *) { animation: none !important; }
+[data-motion="reduce"] .s-pc :is(.s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc-part, .s-pc-part > i, .s-pc-part::after) { animation: none !important; }
+[data-motion="reduce"] .s-pc .s-pc-part::after { display: none; }
 [data-motion="reduce"] :is(.s-pc, .s-pc__glow, .s-pc__dots > i, .s-pc-shot__img, .s-pc__line > i) { transition: none !important; }
 [data-motion="reduce"] .s-pc .s-pc-shot__img { transform: none; }
 [data-motion="reduce"] .s-pc .s-pc-wait::after, [data-motion="reduce"] .s-pc .s-pc-wait__words { animation: none !important; }
@@ -298,7 +328,8 @@
 @media (prefers-reduced-motion: reduce) {
   .s-pc, .s-pc :is(.s-pc-pill, .s-pc__words, .s-pc__line) { animation: s-pc-fade 200ms ease both !important; }
   .s-pc .s-pc-wait::after { animation: none !important; }
-  .s-pc :is(.s-pc-wait__words, .s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc__fx::before) { animation: none !important; }
+  .s-pc :is(.s-pc-wait__words, .s-pc__view, .s-pc-sec, .s-pc-secs__more, .s-pc-pill > i, .s-pc__line > i, .s-pc__view > *, .s-pc__fx::before, .s-pc-part, .s-pc-part > i) { animation: none !important; }
+  .s-pc .s-pc-part::after { display: none; }
   .s-pc, .s-pc :is(.s-pc__glow, .s-pc__dots > i, .s-pc-shot__img, .s-pc__line > i) { transition: none !important; }
   .s-pc .s-pc-shot__img { transform: none; }
   .s-pc .s-pc__line:not([data-known]) > i { width: 100%; opacity: .5; }

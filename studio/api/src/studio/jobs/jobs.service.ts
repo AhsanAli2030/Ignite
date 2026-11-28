@@ -13,7 +13,7 @@ import { ProjectsService, assertWritable } from '../projects.service';
 import { checkSiteUrl, hostOf } from '../site/source-url';
 import { SiteService, siteOneRun } from '../site/site.service';
 import {
-  APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, briefReady, briefSchema, cleanSpecTitle, coverage, defaultSendTo, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, siteLookKey,
+  APPROVE_AT, LOOK_REQUEST, MAP_REQUEST, SITE_APPROVE_AT, briefReady, briefSchema, cleanSpecTitle, coverage, defaultSendTo, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, siteLookKey, siteMapKey,
   type Brief, type JobEvent, type LiveEvent, type LiveJobEvent, type Note, type SiteAsset, type StoredJobEvent, type Target,
 } from '../shared';
 import { foundOn, withSources } from '../target';
@@ -103,6 +103,8 @@ export class JobsService implements OnApplicationShutdown {
    * stopped so still ends as cancelled.
    */
   onCancel?: (jobId: string, reason?: string) => Promise<void>;
+  /** A job was queued (set by the WorkerService): it looks for work at once rather than at its next poll. */
+  onQueued?: () => void;
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService, private readonly assets: AssetsService) {
     this.bus.setMaxListeners(200);
@@ -381,6 +383,7 @@ export class JobsService implements OnApplicationShutdown {
   private queue(...args: Parameters<JobsService['enqueue']>) {
     const job = this.queueing.then(() => this.enqueue(...args));
     this.queueing = job.catch(() => undefined);
+    void job.then(() => this.onQueued?.(), () => undefined);
     return job;
   }
 
@@ -618,8 +621,8 @@ export class JobsService implements OnApplicationShutdown {
    * `another`: the person wants a different one. Never for a site read from an address (it keeps its two steps).
    */
   private async prepareSiteLook(p: ProjectRow, opts: { another?: boolean; approving?: boolean }) {
-    // the design is made for the kit the person's words ask for (an approved brief is left as it is)
-    await this.sites.settleKit(p);
+    // the design is made for the kit the person's words ask for (an approved brief is left as it is); the kit's default only once the interview is over
+    await this.sites.settleKit(p, { final: opts.approving || (await this.projects.briefOpen(p)) });
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) return null;
     // an approved Brief's design is its run's business (an upload in the Preview, say, makes nothing in the background);
@@ -630,7 +633,13 @@ export class JobsService implements OnApplicationShutdown {
     }
     const data = this.sites.briefData(cur, p.slug);
     if (data.source || !siteOneRun(data)) return null;
-    if (!opts.another && data.prepared?.key === siteLookKey(data)) return null;
+    // the site map is planned with the design once the interview is over (not at Approve: its Plan takes the pages as they are, and the depth pictures and
+    // film clips made for them). Live 3D too: its models are a library's own, taken as they are. STUDIO_SITE_PREP=design keeps the design alone
+    const mapWanted = !opts.another && !opts.approving && process.env.STUDIO_SITE_PREP !== 'design' && (await this.projects.briefOpen(p));
+    if (!opts.another && data.prepared?.key === siteLookKey(data)) {
+      // the design fits: its site map too, or one is planned on it now
+      if (!mapWanted || data.prepared.map?.key === siteMapKey(data)) return null;
+    }
     const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id, kind: { notIn: ['EXPLORE', 'LOOK'] } } }));
     if (first && (existsSync(path.join(GEN_SITES, p.slug)) || existsSync(path.join(SITE_SPECS, p.slug, 'plan.json')))) return null;
     const active = await this.prisma.buildJob.findFirst({ where: { projectId: p.id, status: { in: ['QUEUED', 'RUNNING'] } } });
@@ -642,7 +651,7 @@ export class JobsService implements OnApplicationShutdown {
       if (!stale || !this.onCancel) return null;
       await this.onCancel(active.id);
     }
-    return this.queue(p.id, cur.version, 'LOOK', opts.another ? LOOK_REQUEST : null);
+    return this.queue(p.id, cur.version, 'LOOK', opts.another ? LOOK_REQUEST : mapWanted ? MAP_REQUEST : null);
   }
 
   /** "Try another look" before the brief is approved (an app's, or a website's design): a new look made in the background, clear of the one shown. */

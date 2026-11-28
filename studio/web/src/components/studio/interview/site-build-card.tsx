@@ -16,6 +16,7 @@ import { Dots, Ghost } from '@/components/studio/primitives';
 import { keys, useAnotherLook, useJobs, useSiteBrief } from '@/lib/studio/api';
 import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import { useApproveAndBuild } from '@/lib/studio/use-approve-and-build';
+import { designingSite } from '@/lib/studio/brief-prep';
 import { useAuthStore } from '@/lib/stores/auth.store';
 import { cn } from '@/lib/utils';
 
@@ -58,7 +59,7 @@ export function SiteBuildCard({ slug, decided, onOpenBrief }: { slug: string; de
   const [open, setOpen] = useState(false);
   const b = view?.data;
   const prepared = b?.prepared && b.prepared.key === siteLookKey(b) ? b.prepared : null;
-  const preparing = !!jobs?.some((j) => j.kind === 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'));
+  const preparing = designingSite(jobs);
   useSiteFonts([prepared?.look.type.heading, prepared?.look.type.body]);
   // the Brief is read again when the design lands, so the card shows it
   const was = useRef(preparing);

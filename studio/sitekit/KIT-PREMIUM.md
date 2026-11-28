@@ -33,13 +33,9 @@ turning when the product can be held).
   `Landscape` screen, a `SubjectTitle`, a `ProductHero`).
 - Away from the home page, at most **two** styles' heavy moments on a page. The home page may show all of them.
 
-**The same thing, two ways**
-- On a site that is both 3D Parallax and 3D WebGL, a chosen model is ready both ways: `PartsBreakdown` and `ScrollTurn`
-  show it taken apart and turned by the scroll (pictures), and `ProductViewer`, `ProductHero`, `Model3D` and the other
-  WebGL pieces draw it live. Show one model once each way at most, on different sections, the breakdown first (how it
-  is made), the live viewer after (now hold it). The pictures wear the look the plan chose for them: give the live
-  pieces the same `look`.
-- A clip and a drawn world never share a section: a `VideoBand` beside a `Landscape` is two sections.
+**A product**
+- On a site with live 3D, a chosen model is shown live as it is (`ProductViewer`, `ProductHero`, `Model3D` …). The depth
+  pieces show photographs of it, never the model.
 
 **On the page**
 - Every clip on the page shares the one "Pause video" switch, which the clips mount themselves: never add one.

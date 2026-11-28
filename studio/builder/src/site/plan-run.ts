@@ -16,13 +16,13 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, isPremiumStyles, premiumLabel, siteLookKey, shellFromBrief, stylesOf, styleOfEffect, blockCatalogText, blockProblems, cleanSay, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteBriefSchema, siteFormSchema, siteLookSchema, sitePlanSchema,
+  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, isPremiumStyles, premiumLabel, siteLookKey, siteMapKey, shellFromBrief, stylesOf, styleOfEffect, blockCatalogText, blockProblems, cleanSay, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteBriefSchema, siteFormSchema, siteLookSchema, sitePlanSchema,
   type ListStyle, type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePicture, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
@@ -49,13 +49,13 @@ import { savedLooksOnly } from '../look-settings.ts';
 import { canvasAsked, coloursAsked, cornersAsked, scaleAsked, chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, recentOpenings, writeDirection, writeOpening, type Direction } from './seed.ts';
 import { sectionFile } from './generate.ts';
 import { checkOptions } from './style.ts';
-import { aiCandidate, dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
-import { lookAtModel, modelDetailsSchema, modelPartsSheet, redrawFlat, setModelDetails, type Picture } from './model-details.ts';
-import { meshyOn, meshyStart, sketchfabOn } from './remote-models.ts';
+import { dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
+import { sketchfabOn } from './remote-models.ts';
 import { clipSheet, dropVideo, ownClips, ownSheet, prepareReel, prepareVideo, readVideos, searchClips, videoSearchOn, videosDir, type Candidate as Clip } from './video-source.ts';
 import { recentCinemaLooks } from './depth-worlds.ts';
 import { dropPicture, preparePictureFor, readPictures } from './picture-source.ts';
 import { recentDepthWorlds } from './depth-worlds.ts';
+import { shapeText, structureFor, type Structure } from './structure.ts';
 
 const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
@@ -177,7 +177,10 @@ function recordOpening(p: PlanPage, ctx: Ctx) {
   if (p.path !== '/' || !p.sections.length || ctx.reference) return;
   const d = ctx.direction;
   try {
-    writeOpening(ctx.slug, { kind: p.sections[0].kind, family: d && d.from !== 'site' ? String(fingerprintOf(d).opening) : '', ...(d?.library ? { design: d.library.id } : d?.family ? { design: d.family } : {}) });
+    writeOpening(ctx.slug, {
+      kind: p.sections[0].kind, family: d && d.from !== 'site' ? String(fingerprintOf(d).opening) : '', ...(d?.library ? { design: d.library.id } : d?.family ? { design: d.family } : {}),
+      ...(ctx.structure ? { archetype: ctx.structure.archetype } : {}), ending: p.sections[p.sections.length - 1].kind,
+    });
   } catch (e) { log(`opening: ${(e as Error).message}`); }
 }
 
@@ -282,7 +285,8 @@ function depthProblems(p: PlanPage, plan: SitePlan, models?: Models, pictures?: 
     // on a site that is also 3D WebGL, the WebGL checks say which models exist and how each one shows
     if (!live) for (const m of mods) if (!models?.chosen.has(m.slice(6))) out.push(`"${s.id}": ${m} hasn't been chosen: find_models, then choose_model (chosen so far: ${[...(models?.chosen ?? [])].map((k) => `model:${k}`).join(', ') || 'none'})`);
     for (const m of scenes) if (!pictures?.prepared.has(m.slice(6))) out.push(`"${s.id}": ${m} hasn't been prepared: prepare_picture first (prepared so far: ${[...(pictures?.prepared ?? [])].map((k) => `scene:${k}`).join(', ') || 'none'})`);
-    if (!live && mods.length && !DEPTH_MODEL.some((m) => hasMove(s, m))) out.push(`"${s.id}": a model on a parallax page shows through parts-breakdown (taken apart) or scroll-turn (turned by the scroll): add one to its motion, or take the model out`);
+    // a model is shown as itself, live (nothing is drawn from it): a parallax site without live 3D shows photographs
+    if (!live && mods.length) out.push(`"${s.id}": this parallax site has no live 3D, so it shows no 3D models: use photographs (prepare_picture for depth), and take the model out`);
     if (hasMove(s, 'depth-scene')) {
       if (scenes.length > 1 || (scenes.length === 1 && s.media.length > 1)) out.push(`"${s.id}": depth-scene is made of one prepared photo (scene:) or of one to four layered pictures, not both`);
       else if (!scenes.length && (s.media.length < 1 || s.media.length > 4)) out.push(`"${s.id}": depth-scene takes one to four layers in its media, back to front, or one scene: prepared photo`);
@@ -295,7 +299,7 @@ function depthProblems(p: PlanPage, plan: SitePlan, models?: Models, pictures?: 
       const m = mods[0] ? recs.get(mods[0].slice(6)) : undefined;
       if (mods.length + scenes.length !== 1) out.push(`"${s.id}": parts-breakdown takes apart exactly one thing: one model:<key> (or one scene:<key>) in its media`);
       const parts = m?.cut?.length ?? (scenes[0] ? (pics.get(scenes[0].slice(6))?.files.bands.length ?? 0) : 0);
-      if (m && parts < 3) out.push(`"${s.id}": model:${m.key} comes apart into ${parts} part${parts === 1 ? '' : 's'}; parts-breakdown needs three or more (model_parts shows them)`);
+      if (m && parts < 3) out.push(`"${s.id}": parts-breakdown takes apart a prepared photo (scene:<key>), not a 3D model: use a scene:, or show the model with model-3d or model-explode`);
       if (n < 3 || n > 8) out.push(`"${s.id}": parts-breakdown has one card a part, three to eight: copy.items, each { title, text, part }`);
       itemRecords(s).forEach((it, k) => {
         const part = Number(it.part);
@@ -305,7 +309,7 @@ function depthProblems(p: PlanPage, plan: SitePlan, models?: Models, pictures?: 
     if (hasMove(s, 'scroll-turn')) {
       const m = mods[0] ? recs.get(mods[0].slice(6)) : undefined;
       if (mods.length !== 1) out.push(`"${s.id}": scroll-turn turns exactly one model:<key>, in its media`);
-      else if (m && !m.turn) out.push(`"${s.id}": model:${m.key} has no turn: choose it again (it is rendered for parallax when chosen on this site)`);
+      else if (m && !m.turn) out.push(`"${s.id}": scroll-turn isn't offered (it needs drawn stills): model-3d turns the real model with the scroll`);
       if (n < 2 || n > 5) out.push(`"${s.id}": scroll-turn shows two to five captions as it turns: copy.items`);
     }
     if (hasMove(s, 'photo-depth') && (scenes.length !== 1)) out.push(`"${s.id}": photo-depth shows one prepared photo: one scene:<key> in its media (prepare_picture)`);
@@ -361,9 +365,10 @@ function webglProblems(p: PlanPage, plan: SitePlan, models: Models, flat = false
     if (hasMove(s, 'scene-scroll') && i === 0) out.push(`"${s.id}": a scene-scroll never opens a page`);
     if (hasMove(s, 'product-hero') && i !== 0) out.push(`"${s.id}": product-hero opens a page: make it the first section`);
     const m = media[0] ? recs.get(media[0].slice(6)) : undefined;
-    if (m && hasMove(s, 'model-tour') && m.hotspots.length < 2) out.push(`"${s.id}": model-tour walks round the model's hotspots: give model:${m.key} two or more with set_model_details`);
-    if (m && hasMove(s, 'model-configure') && !m.materials.some((x) => x.area) && m.looks.length < 2) out.push(`"${s.id}": model-configure needs parts to change (set_model_details parts) or two or more looks on model:${m.key}`);
-    if (m && hasMove(s, 'model-explode') && m.meshes < 3) out.push(`"${s.id}": model:${m.key} has ${m.meshes} separate part${m.meshes === 1 ? '' : 's'}; an exploded view needs three or more (look_at_model says how many)`);
+    if (m && hasMove(s, 'model-tour') && m.hotspots.length < 2) out.push(`"${s.id}": model-tour isn't offered: show the model with product-viewer, model-3d or scene-scroll`);
+    if (m && hasMove(s, 'model-configure') && !m.materials.some((x) => x.area) && m.looks.length < 2) out.push(`"${s.id}": model-configure isn't offered: show the model with product-viewer or model-3d`);
+    if (hasMove(s, 'material-study')) out.push(`"${s.id}": material-study isn't offered (it paints materials of its own): show the materials in photographs`);
+    if (m && hasMove(s, 'model-explode') && m.meshes < 3) out.push(`"${s.id}": model:${m.key} has ${m.meshes} separate part${m.meshes === 1 ? '' : 's'}; an exploded view needs three or more`);
     if (ITEMS_MODEL.some((x) => hasMove(s, x)) || hasMove(s, 'material-study')) {
       const items = itemRecords(s);
       const [lo, hi] = hasMove(s, 'model-compare') ? [2, 3] : hasMove(s, 'material-study') ? [3, 6] : [2, 8];
@@ -533,6 +538,8 @@ type Ctx = {
   reuse: Reuse | null;
   /** A site made from an existing one: what was read from it, and which images came from it. */
   reference: SiteReference | null;
+  /** The home page's shape, drawn once for this site (structure.ts): its writer follows it. */
+  structure?: Structure | null;
   /** It should look like that site. Off for a new design, which takes only the information. */
   follow: boolean;
   ingested: Set<string>;
@@ -791,69 +798,6 @@ async function findModels(ctx: Ctx, query: string, who?: string) {
   return { content: shown.flat(), isError: false };
 }
 
-const pictures = (list: Picture[]) => list.flatMap((p) => [{ type: 'text' as const, text: p.label }, { type: 'image' as const, data: p.data.toString('base64'), mimeType: p.mime }]);
-
-/** A chosen model, looked at closely: its views gridded for placing hotspots, each material lit, its own variants. */
-async function lookAtModelTool(ctx: Ctx, key: string, who?: string) {
-  const gl = ctx.gl!;
-  await gl.preparing.get(key);
-  if (gl.failed.has(key)) return reply(`model:${key} couldn't be prepared (${gl.failed.get(key)!.slice(0, 160)}): choose another.`, true);
-  try {
-    const r = await lookAtModel(ctx.slug, key);
-    contentLane(ctx, who, `Looking closely at model:${key}`);
-    return { content: [{ type: 'text' as const, text: r.text }, ...pictures(r.pictures)], isError: false };
-  } catch (e) {
-    return reply((e as Error).message, true);
-  }
-}
-
-/** Names a model's parts, gives it looks and pins its hotspots; shows where they landed. */
-async function setModelDetailsTool(ctx: Ctx, key: string, details: unknown, who?: string) {
-  const gl = ctx.gl!;
-  await gl.preparing.get(key);
-  const parsed = modelDetailsSchema.safeParse(details);
-  if (!parsed.success) return reply(zodWhy(parsed.error), true);
-  const r = await setModelDetails(ctx.slug, key, parsed.data);
-  if (!r.ok) return reply(`Not saved. ${r.problems.join('; ')}`, true);
-  contentLane(ctx, who, `Set up model:${key}: ${r.model?.looks.length ?? 0} looks, ${r.model?.hotspots.length ?? 0} hotspots`);
-  // on a site that also shows it taken apart and turned (3D Parallax), those pictures wear the same look as the live pieces
-  const flat = ctx.styles.includes('depth') && !!(r.model?.cut?.length || r.model?.turn);
-  const wear = flat ? parsed.data.pictures ?? (parsed.data.looks?.length ? r.model!.looks[0]?.name : undefined) : undefined;
-  let drawn = '';
-  if (wear) {
-    const job = redrawFlat(ctx.slug, key, wear)
-      .then(() => { emit({ type: 'note', text: `Drew model:${key}'s parts and turn in its look "${wear}"` }); })
-      .catch((e) => { log(`model ${key}: redraw in "${wear}": ${(e as Error).message}`); });
-    gl.preparing.set(key, job);
-    drawn = ` Its parts and its turn (parts-breakdown, scroll-turn) are being drawn again in the look "${wear}" (a minute): show it in that look on the live pieces too, so it is the same thing both ways (set pictures to another look's name to change it).`;
-  }
-  return { content: [{ type: 'text' as const, text: `Saved. Check the pictures: each hotspot's dot should sit on the feature it names (pick again where one doesn't), and each look should read as its name. Looks by name: ${r.model?.looks.map((l) => `"${l.name}"`).join(', ') || 'none'}.${drawn}` }, ...pictures(r.pictures)], isError: false };
-}
-
-/** Starts a model made from one of the person's photos (Meshy), prepared in the background like any other. */
-async function modelFromPhoto(ctx: Ctx, key: string, asset: string, alt: string, who?: string) {
-  const gl = ctx.gl!;
-  if (!MODEL_KEY.test(key)) return reply('The key is short, lower case, with dashes: "boot", "lamp".', true);
-  const a = ctx.assets.find((x) => x.key === asset && x.kind === 'photo');
-  if (!a) return reply(`"${asset}" isn't one of the person's photos (${ctx.assets.filter((x) => x.kind === 'photo').map((x) => x.key).join(', ') || 'none'}).`, true);
-  if (!alt.trim()) return reply('Say what the model shows, in a plain line (alt).', true);
-  const file = path.join(specDir(ctx.slug), 'assets', a.file);
-  const mime = a.file.endsWith('.png') ? 'image/png' : a.file.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
-  gl.models.chosen.add(key);
-  gl.failed.delete(key);
-  const job = meshyStart(readFileSync(file), mime)
-    .then((task) => prepareModel(ctx.slug, key, aiCandidate(task, a.label || alt), { alt: alt.trim(), flat: ctx.styles.includes('depth') }))
-    .then((m) => emit({ type: 'note', text: `Made the 3D model model:${key} from ${a.label || asset} (${Math.round(m.bytes / 1024)} KB)` }))
-    .catch((e) => {
-      gl.failed.set(key, (e as Error).message);
-      gl.models.chosen.delete(key);
-      log(`model ${key}: ${(e as Error).message}`);
-    });
-  gl.preparing.set(key, job);
-  contentLane(ctx, who, `Making a 3D model from a photo: ${alt.trim().slice(0, 50)}`);
-  return reply({ ok: true, use: `model:${key}`, note: 'It takes a minute or three: go on planning; look_at_model waits for it.' });
-}
-
 const DEPTH_WORLD_LIST = 'landscape (a world drawn in code: mountains, hills, dunes, sea, city, forest, canyon or shapes), diorama (real photos cut into planes: a person, a place), product (a thing taken apart and turned), gallery (pictures in tracks, zooms and shatters), architectural (lines, floors, fly-throughs)';
 
 /** A parallax site's world, once: what its depth is made of. */
@@ -888,20 +832,6 @@ async function preparePictureTool(ctx: Ctx, key: string, photo: string, alt: str
   }
 }
 
-/** A chosen model taken apart: the whole with numbered parts, and each part. */
-async function modelPartsTool(ctx: Ctx, key: string, who?: string) {
-  const gl = ctx.gl!;
-  await gl.preparing.get(key);
-  if (gl.failed.has(key)) return reply(`model:${key} couldn't be prepared (${gl.failed.get(key)!.slice(0, 160)}): choose another.`, true);
-  try {
-    const r = await modelPartsSheet(ctx.slug, key);
-    contentLane(ctx, who, `Looking at model:${key} taken apart`);
-    return { content: [{ type: 'text' as const, text: r.text }, ...pictures(r.pictures)], isError: false };
-  } catch (e) {
-    return reply((e as Error).message, true);
-  }
-}
-
 /** Takes a model for this site under a key, and starts preparing its GLB while the plan goes on. */
 function chooseModel(ctx: Ctx, key: string, id: string, alt: string, who?: string) {
   const gl = ctx.gl!;
@@ -913,7 +843,7 @@ function chooseModel(ctx: Ctx, key: string, id: string, alt: string, who?: strin
   if (owned) return reply(owned, true);
   gl.models.chosen.add(key);
   gl.failed.delete(key);
-  const job = renders(() => prepareModel(ctx.slug, key, found, { alt: alt.trim(), flat: ctx.styles.includes('depth') }))
+  const job = renders(() => prepareModel(ctx.slug, key, found, { alt: alt.trim() }))
     .then((m) => emit({ type: 'note', text: `Prepared the 3D model model:${key} (${Math.round(m.bytes / 1024)} KB)` }))
     .catch((e) => {
       gl.failed.set(key, (e as Error).message);
@@ -979,26 +909,16 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay
   ] : [];
   const depth: AnyTool[] = ctx.depth ? [
     def(tool('prepare_picture', 'Prepares a photo for depth, as scene:<key>: Studio finds its subject and its depth, cuts the subject out and slices the rest into planes (about twenty seconds). Shows you the photo, the cut-out, the background left behind and the planes, and says whether the cut-out is clean enough to stand in front (subject-title needs that). The photo is unsplash:<id> you have viewed, or asset:<key>.', { key: z.string(), photo: z.string(), alt: z.string() }, async ({ key, photo, alt }) => preparePictureTool(ctx, key, photo, alt, who))),
-    def(tool('model_parts', 'Shows a chosen model taken apart, once it is ready: the whole with each part numbered, and each part alone. A parts-breakdown card names a part by that number (copy.items[].part).', { key: z.string() }, async ({ key }) => modelPartsTool(ctx, key, who))),
   ] : [];
-  // one pair of model tools, whichever 3D styles the site has: live (WebGL), taken apart and turned (parallax), or both
-  const live = ctx.styles.includes('webgl'), flat = ctx.styles.includes('depth');
-  const shown = live && flat ? 'Each model is ready both ways: drawn live (the WebGL pieces) and rendered into pictures of its parts and a turn (parts-breakdown, scroll-turn).'
-    : flat ? 'On this site a model is never shown live: Studio renders it into pictures of its parts (parts-breakdown) and a turn (scroll-turn).' : '';
+  // a library's own model, taken and shown as it is
   const models: AnyTool[] = ctx.gl ? [
-    def(tool('find_models', `Searches 3D models and shows you each one: the business's own uploads first, then curated product models (a sneaker, sofas, chairs, lamps), Poly Haven's free models (furniture, cameras, props, food, plants, tools, lighting)${sketchfabOn() ? ' and Sketchfab' : ''}.${shown ? ` ${shown}` : ''} A model you haven't seen can't be chosen.`, { query: z.string() }, async ({ query }) => findModels(ctx, query, who))),
-    def(tool('choose_model', flat ? 'Takes a 3D model you looked at for this site, as model:<key>, and renders its parts and a turn of it (a minute or two, in the background).' : 'Takes a 3D model you looked at for this site, as model:<key>.', { key: z.string(), id: z.string(), alt: z.string() }, async ({ key, id, alt }) => chooseModel(ctx, key, id, alt, who))),
-  ] : [];
-  const webgl: AnyTool[] = ctx.gl && live ? [
-    def(tool('look_at_model', 'Shows a chosen model closely, once it is prepared: its five views with a grid (for placing hotspots), each material lit in turn (which part is which), its own colourways, how many separate parts it has.', { key: z.string() }, async ({ key }) => lookAtModelTool(ctx, key, who))),
-    def(tool('set_model_details', `Gives a chosen model what the showroom pieces use: parts (a material and what it is: "upper"), looks (colourways: one of its own variants, or parts painted with a colour and a finish), and hotspots (features picked on a view: x and y across it, 0 to 1). Shows where they landed.${flat ? ' pictures: the look (by name) its parts and turn are drawn in, to match the live pieces (by default its first look).' : ''}`, { key: z.string(), details: OBJECT }, async ({ key, details }) => setModelDetailsTool(ctx, key, details, who))),
-    ...(meshyOn() ? [def(tool('model_from_photo', 'Makes a 3D model from one of the person\'s own product photos (a minute or three, and it costs): use it for their real product when no model of it exists. The photo should show the product alone, whole, on a plain background.', { key: z.string(), asset: z.string(), alt: z.string() }, async ({ key, asset, alt }) => modelFromPhoto(ctx, key, asset, alt, who)))] : []),
+    def(tool('find_models', `Searches 3D models and shows you each one: the business's own uploads first, then curated product models (a sneaker, sofas, chairs, lamps), Poly Haven's free models (furniture, cameras, props, food, plants, tools, lighting)${sketchfabOn() ? ' and Sketchfab' : ''}. A model you haven't seen can't be chosen.`, { query: z.string() }, async ({ query }) => findModels(ctx, query, who))),
+    def(tool('choose_model', 'Takes a 3D model you looked at for this site, as model:<key>. It is shown live, as it is.', { key: z.string(), id: z.string(), alt: z.string() }, async ({ key, id, alt }) => chooseModel(ctx, key, id, alt, who))),
   ] : [];
   return [
     ...(ctx.worldBy === 'content' ? worldTools(ctx) : []),
     ...cinematic,
     ...models,
-    ...webgl,
     ...depth,
     def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids, who))),
     def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
@@ -1162,7 +1082,8 @@ const readComposed = (slug: string): Record<string, string> => { try { return JS
 /** Starts this page's composer if its words changed and the language exists. A composer already at work runs again after. */
 function compose(ctx: Ctx, key: string) {
   const page = ctx.plan.pages.find((p) => p.key === key);
-  if (!page || !ctx.look?.language.trim()) return;
+  // a page with no words yet has nothing to lay out (its writer starts its composer when it puts the page)
+  if (!page || !page.sections.length || !ctx.look?.language.trim()) return;
   if (ctx.composed[key] === wordsOf(page)) { handOff(ctx, key); return; }
   if (ctx.composing.has(key)) { ctx.recompose.add(key); return; }
   const job = composer(ctx, key)
@@ -1319,6 +1240,7 @@ async function composer(ctx: Ctx, key: string) {
   const source = ctx.direction?.from === 'site' ? ctx.reference?.pages.find((x) => x.path === first.path) ?? null : null;
   const agent: Agent = {
     name: `composer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 6, system: composerSystem(ctx, useBlocks), tools: [set], summarize: true, onThinking: thinking(id),
+    endAfter: (t, said) => t === 'set_composition' && said.startsWith('ok'),
     ...(source ? { images: sliceImages(ctx.slug, source.slices.filter((f) => !f.includes('-m')).slice(0, first.path === '/' ? 4 : 2)) } : {}),
   };
   say('working', 'Composing its sections');
@@ -1556,18 +1478,18 @@ function styleHint(ctx: Ctx): string {
     isPremiumStyles(ctx.styles) && ctx.worldBy !== 'look' ? `This is a Premium site: ${premiumLabel(ctx.styles).replace(/^Premium · /, '')}, one site in one art direction. Decide the whole first: ${[has('cinematic') && footageOn(ctx.slug) ? 'the film\'s look (set_cinema_look)' : '', has('depth') ? 'the depth world (set_depth_world)' : ''].filter(Boolean).join(' and ') || 'what each style is for'}, in the same palette and mood; then the clips, photos and models; then the pages, giving each style the moments it does best, with calm between.` : '',
     has('cinematic') ? (videoSearchOn() ? cinemaHint(ctx) : footageOn(ctx.slug) ? `${cinemaHint(ctx)} Stock video search isn't set up here: its clips are the person's own (find_videos shows them); make any other moving moment from photographs (parallax-layers).` : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).') : '',
     has('depth') ? depthHint(ctx) : '',
-    has('webgl') ? 'This site is 3D WebGL: its 3D moments are drawn live. Where real products tell the story, find and choose 3D models (find_models, choose_model), look at each (look_at_model) and set its parts, looks and hotspots (set_model_details) before the pages that show it; otherwise a scene is drawn in code (scene-3d).' : '',
+    has('webgl') ? 'This site is 3D WebGL: its 3D moments are drawn live. Where real products tell the story, find and choose ready-made 3D models (find_models, choose_model) before the pages that show them: each is shown live, as it is (its own colourways if it has any); otherwise a scene is drawn in code (scene-3d).' : '',
   ];
   return parts.filter(Boolean).join('\n\n');
 }
 
 /** What a parallax site's content agent is told: its tools, and the worlds the studio's last parallax sites used, to keep clear of. */
 function depthHint(ctx: Ctx): string {
-  if (ctx.worldBy === 'look') return 'This site is 3D Parallax: its depth world is set (<world>). Plan this page with that world\'s pieces. Real photos become depth with prepare_picture (a subject cut out, planes by depth). A real product comes apart with find_models, choose_model and model_parts. A drawn world (depth-landscape) needs no pictures at all.';
+  if (ctx.worldBy === 'look') return 'This site is 3D Parallax: its depth world is set (<world>). Plan this page with that world\'s pieces. Real photos become depth with prepare_picture (a subject cut out, planes by depth). A real product is shown in photographs (3D models appear only where the site has live 3D). A drawn world (depth-landscape) needs no pictures at all.';
   const recent = recentDepthWorlds(ctx.slug, 4);
   return [
     'This site is 3D Parallax. First decide what its depth is made of (set_depth_world), from this business: its world, the camera, the air, how pictures open. Then plan the pages with that world\'s pieces.',
-    'Real photos become depth with prepare_picture (a subject cut out, planes by depth). A real product comes apart with find_models, choose_model and model_parts. A drawn world (depth-landscape) needs no pictures at all.',
+    'Real photos become depth with prepare_picture (a subject cut out, planes by depth). A real product is shown in photographs (3D models appear only where the site has live 3D). A drawn world (depth-landscape) needs no pictures at all.',
     recent.length ? `The studio's last parallax sites were: ${recent.map((r) => `${r.world}${r.landscape ? ` (${r.landscape})` : ''}, ${r.reveal} reveals, ${r.camera} camera`).join('; ')}. Make this one feel different: another world, or the same world drawn another way, unless this business's own nature calls for it.` : '',
   ].filter(Boolean).join(' ');
 }
@@ -1900,6 +1822,8 @@ async function putOwnPage(ctx: Ctx, key: string, raw: unknown) {
   if (!shell) return reply('That page is gone: stop here.', true);
   if (parsed.data.key !== key) return reply(`You write the page "${key}" only: put it with that key.`, true);
   const page: PlanPage = { ...parsed.data, key, path: shell.path, title: shell.title };
+  // the photographs are asked about before the lock (each answer is kept): the other page writers never wait on Unsplash
+  await Promise.all([...new Set(page.sections.flatMap((s) => s.media).filter((m) => m.startsWith('unsplash:')))].map((m) => photoExists(m.slice(9))));
   return putLock(async () => {
     const used = new Map(ctx.plan.pages.filter((p) => p.key !== key).flatMap((p) => p.sections.flatMap((s) => s.media.filter((m) => m.startsWith('unsplash:')).map((m) => [m, p.title] as const))));
     const twice = [...new Set(page.sections.flatMap((s) => s.media.filter((m) => used.has(m))))].map((m) => `${m} is already on the ${used.get(m)} page: choose another photograph, or none`);
@@ -1942,6 +1866,8 @@ async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string
   ];
   const agent: Agent = {
     name: `page writer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 24, system, tools,
+    // its done accepted: no model call is paid to hear it
+    endAfter: (t, said) => t === 'done' && said.startsWith('ok'),
     summarize: true, onThinking: thinking(`words-${key}`), onStart,
     onDraft: (toolName, input) => {
       if (toolName !== 'put_page') return;
@@ -1965,6 +1891,21 @@ async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string
   return agent;
 }
 
+/**
+ * How the home page is made: the shape drawn for this site (structure.ts, no model: what it opens with, the jobs after, how it ends), told up front so the
+ * writer is never refused for an opening the last sites all used; in this design family's way of opening a page. A change keeps the shape it had.
+ */
+function homeShape(ctx: Ctx): string {
+  if (ctx.editing) return `It opens the way this design family opens the home page, and ends as the family ends it.`;
+  try {
+    ctx.structure ??= structureFor(ctx.slug, ctx.brief, ctx.direction?.library?.id ?? ctx.direction?.family ?? null);
+    return `${shapeText(ctx.structure)}\nIts first section is drawn the way this design family opens a page.`;
+  } catch (e) {
+    log(`structure: ${(e as Error).message}`);
+    return `It opens the way this design family opens the home page, and ends as the family ends it.${openingsHint(ctx) ? ` ${openingsHint(ctx).replace(/<\/?last_sites>/g, '')}` : ''}`;
+  }
+}
+
 /** One page writer's task: its page, its purpose, what the brief wants it to cover, its forms, and how it opens and ends. */
 function pageWriterTask(ctx: Ctx, key: string, forms: string[]): string {
   const p = ctx.plan.pages.find((x) => x.key === key)!;
@@ -1977,7 +1918,7 @@ function pageWriterTask(ctx: Ctx, key: string, forms: string[]): string {
     // the brief's intents are what the page must do for its visitors: the kinds of its sections and their order are this page's to choose
     b?.sections.length ? `What the brief wants it to cover for its visitors (the content, not the order or the kinds of its sections):\n${b.sections.map((x) => `- ${x}`).join('\n')}` : '',
     forms.length ? `It holds the form${forms.length === 1 ? '' : 's'} ${forms.map((f) => `${f} (${titleOf(f)})`).join(', ')}.` : 'It holds no form.',
-    ctx.reference ? '' : home ? `It opens the way this design family opens the home page, and ends as the family ends it.${openingsHint(ctx) ? ` ${openingsHint(ctx).replace(/<\/?last_sites>/g, '')}` : ''}`
+    ctx.reference ? '' : home ? homeShape(ctx)
       : forms.length || isActionPage(p, ctx) ? 'The main action is this page\'s job: it may end by asking for it, the way the design family ends a page.'
       : 'Its last section isn\'t a call to action: the main action lives in the navigation\'s button. End it on its own last word.',
     'Look at the photographs you might use, then put_page with this page, then done.',
@@ -1996,7 +1937,7 @@ async function pageWriters(ctx: Ctx, keys: string[], formPage: Record<string, st
   let opened!: () => void;
   const cached = new Promise<void>((r) => { opened = r; });
   const first = one(head, opened);
-  await Promise.race([cached, first.catch(() => undefined), sleep(30_000)]);
+  await Promise.race([cached, first.catch(() => undefined), sleep(8000)]);
   const worker = async () => { for (let k = queue.shift(); k; k = queue.shift()) await one(k); };
   const results = await Promise.allSettled([first, ...Array.from({ length: Math.min(MAX_PAGE_WRITERS - 1, queue.length) }, worker)]);
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -2010,12 +1951,11 @@ async function pageWriters(ctx: Ctx, keys: string[], formPage: Record<string, st
  * each page handed to the Build in `pages/<key>.json`. Files in the job folder say what is ready: `shell.ready` and
  * `design.ready`. Pages written and composed by an earlier run of this same Brief (a retry) are kept.
  */
-async function oneRun(ctx: Ctx, o: { prep?: string; dir: string }) {
+async function oneRun(ctx: Ctx, o: { prep?: string; dir: string; designed?: boolean }) {
   ctx.handoff = { dir: o.dir, versions: {}, sent: {} };
   mkdirSync(path.join(o.dir, 'pages'), { recursive: true });
   // the Brief's words and wishes: the design Studio keeps in it (prepared) can land mid-run and changes no page
-  const { prepared: _prepared, ...asked } = ctx.brief;
-  const briefHash = createHash('sha1').update(JSON.stringify(asked)).digest('hex').slice(0, 16);
+  const briefHash = siteMapKey(ctx.brief);
   const throughFile = path.join(specDir(ctx.slug), 'through.json');
   const same = readJson<{ briefHash: string }>(throughFile)?.briefHash === briefHash;
   const before = ctx.plan;
@@ -2023,8 +1963,9 @@ async function oneRun(ctx: Ctx, o: { prep?: string; dir: string }) {
   const kept = new Map(same ? before.pages.filter((p) => p.sections.length && ctx.composed[p.key] === wordsOf(p) && shell.pages.some((x) => x.key === p.key && x.path === p.path)).map((p) => [p.key, p] as const) : []);
   if (!same) ctx.composed = {};
   writeAtomic(throughFile, JSON.stringify({ briefHash }));
-  ctx.look = null;
-  ctx.plan = { ...shell, pages: shell.pages.map((p) => kept.get(p.key) ?? p) };
+  // (a site map planned on a design already made, before Approve: the design stays)
+  if (!o.designed) ctx.look = null;
+  ctx.plan = { ...shell, ...(o.designed ? { chrome: ctx.plan.chrome, ...(ctx.plan.cinema ? { cinema: ctx.plan.cinema } : {}), ...(ctx.plan.depth ? { depth: ctx.plan.depth } : {}) } : {}), pages: shell.pages.map((p) => kept.get(p.key) ?? p) };
   savePlan(ctx);
   writeFileSync(path.join(o.dir, 'shell.ready'), new Date().toISOString());
   if (kept.size) emit({ type: 'note', text: `Kept ${kept.size} page${kept.size === 1 ? '' : 's'} already written for this brief` });
@@ -2032,7 +1973,7 @@ async function oneRun(ctx: Ctx, o: { prep?: string; dir: string }) {
   // page writers start once the design family is known; composers once the look exists
   let known!: () => void;
   const directionKnown = new Promise<void>((r) => { known = r; });
-  const design = throughDesign(ctx, o.prep, () => known()).then(() => {
+  const design = (o.designed ? Promise.resolve(known()) : throughDesign(ctx, o.prep, () => known())).then(() => {
     writeFileSync(path.join(o.dir, 'design.ready'), new Date().toISOString());
     // pages written before the look arrived are composed now
     for (const p of ctx.plan.pages) compose(ctx, p.key);
@@ -2040,13 +1981,16 @@ async function oneRun(ctx: Ctx, o: { prep?: string; dir: string }) {
   // a site with film or depth plans its pages in the film's look or the depth world: those come with the look
   const needsWorld = (!!ctx.cinema && footageOn(ctx.slug)) || !!ctx.depth;
   await (needsWorld ? design : Promise.race([directionKnown, design]));
-  const writers = pageWriters(ctx, ctx.plan.pages.filter((p) => !kept.has(p.key)).map((p) => p.key), formPage);
+  // the site map planned before Approve for this same Brief (the design's job, `--pages`): its pages are handed over as they are, the rest planned here
+  const adopted = o.prep ? await (async () => { await design; return followPrepMap(ctx, o.prep!, briefHash); })() : new Set<string>();
+  const writers = pageWriters(ctx, ctx.plan.pages.filter((p) => !kept.has(p.key) && !adopted.has(p.key)).map((p) => p.key), formPage);
   const [designResult, writersResult] = await Promise.allSettled([design, writers]);
   if (designResult.status === 'rejected') throw designResult.reason;
   if (writersResult.status === 'rejected') throw writersResult.reason;
   await composersFinished(ctx);
 
-  // what only the whole site shows goes back to that page's writer, once
+  // what only the whole site shows goes back to that page's writer, once (a map planned before Approve was checked there: nothing is planned again here)
+  if (adopted.size && adopted.size === ctx.plan.pages.length) return;
   const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx))];
   if (problems.length && !costStopped()) {
     for (const p of ctx.plan.pages) {
@@ -2056,6 +2000,89 @@ async function oneRun(ctx: Ctx, o: { prep?: string; dir: string }) {
     }
     await composersFinished(ctx);
   }
+}
+
+/** The media a page can show that are made while it is planned, each a list (`<kind>.json`) and a folder a key (`<kind>/<key>/`), beside the plan. */
+const MEDIA_KINDS = ['pictures', 'videos', 'models'] as const;
+const mirrored = new Map<string, number>();
+
+/**
+ * The media made in a background plan's folder (`from`), copied into this site's as each is ready (its folder there): its lists merged by key, a folder
+ * copied again only when it changed. Read every few hundred ms while the map is followed: a depth picture cut after its page was planned still arrives.
+ */
+function mirrorMedia(from: string, ctx: Ctx) {
+  const slug = ctx.slug;
+  for (const kind of MEDIA_KINDS) {
+    const list = readJson<{ key: string }[]>(path.join(from, `${kind}.json`));
+    if (!Array.isArray(list) || !list.length) continue;
+    const to = path.join(specDir(slug), `${kind}.json`);
+    const mine = readJson<{ key: string }[]>(to) ?? [];
+    const ready = list.filter((x) => existsSync(path.join(from, kind, x.key)));
+    let changed = false;
+    for (const x of ready) {
+      const src = path.join(from, kind, x.key);
+      const stamp = (() => { try { return readdirSync(src).reduce((n, f) => n + statSync(path.join(src, f)).mtimeMs, 0); } catch { return 0; } })();
+      if (mirrored.get(`${kind}/${x.key}`) === stamp) continue;
+      cpSync(src, path.join(specDir(slug), kind, x.key), { recursive: true, force: true });
+      mirrored.set(`${kind}/${x.key}`, stamp);
+      changed = true;
+    }
+    const merged = [...mine.filter((m) => !ready.some((x) => x.key === m.key)), ...ready];
+    if (changed || JSON.stringify(merged) !== JSON.stringify(mine)) writeAtomic(to, JSON.stringify(merged, null, 2));
+    // and they are this run's own chosen media: the plan check refuses a page that shows one it doesn't know of (2026-11-27: it failed every site whose
+    // prepared pages showed a 3D model, a depth photo or a clip)
+    for (const x of ready as { key: string; files?: { scrub?: unknown } }[]) {
+      if (kind === 'models') ctx.gl?.models.chosen.add(x.key);
+      else if (kind === 'pictures') ctx.depth?.pictures.prepared.add(x.key);
+      else { ctx.cinema?.clips.chosen.add(x.key); if (x.files?.scrub) ctx.cinema?.clips.scroll.add(x.key); }
+    }
+  }
+}
+
+/**
+ * A site map planned before Approve (the design's LOOK job with `--pages`, in its own folder), taken by the one run's Plan: each page it planned for this
+ * same Brief (`map.key` = this Brief's `siteMapKey`) adopted as it is — its words and layout, its lanes said done — and handed to the Build, as the map
+ * goes on (a page it plans after Approve arrives here when it is done); followed until the map is ready or its job ended. The pages adopted, by key.
+ */
+async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<Set<string>> {
+  const adopted = new Set<string>();
+  const mapKey = () => readJson<{ key: string }>(path.join(prep, 'map.key'))?.key ?? null;
+  // a design-only job (no map), or a map planned for the Brief as it was: nothing to take
+  if (!existsSync(path.join(prep, 'map.key')) && existsSync(path.join(prep, 'prep.end'))) return adopted;
+  await waitUntil(() => mapKey() !== null, () => existsSync(path.join(prep, 'prep.end')), 30_000);
+  if (mapKey() !== key) { if (mapKey()) emit({ type: 'note', text: 'The site map planned before Approve was for the brief as it was: planning the pages now' }); return adopted; }
+  const pagesDir = path.join(prep, 'pages');
+  const versions: Record<string, number> = {};
+  const root = path.join(prep, 'prep', ctx.slug);
+  const structure = readJson<Structure>(path.join(root, 'structure.json'));
+  if (structure) { ctx.structure = structure; try { writeFileSync(path.join(specDir(ctx.slug), 'structure.json'), JSON.stringify(structure, null, 2)); } catch { /* the next site reads it from the prep's record */ } }
+  const take = () => {
+    if (!existsSync(pagesDir)) return;
+    for (const f of readdirSync(pagesDir).filter((x) => x.endsWith('.json'))) {
+      const got = readJson<{ v: number; page: PlanPage }>(path.join(pagesDir, f));
+      const page = got?.page;
+      if (!page?.sections?.length || got!.v <= (versions[page.key] ?? 0) || !ctx.plan.pages.some((p) => p.key === page.key && p.path === page.path)) continue;
+      versions[page.key] = got!.v;
+      ctx.plan = { ...ctx.plan, pages: ctx.plan.pages.map((p) => (p.key === page.key ? page : p)) };
+      ctx.composed[page.key] = wordsOf(page);
+      writeAtomic(composedFile(ctx.slug), JSON.stringify(ctx.composed));
+      savePlan(ctx);
+      recordOpening(page, ctx);
+      wordsLane(ctx, page.key, 'done', 'Planned before you approved');
+      emit({ type: 'build.agent', id: `compose-${page.key}`, label: `Layout: ${page.title}`, model: model('PLAN'), state: 'done', text: 'Planned before you approved' });
+      adopted.add(page.key);
+      handOff(ctx, page.key);
+    }
+  };
+  // its media (depth pictures, film clips) come with it, as each is made: a section waits for its own (build-run's mediaReady), so the map is followed to
+  // its job's end when it has any
+  const media = () => MEDIA_KINDS.some((k) => existsSync(path.join(root, `${k}.json`)));
+  const over = () => existsSync(path.join(prep, 'prep.end')) || (existsSync(path.join(prep, 'map.ready')) && !media());
+  while (!over() && !abort.signal.aborted) { mirrorMedia(root, ctx); take(); await sleep(250); }
+  mirrorMedia(root, ctx);
+  take();
+  if (adopted.size) emit({ type: 'note', text: `${adopted.size} of ${ctx.plan.pages.length} pages were planned before you approved` });
+  return adopted;
 }
 
 /* ---------- main ---------- */
@@ -2075,7 +2102,7 @@ function newCtx(slug: string, brief: SiteBrief, mode: string): Ctx {
     worldBy: mode === 'prelook' || process.argv.includes('--through') ? 'look' : 'content',
     owners: new Map(),
     handoff: null,
-    gl: stylesOf(brief).includes('webgl') || stylesOf(brief).includes('depth') ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    gl: stylesOf(brief).includes('webgl') ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
     depth: stylesOf(brief).includes('depth') ? { pictures: { prepared: new Set(readPictures(slug).map((p) => p.key)), records: () => readPictures(slug) } } : null,
     cinema: stylesOf(brief).includes('cinematic') ? { clips: { chosen: new Set(readVideos(slug).map((v) => v.key)), scroll: new Set(readVideos(slug).filter((v) => v.files.scrub).map((v) => v.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
     // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
@@ -2125,7 +2152,28 @@ async function showPrompts() {
   process.exit(0);
 }
 
+/**
+ * The take-over of a site map planned before Approve, checked on a finished prep job's own files, with no model and nothing of the site's touched (its
+ * media are copied into a scratch folder): the plan check a one run ends with, on the adopted plan and the media taken with it. Exit 1 when it refuses any.
+ *   bun studio/builder/src/site/plan-run.ts --check-adopt <prep job folder> --slug <slug>
+ */
+async function checkAdopt(prep: string) {
+  const slug = need('slug');
+  const root = path.join(path.resolve(prep), 'prep', slug);
+  process.env.STUDIO_SITE_SPEC_ROOT = mkdtempSync(path.join(tmpdir(), 'adopt-'));
+  mkdirSync(specDir(slug), { recursive: true });
+  const ctx = newCtx(slug, readBrief(path.join(root, 'brief.json')), 'check');
+  const planned = sitePlanSchema.parse(JSON.parse(readFileSync(path.join(root, 'plan.json'), 'utf8')));
+  ctx.plan = planned;
+  mirrorMedia(root, ctx);
+  const found = planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx)).filter((x) => /wasn't (chosen|prepared)/.test(x));
+  console.log(found.length ? `refused:\n${found.join('\n')}` : `ok: ${planned.pages.length} pages and their media are taken as chosen`);
+  process.exit(found.length ? 1 : 0);
+}
+
 async function main() {
+  const adopt = arg('check-adopt');
+  if (adopt) return checkAdopt(adopt);
   const slug = need('slug');
   need('job');
   const briefFile = need('brief');
@@ -2162,6 +2210,14 @@ async function main() {
     // whose design this is (a Plan only follows a design made for its own Brief), and, once chosen, that the direction
     // in the folder is this job's: the one copied in from before is what it moves on from, not what it chose
     writeAtomic(path.join(need('dir'), 'prep.key'), siteLookKey(brief));
+    // `--reuse-prep`: the design is the one an earlier background job made for this same design key (its folder): taken as it is, so only the map is planned
+    const reuse = arg('reuse-prep');
+    const reused = reuse ? readJson<{ key: string; look: unknown }>(path.join(reuse, 'look.out.json')) : null;
+    const reusedLook = reused?.key === siteLookKey(brief) ? siteLookSchema.safeParse(reused.look) : null;
+    if (reusedLook?.success && await applyDesign(ctx, path.join(reuse!, 'prep', slug), reusedLook.data)) {
+      writeAtomic(path.join(need('dir'), 'direction.ready'), new Date().toISOString());
+      ctx.composed = {};
+    } else {
     const old = another ? readFullDirection(slug) : null;
     const previous = another ? ctx.look : null;
     await setDirection(ctx, old);
@@ -2170,6 +2226,7 @@ async function main() {
     ctx.composed = {};
     ctx.look = null;
     await lookAgent(ctx, previous ? `The design the person saw before, which they want to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
+    }
     if (!ctx.look) throw new Error('The design wasn’t finished');
     const out = {
       key: siteLookKey(brief),
@@ -2180,6 +2237,17 @@ async function main() {
       world: { ...(ctx.plan.cinema ? { cinema: ctx.plan.cinema } : {}), ...(ctx.plan.depth ? { depth: ctx.plan.depth } : {}) },
     };
     writeAtomic(path.join(need('dir'), 'look.out.json'), JSON.stringify(out, null, 2));
+    // `--pages`: the site map too, on this design, while the person reads the Brief (the one run's Plan takes its pages at Approve: followPrepMap)
+    if (process.argv.includes('--pages')) {
+      // the design is in the Brief now, not when the map is done (the API merges it on this line)
+      emit({ type: 'site.prepared' } as unknown as Parameters<typeof emit>[0]);
+      const key = siteMapKey(brief);
+      writeAtomic(path.join(need('dir'), 'map.key'), JSON.stringify({ key }));
+      emit({ type: 'phase', phase: 'plan', label: 'Planning the pages' });
+      await oneRun(ctx, { dir: need('dir'), designed: true });
+      writeAtomic(path.join(need('dir'), 'map.ready'), JSON.stringify({ key, pages: ctx.plan.pages.length, at: new Date().toISOString() }));
+      writeAtomic(path.join(need('dir'), 'look.out.json'), JSON.stringify({ ...out, map: { key, pages: ctx.plan.pages.length } }, null, 2));
+    }
     emit({ type: 'phase', phase: 'done', label: 'Done' });
     process.exit(0);
   } else if (mode === 'look') {

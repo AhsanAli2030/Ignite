@@ -22,7 +22,8 @@ test('a page is told by its path and named by its key on the map', () => {
   const r = run();
   upTo(all, 0.2).forEach((e) => r.push(e, true));
   expect(r.pages.map((p) => [p.id, p.path, p.show])).toEqual(plan.pages.map((p) => [p.key, p.path, 'raw']));
-  expect(r.steps.map((s) => s.words[0])).toEqual(['Make the header and footer', ...plan.pages.map((p) => `Make the ${p.title} page`), 'Check the code', 'Check that every page works', 'Start Lumen Weddings']);
+  // (the checks are steps only once a build begins them: a build with none never lists them)
+  expect(r.steps.map((s) => s.words[0])).toEqual(['Make the header and footer', ...plan.pages.map((p) => `Make the ${p.title} page`), 'Start Lumen Weddings']);
   expect(r.steps.every((s) => s.state === 'todo')).toBe(true);
 });
 

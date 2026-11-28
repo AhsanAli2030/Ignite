@@ -45,7 +45,7 @@ import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, d
 import { Checker } from './checker.ts';
 import { compactWorkflows, readJson } from './context.ts';
 import { readTargetFile, targetBlock } from './target-block.ts';
-import { COLOUR_CANVAS, askedFrames, displaced, drawSeed, habitCanvases, historyWithLook, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, traitsOf, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
+import { COLOUR_CANVAS, STRUCTURE_AXES, drawFarthest, ownerTag, askedFrames, displaced, habitCanvases, historyWithLook, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, traitsOf, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
 import { dropMislinked, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
@@ -598,7 +598,7 @@ function lookTools(slug: string, direction: string, saved?: StoredLook): AnyTool
  */
 function writeDirection(a: Args, seed: DesignSeed, seedIds: SeedIds, dir: ReturnType<typeof direction>, source: DesignSource, library?: { id: string; score: number }) {
   mkdirSync(specDir(a), { recursive: true });
-  const look = { v: 2, drawnAt: new Date().toISOString(), seed, seedIds, summary: dir.summary, fromPerson: dir.fromPerson, facets: dir.facets, source, ...(library ? { library } : {}) };
+  const look = { v: 2, drawnAt: new Date().toISOString(), ...ownerTag(), seed, seedIds, summary: dir.summary, fromPerson: dir.fromPerson, facets: dir.facets, source, ...(library ? { library } : {}) };
   writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify(look, null, 2)}\n`);
 }
 
@@ -1659,7 +1659,7 @@ function applyBriefLook(a: Args, l: BriefLook) {
   const d = l.direction;
   mkdirSync(specDir(a), { recursive: true });
   const was = (readJson(path.join(specDir(a), 'look.json')) as Record<string, unknown> | null) ?? {};
-  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify({ ...was, v: 2, drawnAt: was.drawnAt ?? new Date().toISOString(), seed: d.seed, seedIds: d.seedIds, summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: d.source, ...(d.library ? { library: d.library } : {}) }, null, 2)}\n`);
+  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify({ ...was, v: 2, drawnAt: was.drawnAt ?? new Date().toISOString(), ...ownerTag(), seed: d.seed, seedIds: d.seedIds, summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: d.source, ...(d.library ? { library: d.library } : {}) }, null, 2)}\n`);
   recordPalette(a, spec.look as z.infer<typeof LookSchema>);
   emit({ type: 'spec.direction', summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: d.source });
   const tokens = designTokens(ROOT, l.design, l.theme as { font?: string });
@@ -1821,14 +1821,15 @@ async function main() {
     const history = seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug });
     // fit before novelty: the kinds of business the Brief is drop the frames, first screens, lists … that don't suit it
     const traits = traitsOf(brief);
-    const drawn = drawSeed(
+    // the whole combination kept new too: of 24 draws, the one whose closest earlier app (the owner's own first) shares least
+    const drawn = drawFarthest(
       awayFrom ? historyWithLook(history, a.slug, awayFrom) : history,
       { hueBands: recentHueBands(ROOT, a.slug), ...(lookPerson.canvas ? {} : { canvases: recentCanvases(ROOT, a.slug) }) },
       // the shape the person asked for in their own words is kept, whatever else is drawn
       { ...(reuse ? keptAxes(reuse.look) : {}), ...(a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {}), ...askedFrames(brief) },
-      undefined,
       traits,
     );
+    log(`design direction: closest earlier app shares ${drawn.closest} of ${STRUCTURE_AXES.length} structural choices`);
     const designSeed = drawn.seed;
     lookIds = drawn.ids;   // lookIssues holds the look to no hue when the person named colours (what seedPrompt did not offer), and to the drawn one when they did not
     log(`design direction${traits.length ? ` (drawn for ${traits.join(' + ')})` : ''}: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);

@@ -28,7 +28,7 @@ const cardStyles = (styles: Style[]) => (styles.length === 0 ? {} : { experience
 /** A new design must differ from every one in the library by more than this many axes. */
 const MIN_NEW = 3;
 /** The most the build waits for the librarian once the site is ready: it started with the writers, so it is nearly always done. */
-export const WAIT_MS = 45_000;
+export const WAIT_MS = 8_000;
 
 export type Prepared = { system: StoredSystem; files: Record<string, string> };
 

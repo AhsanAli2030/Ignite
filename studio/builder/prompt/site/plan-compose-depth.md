@@ -2,7 +2,7 @@
 # Sections in depth
 
 This site is 3D Parallax. Its `depth_world` says what its depth is made of; `depth_media` lists its prepared photos
-(scene:) and taken-apart models. A section whose `motion` has a depth move is composed on the kit's depth pieces, named
+(scene:). A section whose `motion` has a depth move is composed on the kit's depth pieces, named
 in its composition with their settings, from the world:
 - `depth-landscape`: `Landscape` with the world's `kind`, `finish`, `hour` and `atmosphere`; `height` screen for an
   opening; the words high in its sky (heading, a short line, the action), never down over the ridges. Tone: canvas for
@@ -12,9 +12,8 @@ in its composition with their settings, from the world:
   subject should stand in front of the heading. Where the words sit, the heading's scale. Tone ink (it is cinema).
 - `subject-title`: `SubjectTitle` with its scene and the heading as `title`; the line and the action in its children,
   low down. Tone ink.
-- `parts-breakdown`: `PartsBreakdown` with the model (or scene), its `variant` (explode for most; stack for a layered
+- `parts-breakdown`: `PartsBreakdown` with the scene, its `variant` (explode for most; stack for a layered
   thing; peel for planes), the cards with their part numbers, the heading and eyebrow; tone ink or cinema.
-- `scroll-turn`: `ScrollTurn` with the model and the captions; tone canvas or surface, so the object reads on the page.
 - `photo-shatter`: `PhotoShatter`, tiles or strips, its lines. `photo-depth`: `PhotoDepth` beside the words (which
   column, how wide). `depth-reveal`: `ShutterReveal` with the world's `reveal` on the section's picture.
   `split-scroll`: `SplitScroll` with the words over the middle.

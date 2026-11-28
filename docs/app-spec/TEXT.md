@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-2101 keys in 44 areas. The area is the block or part of the UI that shows the text.
+2109 keys in 44 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -162,6 +162,14 @@ still wins over both. Rules:
 | `form.editHint` | `Update the details and save.` |  |
 | `form.required` | `{field} is required` | `{field}` |
 | `form.fixFields` | `Some fields need a look — see the messages beside them.` |  |
+| `form.group.details` | `Details` |  |
+| `form.group.links` | `Linked to` |  |
+| `form.group.when` | `When` |  |
+| `form.group.amounts` | `Amounts` |  |
+| `form.group.more` | `More` |  |
+| `form.step` | `Step {n} of {total}` | `{n}` `{total}` |
+| `form.checklist` | `What to fill in` |  |
+| `form.filled` | `{n} of {total}` | `{n}` `{total}` |
 | `form.cardIncomplete` | `Enter the card number, expiry and CVC` |  |
 
 ## input

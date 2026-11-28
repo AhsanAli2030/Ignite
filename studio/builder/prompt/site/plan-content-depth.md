@@ -26,8 +26,7 @@ the place); `reveal` blinds, iris, curtain, shutter or diagonal (how its picture
   It shows you the result and says whether the cut-out is clean. Choose photos with one clear subject against a simple
   ground for a cut-out (a person, a product, a building against sky); photos with real depth (a path into a forest, a
   street, a valley) for planes. Prepare only what the pages use: two to four photos.
-- For a product: `find_models({ query })`, `choose_model({ key, id, alt })` (Studio renders its parts and a turn, a minute
-  or two), then `model_parts({ key })`, which shows the parts numbered. A model with brand names or logos on it won't do.
+- A 3D model is shown only live, on a site that also has live 3D; in depth, show a product in photographs.
 
 ## Where the depth goes
 These go in a section's `motion`, beside the usual moves. A section uses one of them (with type-3d, tilt-reveal or
@@ -38,11 +37,9 @@ atmosphere beside it at most).
   - `subject-title`: the subject in front of a giant title: `media` one `scene:<key>` with a clean cut-out; the heading
     is the title, one to three short words; `copy.body` the line under it.
 - Things that come apart:
-  - `parts-breakdown`: the object comes apart as the page scrolls and each part's card is told in turn: `media` one
-    `model:<key>` (or a `scene:`), `copy.items` three to eight `{ title, text, part }` (`part` the number model_parts
-    shows). Name parts by what they do for the person, from the brief. Once a site, never first.
-  - `scroll-turn`: the object turns with the scroll: `media` one `model:<key>`, `copy.items` two to five captions. Once a
-    site, never first.
+  - `parts-breakdown`: a photograph comes apart by depth as the page scrolls and each part's card is told in turn: `media` one
+    `scene:<key>`, `copy.items` three to eight `{ title, text, part }` (`part` a plane's number, farthest first). Name parts by
+    what they do for the person, from the brief. Once a site, never first.
   - `photo-shatter`: a photo breaks into pieces, two to four short lines (`copy.items`) in the gap. Never first.
 - Pictures in depth: `photo-depth` (one `scene:`, a living photograph beside words), `depth-reveal` (a picture opens in
   the site's reveal), `tilt-reveal` (a picture or card tips in), `split-scroll` (six to twelve photos in opposite columns).
@@ -55,7 +52,7 @@ atmosphere beside it at most).
 
 ## Recipes (a start, not a rule)
 - Outdoors: depth-landscape opening, then calm, a zoom-through to the place, a depth-track of what you do there.
-- Product: depth-scene or subject-title opening on the product, parts-breakdown, a calm section, scroll-turn, a carousel.
+- Product: depth-scene or subject-title opening on the product, photo-depth beside what it is made of, a calm section, a carousel.
 - Person-led: subject-title opening, photo-depth beside the story, depth-reveal pictures, infinite-zoom through the work.
 - Gallery: split-scroll, photo-shatter, depth-track, carousel-3d coverflow.
 

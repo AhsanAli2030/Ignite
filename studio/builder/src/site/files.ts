@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import path from 'node:path';
 import { ROOT, siteDir, writeAtomic } from './common.ts';
 import { checkFile, pathProblem, type CheckCtx } from './checker.ts';
-import type { LiveTypes } from './live-types.ts';
+import { LiveTypes, syntaxErrors, type LiveTypesClient } from './live-types.ts';
 
 export class Snapshot {
   private list: { rel: string; backup: string | null }[] = [];
@@ -37,28 +37,53 @@ export type PutResult = { ok: true; fixed: string[] } | { ok: false; reasons: st
 
 export class SiteFiles {
   readonly dir: string;
-  constructor(slug: string, private readonly ctx: CheckCtx, private readonly snapshot?: Snapshot, private readonly types?: LiveTypes) {
+  /** `types`: the live compiler, in this thread (`LiveTypes`: `put` and `edit` check with it) or the Build's in its own (`LiveTypesClient`: `putChecked`, `editChecked`). */
+  constructor(slug: string, private readonly ctx: CheckCtx, private readonly snapshot?: Snapshot, private readonly types?: LiveTypes | LiveTypesClient) {
     this.dir = siteDir(slug);
   }
 
   /** The checker, then the live compiler, then the disk: code that doesn't type-check never reaches the site. */
   put(rel: string, code: string): PutResult {
+    if (this.types && !(this.types instanceof LiveTypes)) throw new Error('This site’s compiler answers later: write with putChecked');
     const r = checkFile(rel, code, this.ctx);
     if (!r.ok) return { ok: false, reasons: r.reasons };
     const typeErrors = this.types?.check(rel, r.code) ?? [];
-    if (typeErrors.length) {
-      this.types?.forget(rel); // the file on disk is still the good one
-      return { ok: false, reasons: [`Type errors: ${typeErrors.join('; ')}`] };
-    }
-    this.types?.forget(rel);
-    const abs = path.join(this.dir, rel);
-    this.snapshot?.save(abs);
-    writeAtomic(abs, r.code);
-    return { ok: true, fixed: r.fixed };
+    this.types?.forget(rel); // (the file on disk is the next check's: still the good one when this one is refused)
+    if (typeErrors.length) return { ok: false, reasons: [`Type errors: ${typeErrors.join('; ')}`] };
+    return this.write(rel, r.code, r.fixed);
   }
 
-  /** Replaces one exact piece of a file. */
-  edit(rel: string, find: string, replace: string): PutResult {
+  /** As `put`, with the compiler in its own thread: the other writers go on meanwhile. */
+  async putChecked(rel: string, code: string): Promise<PutResult> {
+    if (!this.types || this.types instanceof LiveTypes) return this.put(rel, code);
+    const r = checkFile(rel, code, this.ctx);
+    if (!r.ok) return { ok: false, reasons: r.reasons };
+    const typeErrors = await this.types.check(rel, r.code);
+    if (typeErrors.length) return { ok: false, reasons: [`Type errors: ${typeErrors.join('; ')}`] };
+    return this.write(rel, r.code, r.fixed);
+  }
+
+  /**
+   * The checker and the file's syntax, then the disk, at once: what a section writer's call does while twelve write (its types are read after, off the call:
+   * build-run's Looks, which sends a part whose types fail back to a writer).
+   */
+  putQuick(rel: string, code: string): PutResult {
+    const r = checkFile(rel, code, this.ctx);
+    if (!r.ok) return { ok: false, reasons: r.reasons };
+    const syntax = syntaxErrors(rel, r.code);
+    if (syntax.length) return { ok: false, reasons: [`Syntax errors: ${syntax.join('; ')}`] };
+    return this.write(rel, r.code, r.fixed);
+  }
+
+  private write(rel: string, code: string, fixed: string[]): PutResult {
+    const abs = path.join(this.dir, rel);
+    this.snapshot?.save(abs);
+    writeAtomic(abs, code);
+    return { ok: true, fixed };
+  }
+
+  /** The file with one exact piece replaced, or why it can't be. */
+  private replaced(rel: string, find: string, replace: string): { ok: true; text: string } | { ok: false; reasons: string[] } {
     const where = pathProblem(rel);
     if (where) return { ok: false, reasons: [where] };
     const abs = path.join(this.dir, rel);
@@ -67,7 +92,18 @@ export class SiteFiles {
     const at = text.indexOf(find);
     if (at === -1) return { ok: false, reasons: ['That text isn’t in the file: read it again and copy it exactly.'] };
     if (text.indexOf(find, at + 1) !== -1) return { ok: false, reasons: ['That text appears more than once: include more around it.'] };
-    return this.put(rel, text.slice(0, at) + replace + text.slice(at + find.length));
+    return { ok: true, text: text.slice(0, at) + replace + text.slice(at + find.length) };
+  }
+
+  /** Replaces one exact piece of a file. */
+  edit(rel: string, find: string, replace: string): PutResult {
+    const r = this.replaced(rel, find, replace);
+    return r.ok ? this.put(rel, r.text) : r;
+  }
+
+  async editChecked(rel: string, find: string, replace: string): Promise<PutResult> {
+    const r = this.replaced(rel, find, replace);
+    return r.ok ? this.putChecked(rel, r.text) : r;
   }
 
   remove(rel: string): PutResult {

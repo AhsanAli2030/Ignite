@@ -4231,6 +4231,9 @@
                     "lng": {
                       "type": "string"
                     },
+                    "geo": {
+                      "type": "string"
+                    },
                     "scale": {
                       "type": "number"
                     },
@@ -12578,6 +12581,17 @@
                       "pattern": "^[a-z][a-zA-Z0-9]*$"
                     }
                   },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "columns",
+                      "single",
+                      "sections",
+                      "inline",
+                      "aside",
+                      "steps"
+                    ]
+                  },
                   "onSuccess": {
                     "type": "object",
                     "properties": {
@@ -16234,6 +16248,17 @@
                                 "pattern": "^[a-z][a-zA-Z0-9]*$"
                               }
                             },
+                            "layout": {
+                              "type": "string",
+                              "enum": [
+                                "columns",
+                                "single",
+                                "sections",
+                                "inline",
+                                "aside",
+                                "steps"
+                              ]
+                            },
                             "onSuccess": {
                               "type": "object",
                               "properties": {
@@ -19065,6 +19090,142 @@
                 }
               ],
               "description": "Default: Some fields need a look — see the messages beside them."
+            },
+            "form.group.details": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Details"
+            },
+            "form.group.links": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Linked to"
+            },
+            "form.group.when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: When"
+            },
+            "form.group.amounts": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Amounts"
+            },
+            "form.group.more": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: More"
+            },
+            "form.step": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Step {n} of {total}"
+            },
+            "form.checklist": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: What to fill in"
+            },
+            "form.filled": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: {n} of {total}"
             },
             "input.choose": {
               "anyOf": [
@@ -61072,6 +61233,17 @@
                             "pattern": "^[a-z][a-zA-Z0-9]*$"
                           }
                         },
+                        "layout": {
+                          "type": "string",
+                          "enum": [
+                            "columns",
+                            "single",
+                            "sections",
+                            "inline",
+                            "aside",
+                            "steps"
+                          ]
+                        },
                         "onSuccess": {
                           "type": "object",
                           "properties": {
@@ -70691,6 +70863,9 @@
               "type": "string"
             },
             "lng": {
+              "type": "string"
+            },
+            "geo": {
               "type": "string"
             },
             "scale": {
