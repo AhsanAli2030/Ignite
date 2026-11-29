@@ -1,0 +1,1798 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to HireLoop with email and password; links to sign up as an applicant or recruiter.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to HireLoop",
+            "intent": "A returning applicant, recruiter or administrator enters email and password to reach their own area."
+          },
+          {
+            "id": "new-here",
+            "title": "New to HireLoop?",
+            "intent": "A new person chooses to join as an applicant to apply for jobs, or as a recruiter to post openings (recruiters wait for approval).",
+            "links": [
+              "sign-up",
+              "sign-up-recruiter"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join as an applicant",
+      "kind": "auth",
+      "about": "Applicants register themselves: name, email, password; creates their applicant profile.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-applicant-account",
+            "title": "Create your applicant account",
+            "intent": "An applicant enters their name, email and password to register; this creates their applicant profile and signs them in.",
+            "shows": {
+              "entity": "ApplicantProfile",
+              "fields": [
+                "displayName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "sign-up-recruiter"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up-recruiter",
+      "surface": "entry",
+      "path": "/join/recruiter",
+      "title": "Join as a recruiter",
+      "kind": "auth",
+      "about": "Recruiters register with name, email, company and password; the account waits for administrator approval before posting.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-recruiter-account",
+            "title": "Register as a recruiter",
+            "intent": "A recruiter enters their name, email, company and password to register; the account stays pending until the administrator approves it, and they cannot publish jobs before then.",
+            "shows": {
+              "entity": "RecruiterProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "company"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "jobs",
+      "surface": "applicant",
+      "path": "/applicant/jobs",
+      "title": "Job openings",
+      "roles": "APPLICANT",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Open jobs, newest first: search by title or location, filter by work type, open one to apply",
+      "lead": "Every opening you can apply to right now",
+      "empty": "No openings are live yet. Check back soon.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-job",
+            "title": "Find a job",
+            "intent": "Search open jobs by title or location and narrow by work type and salary.",
+            "actions": [],
+            "uses": [
+              "searchBar",
+              "filters"
+            ]
+          },
+          {
+            "id": "open-jobs",
+            "title": "Open jobs",
+            "intent": "Browse open jobs, newest first, and open one to read and apply.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "title",
+                "recruiter.company",
+                "location",
+                "workType",
+                "salaryMin",
+                "salaryMax",
+                "closesOn",
+                "openAt"
+              ],
+              "filter": "open jobs only (not draft, closed or removed), newest first, matching the search and work type"
+            },
+            "links": [
+              "job"
+            ]
+          },
+          {
+            "id": "no-jobs",
+            "title": "No jobs match",
+            "intent": "When nothing matches, the person clears the search and filters or checks back later.",
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "job",
+      "surface": "applicant",
+      "path": "/applicant/jobs/[id]",
+      "title": "Job opening",
+      "roles": "APPLICANT",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job: description, company, location, work type, salary and closing date, with an Apply button",
+      "lead": "Read the role, then apply with one of your resumes",
+      "map": {
+        "sections": [
+          {
+            "id": "job-summary",
+            "title": "About this job",
+            "intent": "Read the job's title, company, location, work type, salary range and closing date, and decide whether to apply.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "title",
+                "recruiter.company",
+                "location",
+                "workType",
+                "salaryMin",
+                "salaryMax",
+                "closesOn",
+                "openAt"
+              ],
+              "filter": "the chosen job"
+            },
+            "actions": [
+              "applyToJob"
+            ],
+            "links": [
+              "apply",
+              "jobs"
+            ]
+          },
+          {
+            "id": "job-description",
+            "title": "Job description",
+            "intent": "Read the full description of the role.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "description"
+              ],
+              "filter": "the chosen job"
+            },
+            "uses": [
+              "prose"
+            ]
+          },
+          {
+            "id": "job-company",
+            "title": "About the company",
+            "intent": "Learn who is hiring before applying.",
+            "shows": {
+              "entity": "RecruiterProfile",
+              "fields": [
+                "company",
+                "displayName",
+                "website",
+                "about"
+              ],
+              "filter": "the recruiter who posted this job"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "apply",
+      "surface": "applicant",
+      "path": "/applicant/jobs/[id]/apply",
+      "title": "Apply",
+      "roles": "APPLICANT",
+      "kind": "form",
+      "entity": "Application",
+      "about": "Pick one of your resumes and write a cover note, then submit; runs the Apply action on the job and tells the recruiter",
+      "lead": "Choose a resume and say why you fit",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "job-applying-to",
+            "title": "You are applying to",
+            "intent": "Remind the applicant which job and company they are applying to.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "title",
+                "recruiter.company",
+                "location",
+                "workType",
+                "closesOn"
+              ],
+              "filter": "the job in the page address"
+            },
+            "links": [
+              "job"
+            ]
+          },
+          {
+            "id": "application-form",
+            "title": "Your application",
+            "intent": "Pick one of your resumes (default preselected) and write an optional cover note, then submit to apply once.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "resume",
+                "coverNote"
+              ],
+              "filter": "the signed-in applicant's resumes to choose from"
+            },
+            "actions": [
+              "applyToJob"
+            ],
+            "links": [
+              "my-applications",
+              "job"
+            ]
+          },
+          {
+            "id": "no-resume",
+            "title": "Add a resume first",
+            "intent": "If the applicant has no resume, prompt them to create one before applying.",
+            "links": [
+              "resume-new"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-applications",
+      "surface": "applicant",
+      "path": "/applicant/applications",
+      "title": "My applications",
+      "roles": "APPLICANT",
+      "kind": "list",
+      "entity": "Application",
+      "about": "Every application you sent with its state; filter by state, open one or withdraw it",
+      "lead": "Where each application stands",
+      "empty": "You haven't applied yet. Browse job openings to start.",
+      "map": {
+        "sections": [
+          {
+            "id": "application-filters",
+            "title": "Filter by state",
+            "intent": "Narrow the list to applications in one state: submitted, reviewing, shortlisted, rejected, hired or withdrawn.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "applications-list",
+            "title": "Your applications",
+            "intent": "See every application you sent with its state, open one or withdraw it.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "job.title",
+                "job.recruiter.company",
+                "resume.title",
+                "reference",
+                "reviewingAt",
+                "shortlistedAt",
+                "rejectedAt",
+                "hiredAt",
+                "withdrawnAt"
+              ],
+              "filter": "this applicant's applications, newest first, narrowed by the chosen state"
+            },
+            "actions": [
+              "withdraw"
+            ],
+            "links": [
+              "application",
+              "jobs"
+            ],
+            "uses": [
+              "dataTable",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "applications-empty",
+            "title": "No applications yet",
+            "intent": "When the list is empty, invite the applicant to browse open jobs.",
+            "links": [
+              "jobs"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "application",
+      "surface": "applicant",
+      "path": "/applicant/applications/[id]",
+      "title": "Application",
+      "roles": "APPLICANT",
+      "kind": "record",
+      "entity": "Application",
+      "about": "One application: job, resume used, cover note and state history, with Withdraw",
+      "lead": "Your application and its progress",
+      "map": {
+        "sections": [
+          {
+            "id": "application-summary",
+            "title": "Your application",
+            "intent": "See which job you applied to, the resume you used and the cover note, and where the application stands now.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "reference",
+                "job.title",
+                "job.recruiter.company",
+                "job.location",
+                "resume.title",
+                "coverNote"
+              ],
+              "filter": "this application, which belongs to the signed-in applicant"
+            },
+            "actions": [
+              "applicationFlow.withdraw"
+            ],
+            "links": [
+              "job",
+              "resume",
+              "my-applications"
+            ]
+          },
+          {
+            "id": "application-history",
+            "title": "Progress",
+            "intent": "Follow the application through review, shortlist and decision, with the date of each step.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "reviewingAt",
+                "shortlistedAt",
+                "rejectedAt",
+                "hiredAt",
+                "withdrawnAt"
+              ],
+              "filter": "this application"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "resumes",
+      "surface": "applicant",
+      "path": "/applicant/resumes",
+      "title": "My resumes",
+      "kind": "list",
+      "entity": "Resume",
+      "about": "Your resumes with default marked; add, open or edit one",
+      "lead": "Keep a resume for each kind of role",
+      "empty": "No resumes yet. Add one so you can apply.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-resumes",
+            "title": "Your resumes",
+            "intent": "See all your resumes with the default one marked; open or edit one, or add a new one.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "title",
+                "reference",
+                "summary",
+                "skills",
+                "isDefault"
+              ],
+              "filter": "the signed-in applicant's resumes, default first"
+            },
+            "links": [
+              "resume",
+              "resume-edit",
+              "resume-new"
+            ]
+          },
+          {
+            "id": "no-resumes",
+            "title": "No resumes yet",
+            "intent": "When there are no resumes, invite the applicant to add the first one so they can apply to jobs.",
+            "links": [
+              "resume-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "resume",
+      "surface": "applicant",
+      "path": "/applicant/resumes/[id]",
+      "title": "Resume",
+      "roles": "APPLICANT",
+      "kind": "record",
+      "entity": "Resume",
+      "about": "One resume: summary, experience, skills and attached file, with the applications that used it",
+      "lead": "Your resume as recruiters will read it",
+      "map": {
+        "sections": [
+          {
+            "id": "resume-summary",
+            "title": "Resume",
+            "intent": "See the resume's name, whether it is the default, and its summary; jump to edit it.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "title",
+                "reference",
+                "isDefault",
+                "summary"
+              ],
+              "filter": "this resume"
+            },
+            "links": [
+              "resume-edit",
+              "resumes"
+            ]
+          },
+          {
+            "id": "experience-skills",
+            "title": "Experience and skills",
+            "intent": "Read the work experience and the skills listed on this resume.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "experience",
+                "skills"
+              ],
+              "filter": "this resume"
+            },
+            "uses": [
+              "prose"
+            ]
+          },
+          {
+            "id": "resume-file",
+            "title": "Attached file",
+            "intent": "Read the attached PDF in the page; if none is attached, offer to add one by editing.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "document"
+              ],
+              "filter": "this resume"
+            },
+            "links": [
+              "resume-edit"
+            ],
+            "uses": [
+              "pdfViewer"
+            ]
+          },
+          {
+            "id": "resume-applications",
+            "title": "Applications that used this resume",
+            "intent": "See which applications were sent with this resume and their state; open one.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "reference",
+                "job.title",
+                "job.recruiter.company",
+                "coverNote"
+              ],
+              "filter": "this applicant's applications that used this resume, newest first"
+            },
+            "links": [
+              "application"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "resume-new",
+      "surface": "applicant",
+      "path": "/applicant/resumes/new",
+      "title": "New resume",
+      "roles": "APPLICANT",
+      "kind": "form",
+      "entity": "Resume",
+      "about": "Create a resume: name, summary, experience, skills, PDF file, default flag",
+      "lead": "Add a resume to use on applications",
+      "map": {
+        "sections": [
+          {
+            "id": "resume-basics",
+            "title": "About this resume",
+            "intent": "Name the resume and write a short summary of yourself.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "title",
+                "summary"
+              ]
+            }
+          },
+          {
+            "id": "resume-experience-skills",
+            "title": "Experience and skills",
+            "intent": "Write out your work experience and list your skills.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "experience",
+                "skills"
+              ]
+            },
+            "uses": [
+              "richText"
+            ]
+          },
+          {
+            "id": "resume-upload",
+            "title": "Resume file and default",
+            "intent": "Attach a PDF of the resume, choose whether it is your default, then save.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "document",
+                "isDefault"
+              ]
+            },
+            "links": [
+              "resumes"
+            ],
+            "uses": [
+              "upload"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "resume-edit",
+      "surface": "applicant",
+      "path": "/applicant/resumes/[id]/edit",
+      "title": "Edit resume",
+      "kind": "form",
+      "entity": "Resume",
+      "about": "Update a resume's details and file",
+      "lead": "Keep your resume current",
+      "map": {
+        "sections": [
+          {
+            "id": "resume-details",
+            "title": "Resume details",
+            "intent": "Change the resume's name, summary, experience and skills.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "title",
+                "summary",
+                "experience",
+                "skills",
+                "isDefault"
+              ],
+              "filter": "the resume being edited, owned by this applicant"
+            },
+            "uses": [
+              "richText"
+            ]
+          },
+          {
+            "id": "resume-file",
+            "title": "Resume file",
+            "intent": "Replace or add the PDF attached to this resume.",
+            "shows": {
+              "entity": "Resume",
+              "fields": [
+                "document"
+              ],
+              "filter": "the resume being edited"
+            },
+            "uses": [
+              "upload"
+            ]
+          },
+          {
+            "id": "save-resume",
+            "title": "Save changes",
+            "intent": "Save the edits or cancel and go back to the resume.",
+            "links": [
+              "resume",
+              "resumes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "applicant-profile",
+      "surface": "applicant",
+      "path": "/applicant/profile",
+      "title": "Your details",
+      "roles": "APPLICANT",
+      "kind": "form",
+      "entity": "ApplicantProfile",
+      "about": "Edit your name, phone, headline and location",
+      "lead": "How recruiters see you",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Your details",
+            "intent": "Edit your name, phone, headline and location, then save.",
+            "shows": {
+              "entity": "ApplicantProfile",
+              "fields": [
+                "displayName",
+                "phone",
+                "headline",
+                "location"
+              ],
+              "filter": "the signed-in applicant's own profile"
+            }
+          },
+          {
+            "id": "profile-links",
+            "title": "Elsewhere in your account",
+            "intent": "Move on to your resumes or account settings.",
+            "links": [
+              "resumes",
+              "applicant-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "applicant-settings",
+      "surface": "applicant",
+      "path": "/applicant/settings",
+      "title": "Account settings",
+      "roles": "APPLICANT",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, turn on two-step sign-in, or close your account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "applicant-notifications",
+      "surface": "applicant",
+      "path": "/applicant/notifications",
+      "title": "Updates",
+      "roles": "APPLICANT",
+      "kind": "inbox",
+      "about": "notificationCenter: shortlisted, rejected and hired news about your applications"
+    },
+    {
+      "id": "application-board",
+      "surface": "recruiter",
+      "path": "/recruiter",
+      "title": "Applicant pipeline",
+      "roles": "RECRUITER",
+      "kind": "dashboard",
+      "entity": "Application",
+      "about": "The kanban pipeline (board element) of applications in columns Submitted, In review, Shortlisted, Hired, Rejected; move cards with rowActions, filter by job, open one",
+      "lead": "Move every applicant from submitted to hired",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "pipeline-board",
+            "title": "Applications pipeline",
+            "intent": "Recruiter sees every application to their jobs in columns by state and moves cards along the pipeline or opens one to read it.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "applicant.displayName",
+                "job.title",
+                "resume.title",
+                "createdAt",
+                "reference"
+              ],
+              "filter": "applications to this recruiter's jobs, grouped in columns Submitted, In review, Shortlisted, Hired, Rejected; withdrawn left off; newest first"
+            },
+            "actions": [
+              "applicationFlow.review",
+              "applicationFlow.shortlist",
+              "applicationFlow.reject",
+              "applicationFlow.hire"
+            ],
+            "links": [
+              "recruiter-application"
+            ],
+            "uses": [
+              "board",
+              "rowActions",
+              "personCard"
+            ]
+          },
+          {
+            "id": "job-filter",
+            "title": "Filter by job",
+            "intent": "Narrow the board to the applications for one of the recruiter's openings.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "title",
+                "reference",
+                "applicationCount"
+              ],
+              "filter": "this recruiter's jobs, open first"
+            },
+            "links": [
+              "recruiter-jobs"
+            ],
+            "uses": [
+              "combobox"
+            ]
+          },
+          {
+            "id": "board-empty",
+            "title": "No applications yet",
+            "intent": "When no one has applied, point the recruiter to their openings so they can publish or add one.",
+            "links": [
+              "recruiter-jobs",
+              "job-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "recruiter-jobs",
+      "surface": "recruiter",
+      "path": "/recruiter/jobs",
+      "title": "My job openings",
+      "roles": "RECRUITER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Your openings with state and application count; filter by state, publish or close, add one",
+      "lead": "Draft, publish and close your openings",
+      "empty": "You haven't posted a job. Create your first opening."
+    },
+    {
+      "id": "recruiter-job",
+      "surface": "recruiter",
+      "path": "/recruiter/jobs/[id]",
+      "title": "Job opening",
+      "roles": "RECRUITER",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One opening with Publish and Close moves and the list of its applications",
+      "lead": "The opening and who applied"
+    },
+    {
+      "id": "job-new",
+      "surface": "recruiter",
+      "path": "/recruiter/jobs/new",
+      "title": "New opening",
+      "roles": "RECRUITER",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Write a job: title, description, location, work type, salary range, closing date; saved as draft",
+      "lead": "Describe the role; publish when ready"
+    },
+    {
+      "id": "job-edit",
+      "surface": "recruiter",
+      "path": "/recruiter/jobs/[id]/edit",
+      "title": "Edit opening",
+      "roles": "RECRUITER",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Change a job's details",
+      "lead": "Update the opening"
+    },
+    {
+      "id": "recruiter-applications",
+      "surface": "recruiter",
+      "path": "/recruiter/applications",
+      "title": "All applications",
+      "roles": "RECRUITER",
+      "kind": "list",
+      "entity": "Application",
+      "about": "Every application to your jobs: filter by state and job, search by applicant",
+      "lead": "Everyone who applied to your openings",
+      "empty": "No applications yet."
+    },
+    {
+      "id": "recruiter-application",
+      "surface": "recruiter",
+      "path": "/recruiter/applications/[id]",
+      "title": "Application",
+      "roles": "RECRUITER",
+      "kind": "record",
+      "entity": "Application",
+      "about": "Applicant, cover note and resume, a private recruiter note and moves: start review, shortlist, reject, mark hired",
+      "lead": "Review and decide"
+    },
+    {
+      "id": "recruiter-profile",
+      "surface": "recruiter",
+      "path": "/recruiter/profile",
+      "title": "Company profile",
+      "roles": "RECRUITER",
+      "kind": "form",
+      "entity": "RecruiterProfile",
+      "about": "Edit your name, company, website and about text; shows approval status",
+      "lead": "What applicants see about your company"
+    },
+    {
+      "id": "recruiter-settings",
+      "surface": "recruiter",
+      "path": "/recruiter/settings",
+      "title": "Account settings",
+      "roles": "RECRUITER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, turn on two-step sign-in, or close your account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "recruiter-notifications",
+      "surface": "recruiter",
+      "path": "/recruiter/notifications",
+      "title": "Updates",
+      "roles": "RECRUITER",
+      "kind": "inbox",
+      "about": "notificationCenter: new applications and your approval news"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Platform overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "figures and chart: recruiters awaiting approval (with quick approve), open jobs, applications, hires per month, applications per job",
+      "lead": "What needs the administrator today",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "awaiting-approval",
+            "title": "Recruiters awaiting approval",
+            "intent": "Administrator reviews recruiters waiting to post and approves them quickly or opens their record.",
+            "shows": {
+              "entity": "RecruiterProfile",
+              "fields": [
+                "displayName",
+                "company",
+                "email",
+                "website"
+              ],
+              "filter": "recruiters in PENDING state (not approved), oldest first"
+            },
+            "actions": [
+              "recruiterProfileFlow.approve"
+            ],
+            "links": [
+              "admin-recruiter",
+              "admin-recruiters"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "platform-figures",
+            "title": "The platform today",
+            "intent": "Key live numbers: recruiters awaiting approval, open jobs and applications.",
+            "links": [
+              "admin-recruiters",
+              "admin-jobs",
+              "admin-applications"
+            ],
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "hires-per-month",
+            "title": "Hires per month",
+            "intent": "Shows how many applications reached Hired each month.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "hiredAt"
+              ],
+              "filter": "applications in Hired state, counted by month of hiring"
+            },
+            "links": [
+              "admin-reports"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "applications-per-job",
+            "title": "Applications per job",
+            "intent": "Compares how many applications each job opening has received.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "title",
+                "applicationCount"
+              ],
+              "filter": "open jobs, most applications first"
+            },
+            "links": [
+              "admin-jobs",
+              "admin-reports"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-recruiters",
+      "surface": "admin",
+      "path": "/admin/recruiters",
+      "title": "Recruiters",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "RecruiterProfile",
+      "about": "All recruiters by state; approve or suspend; search by name or company",
+      "lead": "Approve who may post jobs",
+      "empty": "No recruiters have signed up yet."
+    },
+    {
+      "id": "admin-recruiter",
+      "surface": "admin",
+      "path": "/admin/recruiters/[id]",
+      "title": "Recruiter",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "RecruiterProfile",
+      "about": "Recruiter details, Approve and Suspend moves, and their jobs",
+      "lead": "Company and standing"
+    },
+    {
+      "id": "admin-jobs",
+      "surface": "admin",
+      "path": "/admin/jobs",
+      "title": "All job openings",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Every job by state; search, filter, close or remove",
+      "lead": "Every opening on the platform",
+      "empty": "No jobs posted yet."
+    },
+    {
+      "id": "admin-job",
+      "surface": "admin",
+      "path": "/admin/jobs/[id]",
+      "title": "Job opening",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "A job with Close and Remove (note required) and its applications",
+      "lead": "Review or remove an opening"
+    },
+    {
+      "id": "admin-applicants",
+      "surface": "admin",
+      "path": "/admin/applicants",
+      "title": "Applicants",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "ApplicantProfile",
+      "about": "All applicants: search by name, email or location",
+      "lead": "Everyone looking for work",
+      "empty": "No applicants yet."
+    },
+    {
+      "id": "admin-applicant",
+      "surface": "admin",
+      "path": "/admin/applicants/[id]",
+      "title": "Applicant",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "ApplicantProfile",
+      "about": "Applicant details, their resumes and applications",
+      "lead": "Profile and activity"
+    },
+    {
+      "id": "admin-applications",
+      "surface": "admin",
+      "path": "/admin/applications",
+      "title": "Applications",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Application",
+      "about": "Every application with state; filter and search",
+      "lead": "All applications across the platform",
+      "empty": "No applications yet."
+    },
+    {
+      "id": "admin-application",
+      "surface": "admin",
+      "path": "/admin/applications/[id]",
+      "title": "Application",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Application",
+      "about": "An application with job, applicant, resume and notes",
+      "lead": "Application detail"
+    },
+    {
+      "id": "admin-resume",
+      "surface": "admin",
+      "path": "/admin/resumes/[id]",
+      "title": "Resume",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Resume",
+      "about": "Read one resume",
+      "lead": "Resume detail"
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Hiring activity",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "chart and figures: open jobs, applications per job, hires per month",
+      "lead": "How hiring is going",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "headline-figures",
+            "title": "The platform at a glance",
+            "intent": "Administrator reads the key numbers first: open jobs, applications received and hires.",
+            "links": [
+              "admin-jobs",
+              "admin-applications"
+            ],
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "applications-per-job",
+            "title": "Applications per job",
+            "intent": "Administrator compares how many applications each job attracts and spots jobs getting none.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "reference",
+                "title",
+                "recruiter.company",
+                "applicationCount"
+              ],
+              "filter": "open jobs, most applications first"
+            },
+            "links": [
+              "admin-job"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "hires-per-month",
+            "title": "Hires per month",
+            "intent": "Administrator follows how many applications ended in a hire each month.",
+            "shows": {
+              "entity": "Application",
+              "fields": [
+                "hiredAt",
+                "job.title",
+                "job.recruiter.company"
+              ],
+              "filter": "hired applications, grouped by month of hire, latest twelve months"
+            },
+            "links": [
+              "admin-applications"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations, including new administrators",
+      "lead": "Accounts on the platform",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The administrator searches every account on the platform, reviews who has access and manages accounts.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations and new administrators",
+            "intent": "The administrator invites a person by email, including a new administrator, and sees invitations still waiting.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Account settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions",
+      "lead": "Sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "The administrator changes their name, email and password, sets up two-step sign-in, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "The administrator reviews where they are signed in and signs out devices they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-notifications",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Updates",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "notificationCenter for the administrator"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "applicant": {
+      "layout": "account",
+      "access": "APPLICANT",
+      "basePath": "/applicant",
+      "home": "jobs",
+      "menu": "applicant"
+    },
+    "recruiter": {
+      "layout": "console",
+      "access": "RECRUITER",
+      "basePath": "/recruiter",
+      "home": "application-board",
+      "menu": "recruiter"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join as applicant",
+          "page": "sign-up",
+          "icon": "FileUser"
+        },
+        {
+          "label": "Join as recruiter",
+          "page": "sign-up-recruiter",
+          "icon": "Building2"
+        }
+      ],
+      "byRole": {
+        "APPLICANT": [
+          {
+            "label": "Your details",
+            "page": "applicant-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "applicant-settings",
+            "icon": "Settings"
+          }
+        ],
+        "RECRUITER": [
+          {
+            "label": "Company profile",
+            "page": "recruiter-profile",
+            "icon": "Building2"
+          },
+          {
+            "label": "Account settings",
+            "page": "recruiter-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Account settings",
+            "page": "admin-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "HireLoop — hiring, kept simple",
+    "about": "Applicants keep resumes, recruiters post jobs, everyone stays in the loop."
+  },
+  "menus": {
+    "applicant": [
+      {
+        "label": "Find work",
+        "items": [
+          {
+            "label": "Job openings",
+            "page": "jobs",
+            "icon": "Briefcase"
+          },
+          {
+            "label": "My applications",
+            "page": "my-applications",
+            "icon": "Send"
+          }
+        ]
+      },
+      {
+        "label": "Yours",
+        "items": [
+          {
+            "label": "My resumes",
+            "page": "resumes",
+            "icon": "FileText"
+          },
+          {
+            "label": "Updates",
+            "page": "applicant-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "recruiter": [
+      {
+        "label": "Hiring",
+        "items": [
+          {
+            "label": "Applicant pipeline",
+            "page": "application-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Application",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "All applications",
+            "page": "recruiter-applications",
+            "icon": "Users"
+          },
+          {
+            "label": "My job openings",
+            "page": "recruiter-jobs",
+            "icon": "Briefcase"
+          }
+        ]
+      },
+      {
+        "label": "Yours",
+        "items": [
+          {
+            "label": "Updates",
+            "page": "recruiter-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Platform overview",
+            "page": "admin-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Hiring activity",
+            "page": "admin-reports",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Updates",
+            "page": "admin-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Platform",
+        "items": [
+          {
+            "label": "Recruiters",
+            "page": "admin-recruiters",
+            "icon": "Building2",
+            "badge": {
+              "entity": "RecruiterProfile",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Applicants",
+            "page": "admin-applicants",
+            "icon": "Users"
+          },
+          {
+            "label": "Job openings",
+            "page": "admin-jobs",
+            "icon": "Briefcase"
+          },
+          {
+            "label": "Applications",
+            "page": "admin-applications",
+            "icon": "Send"
+          },
+          {
+            "label": "People",
+            "page": "admin-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "RecruiterProfile": {
+        "name": "Recruiter",
+        "plural": "Recruiters",
+        "icon": "Building2"
+      },
+      "Job": {
+        "name": "Job opening",
+        "plural": "Job openings",
+        "icon": "Briefcase"
+      },
+      "ApplicantProfile": {
+        "name": "Applicant",
+        "plural": "Applicants",
+        "icon": "User"
+      },
+      "Resume": {
+        "name": "Resume",
+        "plural": "Resumes",
+        "icon": "FileText"
+      },
+      "Application": {
+        "name": "Application",
+        "plural": "Applications",
+        "icon": "Send"
+      }
+    },
+    "states": {
+      "recruiterProfileFlow": {
+        "PENDING": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Clock"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "SUSPENDED": {
+          "text": "Suspended",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "jobFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "OPEN": {
+          "text": "Open",
+          "tone": "success",
+          "icon": "DoorOpen"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "neutral",
+          "icon": "Lock"
+        },
+        "REMOVED": {
+          "text": "Removed",
+          "tone": "danger",
+          "icon": "Trash2"
+        }
+      },
+      "applicationFlow": {
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "REVIEWING": {
+          "text": "In review",
+          "tone": "primary",
+          "icon": "Eye"
+        },
+        "SHORTLISTED": {
+          "text": "Shortlisted",
+          "tone": "success",
+          "icon": "Star"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "XCircle"
+        },
+        "HIRED": {
+          "text": "Hired",
+          "tone": "success",
+          "icon": "PartyPopper"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Job.workType": {
+        "FULL_TIME": {
+          "text": "Full-time"
+        },
+        "PART_TIME": {
+          "text": "Part-time"
+        },
+        "CONTRACT": {
+          "text": "Contract"
+        },
+        "REMOTE": {
+          "text": "Remote"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "RECRUITER": "application-board",
+      "APPLICANT": "jobs",
+      "ADMIN": "admin-dashboard"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "RecruiterProfile": {
+      "api": {
+        "list": "ADMIN|RECRUITER|APPLICANT",
+        "detail": "ADMIN|RECRUITER|APPLICANT",
+        "create": "ADMIN",
+        "update": "ADMIN|RECRUITER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "company",
+          "email",
+          "website"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "company",
+          "website",
+          "about",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "company"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "title"
+          ]
+        }
+      }
+    },
+    "Job": {
+      "api": {
+        "list": "ADMIN|APPLICANT|RECRUITER",
+        "detail": "ADMIN|APPLICANT|RECRUITER",
+        "create": "RECRUITER|ADMIN",
+        "update": "RECRUITER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "recruiter",
+          "location",
+          "workType",
+          "closesOn",
+          "applicationCount"
+        ],
+        "form": [
+          "title",
+          "description",
+          "location",
+          "workType",
+          "salaryMin",
+          "salaryMax",
+          "closesOn"
+        ],
+        "search": [
+          "title",
+          "location"
+        ],
+        "filters": {
+          "workTypeFilter": {
+            "field": "workType",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "applications": [
+            "reference",
+            "coverNote"
+          ]
+        }
+      }
+    },
+    "ApplicantProfile": {
+      "api": {
+        "list": "ADMIN|APPLICANT",
+        "detail": "ADMIN|APPLICANT",
+        "create": "ADMIN",
+        "update": "ADMIN|APPLICANT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "headline",
+          "location"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone",
+          "headline",
+          "location",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email",
+          "location"
+        ]
+      },
+      "detail": {
+        "include": {
+          "resumes": [
+            "reference",
+            "title"
+          ],
+          "applications": [
+            "reference",
+            "coverNote"
+          ]
+        }
+      }
+    },
+    "Resume": {
+      "api": {
+        "list": "APPLICANT|ADMIN",
+        "detail": "APPLICANT|ADMIN",
+        "create": "APPLICANT",
+        "update": "APPLICANT",
+        "delete": "APPLICANT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "skills",
+          "isDefault"
+        ],
+        "form": [
+          "title",
+          "summary",
+          "experience",
+          "skills",
+          "document",
+          "isDefault"
+        ],
+        "search": [
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "applications": [
+            "reference",
+            "coverNote"
+          ]
+        }
+      }
+    },
+    "Application": {
+      "api": {
+        "list": "ADMIN|RECRUITER|APPLICANT",
+        "detail": "ADMIN|RECRUITER|APPLICANT",
+        "create": "ADMIN",
+        "update": "APPLICANT|RECRUITER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "applicant",
+          "job",
+          "resume",
+          "createdAt"
+        ],
+        "form": [
+          "job",
+          "resume",
+          "coverNote"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "application-board",
+    "because": "because recruiters move every applicant along from this board"
+  }
+}

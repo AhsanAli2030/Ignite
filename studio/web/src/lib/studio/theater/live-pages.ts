@@ -11,7 +11,7 @@
  * Pure but for `LiveFollow`: the window's follow policy as a small store with its own timers (React reads it with useSyncExternalStore). Following,
  * it shows the newest live page it has not shown, each for `DWELL_MS`, preferring pages the account signed in in the frame can open (so the frame does
  * not switch accounts at every page; a page left waiting `FAIR_MS` goes first); it waits `HANDS_OFF_MS` after the person moved around in the frame
- * themselves; a page pinned (the board's tile pressed) is shown until the person follows the build again.
+ * themselves; a page that doesn't get drawn in time is passed over (`skip`: the window keeps the page it has on screen); a page pinned (the board's tile pressed) is shown until the person follows the build again.
  */
 import type { DemoLogin, ScreensPlan } from 'studio-shared';
 import type { BuildPage } from '@/components/studio/build/build-state';
@@ -240,6 +240,12 @@ export class LiveFollow {
   setWho = (who: string | null) => { if (who !== this.who) { this.who = who; this.decide(); } };
   touch = () => { this.touched = Date.now(); this.decide(); };
   shown = (id: string) => { if (this.cur === id && !this.revealed) { this.revealed = Date.now(); this.decide(); } };
+  /** The page following is on its way to wasn't drawn in time: the next one is tried instead, if there is one (else it stays on its way). A pinned page is waited for. */
+  skip = (id: string) => {
+    if (this.pinned || this.cur !== id || this.revealed) return;
+    const p = pickNext(this.live, { seen: this.seen, current: id, who: this.who, logins: this.logins, waited: this.waited, now: Date.now() });
+    if (p) { this.go(p); this.decide(); }
+  };
 
   dispose() { if (this.timer) clearTimeout(this.timer); this.timer = null; this.subs.clear(); }
 

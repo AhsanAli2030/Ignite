@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "recruiterProfileFlow", "label": "Recruiter lifecycle", "subject": "RecruiterProfile", "initial": "PENDING", "states": ["PENDING", "APPROVED", "SUSPENDED"], "final": [], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING", "SUSPENDED"], "to": "APPROVED", "roles": "ADMIN", "effects": [
+    {"set": {"approvedAt": "$now"}},
+    {"notify": {"to": "$row.user", "title": "Your recruiter account is approved", "kind": "recruiterProfiles"}}
+  ]},
+  {"action": "suspend", "label": "Suspend", "from": ["APPROVED"], "to": "SUSPENDED", "roles": "ADMIN", "effects": [{"set": {"suspendedAt": "$now"}}], "ui": {"danger": true}}
+]}

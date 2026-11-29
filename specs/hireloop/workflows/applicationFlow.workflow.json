@@ -1,0 +1,72 @@
+{"kind": "stateMachine", "name": "applicationFlow", "label": "Application lifecycle", "subject": "Application", "initial": "SUBMITTED", "states": ["SUBMITTED", "REVIEWING", "SHORTLISTED", "REJECTED", "HIRED", "WITHDRAWN"], "final": ["REJECTED", "HIRED", "WITHDRAWN"], "transitions": [
+  {
+    "action": "review",
+    "label": "Start review",
+    "from": ["SUBMITTED"],
+    "to": "REVIEWING",
+    "roles": "RECRUITER",
+    "pre": {"where": [
+      {"test": {"$row.recruiter.user": "$actor.id"}, "message": "Only the recruiter on this application can do this."}
+    ]},
+    "effects": [{"set": {"reviewingAt": "$now"}}]
+  },
+  {
+    "action": "shortlist",
+    "label": "Shortlist",
+    "from": ["SUBMITTED", "REVIEWING"],
+    "to": "SHORTLISTED",
+    "roles": "RECRUITER",
+    "pre": {"where": [
+      {"test": {"$row.recruiter.user": "$actor.id"}, "message": "Only the recruiter on this application can do this."}
+    ]},
+    "effects": [
+      {"set": {"shortlistedAt": "$now"}},
+      {"notify": {"to": {"roles": ["APPLICANT"]}, "title": "You were shortlisted", "kind": "applications"}}
+    ]
+  },
+  {
+    "action": "reject",
+    "label": "Reject",
+    "from": ["SUBMITTED", "REVIEWING", "SHORTLISTED"],
+    "to": "REJECTED",
+    "roles": "RECRUITER",
+    "pre": {"where": [
+      {"test": {"$row.recruiter.user": "$actor.id"}, "message": "Only the recruiter on this application can do this."}
+    ]},
+    "effects": [
+      {"set": {"rejectedAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["APPLICANT"]},
+        "title": "Your application was not successful",
+        "kind": "applications"
+      }}
+    ],
+    "ui": {"danger": true}
+  },
+  {
+    "action": "hire",
+    "label": "Mark hired",
+    "from": ["SHORTLISTED"],
+    "to": "HIRED",
+    "roles": "RECRUITER",
+    "pre": {"where": [
+      {"test": {"$row.recruiter.user": "$actor.id"}, "message": "Only the recruiter on this application can do this."}
+    ]},
+    "effects": [
+      {"set": {"hiredAt": "$now"}},
+      {"notify": {"to": {"roles": ["APPLICANT"]}, "title": "Congratulations, you were hired", "kind": "applications"}}
+    ]
+  },
+  {
+    "action": "withdraw",
+    "label": "Withdraw",
+    "from": ["SUBMITTED", "REVIEWING", "SHORTLISTED"],
+    "to": "WITHDRAWN",
+    "roles": "APPLICANT",
+    "pre": {"where": [
+      {"test": {"$row.applicant.user": "$actor.id"}, "message": "Only the applicant on this application can do this."}
+    ]},
+    "effects": [{"set": {"withdrawnAt": "$now"}}],
+    "ui": {"confirm": "Withdraw this application?"}
+  }
+]}

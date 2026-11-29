@@ -21,7 +21,7 @@
  * that answered); 2 = a piece still failing after its fixes, or the cost limit; 1 = a crash or bad input;
  * 3 = a change this runner can't make (no screens plan, or the app already fails the checker): the Builder makes it.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1729,6 +1729,8 @@ function onTypePass(a: Args, errors: string[]) {
 
 /** The API's sources (sourceStamp) when it last compiled clean: the end checks it again only if they changed since. */
 let apiChecked = '';
+/** A check of the API during the build found errors: the launch waits for the one at the end. */
+let apiRefused = false;
 let apiTried = '';
 /** The API compiling in the background (two at once would share its incremental file). */
 let apiChecking: Promise<void> | null = null;
@@ -1742,6 +1744,7 @@ function checkApi(a: Args) {
   apiChecking = typeCheck(ROOT, a.slug, undefined, ['api'])
     .then((t) => {
       if (!t.timedOut.length && !t.errors.length) apiChecked = stamp;
+      if (t.errors.length) apiRefused = true;
       log(`live app: the API compiled with ${t.errors.length} error${t.errors.length === 1 ? '' : 's'}${t.timedOut.length ? ' (it timed out)' : ''}`);
     })
     .catch(() => undefined)
@@ -3790,10 +3793,15 @@ const COMPILE_AFTER = 'compile-after.json';
 /**
  * The web code's verdict: the running compiler's (TypeWatch) on the last write, else one compile; the API's only if its
  * code changed since it last compiled clean. A pass that doesn't come within VERDICT_WAIT_MS is left for after the launch,
- * and so is everything when the compilers never started (the live app hadn't answered yet).
+ * and so is everything when the compilers never started (the live app hadn't answered yet). An API that is the
+ * generator's own code is left for after it too: its check is a whole `tsc` that held a finished app back 88 s
+ * (HireLoop, 2026-11-30: the one during the build had run out of time on a swapping machine). The launch waits for it
+ * when the app has API code an agent wrote (code/api), or a check during the build found errors.
  */
 async function compileVerdict(a: Args): Promise<{ errors: string[]; timedOut: string[] }> {
-  await apiChecking;
+  const own = path.join(ROOT, 'specs', a.slug, 'code', 'api');
+  const apiMayWait = !LAUNCH_WAITS_FOR_COMPILE && !(existsSync(own) && readdirSync(own).some((f) => f.endsWith('.ts')));
+  if (!apiMayWait || apiRefused) await apiChecking;
   const apiSame = !!apiChecked && sourceStamp(ROOT, a.slug, 'api') === apiChecked;
   rmSync(path.join(a.dir, COMPILE_AFTER), { force: true });
   // a live app that hadn't answered by the end never let its compilers start (appUp): as for a pass that doesn't come in
@@ -3808,12 +3816,15 @@ async function compileVerdict(a: Args): Promise<{ errors: string[]; timedOut: st
   const watched = watching ? await typeWatch!.after(appLive.lastCode, LAUNCH_WAITS_FOR_COMPILE ? 120_000 : VERDICT_WAIT_MS) : null;
   // (TYPEWATCH late and never started, the last page never ready: as for a pass that doesn't come in time, the web is compiled after the launch)
   const later = !watched && !LAUNCH_WAITS_FOR_COMPILE && ((watching && !!typeWatch?.running) || (TYPEWATCH === 'late' && !typeWatch));
+  const apiLater = !apiSame && apiMayWait && !apiRefused;
+  const after = [...(later ? ['web'] : []), ...(apiLater ? ['api'] : [])];
+  if (after.length) writeFileSync(path.join(a.dir, COMPILE_AFTER), JSON.stringify({ slug: a.slug, parts: after }));
+  if (apiLater) log('type check: the API is the generator’s own code: it is compiled after the launch');
   if (later) {
-    writeFileSync(path.join(a.dir, COMPILE_AFTER), JSON.stringify({ slug: a.slug, parts: ['web'] }));
     log(`type check: no pass on the last write within ${(VERDICT_WAIT_MS / 1000).toFixed(1)} s (the last finished ${typeWatch?.last ? `in ${((typeWatch.last.endedAt - typeWatch.last.startedAt) / 1000).toFixed(1)} s` : 'never'}): the launch doesn't wait, the web is compiled after it`);
   } else if (watched) log(`type check: the web code as the running compiler saw it after the last write${apiSame ? '; the API is as it compiled during the build' : ''}`);
   else if (apiSame) log('type check: the API is as it compiled during the build: only the web is checked');
-  const parts = [...(watched || later ? [] : ['web' as const]), ...(apiSame ? [] : ['api' as const])];
+  const parts = [...(watched || later ? [] : ['web' as const]), ...(apiSame || apiLater ? [] : ['api' as const])];
   const once = parts.length ? await typeCheck(ROOT, a.slug, undefined, parts) : { errors: [], timedOut: [] };
   return { errors: [...(watched ?? []), ...once.errors], timedOut: once.timedOut };
 }

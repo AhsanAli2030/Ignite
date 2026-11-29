@@ -24,12 +24,14 @@
  *   Studio → app  signIn { email, password, to?, n } | signOut { to?, n }
  *   app → Studio  signedIn { n, ok, path?, error? } | signedOut { n, ok, path?, error? } | who { who }
  *
+ * An app whose `ready` also says `paints: true` says when a page is really drawn (`painted { path }`): its address changes, and `ready` comes, before that.
+ *
  * An answer that is ok is followed at once by the page loading afresh at `path` (then `ready` again, with the new `who`). The password is posted only to
  * the app's own origin, never to '*'. An app built before version 4 answers neither: `signIn` then says so without asking.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type FromApp = { source?: unknown; type?: unknown; path?: unknown; v?: unknown; n?: unknown; who?: unknown };
+type FromApp = { source?: unknown; type?: unknown; path?: unknown; v?: unknown; n?: unknown; who?: unknown; paints?: unknown };
 
 /** What signing the frame in or out came to: ok (`path`: where the app goes now, before it loads afresh), or why not (`error`, in a few words). */
 export type AccountAnswer = { ok: boolean; error?: string; path?: string };
@@ -157,6 +159,9 @@ export function useBridge(appUrl: string) {
   const [version, setVersion] = useState(0);
   const [path, setPath] = useState<string | null>(null);
   const [who, setWho] = useState<string | null>(null);
+  /** Whether the app says when its pages are drawn, and the page it last said that of (a new document has painted nothing yet). */
+  const [paints, setPaints] = useState(false);
+  const [painted, setPainted] = useState<string | null>(null);
   const retries = useRef<ReturnType<typeof setTimeout>[]>([]);
   const heard = useRef(new Set<(m: FromAppMsg | { type: 'ready' }) => void>());
   const loaded = useRef(0);
@@ -173,16 +178,21 @@ export function useBridge(appUrl: string) {
       if (!m || m.source !== 'studio-app' || typeof m.type !== 'string') return;
       if (m.type === 'ready' || m.type === 'route') {
         setReady(true);
+        setPainted(null);   // (a page opening: its `painted` comes after)
         const at = pathOf(m.path);
         if (at) setPath(at);
         const w = whoOf(m.who);
         if (w !== undefined) setWho(w);
         if (m.type === 'ready') {
+          setPaints(m.paints === true);
           const v = num(m.v) && m.v >= 3 ? Math.min(Math.floor(m.v), 99) : 0;   // 3: it can be pointed into; 4: signed in, too; a later one does all of that
           said.current = v;
           setVersion(v);
           heard.current.forEach((f) => f({ type: 'ready' }));
         } else if (said.current < 0) said.current = 0;
+      } else if (m.type === 'painted') {
+        const at = pathOf(m.path);
+        if (at) setPainted(at);
       } else if (m.type === 'who') {
         const w = whoOf(m.who);
         if (w !== undefined) setWho(w);
@@ -210,16 +220,20 @@ export function useBridge(appUrl: string) {
     frame.current?.contentWindow?.postMessage({ source: 'studio', ...msg, ...(POINTS.test(String(msg.type)) ? ringNow() : {}) }, origin || '*');
   }, [origin]);
 
+  /** What the document in the frame said is no longer so: the frame is about to hold another. (Called as the new one is asked for, so that nothing reads the old one's words as the new one's.) */
+  const forget = useCallback(() => { setReady(false); setVersion(0); setWho(null); setPaints(false); setPainted(null); said.current = -1; loaded.current = 0; }, []);
+
   /** The frame (re)loaded: introduce Studio, a few times, as the app may hydrate after its load event. */
   const onLoad = useCallback(() => {
     loaded.current = Date.now();
     retries.current.forEach(clearTimeout);
+    setPainted(null);   // (a document loaded anew: it says so again after the hello below)
     retries.current = [0, 400, 1200, 3000].map((ms) => setTimeout(() => post({ type: 'hello' }), ms));
   }, [post]);
 
   /** A new frame (another device, a reload): it has to answer again before it can be steered. */
   const setFrame = useCallback((el: HTMLIFrameElement | null) => {
-    if (frame.current !== el) { setReady(false); setVersion(0); setWho(null); said.current = -1; loaded.current = 0; }
+    if (frame.current !== el) { setReady(false); setVersion(0); setWho(null); setPaints(false); setPainted(null); said.current = -1; loaded.current = 0; }
     frame.current = el;
   }, []);
 
@@ -251,8 +265,11 @@ export function useBridge(appUrl: string) {
 
   return {
     setFrame,
+    forget,
     onLoad,
     ready,
+    paints,
+    painted,
     /**
      * 3 once the app said it can be pointed into at any element, 4 once it can also be signed in from here (`signIn`); 0 before, and for an app built
      * before that (the page is all it can be pointed at).

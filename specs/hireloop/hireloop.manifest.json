@@ -1,0 +1,1302 @@
+{
+  "version": 2,
+  "app": {"name": "hireloop", "title": "HireLoop", "description": "A hiring platform where applicants keep their resumes, recruiters post job openings, and applicants apply to them, with an administrator overseeing everything.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5986, "apiPort": 5987}},
+  "backend": {
+    "roles": [
+      {"name": "RECRUITER", "label": "Recruiter", "staff": false, "description": "Posts job openings and reviews the people who apply."},
+      {"name": "APPLICANT", "label": "Applicant", "staff": false, "description": "Keeps resumes and applies to job openings."}
+    ],
+    "scopes": [
+      {"role": "RECRUITER", "principal": "RecruiterProfile", "userField": "user", "entities": [
+        {"entity": "Job", "via": "recruiter"},
+        {"entity": "Application", "via": "recruiter"}
+      ]},
+      {"role": "APPLICANT", "principal": "ApplicantProfile", "userField": "user", "entities": [
+        {"entity": "Resume", "via": "applicant"},
+        {"entity": "Application", "via": "applicant"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "RecruiterProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string!unique", "email": "email!unique", "company": "string", "website": "url?", "about": "text?", "approvedAt": "datetime?", "suspendedAt": "datetime?"},
+        "system": ["approvedAt", "suspendedAt"],
+        "api": {"list": "ADMIN|RECRUITER|APPLICANT", "detail": "ADMIN|RECRUITER|APPLICANT", "create": "ADMIN", "update": "ADMIN|RECRUITER", "delete": "ADMIN"},
+        "ui": {"list": ["displayName", "company", "email", "website"], "form": ["displayName", "email", "company", "website", "about", "user"], "search": ["displayName", "company"]},
+        "detail": {"include": {"jobs": ["reference", "title"]}}
+      },
+      {
+        "model": "Job",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "recruiter": {"relation": "RecruiterProfile", "onDelete": "Restrict", "inverse": "jobs"}, "title": "string", "description": "richtext", "location": "string", "workType": {"values": ["FULL_TIME", "PART_TIME", "CONTRACT", "REMOTE"]}, "salaryMin": "money?", "salaryMax": "money?", "closesOn": "date?", "applicationCount": {"count": "applications"}, "openAt": "datetime?", "closedAt": "datetime?", "removedAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "openAt", "closedAt", "removedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "JOB-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|APPLICANT|RECRUITER", "detail": "ADMIN|APPLICANT|RECRUITER", "create": "RECRUITER|ADMIN", "update": "RECRUITER|ADMIN", "delete": "ADMIN"},
+        "rows": {"APPLICANT": {"state": "OPEN"}},
+        "invariants": [{"test": {"$row.salaryMax": {"gte": 0}}, "message": "Salary must not be negative."}],
+        "ui": {"list": ["reference", "title", "recruiter", "location", "workType", "closesOn", "applicationCount"], "form": ["title", "description", "location", "workType", "salaryMin", "salaryMax", "closesOn"], "search": ["title", "location"], "filters": {
+          "workTypeFilter": {"field": "workType", "op": "in"}
+        }},
+        "detail": {"include": {"applications": ["reference", "coverNote"]}}
+      },
+      {
+        "model": "ApplicantProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string!unique", "email": "email!unique", "phone": "phone?", "headline": "string?", "location": "string?"},
+        "api": {"list": "ADMIN|APPLICANT", "detail": "ADMIN|APPLICANT", "create": "ADMIN", "update": "ADMIN|APPLICANT", "delete": "ADMIN"},
+        "ui": {"list": ["displayName", "email", "headline", "location"], "form": ["displayName", "email", "phone", "headline", "location", "user"], "search": ["displayName", "email", "location"]},
+        "detail": {"include": {"resumes": ["reference", "title"], "applications": ["reference", "coverNote"]}}
+      },
+      {
+        "model": "Resume",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "applicant": {"relation": "ApplicantProfile", "onDelete": "Cascade", "inverse": "resumes"}, "title": "string", "summary": "text?", "experience": "richtext?", "skills": "string[]", "document": "pdf?", "isDefault": "boolean=false"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "RES-", "pad": 5, "start": 1},
+        "api": {"list": "APPLICANT|ADMIN", "detail": "APPLICANT|ADMIN", "create": "APPLICANT", "update": "APPLICANT", "delete": "APPLICANT"},
+        "ui": {"list": ["reference", "title", "skills", "isDefault"], "form": ["title", "summary", "experience", "skills", "document", "isDefault"], "search": ["title"]},
+        "detail": {"include": {"applications": ["reference", "coverNote"]}}
+      },
+      {
+        "model": "Application",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "applicant": {"relation": "ApplicantProfile", "onDelete": "Restrict", "inverse": "applications"},
+          "job": {"relation": "Job", "onDelete": "Restrict", "inverse": "applications"},
+          "resume": {"relation": "Resume", "onDelete": "Restrict", "inverse": "applications"},
+          "coverNote": "text?",
+          "recruiterNote": {"type": "text?", "see": "RECRUITER|ADMIN", "edit": "RECRUITER"},
+          "recruiter": {"relation": "RecruiterProfile", "onDelete": "SetNull", "optional": true, "inverse": "applications"},
+          "reviewingAt": "datetime?",
+          "shortlistedAt": "datetime?",
+          "rejectedAt": "datetime?",
+          "hiredAt": "datetime?",
+          "withdrawnAt": "datetime?"
+        },
+        "system": ["reference", "recruiter", "reviewingAt", "shortlistedAt", "rejectedAt", "hiredAt", "withdrawnAt"],
+        "numbering": {"field": "reference", "prefix": "APP-", "pad": 5, "start": 1},
+        "unique": [["applicant", "job"]],
+        "api": {"list": "ADMIN|RECRUITER|APPLICANT", "detail": "ADMIN|RECRUITER|APPLICANT", "create": "ADMIN", "update": "APPLICANT|RECRUITER", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "applicant", "job", "resume", "createdAt"], "form": ["job", "resume", "coverNote"], "search": ["reference"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "RECRUITER|APPLICANT", "invite": {"by": "ADMIN", "roles": "ADMIN"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "public-sans", "mode": "light", "radius": "sm"},
+    "brand": {"name": "HireLoop", "tagline": "Resumes in, offers out, nobody left waiting", "logoIcon": "Repeat"},
+    "design": {
+      "colors": {"background": "#D9E8F0", "foreground": "#0E2230", "primary": "#0B4F66", "primaryForeground": "#FFFFFF", "card": "#EFF6FA", "muted": "#C8DBE6", "mutedForeground": "#42586A", "accent": "#0A78A8", "border": "#A9C3D2", "dark": {
+        "background": "#0A1822",
+        "foreground": "#E2EEF5",
+        "primary": "#5CBFE0",
+        "primaryForeground": "#06141C",
+        "card": "#102431",
+        "muted": "#183344",
+        "mutedForeground": "#A3BACB",
+        "accent": "#4DB0E6",
+        "border": "#27455A"
+      }},
+      "typography": {"heading": "zilla-slab", "body": "public-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "none"},
+      "spacing": "compact",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "sidebar"},
+      "styles": {"loopCell": "bg-muted p-4 border border-border", "candidateRow": "border-b border-border py-2.5 hover:bg-primary/5", "stageLabel": "text-xs text-primary font-medium tracking-wide", "openRoleFigure": "text-4xl font-semibold text-primary", "roleTile": "bg-card p-4 border border-border hover:border-primary text-foreground", "applyBlock": "bg-primary text-primary-foreground px-4 h-10 inline-flex items-center font-medium", "ghostApply": "border border-primary text-primary px-4 h-10 inline-flex items-center hover:bg-primary/10", "cvField": "bg-card border border-border focus:border-primary h-10 px-3", "shortlistBand": "bg-primary/10 py-10 border-y border-border", "roleDisplay": "text-4xl md:text-6xl font-semibold text-foreground", "recruiterNote": "text-sm text-muted-foreground border-l-2 border-accent pl-3", "skillTag": "bg-primary/10 text-primary text-xs px-2 py-1 border border-primary/30"},
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {"title": "font-semibold tracking-tight text-foreground", "lead": "text-muted-foreground", "eyebrow": "text-accent text-xs"},
+          "size": "lg"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-xs text-muted-foreground",
+          "control": "bg-muted border-0 border-b-2 border-transparent focus:border-primary"
+        }},
+        "card": {"variant": "stacked", "parts": {"root": "bg-muted border-0 hover:bg-border", "title": "font-normal"}},
+        "status": {"variant": "pill", "parts": {"root": "text-xs"}},
+        "dataTable": {"variant": "lined", "parts": {"head": "bg-primary/10 text-xs text-primary", "row": "hover:bg-primary/5"}},
+        "tabs": {"variant": "vertical", "parts": {"tab": "text-sm text-muted-foreground", "list": "border-r border-border"}},
+        "calendar": {"variant": "year", "parts": {"day": "border border-border/50", "header": "text-primary font-semibold"}},
+        "schedule": {"variant": "agenda", "parts": {"day": "text-primary font-semibold", "event": "border border-border bg-card"}},
+        "map": {"variant": "stacked", "parts": {
+          "pin": "text-primary",
+          "item": "border border-border bg-card hover:border-primary"
+        }},
+        "chart": {"variant": "bare", "parts": {"title": "text-sm font-medium text-muted-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "ruled", "parts": {"value": "font-light", "label": "text-xs text-muted-foreground"}},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-semibold"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "text-sm text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "icon", "face": "rounded", "panel": "dropdown", "signedOut": "menu"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground text-sm"}},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/60 border border-border",
+          "card": "bg-card border border-border hover:border-primary",
+          "columnHeader": "text-primary font-semibold"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "row": "border-b border-border"}},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "bg-primary/10 text-primary border border-primary/30",
+          "file": "border border-border"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "groupLabel": "text-xs text-primary font-medium",
+          "item": "border-b border-border hover:bg-primary/5",
+          "unreadDot": "bg-accent"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-foreground text-background"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 md:px-6 py-6", "narrow": "max-w-3xl mx-auto px-4 md:px-6 py-6"},
+      "density": "compact",
+      "emphasis": "tint"
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"RECRUITER": "application-board", "APPLICANT": "jobs", "ADMIN": "admin-dashboard"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 md:px-6 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {
+                  "el": "mobileNav",
+                  "links": [
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                    {"label": "Join as applicant", "to": "sign-up", "when": "signedOut"},
+                    {"label": "Join as recruiter", "to": "sign-up-recruiter", "when": "signedOut"}
+                  ],
+                  "label": "Menu"
+                },
+                {"el": "navLinks", "variant": "underline", "label": "Entry", "links": [
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "For applicants", "to": "sign-up", "when": "signedOut"},
+                  {"label": "For recruiters", "to": "sign-up-recruiter", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "a", "to": "sign-up-recruiter", "when": "signedOut", "class": "@applyBlock hidden sm:inline-flex", "text": "Post a role"},
+                {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-muted", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 md:px-6 py-10 grid gap-8 md:grid-cols-[2fr_1fr]", "children": [
+              {"el": "div", "class": "@loopCell bg-card", "children": [
+                {"el": "p", "class": "text-2xl md:text-3xl font-semibold text-foreground", "text": "Talk to a person at HireLoop"},
+                {"el": "p", "class": "text-muted-foreground mt-2", "text": "Stuck on sign-in or waiting on a recruiter approval? Write to us and a person replies within one working day."},
+                {"el": "p", "class": "text-xl font-semibold text-primary mt-4", "text": "help@hireloop.dev"},
+                {"el": "a", "href": "mailto:help@hireloop.dev", "class": "@ghostApply mt-4", "text": "Email the team"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Join", "lines": [
+                    {"label": "Sign in", "to": "sign-in"},
+                    {"label": "Join as an applicant", "to": "sign-up"},
+                    {"label": "Join as a recruiter", "to": "sign-up-recruiter"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "applicant": {"layout": "account", "access": "APPLICANT", "basePath": "/applicant", "home": "jobs", "menu": "applicant", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "applicant", "max": 5, "label": "Applicant sections"},
+          {"el": "div", "class": "flex items-center justify-end gap-2 border-b border-border px-4 py-2", "children": [
+            {"el": "accountMenu", "variant": "icon", "icon": "FileUser", "panel": "dropdown", "signedOut": "menu"}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t border-border px-4 py-3 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Resumes in, offers out."},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "recruiter": {"layout": "console", "access": "RECRUITER", "basePath": "/recruiter", "home": "application-board", "menu": "recruiter", "chrome": {
+        "frame": "sidebar",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Recruiter area", "children": [
+            {"el": "brand", "variant": "inline", "label": "Hiring"},
+            {"el": "navLinks", "variant": "list", "menu": "recruiter", "label": "Recruiter menu", "class": "mt-4 flex-1"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border pt-3", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "Building2", "panel": "dropdown", "signedOut": "menu"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-border px-4 h-12", "children": [
+            {"el": "mobileNav", "show": "phone", "label": "Menu"},
+            {"el": "brand", "variant": "name"}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center justify-between border-b border-border px-6 h-12", "children": [{"el": "brand", "variant": "name", "label": "Recruiter"}]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Candidates see updates the moment you move them."}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin", "chrome": {
+        "frame": "sidebar",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Administration", "children": [
+            {"el": "brand", "variant": "inline", "label": "Admin"},
+            {"el": "navLinks", "variant": "list", "menu": "admin", "label": "Admin menu", "class": "mt-6 flex-1"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border pt-3", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "ShieldCheck", "panel": "dropdown", "align": "start"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 h-12", "children": [
+              {"el": "mobileNav", "menu": "admin", "show": "phone", "side": "left", "theme": true},
+              {"el": "brand", "variant": "inline", "label": "Admin"},
+              {"el": "accountMenu", "variant": "icon", "icon": "ShieldCheck", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-4 md:px-6 py-3 text-xs text-muted-foreground flex items-center justify-between gap-4", "children": [{"el": "smallPrint", "variant": "inline", "note": "Platform administration"}]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Join as applicant", "page": "sign-up", "icon": "FileUser"},
+        {"label": "Join as recruiter", "page": "sign-up-recruiter", "icon": "Building2"}
+      ],
+      "byRole": {
+        "APPLICANT": [
+          {"label": "Your details", "page": "applicant-profile", "icon": "IdCard"},
+          {"label": "Account settings", "page": "applicant-settings", "icon": "Settings"}
+        ],
+        "RECRUITER": [
+          {"label": "Company profile", "page": "recruiter-profile", "icon": "Building2"},
+          {"label": "Account settings", "page": "recruiter-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [{"label": "Account settings", "page": "admin-settings", "icon": "ShieldCheck"}]
+      }
+    }},
+    "footer": {"note": "HireLoop — hiring, kept simple", "about": "Applicants keep resumes, recruiters post jobs, everyone stays in the loop."},
+    "menus": {
+      "applicant": [
+        {"label": "Find work", "items": [
+          {"label": "Job openings", "page": "jobs", "icon": "Briefcase"},
+          {"label": "My applications", "page": "my-applications", "icon": "Send"}
+        ]},
+        {"label": "Yours", "items": [
+          {"label": "My resumes", "page": "resumes", "icon": "FileText"},
+          {"label": "Updates", "page": "applicant-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "recruiter": [
+        {"label": "Hiring", "items": [
+          {"label": "Applicant pipeline", "page": "application-board", "icon": "Kanban", "badge": {"entity": "Application", "states": ["SUBMITTED"]}},
+          {"label": "All applications", "page": "recruiter-applications", "icon": "Users"},
+          {"label": "My job openings", "page": "recruiter-jobs", "icon": "Briefcase"}
+        ]},
+        {"label": "Yours", "items": [
+          {"label": "Updates", "page": "recruiter-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Overview", "items": [
+          {"label": "Platform overview", "page": "admin-dashboard", "icon": "Gauge"},
+          {"label": "Hiring activity", "page": "admin-reports", "icon": "ChartLine"},
+          {"label": "Updates", "page": "admin-notifications", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Platform", "items": [
+          {"label": "Recruiters", "page": "admin-recruiters", "icon": "Building2", "badge": {"entity": "RecruiterProfile", "states": ["PENDING"]}},
+          {"label": "Applicants", "page": "admin-applicants", "icon": "Users"},
+          {"label": "Job openings", "page": "admin-jobs", "icon": "Briefcase"},
+          {"label": "Applications", "page": "admin-applications", "icon": "Send"},
+          {"label": "People", "page": "admin-people", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"RecruiterProfile": {"name": "Recruiter", "plural": "Recruiters", "icon": "Building2"}, "Job": {"name": "Job opening", "plural": "Job openings", "icon": "Briefcase"}, "ApplicantProfile": {"name": "Applicant", "plural": "Applicants", "icon": "User"}, "Resume": {"name": "Resume", "plural": "Resumes", "icon": "FileText"}, "Application": {"name": "Application", "plural": "Applications", "icon": "Send"}},
+      "states": {
+        "recruiterProfileFlow": {"PENDING": {"text": "Awaiting approval", "tone": "warning", "icon": "Clock"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"}, "SUSPENDED": {"text": "Suspended", "tone": "danger", "icon": "Ban"}},
+        "jobFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "Pencil"}, "OPEN": {"text": "Open", "tone": "success", "icon": "DoorOpen"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}, "REMOVED": {"text": "Removed", "tone": "danger", "icon": "Trash2"}},
+        "applicationFlow": {"SUBMITTED": {"text": "Submitted", "tone": "info", "icon": "Send"}, "REVIEWING": {"text": "In review", "tone": "primary", "icon": "Eye"}, "SHORTLISTED": {"text": "Shortlisted", "tone": "success", "icon": "Star"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "XCircle"}, "HIRED": {"text": "Hired", "tone": "success", "icon": "PartyPopper"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Undo2"}}
+      },
+      "enums": {"Job.workType": {
+        "FULL_TIME": {"text": "Full-time"},
+        "PART_TIME": {"text": "Part-time"},
+        "CONTRACT": {"text": "Contract"},
+        "REMOTE": {"text": "Remote"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-4 py-10 bg-muted", "children": [
+          {"el": "div", "class": "w-full max-w-md", "children": [
+            {"el": "div", "class": "bg-card border border-border p-8", "children": [
+              {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+                {"el": "use", "view": "loopRing"},
+                {"el": "h1", "class": "ds-display text-3xl font-semibold text-foreground", "text": "Sign in to HireLoop"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground mb-6", "text": "Applicants, recruiters and administrators all enter here with email and password."},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@applyBlock w-full justify-center mt-2", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "div", "class": "@loopCell mt-4", "children": [
+              {"el": "h2", "class": "text-lg font-semibold text-foreground mb-1", "text": "New to HireLoop?"},
+              {"el": "p", "class": "text-sm text-muted-foreground mb-3", "text": "Applicants join to keep resumes and apply for jobs. Recruiters join to post openings, and wait for approval before publishing."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "sign-up", "class": "@ghostApply", "text": "Join as an applicant"},
+                {"el": "a", "to": "sign-up-recruiter", "class": "@ghostApply", "text": "Join as a recruiter"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join as an applicant", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "full", "class": "min-h-screen relative flex items-center justify-center", "children": [
+          {"el": "pattern", "kind": "grid", "gap": 32, "fade": "edges"},
+          {"el": "div", "class": "relative w-full max-w-md bg-card border border-border p-6 md:p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "loopRing"},
+              {"el": "a", "to": "sign-in", "class": "text-sm text-muted-foreground hover:text-primary", "text": "HireLoop"}
+            ]},
+            {"el": "h1", "class": "text-4xl font-semibold text-foreground mt-4", "text": "Create your applicant account"},
+            {"el": "p", "class": "text-muted-foreground mt-2", "text": "Keep your resumes in one place and apply to open roles. You are signed in as soon as you finish."},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "form", "action": {"auth": "register", "registration": "applicantSignup"}, "onDone": {"to": "jobs", "toast": "Welcome to HireLoop"}}
+            ]},
+            {"el": "div", "class": "mt-6 pt-4 border-t border-border text-sm text-muted-foreground flex flex-col gap-1", "children": [
+              {"el": "p", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "text-primary font-medium", "text": "Sign in"}
+              ]},
+              {"el": "p", "children": [
+                "Hiring people? ",
+                {"el": "a", "to": "sign-up-recruiter", "class": "text-primary font-medium", "text": "Join as a recruiter"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up-recruiter", "surface": "entry", "path": "/join/recruiter", "title": "Join as a recruiter", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "full", "class": "min-h-screen relative flex items-center justify-center", "children": [
+          {"el": "pattern", "kind": "lines", "gap": 28, "fade": "edges"},
+          {"el": "div", "class": "relative w-full max-w-md bg-card border border-border p-6 md:p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "loopRing"},
+              {"el": "a", "to": "sign-in", "class": "text-sm text-muted-foreground hover:text-primary", "text": "HireLoop"}
+            ]},
+            {"el": "h1", "class": "text-4xl font-semibold text-foreground mt-4", "text": "Register as a recruiter"},
+            {"el": "p", "class": "@recruiterNote mt-3", "text": "New recruiter accounts wait for the administrator's approval. You can sign in meanwhile, but you cannot publish openings until you are approved."},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "form", "action": {"auth": "register", "registration": "recruiterSignup"}, "onDone": {
+                "to": "application-board",
+                "toast": "Registered. Your account awaits approval."
+              }}
+            ]},
+            {"el": "div", "class": "mt-6 pt-4 border-t border-border text-sm text-muted-foreground flex flex-col gap-1", "children": [
+              {"el": "p", "children": [
+                "Already registered? ",
+                {"el": "a", "to": "sign-in", "class": "text-primary font-medium", "text": "Sign in"}
+              ]},
+              {"el": "p", "children": [
+                "Looking for work? ",
+                {"el": "a", "to": "sign-up", "class": "text-primary font-medium", "text": "Join as an applicant"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "jobs", "surface": "applicant", "path": "/applicant/jobs", "title": "Job openings", "roles": "APPLICANT", "layout": "wide", "query": {"q": "string", "workType": {"of": "Job.workType", "multiple": true}, "job": "string"}, "load": {"sel": {"entity": "Job", "by": {"id": "$query.job"}}}, "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "loopRing"},
+          {"el": "pageHeader", "lead": "Open roles, newest first. Pick one to read it beside the list, then apply."}
+        ]},
+        {"el": "section", "class": "@loopCell mt-4 flex flex-col gap-3 md:flex-row md:items-center", "label": "Find a job", "children": [
+          {"el": "searchBar", "page": "jobs", "variant": "compact", "where": {"param": "q", "placeholder": "Job title or location"}, "button": "Search"},
+          {"el": "filters", "page": "jobs", "variant": "bar", "count": {"entity": "Job", "filter": {"state": ["OPEN"]}}, "sections": [{"kind": "choice", "title": "Work type", "param": "workType"}]}
+        ]},
+        {"el": "splitView", "param": "job", "record": "$page.sel", "size": 42, "class": "mt-4", "empty": "Choose a job on the left to read it here.", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["OPEN"]}, "query": {"q": "$query.q", "workTypeFilter": "$query.workType"}, "sort": "openAt:desc", "limit": 50},
+            "as": "j",
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "SearchX", "title": "No jobs match", "text": "Clear the search or the work type, or check back later: new openings are posted every week."}
+            ],
+            "children": [
+              {"el": "a", "class": "@candidateRow flex items-start justify-between gap-3 px-2", "to": {"page": "jobs", "query": {"job": "$j.id", "q": "$query.q"}}, "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "text": "{$j.title}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$j.recruiter.displayName} · {$j.location}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "text": "{money:$j.salaryMin} – {money:$j.salaryMax}"}
+                ]},
+                {"el": "span", "class": "@skillTag shrink-0", "text": "{$j.workType}"}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "flex flex-col gap-4 p-4", "when": {"$page.sel.id": {"isNull": false}}, "children": [
+            {"el": "h2", "class": "text-2xl font-semibold", "text": "{$page.sel.title}"},
+            {"el": "facts", "record": "$page.sel", "fields": ["location", "workType", "salaryMin", "salaryMax", "closesOn"]},
+            {"el": "prose", "record": "$page.sel", "field": "description", "clamp": 10},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "class": "@applyBlock", "to": {"page": "apply", "params": {"id": "$page.sel.id"}}, "text": "Apply"},
+              {"el": "a", "class": "@ghostApply", "to": {"page": "job", "params": {"id": "$page.sel.id"}}, "text": "Full details"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "job",
+        "surface": "applicant",
+        "path": "/applicant/jobs/[id]",
+        "title": "{$page.job.title}",
+        "roles": "APPLICANT",
+        "layout": "wide",
+        "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}}, "company": {"entity": "RecruiterProfile", "by": {"id": "$page.job.recruiter"}}},
+        "view": [
+          {"el": "pageHeader", "back": {"to": "jobs", "label": "All job openings"}, "eyebrow": "{$page.job.location} · {$page.job.workType}", "title": "{$page.job.title}", "lead": "{$page.company.company}"},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+            {"el": "div", "class": "lg:col-span-2 space-y-10", "children": [
+              {"el": "section", "children": [
+                {"el": "h2", "class": "text-title font-semibold mb-3", "text": "Job description"},
+                {"el": "prose", "record": "$page.job", "field": "description"}
+              ]},
+              {"el": "section", "class": "@loopCell space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "About {$page.company.company}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Recruiter: {$page.company.displayName}"},
+                {"el": "p", "when": {"$page.company.website": {"isNull": false}}, "class": "text-primary text-sm", "text": "{$page.company.website}"},
+                {"el": "prose", "record": "$page.company", "field": "about", "variant": "compact"}
+              ]}
+            ]},
+            {"el": "aside", "class": "space-y-5", "children": [
+              {"el": "div", "class": "@loopCell space-y-4", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "use", "view": "loopRing"},
+                  {"el": "status", "value": "$page.job.state"}
+                ]},
+                {"el": "a", "when": {"$page.job.state": "OPEN"}, "to": {"page": "apply", "params": {"id": "$page.job.id"}}, "class": "@applyBlock", "text": "Apply for this job"},
+                {"el": "p", "when": {"$page.job.state": ["CLOSED", "REMOVED", "DRAFT"]}, "class": "text-sm text-muted-foreground", "text": "This opening is not taking applications."},
+                {"el": "facts", "record": "$page.job", "fields": ["location", "workType", "salaryMin", "salaryMax", "closesOn", "openAt"]}
+              ]},
+              {"el": "a", "to": "jobs", "class": "@ghostApply", "text": "Back to openings"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "apply", "surface": "applicant", "path": "/applicant/jobs/[id]/apply", "title": "Apply", "roles": "APPLICANT", "layout": "wide", "load": {"job": {"entity": "Job", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "title": "Apply to {$page.job.title}", "lead": "One resume, an optional note, and the recruiter is told."},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-4", "children": [
+          {"el": "div", "class": "md:col-span-2 flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@loopCell", "label": "You are applying to", "children": [
+              {"el": "p", "class": "@stageLabel", "text": "You are applying to"},
+              {"el": "a", "to": {"page": "job", "params": {"id": "$page.job.id"}}, "class": "text-xl font-semibold hover:underline", "text": "{$page.job.title}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$page.job.recruiter.displayName} · {$page.job.location} · {$page.job.workType} · closes {date:$page.job.closesOn}"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Resume", "limit": 1},
+              "as": "r",
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "FilePlus", "title": "Add a resume first", "text": "You need at least one resume to apply. It takes a minute.", "action": {"label": "Create a resume", "to": "resume-new"}}
+              ],
+              "children": []
+            },
+            {"el": "section", "label": "Your application", "children": [
+              {"el": "form", "action": {"procedure": "applyToJob", "record": "$page.job"}, "fields": ["resume", {"name": "coverNote", "hint": "Why this role, in a few lines (optional)", "rows": 6}], "submit": "Send application", "onDone": {
+                "to": "my-applications",
+                "toast": "Application sent. The recruiter has been told."
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "@loopCell self-start flex flex-col gap-2", "children": [
+            {"el": "p", "class": "@stageLabel", "text": "Before you send"},
+            {"el": "p", "class": "text-sm", "text": "Choose the resume that fits this role best."},
+            {"el": "p", "class": "text-sm", "text": "You can apply to a job only once; you can withdraw later from My applications."},
+            {"el": "a", "to": {"page": "job", "params": {"id": "$page.job.id"}}, "class": "text-sm text-primary underline", "text": "Back to the job"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-applications", "surface": "applicant", "path": "/applicant/applications", "title": "My applications", "roles": "APPLICANT", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "loopRing"},
+          {"el": "pageHeader", "eyebrow": "Applications", "lead": "Everything you have sent, and where each one stands."}
+        ]},
+        {"el": "tabs", "param": "state", "tabs": [
+          {"id": "all", "label": "All", "count": {"entity": "Application"}, "children": [
+            {"el": "dataTable", "source": {"entity": "Application", "sort": "createdAt:desc", "limit": 100}, "as": "a", "caption": "All applications", "empty": "Nothing here yet.", "rowActions": ["moves"], "to": {"page": "application", "params": {"id": "$a.id"}}, "columns": [
+              {"label": "Role", "value": "{$a.job.title}"},
+              {"label": "Resume", "value": "{$a.resume.title}", "hide": "sm"},
+              {"label": "Ref", "value": "{$a.reference}", "hide": "md"},
+              {"label": "Sent", "value": "{date:$a.createdAt}", "hide": "md"},
+              {"label": "State", "status": "$a.state"}
+            ]},
+            {"el": "each", "source": {"entity": "Application", "limit": 1}, "as": "x", "children": [{"el": "span", "class": "hidden", "text": "."}], "empty": [
+              {"el": "emptyState", "icon": "Briefcase", "title": "No applications yet", "text": "Find an open role and send your first application.", "action": {"label": "Browse job openings", "to": "jobs"}, "variant": "dashed"},
+              {"el": "use", "view": "stageTrack"}
+            ]}
+          ]},
+          {"id": "submitted", "label": "Submitted", "count": {"entity": "Application", "filter": {"state": ["SUBMITTED"]}}, "children": [
+            {"el": "dataTable", "source": {"entity": "Application", "filter": {"state": ["SUBMITTED"]}, "sort": "createdAt:desc", "limit": 100}, "as": "a", "caption": "Submitted", "empty": "Nothing waiting for a first look.", "rowActions": ["moves"], "to": {"page": "application", "params": {"id": "$a.id"}}, "columns": [
+              {"label": "Role", "value": "{$a.job.title}"},
+              {"label": "Resume", "value": "{$a.resume.title}", "hide": "sm"},
+              {"label": "Sent", "value": "{date:$a.createdAt}", "hide": "md"},
+              {"label": "State", "status": "$a.state"}
+            ]}
+          ]},
+          {"id": "reviewing", "label": "In review", "count": {"entity": "Application", "filter": {"state": ["REVIEWING"]}}, "children": [
+            {"el": "dataTable", "source": {"entity": "Application", "filter": {"state": ["REVIEWING"]}, "sort": "reviewingAt:desc", "limit": 100}, "as": "a", "caption": "In review", "empty": "None being reviewed right now.", "rowActions": ["moves"], "to": {"page": "application", "params": {"id": "$a.id"}}, "columns": [
+              {"label": "Role", "value": "{$a.job.title}"},
+              {"label": "Resume", "value": "{$a.resume.title}", "hide": "sm"},
+              {"label": "Review began", "value": "{date:$a.reviewingAt}", "hide": "md"},
+              {"label": "State", "status": "$a.state"}
+            ]}
+          ]},
+          {"id": "shortlisted", "label": "Shortlisted", "count": {"entity": "Application", "filter": {"state": ["SHORTLISTED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Application", "filter": {"state": ["SHORTLISTED"]}, "sort": "shortlistedAt:desc", "limit": 100},
+              "as": "a",
+              "caption": "Shortlisted",
+              "empty": "No shortlists yet.",
+              "rowActions": ["moves"],
+              "to": {"page": "application", "params": {"id": "$a.id"}},
+              "columns": [
+                {"label": "Role", "value": "{$a.job.title}"},
+                {"label": "Resume", "value": "{$a.resume.title}", "hide": "sm"},
+                {"label": "Shortlisted", "value": "{date:$a.shortlistedAt}", "hide": "md"},
+                {"label": "State", "status": "$a.state"}
+              ]
+            }
+          ]},
+          {"id": "hired", "label": "Hired", "children": [
+            {"el": "dataTable", "source": {"entity": "Application", "filter": {"state": ["HIRED"]}, "sort": "hiredAt:desc", "limit": 100}, "as": "a", "caption": "Hired", "empty": "No offers accepted yet.", "to": {"page": "application", "params": {"id": "$a.id"}}, "columns": [
+              {"label": "Role", "value": "{$a.job.title}"},
+              {"label": "Hired", "value": "{date:$a.hiredAt}", "hide": "md"},
+              {"label": "State", "status": "$a.state"}
+            ]}
+          ]},
+          {"id": "rejected", "label": "Rejected", "children": [
+            {"el": "dataTable", "source": {"entity": "Application", "filter": {"state": ["REJECTED"]}, "sort": "rejectedAt:desc", "limit": 100}, "as": "a", "caption": "Rejected", "empty": "Nothing rejected.", "to": {"page": "application", "params": {"id": "$a.id"}}, "columns": [
+              {"label": "Role", "value": "{$a.job.title}"},
+              {"label": "Decided", "value": "{date:$a.rejectedAt}", "hide": "md"},
+              {"label": "State", "status": "$a.state"}
+            ]}
+          ]},
+          {"id": "withdrawn", "label": "Withdrawn", "children": [
+            {"el": "dataTable", "source": {"entity": "Application", "filter": {"state": ["WITHDRAWN"]}, "sort": "withdrawnAt:desc", "limit": 100}, "as": "a", "caption": "Withdrawn", "empty": "You have not withdrawn any application.", "to": {"page": "application", "params": {"id": "$a.id"}}, "columns": [
+              {"label": "Role", "value": "{$a.job.title}"},
+              {"label": "Withdrawn", "value": "{date:$a.withdrawnAt}", "hide": "md"},
+              {"label": "State", "status": "$a.state"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "application", "surface": "applicant", "path": "/applicant/applications/[id]", "title": "Application {$page.a.reference}", "roles": "APPLICANT", "layout": "wide", "load": {"a": {"entity": "Application", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-applications", "label": "My applications"}, "eyebrow": "{$page.a.reference}", "title": "{$page.a.job.title}"},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3", "children": [
+          {"el": "section", "class": "md:col-span-2 space-y-6", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Your application"},
+            {"el": "facts", "record": "$page.a", "fields": ["job", "resume", "coverNote"]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "class": "@ghostApply", "to": {"page": "job", "params": {"id": "$page.a.job.id"}}, "text": "View the job"},
+              {"el": "a", "class": "@ghostApply", "to": {"page": "resume", "params": {"id": "$page.a.resume.id"}}, "text": "View the resume"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@loopCell space-y-4", "children": [
+            {"el": "use", "view": "loopRing"},
+            {"el": "status", "value": "$page.a.state"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "You can withdraw while the recruiter is still deciding."},
+            {"el": "button", "action": {"transition": "applicationFlow.withdraw", "record": "$page.a"}, "class": "@ghostApply", "text": "Withdraw application", "pendingText": "Withdrawing…"}
+          ]}
+        ]},
+        {"el": "section", "class": "space-y-3", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Progress"},
+          {"el": "activityLog", "record": "$page.a", "comments": false, "title": "Each step, with its date"}
+        ]}
+      ]},
+      {"id": "resumes", "surface": "applicant", "path": "/applicant/resumes", "title": "My resumes", "layout": "wide", "query": {"resume": "string"}, "load": {"r": {"entity": "Resume", "by": {"id": "$query.resume"}}}, "view": [
+        {"el": "pageHeader", "title": "My resumes", "lead": "Keep a few versions ready. The default one is offered first when you apply.", "actions": [{"label": "New resume", "to": "resume-new", "icon": "Plus"}]},
+        {"el": "splitView", "param": "resume", "record": "$page.r", "size": 42, "empty": "Choose a resume to read it here.", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Resume", "sort": "isDefault:desc", "limit": 50},
+            "as": "x",
+            "tag": "div",
+            "empty": [
+              {"el": "div", "class": "@loopCell text-center space-y-3", "children": [
+                {"el": "use", "view": "stageTrack"},
+                {"el": "h2", "class": "text-xl font-semibold", "text": "No resumes yet"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add your first resume so you can apply to open jobs."},
+                {"el": "a", "to": "resume-new", "class": "@applyBlock", "text": "Add a resume"}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "class": "@candidateRow flex items-center justify-between gap-3 px-2", "to": {"page": "resumes", "query": {"resume": "$x.id"}}, "children": [
+                {"el": "span", "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block truncate", "text": "{$x.title}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$x.reference}"}
+                ]},
+                {"el": "span", "class": "@skillTag", "when": {"$x.isDefault": true}, "text": "Default"}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "space-y-4 px-4", "when": {"$page.r.id": {"isNull": false}}, "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+              {"el": "h2", "class": "text-2xl font-semibold", "text": "{$page.r.title}"},
+              {"el": "span", "class": "@skillTag", "when": {"$page.r.isDefault": true}, "text": "Default"}
+            ]},
+            {"el": "p", "class": "text-muted-foreground", "text": "{$page.r.summary}"},
+            {"el": "facts", "record": "$page.r", "fields": ["reference", "skills", "isDefault"]},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "class": "@applyBlock", "to": {"page": "resume", "params": {"id": "$page.r.id"}}, "text": "Open resume"},
+              {"el": "a", "class": "@ghostApply", "to": {"page": "resume-edit", "params": {"id": "$page.r.id"}}, "text": "Edit"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "resume", "surface": "applicant", "path": "/applicant/resumes/[id]", "title": "{$page.r.title}", "roles": "APPLICANT", "layout": "wide", "load": {"r": {"entity": "Resume", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "resumes", "label": "All resumes"}, "eyebrow": "Resume {$page.r.reference}", "title": "{$page.r.title}", "lead": "What recruiters see when you apply with this one.", "actions": [
+          {"label": "Edit resume", "to": {"page": "resume-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-8", "children": [
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Summary"},
+              {"el": "p", "class": "text-lede text-foreground", "when": {"$page.r.summary": {"isNull": false}}, "text": "{$page.r.summary}"},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.r.summary": {"isNull": true}}, "text": "No summary yet. Add a few lines about yourself when you edit this resume."}
+            ]},
+            {"el": "section", "class": "space-y-4 border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Experience and skills"},
+              {"el": "prose", "record": "$page.r", "field": "experience"},
+              {"el": "facts", "record": "$page.r", "fields": ["skills"]}
+            ]},
+            {"el": "section", "class": "space-y-3 border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Attached file"},
+              {"el": "pdfViewer", "record": "$page.r", "field": "document", "label": "{$page.r.title}", "height": "70vh", "when": {"$page.r.document": {"isNull": false}}},
+              {"el": "emptyState", "when": {"$page.r.document": {"isNull": true}}, "icon": "FileUp", "title": "No file attached", "text": "Add a PDF to this resume so recruiters can read the full version.", "action": {
+                "label": "Attach a file",
+                "to": {"page": "resume-edit", "params": {"id": "$page.r.id"}}
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@loopCell space-y-3", "children": [
+              {"el": "h2", "class": "text-sm font-semibold", "text": "About this resume"},
+              {"el": "p", "when": {"$page.r.isDefault": true}, "class": "text-sm text-primary font-medium", "text": "This is your default resume."},
+              {"el": "p", "when": {"$page.r.isDefault": false}, "class": "text-sm text-muted-foreground", "text": "Not your default resume."},
+              {"el": "facts", "record": "$page.r", "fields": ["reference", "isDefault"]},
+              {"el": "a", "class": "@ghostApply", "to": {"page": "resume-edit", "params": {"id": "$page.r.id"}}, "text": "Edit resume"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-3 border-t border-border pt-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Applications that used this resume"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Application", "filter": {"where": {"resume": "$page.r"}}, "sort": "createdAt:desc", "limit": 50},
+            "as": "a",
+            "children": [
+              {"el": "div", "class": "@candidateRow flex items-center justify-between gap-4", "children": [
+                {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "application", "params": {"id": "$a.id"}}, "children": [
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "text": "{$a.job}"},
+                    {"el": "small", "class": "block text-muted-foreground", "text": "{$a.reference}"}
+                  ]}
+                ]},
+                {"el": "status", "value": "$a.state"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Send", "title": "Not used yet", "text": "Applications you send with this resume will appear here.", "action": {"label": "Browse job openings", "to": "jobs"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "resume-new", "surface": "applicant", "path": "/applicant/resumes/new", "title": "New resume", "roles": "APPLICANT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Resumes", "lead": "Name it, describe your work, attach the PDF. Recruiters see it only when you apply with it."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "form", "create": "Resume", "columns": 1, "fields": ["title", "summary", "experience", "skills", "document", "isDefault"], "submit": "Save resume", "onDone": {"to": "resumes", "toast": "Resume saved"}},
+          {"el": "aside", "class": "@loopCell self-start space-y-3", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "What a resume needs"},
+            {"el": "ul", "class": "space-y-2 text-sm", "children": [
+              {"el": "li", "text": "About this resume: a name you will recognise, and a short summary of you."},
+              {"el": "li", "text": "Experience and skills: your work history and the skills to tag it with."},
+              {"el": "li", "text": "File and default: attach a PDF and choose whether it is your default."}
+            ]},
+            {"el": "p", "class": "@recruiterNote", "text": "Saving adds it to My resumes. Nobody is notified."}
+          ]}
+        ]}
+      ]},
+      {"id": "resume-edit", "surface": "applicant", "path": "/applicant/resumes/[id]/edit", "title": "Edit resume", "layout": "wide", "load": {"resume": {"entity": "Resume", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "Edit resume", "lead": "{$page.resume.title} · {$page.resume.reference}", "back": {"to": "resumes", "label": "All resumes"}},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-8", "children": [
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-xl font-semibold", "text": "Resume details"},
+              {"el": "richText", "record": "$page.resume", "field": "experience", "label": "Experience", "variant": "toolbar", "save": "button", "placeholder": "Roles, employers and what you achieved"}
+            ]},
+            {"el": "form", "edit": "$page.resume", "onDone": {"to": {"page": "resume", "params": {"id": "$page.resume.id"}}, "toast": "Resume saved"}, "children": [
+              {"el": "field", "name": "title"},
+              {"el": "field", "name": "summary"},
+              {"el": "field", "name": "skills"},
+              {"el": "field", "name": "isDefault", "hint": "Offered first when you apply."},
+              {"el": "h2", "class": "text-xl font-semibold pt-4", "text": "Resume file"},
+              {"el": "upload", "name": "document", "accept": "document", "label": "PDF resume", "hint": "Uploading a new file replaces the current one."},
+              {"el": "error"},
+              {"el": "div", "class": "flex items-center gap-4 pt-4", "children": [
+                {"el": "button", "action": "submit", "class": "@applyBlock", "text": "Save changes", "pendingText": "Saving…"},
+                {"el": "a", "to": {"page": "resume", "params": {"id": "$page.resume.id"}}, "class": "text-sm underline text-muted-foreground", "text": "Cancel"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "steps", "variant": "checklist", "id": "resume-edit-checklist", "title": "What this resume needs", "items": [
+              {"label": "A name", "done": "$page.resume.title"},
+              {"label": "A short summary", "done": "$page.resume.summary", "hint": "Two lines a recruiter reads first"},
+              {"label": "Skills listed", "done": "$page.resume.skills"},
+              {"label": "A PDF attached", "done": "$page.resume.document"}
+            ]},
+            {"el": "p", "class": "@recruiterNote", "text": "Recruiters see this resume only when you attach it to an application."}
+          ]}
+        ]}
+      ]},
+      {"id": "applicant-profile", "surface": "applicant", "path": "/applicant/profile", "title": "Your details", "roles": "APPLICANT", "layout": "wide", "load": {"me": {"principal": "ApplicantProfile"}}, "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "loopRing"},
+          {"el": "pageHeader", "eyebrow": "Profile", "lead": "Recruiters see this beside every resume you send."}
+        ]},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-6", "children": [
+          {"el": "section", "class": "md:col-span-2", "children": [
+            {"el": "h2", "class": "text-title font-semibold mb-1", "text": "Your details"},
+            {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Edit your name, phone, headline and location, then save."},
+            {"el": "form", "edit": "$page.me", "columns": 2, "fields": ["displayName", "phone", "headline", "location"], "submit": "Save details", "onDone": {"to": "resumes", "toast": "Your details are saved"}},
+            {"el": "p", "class": "@recruiterNote mt-4", "text": "Nobody is notified when you change your details."}
+          ]},
+          {"el": "aside", "class": "@loopCell", "children": [
+            {"el": "steps", "variant": "checklist", "id": "profile-checklist", "title": "What recruiters look for", "items": [
+              {"label": "Your name", "done": "$page.me.displayName"},
+              {"label": "A phone number", "done": "$page.me.phone", "hint": "So a recruiter can reach you"},
+              {"label": "A one-line headline", "done": "$page.me.headline", "hint": "For example: Frontend developer, 6 years"},
+              {"label": "Where you are based", "done": "$page.me.location"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 border-t border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "Elsewhere in your account"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-3", "text": "Move on to your resumes or account settings."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@applyBlock", "to": "resumes", "text": "My resumes"},
+            {"el": "a", "class": "@ghostApply", "to": "applicant-settings", "text": "Account settings"}
+          ]}
+        ]}
+      ]},
+      {"id": "applicant-settings", "surface": "applicant", "path": "/applicant/settings", "title": "Account settings", "roles": "APPLICANT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Your sign-in, security and account."},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "text-xl font-semibold mb-1", "text": "Your account"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Change your name, email and password, turn on two-step sign-in, or close your account."},
+          {"el": "accountSettings", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "mt-10 border-t border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xl font-semibold mb-1", "text": "Where you're signed in"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Review the devices signed in to your account and sign out any you don't recognise."},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "applicant-notifications", "surface": "applicant", "path": "/applicant/notifications", "title": "Updates", "roles": "APPLICANT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "application-board", "surface": "recruiter", "path": "/recruiter", "title": "Applicant pipeline", "roles": "RECRUITER", "layout": "wide", "query": {"job": "string"}, "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "children": [
+          {"el": "div", "class": "flex items-center gap-4 mb-4", "children": [
+            {"el": "use", "view": "loopRing"},
+            {"el": "pageHeader", "title": "Applications since you last looked", "lead": "Newest first; each one opens the record it is about."}
+          ]},
+          {"el": "notificationCenter", "variant": "list", "title": "Updates", "limit": 4, "tabs": false, "chips": false}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-4", "children": [
+          {"el": "h2", "class": "text-2xl font-semibold", "text": "Pipeline"},
+          {
+            "el": "board",
+            "variant": "columns",
+            "source": {"entity": "Application", "filter": {"state": ["SUBMITTED", "REVIEWING", "SHORTLISTED", "HIRED", "REJECTED"]}, "sort": "createdAt:desc", "limit": 100},
+            "as": "a",
+            "columns": ["SUBMITTED", "REVIEWING", "SHORTLISTED", "HIRED", "REJECTED"],
+            "title": "{$a.applicant.displayName}",
+            "subtitle": "{$a.job.title}",
+            "meta": "{$a.resume.title} · {date:$a.createdAt}",
+            "person": "$a.applicant.displayName",
+            "to": {"page": "recruiter-application", "params": {"id": "$a.id"}},
+            "live": 20
+          },
+          {"el": "div", "class": "flex flex-wrap items-center gap-4 border-t border-border pt-4", "children": [
+            {"el": "use", "view": "stageTrack"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Nobody applied yet? Publish an opening or write a new one."},
+            {"el": "a", "to": "recruiter-jobs", "class": "@ghostApply", "text": "My job openings"},
+            {"el": "a", "to": "job-new", "class": "@applyBlock", "text": "New opening"}
+          ]}
+        ]}
+      ]},
+      {"id": "recruiter-jobs", "surface": "recruiter", "path": "/recruiter/jobs", "title": "My job openings", "roles": "RECRUITER", "layout": "wide", "load": {"pick": {"entity": "Job", "by": {"id": "$query.pick"}}}, "view": [
+        {"el": "pageHeader", "lead": "Draft, publish and close your openings", "actions": [{"label": "New job", "to": "job-new", "icon": "Plus"}]},
+        {"el": "splitView", "variant": "panes", "param": "pick", "record": "$page.pick", "empty": "Choose a job to see it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Job", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Recruiter", "value": "{$r.recruiter}", "hide": "sm"}
+            ],
+            "to": {"page": "recruiter-jobs", "query": {"pick": "$r.id"}},
+            "caption": "My job openings",
+            "empty": "You haven't posted a job. Create your first opening."
+          },
+          {"el": "div", "class": "grid content-start gap-5 p-1", "children": [
+            {"el": "facts", "record": "$page.pick", "fields": ["reference", "title", "recruiter", "location", "workType", "closesOn"]},
+            {"el": "a", "to": {"page": "recruiter-job", "params": {"id": "$page.pick.id"}}, "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Open this job"}
+          ]}
+        ]}
+      ]},
+      {"id": "recruiter-job", "surface": "recruiter", "path": "/recruiter/jobs/[id]", "title": "Job opening", "roles": "RECRUITER", "layout": "wide", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "recruiter-jobs", "label": "My job openings"},
+          "title": "{$page.r.title}",
+          "lead": "The opening and who applied",
+          "actions": [
+            {"label": "Edit", "to": {"page": "job-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "applications",
+              "columns": ["reference", "coverNote"],
+              "title": "Applications"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "jobFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "jobFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "job-new", "surface": "recruiter", "path": "/recruiter/jobs/new", "title": "New opening", "roles": "RECRUITER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "recruiter-jobs", "label": "My job openings"}, "lead": "Describe the role; publish when ready"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Job",
+          "mode": "create",
+          "fields": ["title", "description", "location", "workType", "salaryMin", "salaryMax", "closesOn"],
+          "layout": "aside",
+          "onSuccess": {"page": "recruiter-jobs"}
+        }}
+      ]},
+      {"id": "job-edit", "surface": "recruiter", "path": "/recruiter/jobs/[id]/edit", "title": "Edit opening", "roles": "RECRUITER", "layout": "wide", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "recruiter-jobs", "label": "My job openings"}, "lead": "Update the opening"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Job",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["title", "description", "location", "workType", "salaryMin", "salaryMax", "closesOn"],
+          "layout": "aside",
+          "onSuccess": {"page": "recruiter-jobs"}
+        }}
+      ]},
+      {"id": "recruiter-applications", "surface": "recruiter", "path": "/recruiter/applications", "title": "All applications", "roles": "RECRUITER", "layout": "wide", "load": {"pick": {"entity": "Application", "by": {"id": "$query.pick"}}}, "view": [
+        {"el": "pageHeader", "lead": "Everyone who applied to your openings"},
+        {"el": "splitView", "variant": "panes", "param": "pick", "record": "$page.pick", "empty": "Choose a application to see it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Application", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Applicant", "value": "{$r.applicant}"},
+              {"label": "Job", "value": "{$r.job}", "hide": "sm"}
+            ],
+            "to": {"page": "recruiter-applications", "query": {"pick": "$r.id"}},
+            "caption": "All applications",
+            "empty": "No applications yet."
+          },
+          {"el": "div", "class": "grid content-start gap-5 p-1", "children": [
+            {"el": "facts", "record": "$page.pick", "fields": ["reference", "applicant", "job", "resume"]},
+            {"el": "a", "to": {"page": "recruiter-application", "params": {"id": "$page.pick.id"}}, "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Open this application"}
+          ]}
+        ]}
+      ]},
+      {"id": "recruiter-application", "surface": "recruiter", "path": "/recruiter/applications/[id]", "title": "Application", "roles": "RECRUITER", "layout": "wide", "load": {"r": {"entity": "Application", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "recruiter-applications", "label": "All applications"}, "title": "{$page.r.reference}", "lead": "Review and decide", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "applicationFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "applicationFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "recruiter-profile", "surface": "recruiter", "path": "/recruiter/profile", "title": "Company profile", "roles": "RECRUITER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What applicants see about your company"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "RecruiterProfile",
+          "mode": "create",
+          "fields": ["displayName", "email", "company", "website", "about", "user"],
+          "layout": "aside"
+        }}
+      ]},
+      {"id": "recruiter-settings", "surface": "recruiter", "path": "/recruiter/settings", "title": "Account settings", "roles": "RECRUITER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Recruiter", "lead": "Your sign-in, your details and the devices that can open your hiring pipeline."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Your account"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Change your name, email and password, turn on two-step sign-in, or close your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Review the devices signed in to your account and sign out any you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]}
+      ]},
+      {"id": "recruiter-notifications", "surface": "recruiter", "path": "/recruiter/notifications", "title": "Updates", "roles": "RECRUITER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Platform overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Administrator", "title": "Recruiters waiting on your word", "lead": "Approve new recruiters so they can post, then check how hiring is moving."},
+        {"el": "div", "class": "grid lg:grid-cols-3 gap-10 mt-4", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "figures", "variant": "inline", "items": [
+              {"label": "recruiters awaiting approval", "entity": "RecruiterProfile", "state": ["PENDING"], "to": "admin-recruiters"},
+              {"label": "open jobs", "entity": "Job", "state": ["OPEN"], "to": "admin-jobs"},
+              {"label": "applications in total", "entity": "Application", "to": "admin-applications"}
+            ]},
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2 mt-6", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Recruiters awaiting approval"},
+              {"el": "a", "to": "admin-recruiters", "class": "text-sm text-primary", "text": "All recruiters"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "RecruiterProfile", "filter": {"state": ["PENDING"]}, "sort": "createdAt:asc", "limit": 20},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "Nobody is waiting", "text": "New recruiters appear here as soon as they sign up.", "action": {"label": "See all recruiters", "to": "admin-recruiters"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@candidateRow flex items-center gap-4", "children": [
+                  {"el": "a", "to": {"page": "admin-recruiter", "params": {"id": "$r.id"}}, "class": "flex-1 min-w-0", "children": [
+                    {"el": "strong", "text": "{$r.displayName}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground truncate", "text": "{$r.company} · {$r.email}"}
+                  ]},
+                  {"el": "span", "class": "hidden md:block text-sm text-muted-foreground", "text": "{$r.website}"},
+                  {"el": "rowActions", "record": "$r", "variant": "inline", "shown": 1}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@loopCell space-y-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-semibold mb-2", "text": "Hires per month"},
+              {"el": "chart", "source": {"entity": "Application", "filter": {"state": ["HIRED"]}, "limit": 100}, "field": "count", "date": "hiredAt", "by": "month", "periods": 12, "title": "Hires per month"},
+              {"el": "a", "to": "admin-reports", "class": "text-sm text-primary", "text": "Hiring activity report"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-semibold mb-2", "text": "Applications per job"},
+              {"el": "chart", "type": "bars", "source": {"entity": "Application", "limit": 100}, "field": "count", "group": "job", "title": "Applications per job"},
+              {"el": "a", "to": "admin-jobs", "class": "text-sm text-primary", "text": "All job openings"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-recruiters", "surface": "admin", "path": "/admin/recruiters", "title": "Recruiters", "roles": "ADMIN", "layout": "wide", "load": {"pick": {"entity": "RecruiterProfile", "by": {"id": "$query.pick"}}}, "view": [
+        {"el": "pageHeader", "lead": "Approve who may post jobs"},
+        {"el": "splitView", "variant": "panes", "param": "pick", "record": "$page.pick", "empty": "Choose a recruiter profile to see it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "RecruiterProfile", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Display name", "value": "{$r.displayName}"},
+              {"label": "Company", "value": "{$r.company}"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-recruiters", "query": {"pick": "$r.id"}},
+            "caption": "Recruiters",
+            "empty": "No recruiters have signed up yet."
+          },
+          {"el": "div", "class": "grid content-start gap-5 p-1", "children": [
+            {"el": "facts", "record": "$page.pick", "fields": ["displayName", "company", "email", "website"]},
+            {"el": "a", "to": {"page": "admin-recruiter", "params": {"id": "$page.pick.id"}}, "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Open this recruiter profile"}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-recruiter", "surface": "admin", "path": "/admin/recruiters/[id]", "title": "Recruiter", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "RecruiterProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-recruiters", "label": "Recruiters"}, "title": "{$page.r.displayName}", "lead": "Company and standing", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "jobs",
+              "columns": ["reference", "title"],
+              "title": "Jobs"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "recruiterProfileFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "recruiterProfileFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-jobs", "surface": "admin", "path": "/admin/jobs", "title": "All job openings", "roles": "ADMIN", "layout": "wide", "load": {"pick": {"entity": "Job", "by": {"id": "$query.pick"}}}, "view": [
+        {"el": "pageHeader", "lead": "Every opening on the platform"},
+        {"el": "splitView", "variant": "panes", "param": "pick", "record": "$page.pick", "empty": "Choose a job to see it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Job", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Recruiter", "value": "{$r.recruiter}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-jobs", "query": {"pick": "$r.id"}},
+            "caption": "All job openings",
+            "empty": "No jobs posted yet."
+          },
+          {"el": "div", "class": "grid content-start gap-5 p-1", "children": [
+            {"el": "facts", "record": "$page.pick", "fields": ["reference", "title", "recruiter", "location", "workType", "closesOn"]},
+            {"el": "a", "to": {"page": "admin-job", "params": {"id": "$page.pick.id"}}, "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Open this job"}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-job", "surface": "admin", "path": "/admin/jobs/[id]", "title": "Job opening", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-jobs", "label": "All job openings"}, "title": "{$page.r.title}", "lead": "Review or remove an opening", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "applications",
+              "columns": ["reference", "coverNote"],
+              "title": "Applications"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "jobFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "jobFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-applicants", "surface": "admin", "path": "/admin/applicants", "title": "Applicants", "roles": "ADMIN", "layout": "wide", "load": {"pick": {"entity": "ApplicantProfile", "by": {"id": "$query.pick"}}}, "view": [
+        {"el": "pageHeader", "lead": "Everyone looking for work"},
+        {"el": "splitView", "variant": "panes", "param": "pick", "record": "$page.pick", "empty": "Choose a applicant profile to see it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "ApplicantProfile", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Display name", "value": "{$r.displayName}"},
+              {"label": "Email", "value": "{$r.email}"},
+              {"label": "Headline", "value": "{$r.headline}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-applicants", "query": {"pick": "$r.id"}},
+            "caption": "Applicants",
+            "empty": "No applicants yet."
+          },
+          {"el": "div", "class": "grid content-start gap-5 p-1", "children": [
+            {"el": "facts", "record": "$page.pick", "fields": ["displayName", "email", "headline", "location"]},
+            {"el": "a", "to": {"page": "admin-applicant", "params": {"id": "$page.pick.id"}}, "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Open this applicant profile"}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-applicant", "surface": "admin", "path": "/admin/applicants/[id]", "title": "Applicant", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "ApplicantProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-applicants", "label": "Applicants"}, "title": "{$page.r.displayName}", "lead": "Profile and activity"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "resumes",
+              "columns": ["reference", "title"],
+              "title": "Resumes"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "applications",
+              "columns": ["reference", "coverNote"],
+              "title": "Applications"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "admin-applications", "surface": "admin", "path": "/admin/applications", "title": "Applications", "roles": "ADMIN", "layout": "wide", "load": {"pick": {"entity": "Application", "by": {"id": "$query.pick"}}}, "view": [
+        {"el": "pageHeader", "lead": "All applications across the platform"},
+        {"el": "splitView", "variant": "panes", "param": "pick", "record": "$page.pick", "empty": "Choose a application to see it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Application", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Applicant", "value": "{$r.applicant}"},
+              {"label": "Job", "value": "{$r.job}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-applications", "query": {"pick": "$r.id"}},
+            "caption": "Applications",
+            "empty": "No applications yet."
+          },
+          {"el": "div", "class": "grid content-start gap-5 p-1", "children": [
+            {"el": "facts", "record": "$page.pick", "fields": ["reference", "applicant", "job", "resume"]},
+            {"el": "a", "to": {"page": "admin-application", "params": {"id": "$page.pick.id"}}, "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Open this application"}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-application", "surface": "admin", "path": "/admin/applications/[id]", "title": "Application", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Application", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-applications", "label": "Applications"}, "title": "{$page.r.reference}", "lead": "Application detail", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "applicationFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "applicationFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-resume", "surface": "admin", "path": "/admin/resumes/[id]", "title": "Resume", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Resume", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.r.title}", "lead": "Resume detail"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "applications",
+              "columns": ["reference", "coverNote"],
+              "title": "Applications"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "admin-reports", "surface": "admin", "path": "/admin/reports", "title": "Hiring activity", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "lead": "Which openings draw applicants, and how many end in a hire.", "children": [{"el": "use", "view": "loopRing"}]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "open jobs", "entity": "Job", "state": ["OPEN"], "to": {"page": "admin-jobs"}},
+          {"label": "applications received", "entity": "Application", "to": {"page": "admin-applications"}},
+          {"label": "hires", "entity": "Application", "state": ["HIRED"], "to": {"page": "admin-applications"}}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Applications per job"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Open jobs. A job with no bar has had no applications yet."},
+          {
+            "el": "chart",
+            "type": "bars",
+            "source": {"entity": "Job", "filter": {"state": ["OPEN"]}, "sort": "applicationCount:desc", "limit": 20},
+            "group": "title",
+            "field": "applicationCount",
+            "title": "Applications per open job",
+            "variant": "bare"
+          },
+          {"el": "a", "class": "@ghostApply mt-4", "to": "admin-jobs", "text": "Open the job list"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Hires per month"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Applications marked hired, by month, over the last twelve months."},
+          {"el": "chart", "source": {"entity": "Application", "filter": {"state": ["HIRED"]}, "limit": 100}, "field": "count", "date": "hiredAt", "by": "month", "periods": 12, "mark": "column", "title": "Hires per month", "variant": "bare"},
+          {"el": "a", "class": "@ghostApply mt-4", "to": "admin-applications", "text": "See all applications"}
+        ]}
+      ]},
+      {"id": "admin-people", "surface": "admin", "path": "/admin/people", "title": "People", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Platform", "title": "People", "lead": "Every account on HireLoop, and who has been invited."},
+        {"el": "use", "view": "stageTrack"},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Account settings", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Account settings", "lead": "Your name, password, two-step sign-in and where you are signed in."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+        {"el": "h2", "class": "text-title font-semibold mt-10 mb-3", "text": "Signed-in devices"},
+        {"el": "sessions", "variant": "list"}
+      ]},
+      {"id": "admin-notifications", "surface": "admin", "path": "/admin/notifications", "title": "Updates", "roles": "ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "loopRing": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 32, "fill": "none", "stroke": "border", "strokeWidth": 4},
+          {"kind": "path", "d": "M48 16 A32 32 0 0 1 80 48", "fill": "none", "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "circle", "cx": 80, "cy": 48, "r": 8, "fill": "primary"}
+        ]}
+      ],
+      "stageTrack": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 12, "y1": 48, "x2": 84, "y2": 48, "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 8, "y": 40, "width": 16, "height": 16, "fill": "primary"},
+          {"kind": "rect", "x": 32, "y": 40, "width": 16, "height": 16, "fill": "card", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "rect", "x": 56, "y": 40, "width": 16, "height": 16, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 80, "y": 40, "width": 8, "height": 16, "fill": "muted"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 py-20", "children": [
+        {"el": "use", "view": "stageTrack"},
+        {"el": "h1", "class": "@roleDisplay mt-6", "text": "This role has been filled"},
+        {"el": "p", "class": "text-muted-foreground mt-3", "text": "The page you were after isn't here any more, or never was. Head back and pick up where you left off."},
+        {"el": "a", "to": "sign-in", "class": "@applyBlock mt-6", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

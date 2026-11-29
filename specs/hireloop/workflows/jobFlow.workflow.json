@@ -1,0 +1,72 @@
+{
+  "kind": "stateMachine",
+  "name": "jobFlow",
+  "label": "Job opening lifecycle",
+  "subject": "Job",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "OPEN", "CLOSED", "REMOVED"],
+  "final": ["CLOSED", "REMOVED"],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Publish",
+      "from": ["DRAFT"],
+      "to": "OPEN",
+      "roles": "RECRUITER",
+      "pre": {"requireFields": ["title", "description", "location"], "where": [
+        {"test": {"$row.recruiter.user": "$actor.id"}, "message": "Only the recruiter on this job opening can do this."}
+      ]},
+      "effects": [
+        {"set": {"openAt": "$now"}},
+        {"find": "RecruiterProfile", "id": "$row.recruiter", "as": "r"},
+        {"assert": {"$r.state": "APPROVED"}, "message": "Your recruiter account must be approved before you can publish."}
+      ]
+    },
+    {
+      "action": "close",
+      "label": "Close opening",
+      "from": ["OPEN"],
+      "to": "CLOSED",
+      "roles": "RECRUITER|ADMIN",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.recruiter.user": "$actor.id"}, {"$actor.role": {"in": ["ADMIN"]}}]},
+          "message": "Only the recruiter on this job opening can do this."
+        }
+      ]},
+      "effects": [{"set": {"closedAt": "$now"}}]
+    },
+    {
+      "action": "remove",
+      "label": "Remove",
+      "from": ["DRAFT", "OPEN"],
+      "to": "REMOVED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": true},
+      "effects": [
+        {"set": {"removedAt": "$now", "stateNote": "$note"}},
+        {"notify": {"to": {"roles": ["RECRUITER"]}, "title": "Your opening {title} was removed", "kind": "jobs"}}
+      ],
+      "ui": {"danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "applyToJob",
+      "label": "Apply",
+      "subject": "Job",
+      "roles": "APPLICANT",
+      "when": ["OPEN"],
+      "input": {"resume": {"type": "ref", "entity": "Resume", "required": true, "label": "Resume"}, "coverNote": {"type": "text", "label": "Cover note"}},
+      "steps": [
+        {
+          "create": "Application",
+          "data": {"job": "$row.id", "resume": "$input.resume", "applicant": "$actor.applicantProfile.id", "coverNote": "$input.coverNote", "recruiter": "$row.recruiter"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["RECRUITER"]}, "title": "New application for {title}", "kind": "jobs"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

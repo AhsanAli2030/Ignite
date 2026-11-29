@@ -139,6 +139,9 @@
   opacity: 0; transition: opacity 520ms var(--ease-out);
 }
 .s-lw__device[data-shown] > iframe { opacity: 1; }
+/* two frames: the next page opens in the one behind, covered by the page on screen, and fades in over it once it is drawn */
+.s-lw__device > iframe[data-behind] { z-index: 0; pointer-events: none; }
+.s-lw__device[data-shown] > iframe:not([data-behind]) { z-index: 1; animation: s-lw-in 280ms var(--ease-out); }
 .s-lw[data-state="asleep"] .s-lw__device > iframe { opacity: .25; filter: saturate(.4); }
 /* (asleep, the app's frame is gone from under the frost: the screen is the window's own ground, a calm panel in either theme, never the app's light ground
    frosted to a muddy grey) */

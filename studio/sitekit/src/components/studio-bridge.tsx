@@ -16,6 +16,12 @@ import { studioPoint } from './studio-point';
  *   Studio → app  { source: 'studio', type: 'hello' | 'navigate' | 'refresh', path? }
  *                 { source: 'studio', type: 'signIn', email, password, to?, n? } | { source: 'studio', type: 'signOut', to?, n? }
  *
+ * `paints: true` (on `ready`) says it also tells when a page is really on screen: { type: 'painted', path }, once for each page it opens and again after every
+ * hello (`whenPainted`). A page's address changes, and the bridge mounts, before the page is drawn; Studio's live window shows a page only after this.
+ *
+ * `hold` (Studio → app): Studio is about to sign its other frame in as someone else and keeps this one on screen as it is until that one is drawn. This one
+ * stops hearing the other (the app's own tabs follow a sign-in through `storage` events) until it is loaded anew.
+ *
  * `v: 3` says the app can be pointed into: every other message Studio sends goes to `studioPoint` (./studio-point.ts, which has the list), and what it says back
  * is posted here, to the Studio that said hello and no other.
  *
@@ -79,6 +85,58 @@ function pageOf(to: unknown): string | undefined {
   }
 }
 
+/** What a page shows while it is still on its way: skeletons, spinners, anything marked busy. */
+const LOADING = '[aria-busy="true"], .animate-pulse, .animate-spin';
+/** A mark smaller than this (px²) is decoration (a live dot), not a page loading. */
+const SMALL = 200;
+const PAINT_EVERY_MS = 200;
+/** This many looks alike, one after another, and the page has settled. */
+const PAINT_STILL = 3;
+/** A page with its words on it that still shows something loading after this long is shown as it is: that part is its own. */
+const PAINT_PATIENCE_MS = 12_000;
+/** After this long nothing more is looked for: a page that is still blank is never said to be painted. */
+const PAINT_GIVE_UP_MS = 90_000;
+
+/** On screen: it has a size, it is within the window, and it is not hidden. */
+function seen(el: Element, least = 1): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.width * r.height < least || r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) return false;
+  const css = window.getComputedStyle(el);
+  return css.visibility !== 'hidden' && css.display !== 'none';
+}
+
+/** The page as it looks now, in a few figures (alike twice: nothing moved); null while it is still on its way. `patient`: stop minding what still loads. */
+function drawn(patient: boolean): string | null {
+  const root = document.querySelector('main') ?? document.body;
+  const words = root.innerText.trim().length;
+  const shapes = root.querySelectorAll('img, svg, canvas, input, button').length;
+  if (words < 20 && !shapes) return null;
+  if (!patient) {
+    if (Array.from(document.querySelectorAll(LOADING)).some((el) => seen(el, SMALL))) return null;
+    if (Array.from(document.images).some((i) => !i.complete && seen(i))) return null;
+    if (document.fonts && document.fonts.status !== 'loaded') return null;
+  }
+  return `${words}:${shapes}:${document.body.scrollHeight}`;
+}
+
+/** Calls `done` once the page on screen is drawn and has settled; returns what stops waiting. */
+function whenPainted(done: () => void): () => void {
+  const from = Date.now();
+  let before: string | null = null;
+  let alike = 0;
+  const timer = window.setInterval(() => {
+    const waited = Date.now() - from;
+    const now = drawn(waited >= PAINT_PATIENCE_MS);
+    alike = now && now === before ? alike + 1 : 0;
+    before = now;
+    if (alike + 1 >= PAINT_STILL && now) {
+      window.clearInterval(timer);
+      done();
+    } else if (waited >= PAINT_GIVE_UP_MS) window.clearInterval(timer);
+  }, PAINT_EVERY_MS);
+  return () => window.clearInterval(timer);
+}
+
 const NO_SIGN_IN: StudioAnswer = { ok: false, error: 'There is no sign-in here' };
 
 export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
@@ -87,9 +145,21 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
   const parent = React.useRef<string | null>(null);
   /** Who is signed in, as the bridge last read the accounts (for the route effect, which runs on its own). */
   const whoNow = React.useRef<() => string>(() => '');
+  const painting = React.useRef<() => void>(() => {});
+  /** Says `painted` for the page open now, once it is drawn (a wait for an earlier page is dropped). */
+  const paint = React.useCallback(() => {
+    painting.current();
+    painting.current = whenPainted(() => {
+      if (parent.current) window.parent.postMessage({ source: 'studio-app', type: 'painted', path: here() }, parent.current);
+    });
+  }, []);
 
   React.useEffect(() => {
     if (window.parent === window) return;
+    let held = false;
+    // (at the window itself a capturing listener runs before the others, so the app's own never hear it)
+    const quiet = (e: Event) => { if (held) e.stopImmediatePropagation(); };
+    window.addEventListener('storage', quiet, true);
     const who = () => {
       try {
         return account?.who() ?? '';
@@ -101,7 +171,7 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
     const say = (msg: Record<string, unknown>) => {
       if (parent.current) window.parent.postMessage({ source: 'studio-app', ...msg }, parent.current);
     };
-    const tell = (type: 'ready' | 'route') => say({ type, path: here(), who: who(), ...(type === 'ready' ? { v: 4 } : {}) });
+    const tell = (type: 'ready' | 'route') => say({ type, path: here(), who: who(), ...(type === 'ready' ? { v: 4, paints: true } : {}) });
     // Next's router takes actions only once it has mounted, which an effect above this one does after it (React runs a child's effects first), and
     // Studio answers this page's first `ready` with a navigate at once: that one could come too early ("Router action dispatched before
     // initialization", 168 times in the preview logs, 2026-11-26). An action that comes too early waits a moment and is tried again.
@@ -138,11 +208,14 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
       if (m.type === 'hello') {
         parent.current = e.origin;
         tell('ready');
+        paint();
       } else if (e.origin !== parent.current) {
         return;
       } else if (m.type === 'navigate' && typeof m.path === 'string' && m.path.startsWith('/') && !m.path.startsWith('//')) {
         const to = m.path;
         if (to !== here()) act(() => router.push(to));
+      } else if (m.type === 'hold') {
+        held = true;
       } else if (m.type === 'refresh') {
         act(() => router.refresh());
       } else if (m.type === 'signIn') {
@@ -161,6 +234,7 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
     window.addEventListener('message', onMessage);
     parent.current = parentOrigin();
     tell('ready');
+    paint();
     // the person signed in changed on this page (the app's own sign-in form, a session that ran out): Studio hears who it is now
     let was = who();
     const unwatch = account?.watch(() => {
@@ -171,16 +245,19 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
     });
     return () => {
       window.removeEventListener('message', onMessage);
+      window.removeEventListener('storage', quiet, true);
       point.stop();
       unwatch?.();
+      painting.current();
     };
-  }, [router, account]);
+  }, [router, account, paint]);
 
   React.useEffect(() => {
     if (window.parent !== window && parent.current) {
       window.parent.postMessage({ source: 'studio-app', type: 'route', path: here(), who: whoNow.current() }, parent.current);
+      paint();
     }
-  }, [pathname]);
+  }, [pathname, paint]);
 
   return null;
 }

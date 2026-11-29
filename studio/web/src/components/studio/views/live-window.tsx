@@ -9,8 +9,12 @@
  * project's preview), the live pages, the page shown and the one pinned (`pin`: a tile pressed; null follows the build again), and the demo people.
  * `LiveWindow` draws it: a glass browser frame whose bar has the page and its address, who is signed in (and a switch to anyone else, in place, through
  * the app's own sign-in: bridge v4), Follow the build, Desktop or Phone, and Open in a new tab; its body the app at 1280×800 (a phone 390×844), scaled to
- * fit. Going to a page signs the frame in as whoever may open it, or only moves it there, under a frosted cover that waits for the page to arrive (12 s at
- * most); then "Now showing …". Before the app answers it says the app starts with the first page; while it starts, a skeleton; an app that stopped
+ * fit.
+ *
+ * It never shows a page being drawn: it has two frames, one on screen and one behind it. The next page opens in the one behind (signed in as whoever may
+ * open it, or only moved there) while the page on screen stays as it is, and the two change places once the app says the page is drawn (`painted`); then
+ * "Now showing …", and it stays its while. A page that isn't drawn in time is passed over. An app built before it said `painted` counts as drawn when
+ * it gets there, or after 12 s. Switching who is signed in by hand happens on screen, under a frosted cover. Before the app answers it says the app starts with the first page; while it starts, a skeleton; an app that stopped
  * answering is asleep (Wake it) or restarting. After the person moves around in the frame themselves, following waits 10 s (the App view's pause).
  * The password goes only to the app's own origin, by postMessage (workspace/bridge.ts): never into an address, never into a log.
  */
@@ -34,7 +38,7 @@ import './live-window.css';
 /* ---------- the state: what the window shows ---------- */
 
 /** What the window can tell the follow policy (live-pages.ts `LiveFollow`): who is signed in in the frame, that the person moved around in it, that the page it was sent to is on screen. */
-export type LiveLink = { setWho: (who: string | null) => void; touch: () => void; shown: (pageId: string) => void };
+export type LiveLink = { setWho: (who: string | null) => void; touch: () => void; shown: (pageId: string) => void; skip: (pageId: string) => void };
 
 /** What the window's frame says to the panels beside it (views/demo-logins.tsx): who is signed in there ('' nobody, null not known yet), and whether it can sign someone in from here now (the app answers in it, and was built with the link that can). */
 export type FrameSnap = { who: string | null; can: boolean };
@@ -177,7 +181,7 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   useEffect(() => { follow.set(live, logins, run); }, [follow, live, logins, run]);
   const snap = useSyncExternalStore(follow.subscribe, follow.snapshot, follow.snapshot);
   const ids = useMemo(() => new Set(live.map((p) => p.id)), [live]);
-  const link = useMemo<LiveLink>(() => ({ setWho: follow.setWho, touch: follow.touch, shown: follow.shown }), [follow]);
+  const link = useMemo<LiveLink>(() => ({ setWho: follow.setWho, touch: follow.touch, shown: follow.shown, skip: follow.skip }), [follow]);
   const pageOf = useCallback((id: string) => {
     const p = pages?.find((x) => x.id === id), planned = plan?.pages.find((x) => x.id === id);
     return p || planned ? { title: p?.title ?? planned!.title, path: p?.shotPath ?? p?.path ?? planned?.path, state: p?.state } : null;
@@ -192,8 +196,12 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
 
 const DEVICES = { desktop: { w: 1280, h: 800, label: 'Desktop', icon: 'monitor' }, phone: { w: 390, h: 844, label: 'Phone', icon: 'device-mobile' } } as const;
 type Device = keyof typeof DEVICES;
-/** How long the cover waits for the page it opens before it shows the frame as it is (ms). */
+/** How long a page of an app that never says `painted` is waited for before it is shown as it is (ms). */
 const OPEN_MS = 12_000;
+/** How long a page may take to be drawn before following tries another (ms): the page on screen stays meanwhile. */
+const PAINT_MS = 45_000;
+/** What the app answers to a sign-in asked for while it is making one (studio-bridge.tsx): it is no refusal of this person. */
+const BUSY = 'Still signing in';
 /** How long a sign-in from the account menu may take before its cover gives up (the bridge's own wait). */
 const SWITCH_MS = 15_000;
 /** How often the window asks whether the app still answers (ms); more often while it does not. */
@@ -204,6 +212,8 @@ const STARTING_MS = 3500;
 /** The room round the device in the window's body (px). */
 const PAD = 20;
 
+type Slot = 0 | 1;
+type FrameSrc = { base: string; path: string; n: number; k: number };
 /** The same page (path, no query or hash, no trailing slash). */
 const same = (a: string | null | undefined, b: string | null | undefined) => {
   const k = (x: string) => (x.split(/[?#]/)[0].replace(/(.)\/$/, '$1') || '/');
@@ -239,10 +249,16 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
 }) {
   const ch = useChange();
   const base = live.webUrl ?? '';
-  const bridge = useBridge(base);
+  // two frames, one over the other: the one on screen (`front`) and the one the next page opens in, behind it
+  const first = useBridge(base), second = useBridge(base);
+  const bridges = [first, second] as const;
+  const [front, setFront] = useState<Slot>(0);
+  const bridge = bridges[front];
   const [device, setDevice] = useState<Device>('desktop');
   const d = DEVICES[device];
   const canSign = bridge.version >= 4;
+  const [visible, setVisible] = useState<string>('');   // the frame on screen has shown a page of this app (later pages open behind it)
+  const shown = visible === base;
 
   /* ---- is the app there? asked now and then: a small file of the app, never a page (the dev server would render it) ---- */
   const [probe, setProbe] = useState(0);
@@ -252,7 +268,7 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
     const t = setInterval(() => { if (document.visibilityState === 'visible') setProbe((n) => n + 1); }, up === false ? PROBE_DOWN_MS : PROBE_MS);
     return () => clearInterval(t);
   }, [base, up]);
-  // it answered once (a window that stops answering after that is asleep or restarting, not starting); it came back: the frame loads afresh
+  // it answered once (a window that stops answering after that is asleep or restarting, not starting); it came back: the frames load afresh
   const [answered, setAnswered] = useState<{ base: string; down: boolean; n: number }>({ base: '', down: false, n: 0 });
   if (up === true && (answered.base !== base || answered.down)) setAnswered({ base, down: false, n: answered.n + (answered.down ? 1 : 0) });
   if (up === false && answered.base === base && !answered.down) setAnswered({ ...answered, down: true });
@@ -261,88 +277,153 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
   /* ---- where the window is going ---- */
   const target = live.showing ? live.pages.find((p) => p.id === live.showing) ?? null : null;   // a live page (a pinned page that is not live yet: none)
   const meta = live.showing ? live.pageOf(live.showing) : null;
-  const need = target ? needOf(target, bridge.ready ? bridge.who : null, live.logins) : null;
   const key = target ? `${target.id}@${target.v}` : '';
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());   // the people the app would not sign in (a 2FA account, a changed password)
-  const arrived = !!target && bridge.ready && same(bridge.path, target.path) && whoFits(need, bridge.who, canSign, failed);
+  const needIn = (b: (typeof bridges)[number]) => (target ? needOf(target, b.ready ? b.who : null, live.logins) : null);
+  // the frame the page is to open in: the one behind, once there is a page on screen to keep there
+  const drive: Slot = shown ? (front === 0 ? 1 : 0) : front;
+  const driven = bridges[drive];
+  const need = needIn(driven);
+  // there: at the page, signed in as it needs, and (an app that says so) drawn
+  const arrivedIn = (b: (typeof bridges)[number]) =>
+    !!target && b.ready && same(b.path, target.path) && (!b.paints || same(b.painted, target.path)) && whoFits(needOf(target, b.who, live.logins), b.who, b.version >= 4, failed);
 
-  // the frame opens where the window goes first (never at "/", which may still be the stub); after the app came back, where it was
-  const [src, setSrc] = useState<{ base: string; path: string; n: number } | null>(null);
-  const firstPath = target?.path ?? null;
-  if (base && firstPath && (!src || src.base !== base)) setSrc({ base, path: firstPath, n: answered.n });
-  if (src && src.base === base && src.n !== answered.n) setSrc({ base, path: target?.path ?? bridge.path ?? src.path, n: answered.n });
+  // what each frame was loaded with (`k`: a new number loads it anew). Both share the app's cookies, so a sign-in in one leaves the other holding the
+  // person before it (`epoch`): it is loaded anew before it is used again
+  const [srcs, setSrcs] = useState<readonly [FrameSrc | null, FrameSrc | null]>([null, null]);
+  const [epochs, setEpochs] = useState<{ now: number; of: readonly [number, number] }>({ now: 0, of: [0, 0] });
+  const loadNo = useRef(0);
+  const forgetFirst = first.forget, forgetSecond = second.forget;
+  const load = useCallback((slot: Slot, path: string, gen: number) => {
+    (slot === 0 ? forgetFirst : forgetSecond)();
+    setEpochs((e) => ({ now: e.now, of: slot === 0 ? [e.now, e.of[1]] : [e.of[0], e.now] }));
+    const next: FrameSrc = { base, path, n: gen, k: ++loadNo.current };
+    setSrcs((s) => (slot === 0 ? [next, s[1]] : [s[0], next]));
+  }, [base, forgetFirst, forgetSecond]);
+  const signedAnew = useCallback((slot: Slot) => { setEpochs((e) => ({ now: e.now + 1, of: slot === 0 ? [e.now + 1, e.of[1]] : [e.of[0], e.now + 1] })); }, []);
+  const src = srcs[front];
 
   // an app that never answers the hello (built before the link): moved by loading the frame at the page
   const [silent, setSilent] = useState(false);
   const silentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { setFrame: bridgeFrame, onLoad: bridgeLoad } = bridge;
-  const frameEl = useRef<HTMLIFrameElement | null>(null);
-  const setFrame = useCallback((el: HTMLIFrameElement | null) => { frameEl.current = el; bridgeFrame(el); }, [bridgeFrame]);
-  const now = useRef({ ready: bridge.ready });
-  useLayoutEffect(() => { now.current = { ready: bridge.ready }; });
-  const onLoad = () => {
-    bridgeLoad();
+  const firstFrame = first.setFrame, secondFrame = second.setFrame;
+  const els = useRef<[HTMLIFrameElement | null, HTMLIFrameElement | null]>([null, null]);
+  const setFirst = useCallback((el: HTMLIFrameElement | null) => { els.current[0] = el; firstFrame(el); }, [firstFrame]);
+  const setSecond = useCallback((el: HTMLIFrameElement | null) => { els.current[1] = el; secondFrame(el); }, [secondFrame]);
+  const now = useRef<[boolean, boolean]>([false, false]);
+  useLayoutEffect(() => { now.current = [first.ready, second.ready]; });
+  const onLoad = (slot: Slot) => {
+    bridges[slot].onLoad();
+    if (slot !== drive) return;
     if (silentTimer.current) clearTimeout(silentTimer.current);
-    silentTimer.current = setTimeout(() => setSilent(!now.current.ready), STARTING_MS);
+    silentTimer.current = setTimeout(() => setSilent(!now.current[slot]), STARTING_MS);
   };
+  const loadedFirst = () => onLoad(0), loadedSecond = () => onLoad(1);
   useEffect(() => () => { if (silentTimer.current) clearTimeout(silentTimer.current); }, []);
 
-  /* ---- going there: signed in as whoever may open it, or only moved; the cover stays until the page has arrived ---- */
+  /* ---- going there: signed in as whoever may open it, or only moved; the page on screen stays until this one is drawn ---- */
   const doing = useRef<{ key: string; step: string } | null>(null);
   // a frame that loads anew (the dev server reloads the page in it whenever the app's code changes: every round of a build) has dropped a move it was
   // asked for and had not made yet, so the move is asked for again (measured 2026-11-26: the window said one page for a minute while it showed another)
   const [loads, setLoads] = useState(0);
-  const { listen } = bridge;
-  useEffect(() => listen((m) => { if (m.type === 'ready') { doing.current = null; setLoads((n) => n + 1); } }), [listen]);
+  const listenFirst = first.listen, listenSecond = second.listen;
+  useEffect(() => {
+    const again = (m: { type: string }) => { if (m.type === 'ready') { doing.current = null; setLoads((n) => n + 1); } };
+    const stops = [listenFirst(again), listenSecond(again)];
+    return () => stops.forEach((stop) => stop());
+  }, [listenFirst, listenSecond]);
   const asked = useRef<string | null>(null);   // the page Studio asked for last: a move it did not ask for is the person's own
   const { link, logins, opening } = live;
-  const { ready, who: whoNow, path: pathNow, signIn, signOut, navigate } = bridge;
-  const srcPath = src?.path ?? null, gen = answered.n;
+  const { ready, who: whoNow, path: pathNow, signIn, signOut, navigate } = driven;
+  const driveSrc = srcs[drive], gen = answered.n;
+  const onScreenThere = arrivedIn(bridge);
+  const holdOnScreen = bridge.post;
+  const usable = !!driveSrc && driveSrc.base === base && driveSrc.n === gen && epochs.of[drive] === epochs.now;
+  // the page behind is drawn: the two frames change places
+  if (shown && opening && up !== false && !onScreenThere && usable && arrivedIn(driven)) setFront(drive);
   useEffect(() => {
-    if (!target || !opening || up === false) return;
-    if (arrived) { link.shown(target.id); return; }
+    if (!target || up === false) return;
+    // the first page of all, or the frames after the app came back: the frame on screen is loaded where the window goes (never at "/", which may still be the stub)
+    if (base && !shown && (!driveSrc || driveSrc.base !== base || driveSrc.n !== gen)) { const t = setTimeout(() => load(drive, target.path, gen)); return () => clearTimeout(t); }
+    if (!opening) return;
+    if (onScreenThere) { asked.current = target.path; link.shown(target.id); return; }
+    // the frame behind: loaded when it has no page of this app yet, or one from before the person signed in changed
+    if (shown && !usable) {
+      doing.current = null;
+      asked.current = target.path;
+      const t = setTimeout(() => load(drive, target.path, gen));
+      return () => clearTimeout(t);
+    }
     if (!ready) {
       // (an app that never answers: the frame is loaded at the page)
-      if (silent && srcPath && !same(srcPath, target.path)) { asked.current = target.path; const t = setTimeout(() => setSrc({ base, path: target.path, n: gen })); return () => clearTimeout(t); }
+      if (silent && driveSrc && !same(driveSrc.path, target.path)) { asked.current = target.path; const t = setTimeout(() => load(drive, target.path, gen)); return () => clearTimeout(t); }
       return;
     }
     const n = needOf(target, whoNow, logins);
-    const step = n.kind === 'in' && canSign && whoNow !== n.login.email && !failed.has(n.login.email) ? `in:${n.login.email}`
-      : n.kind === 'out' && canSign && whoNow ? 'out'
+    const can = driven.version >= 4;
+    const step = n.kind === 'in' && can && whoNow !== n.login.email && !failed.has(n.login.email) ? `in:${n.login.email}`
+      : n.kind === 'out' && can && whoNow ? 'out'
       : !same(pathNow, target.path) ? `go:${target.path}`
       : null;
-    if (!step || (doing.current?.key === key && doing.current.step === step)) return;   // (only who is signed in is to change, and it is changing; or asked already)
-    doing.current = { key, step };
+    const at = `${key}#${drive}`;
+    if (!step || (doing.current?.key === at && doing.current.step === step)) return;   // (only who is signed in is to change, and it is changing; or asked already)
+    doing.current = { key: at, step };
     asked.current = target.path;
+    // the frames share the app's cookies and storage: the page on screen stays as it is while the one behind changes who is signed in
+    if (shown && !step.startsWith('go:')) holdOnScreen({ type: 'hold' });
     if (n.kind === 'in' && step.startsWith('in:')) {
       const email = n.login.email;
-      void signIn(email, n.login.password, target.path).then((a) => { if (!a.ok) { setFailed((s) => new Set(s).add(email)); doing.current = null; } });
+      queueMicrotask(() => signedAnew(drive));
+      void signIn(email, n.login.password, target.path).then((a) => { if (!a.ok && a.error !== BUSY) { setFailed((s) => new Set(s).add(email)); doing.current = null; } });
     } else if (step === 'out') {
-      void signOut(target.path).then((a) => { if (!a.ok) { setFailed((s) => new Set(s).add('')); doing.current = null; } });
+      queueMicrotask(() => signedAnew(drive));
+      void signOut(target.path).then((a) => { if (!a.ok && a.error !== BUSY) { setFailed((s) => new Set(s).add('')); doing.current = null; } });
     } else navigate(target.path);
-  }, [target, key, opening, up, arrived, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, canSign, failed, silent, srcPath, base, gen, loads]);
+  }, [target, key, opening, up, onScreenThere, usable, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, failed, silent, driveSrc, driven.version, base, gen, loads, shown, drive, load, signedAnew, holdOnScreen]);
 
-  // the cover waits for the page at most OPEN_MS, then shows the frame as it is (a page that redirects, an app that never says where it is)
+  // the app came back while the window rests on a page: the frame on screen loads where it was
+  const resting = shown && !opening && up !== false && !!src && src.base === base && src.n !== gen;
+  const restingAt = bridge.path ?? target?.path ?? src?.path ?? '/';
+  useEffect(() => {
+    if (!resting) return;
+    const t = setTimeout(() => load(front, restingAt, gen));
+    return () => clearTimeout(t);
+  }, [resting, restingAt, front, gen, load]);
+
+  // how long a page is waited for. An app that says when it is drawn: following tries another after PAINT_MS, the page on screen staying. One that doesn't:
+  // shown as it is after OPEN_MS (a page that redirects, an app that never says where it is)
   // (timed from when that page, in that version, began opening: not again each time the live pages are worked out, as they are at every event of a build)
   const waiting = !!live.showing && live.opening && up !== false;
-  const showingId = live.showing, aimed = !!target;
+  const showingId = live.showing, aimed = !!target, says = driven.paints;
+  const giveUp = useRef(() => {});
+  useLayoutEffect(() => {
+    giveUp.current = () => {
+      if (!showingId) return;
+      if (driven.paints) { link.skip(showingId); return; }
+      if (drive !== front && driven.ready) setFront(drive);
+      link.shown(showingId);
+    };
+  });
   useEffect(() => {
     if (!showingId || !waiting || !aimed) return;
-    const t = setTimeout(() => link.shown(showingId), OPEN_MS);
-    return () => clearTimeout(t);
-  }, [showingId, key, waiting, aimed, link]);
+    const t = setInterval(() => giveUp.current(), says ? PAINT_MS : OPEN_MS);   // (again while it stays on its way: another page may have come in since)
+    return () => clearInterval(t);
+  }, [showingId, key, waiting, aimed, says]);
 
   /* ---- the person moving around in the frame: following waits (a click into it takes the window's focus; a move Studio did not ask for) ---- */
   const landing = useRef(true);
+  const onScreenWas = useRef<Slot>(front);
   useEffect(() => {
+    const swapped = onScreenWas.current !== front;   // (the frames changed places: that is the window's own move)
+    onScreenWas.current = front;
     if (!bridge.path) return;
-    if (landing.current || (asked.current && same(bridge.path, asked.current))) asked.current = null;
+    if (swapped || landing.current || (asked.current && same(bridge.path, asked.current))) asked.current = null;
     else if (!opening) link.touch();
     landing.current = false;
-  }, [bridge.path]);   // eslint-disable-line react-hooks/exhaustive-deps -- a move is a change of the path alone
+  }, [bridge.path, front]);   // eslint-disable-line react-hooks/exhaustive-deps -- a move is a change of the path alone
   const overFrame = useRef(false);
   useEffect(() => {
-    const onBlur = () => setTimeout(() => { if (overFrame.current && document.activeElement === frameEl.current) link.touch(); });
+    const onBlur = () => setTimeout(() => { if (overFrame.current && els.current.includes(document.activeElement as HTMLIFrameElement)) link.touch(); });
     window.addEventListener('blur', onBlur);
     return () => window.removeEventListener('blur', onBlur);
   }, [link]);
@@ -356,6 +437,7 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
     const to = dest ?? bridge.path ?? target?.path ?? undefined, n = ++switches.current;
     setSwitching({ email: l?.email ?? '', label: l ? l.label : 'Signed out', n });
     setTimeout(() => setSwitching((s) => (s?.n === n ? null : s)), SWITCH_MS);
+    signedAnew(front);
     const p = l ? bridge.signIn(l.email, l.password, to) : bridge.signOut(to);
     void p.then((a) => {
       if (a.ok) return;
@@ -380,10 +462,8 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
   const me = who ? live.logins.find((l) => l.email === who) ?? null : null;
   const at = bridge.ready && bridge.path ? bridge.path : target?.path ?? src?.path ?? '/';
   const here = live.pages.find((p) => same(p.path, at)) ?? (target && same(target.path, at) ? target : null);
-  const [visible, setVisible] = useState<string>('');   // the frame has shown a page of this app (later moves are made under the frosted cover, over the page before)
   if (base && target && !live.opening && up !== false && visible !== base) setVisible(base);
-  const shown = visible === base;
-  const title = (shown ? here?.title ?? (live.opening ? meta?.title : null) ?? 'This page' : meta?.title) ?? live.name;
+  const title = (shown ? here?.title ?? 'This page' : meta?.title) ?? live.name;
   const pinned = live.pinned ? live.pageOf(live.pinned) : null;
   const state: WindowShows = !base ? 'none'
     : up === false && (everUp || live.over !== 'running') ? 'asleep'
@@ -411,7 +491,8 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
     : !target ? { title: `Getting ${meta?.title ?? 'the page'} ready…`, line: meta?.state === 'failed' ? 'It didn’t finish: it opens here once it is fixed' : 'It opens here as soon as it is written and checked' }
     : live.opening ? { title: `Opening ${target.title}${need?.kind === 'in' && canSign ? ` as ${roleOf(need.login) || nameOf(need.login)}` : need?.kind === 'out' && canSign && who ? ', signed out' : ''}…`, line: need?.kind === 'in' && canSign && who !== need.login.email ? `Signing in as ${nameOf(need.login)}` : 'Opening it in the running app' }
     : null;
-  const cover = switchingNow ? { title: switching!.email ? `Signing in as ${switching!.label}…` : 'Signing out…', line: 'Through the app’s own sign-in' } : coverWords;
+  // (over the page on screen only for what happens on it: a sign-in by hand, a pinned page not made yet. A page on its way opens behind it)
+  const cover = switchingNow ? { title: switching!.email ? `Signing in as ${switching!.label}…` : 'Signing out…', line: 'Through the app’s own sign-in' } : target ? null : coverWords;
   const restarting = state === 'asleep' && live.over === 'running' && !live.replay;
   const canWake = !!project.preview && !restarting;
 
@@ -478,14 +559,21 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
 
       <div className="s-lw__body" ref={body}>
         <div className="s-lw__device" style={{ width: Math.round(d.w * scale), height: Math.round(d.h * scale) } as CSSProperties} data-shown={shown ? '' : undefined}>
-          {base && src && src.base === base && up !== false && (
-            <iframe
-              key={`${src.base}|${src.n}|${src.path}`}
-              ref={setFrame} onLoad={onLoad} src={`${base}${src.path}`} title={`${live.name}, the ${title} page, running live`}
-              style={{ width: d.w, height: d.h, transform: `scale(${scale})` }}
-              onPointerEnter={() => { overFrame.current = true; }} onPointerLeave={() => { overFrame.current = false; }}
-            />
-          )}
+          {base && up !== false && ([0, 1] as const).map((slot) => {
+            const s = srcs[slot];
+            if (!s || s.base !== base) return null;
+            const behind = slot !== front;
+            return (
+              <iframe
+                key={`${slot}|${s.k}`}
+                ref={slot === 0 ? setFirst : setSecond} onLoad={slot === 0 ? loadedFirst : loadedSecond} src={`${base}${s.path}`}
+                title={behind ? `${live.name}, the next page, opening` : `${live.name}, the ${title} page, running live`}
+                data-behind={behind ? '' : undefined} aria-hidden={behind || undefined} tabIndex={behind ? -1 : undefined} inert={behind}
+                style={{ width: d.w, height: d.h, transform: `scale(${scale})` }}
+                onPointerEnter={() => { overFrame.current = true; }} onPointerLeave={() => { overFrame.current = false; }}
+              />
+            );
+          })}
           {state === 'starting' && <Skeleton name={live.name} first={!target && !!base && up !== false} words={coverWords} />}
           {state === 'live' && cover && (
             <div className="s-lw__cover" role="status">
@@ -497,8 +585,8 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
           {/* (said only once the frame is there: a page whose first visit outlasts the cover is still on its way, and says so; nothing while the
               person moves around in the frame themselves) */}
           {state === 'live' && !cover && target && !live.paused && (
-            bridge.ready && !same(bridge.path, target.path)
-              ? <div key={`${key}:on-its-way`} className="s-lw__toast" data-wait="" role="status"><span className="k-spinner k-spinner--heat s-lw__toast-spin" aria-hidden="true" />Still opening <b>{target.title}</b></div>
+            live.opening || (bridge.ready && !same(bridge.path, target.path))
+              ? <div key={`${key}:on-its-way`} className="s-lw__toast" data-wait="" role="status"><span className="k-spinner k-spinner--heat s-lw__toast-spin" aria-hidden="true" />Opening <b>{target.title}</b></div>
               : <div key={key} className="s-lw__toast" role="status"><Icon name="eye" size="sm" className="s-lw__toast-i" />Now showing <b>{target.title}</b></div>
           )}
           {state === 'asleep' && (

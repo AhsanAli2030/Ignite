@@ -1,0 +1,15 @@
+{
+  "gaps": [],
+  "safety": {"passed": 3, "failed": 1, "results": [
+    {"id": "G7", "name": "two new customers can't see each other's rows or anyone else's", "ok": true, "ms": 1259},
+    {"id": "G8", "name": "a new customer can't open or act on somebody else's record", "ok": true, "ms": 687},
+    {"id": "G11", "name": "a customer can't rewrite or delete a record somebody else has moved on", "ok": false, "ms": 157, "error": "APPLICANT changed Application.coverNote on a SHORTLISTED Application (200): once others act on it, it changes by its moves"},
+    {"id": "G12", "name": "a customer can't write a value the server works out", "ok": true, "ms": 203}
+  ]},
+  "unproven": [
+    {"where": "api/G11", "rule": "safety", "message": "a customer can't rewrite or delete a record somebody else has moved on: APPLICANT changed Application.coverNote on a SHORTLISTED Application (200): once others act on it, it changes by its moves"}
+  ],
+  "at": "2026-11-29T20:13:29.474Z",
+  "tier": "simple",
+  "domain": null
+}
