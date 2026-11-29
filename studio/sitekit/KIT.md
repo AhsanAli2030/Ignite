@@ -70,7 +70,7 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 - `Container({ width?: 'narrow'|'default'|'wide'|'full', children })`: centres and keeps the gutter. `narrow` for reading, `wide` for big layouts.
 - `Button({ variant?: 'solid'|'outline'|'ghost', size?: 'sm'|'md'|'lg', ...buttonProps })`: for actions; needs a client section for its handler.
 - `LinkButton({ href, variant?, size?, arrow?, magnetic?, children })`: for going somewhere. Other sites open in a new tab.
-- `SiteForm({ id, submitLabel? })`: a form from `src/site/forms.ts`. See Forms.
+- `SiteForm({ id, submitLabel?, look? })`: a form from `src/site/forms.ts`. `look`: `boxed` (two columns of boxed fields, the default), `underline` (fields as a single rule under the words), `ledger` (one field a row, the label in a column on the left), `single` (one wide column of large fields, a full-width button); the variety card names it. See Forms.
 - `MapEmbed({ address, title?, aspect? })`: Google map of an address.
 - `Grain({ opacity? })`: film grain over a positioned parent. `GradientField({ intensity? })`: slow drift of accent and surface; put it first inside a `Section`.
 - `cn(...classes)`: joins classes; of two that conflict, the later wins.
@@ -99,7 +99,7 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 - `ScrollHeader({ hideOnScroll?, threshold?, className, scrolledClassName, children })`: the `<header>`. Sticky; add `fixed inset-x-0` to float over a hero. Style the scrolled state in `scrolledClassName`.
 - `MobileMenu({ links, cta? })`: menu button and full-screen panel, only below `md`. Pass `site.nav.links` and `site.nav.cta`.
 - `ActiveLink({ href, className, activeClassName, children })`: a nav link that knows its page is open.
-- `SiteHeader({ form, links, cta?, strip?, floating?, hideOnScroll?, className?, scrolledClassName?, linkClassName?, activeClassName?, logoHeight? })`: the whole header in one of seven forms: `bar`, `centred` (links either side of the mark), `pill` (floating), `strip` (a thin strip of `strip` words above a bar), `overlay` (a Menu button at every width), `rail` (a rail down the left on wide screens; the page moves beside it), `bottom` (a tab bar at the foot of phones). Pass `site.nav.links` and `site.nav.cta`; the design styles it, the form stays.
+- `SiteHeader({ form, links, cta?, strip?, floating?, hideOnScroll?, className?, scrolledClassName?, linkClassName?, activeClassName?, logoHeight? })`: the whole header in one of nine forms: `bar`, `centred` (links either side of the mark), `pill` (floating), `strip` (a thin strip of `strip` words above a bar), `overlay` (a Menu button at every width), `rail` (a rail down the left on wide screens; the page moves beside it), `bottom` (a tab bar at the foot of phones), `stacked` (a large mark on its own row, the links across a ruled row under it, the action as a text link), `ledger` (numbered links between thin rules, the action as a text link). Pass `site.nav.links` and `site.nav.cta`; the design styles it, the form stays.
 
 ```tsx
 <ScrollHeader hideOnScroll scrolledClassName="bg-canvas/90 backdrop-blur-md">

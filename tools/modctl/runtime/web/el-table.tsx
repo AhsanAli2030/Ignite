@@ -647,7 +647,7 @@ export function ElTable({
           </table>
         </div>
       ) : cards ? null : (
-        <div className={cn('relative hidden overflow-x-auto sm:block', !plain && 'rounded-xl border border-border')}>
+        <div {...part('dataTable', 'frame', parts, cn('relative hidden overflow-x-auto sm:block', !plain && 'rounded-xl border border-border'))}>
           <table {...part('dataTable', 'table', parts, 'w-full border-collapse text-sm')}>
             {caption ? <caption className="sr-only">{caption}</caption> : null}
             <thead {...part('dataTable', 'head', parts, cn('text-start', !plain && 'bg-muted/50'))}>

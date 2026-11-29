@@ -216,6 +216,7 @@ export function Panel({
   className,
   bodyClassName,
   bare,
+  attrs,
 }: {
   title?: React.ReactNode;
   description?: React.ReactNode;
@@ -225,10 +226,12 @@ export function Panel({
   className?: string;
   bodyClassName?: string;
   bare?: boolean;
+  /** data-* hooks for the app's design.css (e.g. a list's frame) */
+  attrs?: Record<`data-${string}`, string>;
 }) {
-  if (bare) return <div className={className}>{children}</div>;
+  if (bare) return <div className={className} {...attrs}>{children}</div>;
   return (
-    <section className={cn('rounded-2xl border border-border/70 bg-card text-card-foreground shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.03)]', className)}>
+    <section {...attrs} className={cn('rounded-2xl border border-border/70 bg-card text-card-foreground shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.03)]', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">

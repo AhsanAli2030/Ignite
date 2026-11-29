@@ -20,8 +20,11 @@ import type { SiteLink } from './types';
  *   overlay   only the mark and a Menu button, at every width: the links open full screen
  *   rail      a rail down the left of the page on wide screens (the page moves over), a bar on phones
  *   bottom    a tab bar at the foot of the screen on phones, a slim bar on wide screens
+ *   stacked   a large mark on its own row, the links spread across a ruled row under it, the action as a text link
+ *   ledger    the mark, then the links numbered (01, 02 …) between thin rules, the action as a text link
+ * (2026-11-29: bar, strip and bottom all read "mark left, links, pill button right" on a desktop; stacked and ledger don't.)
  */
-export type HeaderForm = 'bar' | 'centred' | 'pill' | 'strip' | 'overlay' | 'rail' | 'bottom';
+export type HeaderForm = 'bar' | 'centred' | 'pill' | 'strip' | 'overlay' | 'rail' | 'bottom' | 'stacked' | 'ledger';
 
 export interface SiteHeaderProps {
   form: HeaderForm;
@@ -60,7 +63,15 @@ function Links({ links, className, linkClassName, activeClassName }: { links: Si
   );
 }
 
-/** The site's header in one of seven forms; style it with className, linkClassName and the design's own type. */
+/** The action as a text link with an arrow (stacked, ledger): not every site's header ends on a filled button. */
+const textAction = (cta: SiteLink | null | undefined, className?: string) =>
+  cta ? (
+    <Link href={cta.href} className={cn('hidden items-center gap-1.5 whitespace-nowrap text-[0.9375rem] font-medium underline decoration-1 underline-offset-[6px] transition-opacity hover:opacity-70 md:inline-flex', className)}>
+      {cta.label}<span aria-hidden>→</span>
+    </Link>
+  ) : null;
+
+/** The site's header in one of nine forms; style it with className, linkClassName and the design's own type. */
 export function SiteHeader(p: SiteHeaderProps) {
   const { form, links, cta, strip, floating, hideOnScroll = false, className, scrolledClassName, linkClassName, activeClassName, logoHeight = 32 } = p;
   const float = floating && form !== 'rail' && form !== 'bottom' ? 'fixed inset-x-0' : '';
@@ -145,6 +156,41 @@ export function SiteHeader(p: SiteHeaderProps) {
           <Links links={links} className="hidden min-w-0 items-center gap-6 text-[0.9375rem] lg:flex" {...linkProps} />
           <div className="flex items-center gap-2">{button}{menu}</div>
         </div>
+      </ScrollHeader>
+    );
+  }
+
+  if (form === 'stacked') {
+    return (
+      <ScrollHeader hideOnScroll={hideOnScroll} className={cn(float, className)} scrolledClassName={scrolled}>
+        <Container width="wide" className="flex h-20 items-center justify-between gap-6 lg:h-24">
+          {home(Math.round(logoHeight * 1.35))}
+          <div className="flex shrink-0 items-center gap-3">{textAction(cta)}{menu}</div>
+        </Container>
+        <div className="hidden border-y border-rule lg:block">
+          <Container width="wide">
+            <Links links={links} className="flex h-11 items-center justify-between gap-6 text-[0.875rem] tracking-wide" {...linkProps} />
+          </Container>
+        </div>
+      </ScrollHeader>
+    );
+  }
+
+  if (form === 'ledger') {
+    return (
+      <ScrollHeader hideOnScroll={hideOnScroll} className={cn(float, 'border-b border-rule', className)} scrolledClassName={scrolled}>
+        <Container width="wide" className="flex h-[4.5rem] items-stretch justify-between gap-6">
+          <div className="flex items-center">{home(logoHeight)}</div>
+          <nav aria-label="Main" className="hidden min-w-0 items-stretch lg:flex">
+            {links.map((l, i) => (
+              <ActiveLink key={l.href} href={l.href} className={cn('flex items-center gap-2 whitespace-nowrap border-l border-rule px-5 text-[0.9375rem] transition-colors duration-200', linkClassName ?? 'text-muted hover:text-ink')} activeClassName={activeClassName ?? 'text-ink'}>
+                <span className="text-xs tabular-nums opacity-60">{String(i + 1).padStart(2, '0')}</span>{l.label}
+              </ActiveLink>
+            ))}
+            {cta ? <div className="flex items-center border-l border-rule pl-5">{textAction(cta)}</div> : null}
+          </nav>
+          <div className="flex items-center lg:hidden">{menu}</div>
+        </Container>
       </ScrollHeader>
     );
   }

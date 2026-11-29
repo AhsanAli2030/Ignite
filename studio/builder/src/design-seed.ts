@@ -15,6 +15,7 @@
  *   bun studio/builder/src/design-seed.ts --simulate 40 [--seed 7]    # draws 40 seeds in a row, checks the rules, and shows
  *                                                                      # the spread for sample businesses without and with fit
  */
+import { hiddenFromHistory } from './site/common.ts';
 import { randomInt } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -659,7 +660,7 @@ export function seedHistory(root: string, opts: { includeSelf?: string; exclude?
   if (!existsSync(dir)) return [];
   const out: SeedHistory = [];
   for (const slug of readdirSync(dir)) {
-    if (slug === opts.exclude && slug !== opts.includeSelf) continue;
+    if ((slug === opts.exclude && slug !== opts.includeSelf) || (slug !== opts.includeSelf && hiddenFromHistory(slug))) continue;
     const file = path.join(dir, slug, 'look.json');
     if (!existsSync(file)) continue;
     let look: { drawnAt?: string; seedIds?: SeedIds; seed?: Record<string, string>; owner?: string } | null = null;

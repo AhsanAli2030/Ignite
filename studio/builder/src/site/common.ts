@@ -54,6 +54,18 @@ export const stylePrompt = (base: string, brief?: Pick<SiteBrief, 'experience'> 
  * Every Studio's site-specs on this machine: this checkout's, the main one's and each replica's. What a site keeps
  * clear of has to count them all, or two Studios go on drawing the same design without knowing it.
  */
+/**
+ * Sites a measurement run hides from history (STUDIO_HISTORY_IGNORE: comma-separated slugs, or a file of one slug per line),
+ * so an "after" round is drawn against the same past as its "before" round. Unset in normal use.
+ */
+export function hiddenFromHistory(slug: string): boolean {
+  const v = process.env.STUDIO_HISTORY_IGNORE;
+  if (!v) return false;
+  let list: string[];
+  try { list = existsSync(v) ? readFileSync(v, 'utf8').split(/\s+/) : v.split(','); } catch { list = v.split(','); }
+  return list.map((s) => s.trim()).filter(Boolean).includes(slug);
+}
+
 export function allSpecRoots(): string[] {
   const main = ROOT.split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0];
   const replicas = path.join(main, '.claude', 'worktrees');

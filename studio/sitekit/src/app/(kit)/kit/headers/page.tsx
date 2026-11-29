@@ -3,7 +3,7 @@ import { SiteHeader, type HeaderForm } from '@/kit';
 
 export const metadata: Metadata = { title: 'Kit headers', robots: { index: false } };
 
-const FORMS: HeaderForm[] = ['bar', 'centred', 'pill', 'strip', 'overlay', 'bottom'];
+const FORMS: HeaderForm[] = ['bar', 'centred', 'pill', 'strip', 'overlay', 'bottom', 'stacked', 'ledger'];
 const LINKS = [
   { label: 'Coffees', href: '/kit' },
   { label: 'Café', href: '/kit/blocks' },

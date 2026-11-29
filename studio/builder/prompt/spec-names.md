@@ -17,8 +17,8 @@ the people in `<brief>` would write them in this app:
 - **A row names only its own linked row.** The program links rows of different records for itself; `links` says, for
   each record, which row of another record each of its rows belongs to (`"couple": {"record": "Couple", "rows": [3, 0,
   …]}`: the first wedding is Couple row 3's, the second Couple row 0's; rows count from 0 in that record's list here
-  or in `<known>`, -1 is none). A value may name that row ("Priya and Sam's spring wedding" when its couple is Priya
-  and Sam) and never another one; without a link it names no other record's rows. `set_names` sends back any that do.
+  or in `<known>`, -1 is none). A value may name that row ("Ines and Tadhg's spring wedding" when its couple is Ines
+  and Tadhg) and never another one; without a link it names no other record's rows. `set_names` sends back any that do.
 - **`firstRowBelongsTo`:** the record's first row is that demo person's, so its first values are theirs.
 - The brief's language and spelling; plain values, no quotation marks around them, no emoji.
 

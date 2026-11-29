@@ -65,19 +65,43 @@ export const TITLES = [
  * a line about the demo itself ("Sample text: edit it…") reads as unfinished on every screen (QA 2026-11-28, 4 of 6 apps).
  * So each says something a person would really write there, and nothing a record could contradict.
  */
+/*
+ * NOTES, MESSAGES, REVIEWS and DESCRIPTIONS are wide pools, and each app is dealt its own share of them (autoseed.ts
+ * `own`): with one short list, every app showed the same lines ("Prefers email to phone calls." in 5 of 8 apps for
+ * different businesses, 2026-11-29 similarity check). The first entries are the old lists, which STUDIO_VARIETY2=off keeps.
+ */
 export const NOTES = [
   'Spoke on the phone on Monday; all fine.', 'Waiting to hear back.', 'Follow up next week.', 'Checked and up to date.',
   'Asked for a reminder the day before.', 'Prefers email to phone calls.', 'Confirmed by message this morning.',
   'Second time this month.', 'Passed on to the team.', 'Nothing more needed for now.',
+  'Rang twice, left a voicemail.', 'Happy with how it went last time.', 'Best reached after five.', 'Wants a text, not a call.',
+  'Moved from the old system in spring.', 'Mentioned a friend might get in touch.', 'Asked for the same person as before.',
+  'Paperwork signed and filed.', 'Usually early; give them a few minutes.', 'No answer on Friday, try again Tuesday.',
+  'Sent the details over by email.', 'Will confirm once they check their diary.', 'Has been with us for years.',
+  'New this month, first time in.', 'Note from the front desk: very polite.', 'Asked about weekend times.',
+  'Sorted at the counter, nothing owed.', 'Copy of the receipt sent.', 'Partner sometimes calls on their behalf.',
+  'Prefers mornings when possible.', 'Talked it through; agreed the plan.', 'Raised it at the weekly catch-up.',
+  'Double-checked with the manager.', 'Keen to hear about anything new.', 'Flagged for a quick look on Thursday.',
+  'Reminder set for the end of the month.',
 ];
 export const MESSAGES = [
   'Thanks, that works for me.', 'Could we make it a little later in the day?', 'Just checking this is still on.',
   'Great, see you then.', 'All sorted on my side, thank you.', 'Can you confirm the time for me?',
   'Happy to go ahead with this.', 'I have a question before we confirm, can you call me?', 'Brilliant, thanks for the quick reply.',
+  'Is there any chance of an earlier slot?', 'Lovely, thank you so much.', 'Sorry for the late reply, been a busy week.',
+  'That is perfect, thanks.', 'Could you send me the details again?', 'Running ten minutes behind, sorry!',
+  'No problem at all.', 'Do I need to bring anything with me?', 'Cheers, much appreciated.', 'Can we move this to next week?',
+  'Got it, thanks for letting me know.', 'Will there be parking nearby?', 'Just seen this, yes that is fine.',
+  'Thanks again for sorting this.', 'One more question if that is all right.', 'Speak soon.', 'Sounds good to me.',
+  'Ah, I had the wrong day in my diary.', 'Thank you, see you on the day.',
 ];
 export const REVIEWS = [
   'Friendly and on time. Would happily come back.', 'Really helpful from start to finish.', 'Good overall, a little slow to reply at first.',
   'Exactly what I needed, thank you.', 'Easy to arrange and well worth it.', 'Lovely people, great experience.',
+  'Could not fault it.', 'Took the time to explain everything.', 'Quick, tidy and fairly priced.', 'A bit of a wait, but worth it.',
+  'Second visit and just as good.', 'Made it all feel very easy.', 'Clear and honest from the first message.',
+  'Will be recommending to friends.', 'Not quite what I expected, but they made it right.', 'Calm, kind and professional.',
+  'Booking was simple and the reminder helped.', 'Ten out of ten.',
 ];
 export const REASONS = [
   'Feeling unwell.', 'Clashes with another appointment.', 'Away that week.', 'Family commitment.', 'Running late from work.',
@@ -92,9 +116,20 @@ export const INSTRUCTIONS = ['Please ring the bell on arrival.', 'Call when you 
 export const DESCRIPTIONS = [
   'Details confirmed with the team this week.', 'Updated with the latest information.', 'First added last month.',
   'Looked over and agreed by everyone involved.', 'The details below are the current ones.', 'Kept up to date as things change.',
+  'Reviewed at the start of the season.', 'Changed a little since last year.', 'One of the first we set up.',
+  'Popular, and asked about most weeks.', 'Written up after the last meeting.', 'Tidied up and simplified in the autumn.',
+  'Checked against the paperwork.', 'Agreed with the owner in person.', 'Small changes are noted at the bottom.',
+  'Still the way we do it today.', 'Brought over from the old records.', 'Added after a few people asked.',
+  'Settled after a short trial.', 'Rewritten to be clearer.', 'Ready to share with anyone who asks.',
+  'Shortened to the essentials.', 'Kept as it was, it works.', 'The newest of the lot.',
 ];
+/** How many old entries each pool had: the share STUDIO_VARIETY2=off keeps (the measurement's "before"). */
+export const OLD_POOL = new Map<readonly string[], number>([[NOTES, 10], [MESSAGES, 9], [REVIEWS, 6], [DESCRIPTIONS, 6]]);
 /** The demo's sentences for anything else free-text: plain, and never about the demo. */
 export const SENTENCES = [...NOTES.slice(0, 6), ...DESCRIPTIONS.slice(0, 4)];
+
+/** Allergies, medication, conditions, diet: plain answers that fit a person or an animal. */
+export const HEALTH = ['None known.', 'None.', 'Penicillin.', 'Nuts.', 'Mild hay fever.', 'Sensitive skin.', 'None reported.', 'Lactose.', 'Latex.'];
 
 export const COLOURS = ['Black', 'White', 'Navy', 'Sage', 'Terracotta', 'Charcoal', 'Sand', 'Burgundy', 'Olive', 'Sky blue'];
 export const SIZES = ['XS', 'S', 'M', 'L', 'XL'];

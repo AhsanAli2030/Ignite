@@ -14,7 +14,8 @@ export type Running = { child: ChildProcess; done: Promise<number> };
  * pictures and a website's page checks launch it, and its default is a macOS path, so on any other machine every child needs to be told),
  * and which model and effort each part of Studio runs on (`STUDIO_MODEL_*`, `STUDIO_EFFORT_*`: the builder reads them, and none is a secret).
  */
-const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'STUDIO_CHROME'];
+// STUDIO_VARIETY2 and STUDIO_HISTORY_IGNORE: a measurement's before/after switches (studio/builder/src/site/page-variety.ts, site/common.ts)
+const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'STUDIO_CHROME', 'STUDIO_VARIETY2', 'STUDIO_HISTORY_IGNORE'];
 
 /**
  * The environment for a child process. This API runs with studio/api/.env loaded (DATABASE_URL =

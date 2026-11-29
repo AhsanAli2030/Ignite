@@ -26,6 +26,7 @@ import { checkText, textFor } from '../text';
 import { compileViews, type ViewOutput } from '../views/compile';
 import { markTokens, mixColours, over, readableColour, TEXT_RATIO } from './colour';
 import { enumName } from './prisma';
+import { houseDetailsCss } from './house-details';
 import { relationName } from './prisma';
 import { usesEmail } from './platform';
 
@@ -1301,6 +1302,8 @@ function designCss(model: AppModel): string {
   if (ds.colors?.primary) out.push(`:root { --scrim: color-mix(in oklab, ${ds.colors.primary} 16%, #050507); }`);
   const gap = ds.spacing && { compact: ['2.5rem', '3.5rem'], comfortable: undefined, airy: ['4.5rem', '7rem'] }[ds.spacing];
   if (gap) out.push(`:root { --ds-gap-sm: ${gap[0]}; --ds-gap: ${gap[1]}; }`);
+  // the kit's small details dealt per app (Studio's apps only), before the manifest's own CSS so that can still refine them
+  out.push(...houseDetailsCss(model.name, model.specDir));
   // the manifest's own CSS last, so it can refine anything above
   if (ds.customCss) out.push(`/* design.customCss */\n${(Array.isArray(ds.customCss) ? ds.customCss.join('\n') : ds.customCss).trim()}`);
   return `${out.join('\n\n')}\n`;

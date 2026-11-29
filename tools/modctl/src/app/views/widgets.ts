@@ -365,7 +365,7 @@ export const WIDGETS = {
       pageSize: lit('number', 'pro: pages of this many rows, with a pager'),
       rowActions: lit('strings', 'pro: a ⋯ menu on each row with the moves and actions open to the reader now, plus "edit" and/or "delete" when listed', ['moves', 'edit', 'delete']),
     },
-    parts: ['root', 'table', 'head', 'row', 'cell', 'empty', 'card', 'number', 'toolbar', 'bulk', 'totals', 'pager', 'body', 'loading', 'actions'],
+    parts: ['root', 'frame', 'table', 'head', 'row', 'cell', 'empty', 'card', 'number', 'toolbar', 'bulk', 'totals', 'pager', 'body', 'loading', 'actions'],
     variants: ['lined', 'cards', 'rows', 'grid'],
     aliases: { striped: { zebra: true } },
     aria: "a table with a caption and column headers (a sorted column's header says which way); a row link is the first cell's link, stretched over the row; each row's box names its row; the chosen rows' actions are a labelled region whose count is announced; pages are a navigation landmark",

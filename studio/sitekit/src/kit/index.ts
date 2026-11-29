@@ -76,6 +76,7 @@ export { Logo } from './Logo';
 export { Button, LinkButton } from './Button';
 export { Section, Container } from './Section';
 export { SiteForm } from './SiteForm';
+export type { FormLook } from './SiteForm';
 export { MapEmbed } from './MapEmbed';
 export { Grain } from './Grain';
 export { GradientField } from './GradientField';

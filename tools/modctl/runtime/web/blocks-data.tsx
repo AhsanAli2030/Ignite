@@ -86,6 +86,9 @@ interface TableOpts {
   bare?: boolean;
 }
 
+/** A list's parts as design.css sees them (emit/house-details.ts deals each Studio app its own heads, frame and search). */
+const lp = (part: string) => ({ 'data-el': 'entityTable', 'data-part': part }) as const;
+
 export function EntityTable(o: TableOpts) {
   const e = entityOf(o.entityName);
   const roles = useRoles();
@@ -159,9 +162,9 @@ export function EntityTable(o: TableOpts) {
   };
   const plural = (label: string) => label.toLowerCase().replace(/(?<!s)$/, 's');
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div {...lp('toolbar')} className="flex flex-wrap items-center gap-2">
       {o.search && e.search && (
-        <div className="relative">
+        <div {...lp('search')} className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(ev) => (setQ(ev.target.value), setPage(1))} placeholder={t('table.search.placeholder', { entities: e.plural })} className="h-9 w-56 rounded-lg pl-9" aria-label={t('table.search.label', { entities: e.plural })} />
         </div>
@@ -207,9 +210,9 @@ export function EntityTable(o: TableOpts) {
   );
   const hasToolbar = (o.search && e.search) || !!o.facets?.length || canCreate;
   return (
-    <Panel title={o.title} description={o.description} actions={o.title && hasToolbar ? toolbar : undefined} bodyClassName="p-0">
+    <Panel attrs={lp('frame')} title={o.title} description={o.description} actions={o.title && hasToolbar ? toolbar : undefined} bodyClassName="p-0">
       {(!o.title && hasToolbar) || o.tabs ? (
-        <div className={cn('flex flex-wrap items-center justify-between gap-3 px-5 pt-4', !o.tabs && 'pb-1')}>
+        <div {...lp('bar')} className={cn('flex flex-wrap items-center justify-between gap-3 px-5 pt-4', !o.tabs && 'pb-1')}>
           {o.tabs ? (
             <Tabs value={String(tab)} onValueChange={(v) => (setTab(Number(v)), setPage(1))}>
               <TabsList className="flex h-auto flex-wrap justify-start rounded-xl">
@@ -238,7 +241,7 @@ export function EntityTable(o: TableOpts) {
         ) : (
           <div className="mt-3 overflow-x-auto">
             <Table>
-              <TableHeader>
+              <TableHeader {...lp('head')}>
                 <TableRow className="border-y border-border/70 bg-muted/40 hover:bg-muted/40">
                   {columns.map((c, ci) => {
                     const [sf, sd] = (sort ?? '').split(':');
@@ -575,7 +578,7 @@ export function RelatedBlock({ block, ctx }: BlockProps) {
   const child = SPEC.entities[SPEC.includes[parentEntity.name]?.[block.include] ?? ''];
   if (!child) return null;
   return (
-    <Panel title={block.title} bodyClassName="p-0">
+    <Panel attrs={lp('frame')} title={block.title} bodyClassName="p-0">
       {rows.length === 0 ? (
         <div className="p-5">
           <EmptyNote icon={SPEC.labels.entities[child.name]?.icon}>{block.empty ?? t('related.empty')}</EmptyNote>
@@ -584,7 +587,7 @@ export function RelatedBlock({ block, ctx }: BlockProps) {
         // Flush in the card, styled like EntityTable's rows.
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader>
+            <TableHeader {...lp('head')}>
               <TableRow className="border-b border-border/70 bg-muted/40 hover:bg-muted/40">
                 {block.columns.map((c: string, ci: number) => (
                   <TableHead key={c} data-studio={ctx.lists && `${ctx.lists}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
@@ -1000,7 +1003,7 @@ export function StaffUsersBlock({ block, ctx }: BlockProps) {
     </div>
   );
   return (
-    <Panel title={block.title} description={block.description} actions={block.title ? search : undefined} bodyClassName="p-0">
+    <Panel attrs={lp('frame')} title={block.title} description={block.description} actions={block.title ? search : undefined} bodyClassName="p-0">
       {!block.title && search && <div className="flex justify-end px-5 pt-4">{search}</div>}
       <QueryState query={query}>
         {rows.length === 0 ? (
@@ -1010,7 +1013,7 @@ export function StaffUsersBlock({ block, ctx }: BlockProps) {
         ) : (
           <div className="mt-3 overflow-x-auto">
             <Table>
-              <TableHeader>
+              <TableHeader {...lp('head')}>
                 <TableRow className="border-y border-border/70 bg-muted/40 hover:bg-muted/40">
                   {columns.map((c, ci) => (
                     <TableHead key={c} data-studio={block.columns && ctx.lists && `${ctx.lists}/columns/${ci}`} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>

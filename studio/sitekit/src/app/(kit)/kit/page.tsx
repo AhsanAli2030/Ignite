@@ -356,6 +356,11 @@ export default function KitPage() {
             <Piece name="SiteForm" note="Draws a form from src/site/forms.ts, and handles checks, spam and sending.">
               <SiteForm id="cupping" submitLabel="Ask for this Saturday" />
             </Piece>
+            {(['underline', 'ledger', 'single'] as const).map((look) => (
+              <Piece key={look} name={`SiteForm.${look}`} note={`The same form with look="${look}".`}>
+                <SiteForm id="cupping" look={look} submitLabel="Ask for this Saturday" />
+              </Piece>
+            ))}
             <Piece name="MapEmbed" note="A Google map of an address, with no key. Loads when it nears the viewport.">
               <MapEmbed address={site.contact.address} title="Map of the roastery" />
             </Piece>

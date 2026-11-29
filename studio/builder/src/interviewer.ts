@@ -58,6 +58,7 @@
  * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here, through Claude Code; with a key, the Claude API (src/engine.ts).
  * The model and the effort are the environment's (src/models.ts: STUDIO_MODEL_INTERVIEW and STUDIO_EFFORT_INTERVIEW, which Settings may set): never chosen here.
  */
+import { castBlock } from './demo-cast.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -410,6 +411,7 @@ export function context(brief: Brief, version: number, read: PlanRead) {
     `<round asked="${askedOf(read)}" of="${MAX_ROUNDS}" />`,
     // every round answered so far, oldest first: the follow-up's run reads round 1's answers too
     ...(read.mode === 'answers' ? [...(read.earlier ?? []), ...(read.round ? [read.round] : [])].map((r, i, all) => answersSaid(r, askedOf(read) - all.length + i + 1)) : []),
+    castBlock(read.description.slice(0, 300)),
     `<task>${taskOf(read, nextInFilm(brief))}</task>`,
   ].filter(Boolean).join('\n\n');
 }

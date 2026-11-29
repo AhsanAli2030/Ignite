@@ -18,7 +18,7 @@ import { abort, def, reply, run, type Agent } from '../agent.ts';
 import { effort, model } from '../models.ts';
 import { log } from '../events.ts';
 import { fingerprintText, different, type Fingerprint } from './axes.ts';
-import { allSpecRoots, ownSpecDir, prompt, dataBlock } from './common.ts';
+import { allSpecRoots, hiddenFromHistory, ownSpecDir, prompt, dataBlock } from './common.ts';
 import { familyById, type Family } from './families.ts';
 import { candidates, distanceTo, originOf, shortlist, systemFamily, type Candidate } from './library.ts';
 import { fingerprintOf, history, type Direction } from './seed.ts';
@@ -116,7 +116,7 @@ export function notePick(slug: string, id: string) {
 }
 function ledger(): { slug: string; library: string; at: number }[] {
   try {
-    return readFileSync(ledgerFile(), 'utf8').split('\n').flatMap((l) => { try { const r = JSON.parse(l); return r && Date.now() - r.at < LEDGER_TTL ? [r] : []; } catch { return []; } });
+    return readFileSync(ledgerFile(), 'utf8').split('\n').flatMap((l) => { try { const r = JSON.parse(l); return r && Date.now() - r.at < LEDGER_TTL && !hiddenFromHistory(r.slug) ? [r] : []; } catch { return []; } });
   } catch { return []; }
 }
 

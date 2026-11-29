@@ -19,7 +19,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, write
 import path from 'node:path';
 import { DEPTH_WORLDS, LANDSCAPE_KINDS, stylesOf, type SiteBrief } from 'studio-shared';
 import { canvasTemperature } from '../design-seed.ts';
-import { specDir } from './common.ts';
+import { hiddenFromHistory, specDir } from './common.ts';
 import { recentDepthWorlds } from './depth-worlds.ts';
 import { canvasAsked } from './seed.ts';
 
@@ -73,8 +73,19 @@ export const HEADERS = {
   overlay: 'only the mark and a Menu button at every width; the links open full screen',
   rail: 'a rail down the left of the page on wide screens (the page sits beside it), a bar on phones',
   bottom: 'a tab bar at the foot of the screen on phones, a slim bar on wide screens',
+  stacked: 'a large mark on its own row, the links spread across a ruled row under it, the action as a text link with an arrow',
+  ledger: 'the mark, then the links numbered (01, 02 …) between thin vertical rules, the action as a text link',
 } as const;
 export type HeaderForm = keyof typeof HEADERS;
+
+/** How the site's forms are drawn (kit `SiteForm` look), 2026-11-29: every site's form was the same boxed two columns. */
+export const FORM_LOOKS = {
+  boxed: 'two columns of boxed fields',
+  underline: 'two columns of fields drawn as a single rule under the words, a smaller button',
+  ledger: 'one field a row, its label in a column on the left, ruled like a filled-in sheet',
+  single: 'one wide column of large fields, the button the full width',
+} as const;
+export type FormLook = keyof typeof FORM_LOOKS;
 
 export type VarietyCard = {
   v: 1;
@@ -90,6 +101,8 @@ export type VarietyCard = {
   /** Round 2 (absent on older cards). */
   opening?: OpeningLayout;
   header?: HeaderForm;
+  /** 2026-11-29 (absent on older cards). */
+  form?: FormLook;
 };
 
 /* ---------- the record: every card drawn on this machine, newest last (main checkout and replicas share it) ---------- */
@@ -106,7 +119,7 @@ export function recentCards(slug: string, n = 20): VarietyCard[] {
   for (let i = lines.length - 1; i >= 0 && out.length < n; i--) {
     try {
       const c = JSON.parse(lines[i]) as VarietyCard;
-      if (!c?.slug || seen.has(c.slug)) continue;
+      if (!c?.slug || seen.has(c.slug) || hiddenFromHistory(c.slug)) continue;
       seen.add(c.slug);
       out.push(c);
     } catch { /* a blank or broken line */ }
@@ -198,9 +211,12 @@ export function drawCard(slug: string, brief: SiteBrief, moves: readonly string[
   const forms = (brief.contact as { forms?: unknown[] } | undefined)?.forms?.length ?? 0;
   const openings = (Object.keys(OPENINGS) as OpeningLayout[]).filter((o) => (!drawn || !PICTURED.includes(o)) && (o !== 'form' || forms > 0) && (o !== 'index' || (brief.pages ?? []).length >= 4));
   const opening = drawAxis(openings, past.map((c) => c.opening), AXIS_RULES.opening, rand);
-  const headers = (Object.keys(HEADERS) as HeaderForm[]).filter((h) => h !== 'rail' || (brief.pages ?? []).length >= 3);
-  const header = drawAxis(headers, past.map((c) => c.header), AXIS_RULES.header, rand, { bar: 0.6, strip: 0.8 });
-  return { v: 1, slug, at: Date.now(), mark, ground, mood, lead, reveal, worlds, notKinds, opening, header };
+  const v2 = process.env.STUDIO_VARIETY2 !== 'off';
+  const headers = (Object.keys(HEADERS) as HeaderForm[]).filter((h) => (h !== 'rail' || (brief.pages ?? []).length >= 3) && (v2 || (h !== 'stacked' && h !== 'ledger')));
+  // bar, strip and bottom all read "mark left, links, button right" on a desktop (2026-11-29): drawn less often
+  const header = drawAxis(headers, past.map((c) => c.header), AXIS_RULES.header, rand, v2 ? { bar: 0.4, strip: 0.5, bottom: 0.6 } : { bar: 0.6, strip: 0.8 });
+  const form = v2 ? drawAxis(Object.keys(FORM_LOOKS) as FormLook[], past.map((c) => c.form), { notLast: 1, cap: [3, 10] }, rand, { boxed: 0.6 }) : undefined;
+  return { v: 1, slug, at: Date.now(), mark, ground, mood, lead, reveal, worlds, notKinds, opening, header, ...(form ? { form } : {}) };
 }
 
 function safeWorlds(slug: string) { try { return recentDepthWorlds(slug, 6); } catch { return []; } }
@@ -218,6 +234,7 @@ export function cardText(c: VarietyCard): string {
     c.worlds ? `- The depth world is one of: ${c.worlds.join(' or ')}.${c.notKinds.length ? ` A landscape draws none of: ${c.notKinds.join(', ')}.` : ''}` : '',
     c.opening ? `- The home page opens with the kit's \`HomeOpening\` in layout="${c.opening}": ${OPENINGS[c.opening]}. Its first section's kit names HomeOpening (a section component named Opening must not clash with it: call yours something else); a film, depth or 3D opening goes in as its \`media\` (BackgroundVideo, a depth scene, a model), or stands as the section itself where the plan makes the opening that style's own moment.` : '',
     c.header ? `- The header is the kit's \`SiteHeader\` with form="${c.header}": ${HEADERS[c.header]}. The design's header direction styles it (className, linkClassName, the type); it does not change its form.` : '',
+    c.form ? `- Every form is the kit's \`SiteForm\` with look="${c.form}": ${FORM_LOOKS[c.form]}. Beside or after it, never a band of "what happens after you send it" steps; one plain sentence is enough.` : '',
     '</variety_card>',
   ].filter(Boolean).join('\n');
 }
@@ -269,6 +286,7 @@ export function cardFileRules(c: VarietyCard, firstSections: string[], homeFirst
   const firsts = firstSections.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   if (c.mark === 'none' || c.mark === 'logo') out.push({ regex: String.raw`<IdeaMark\b`, files: 'src/sections/', why: `This site's drawn mark ${c.mark === 'none' ? 'is not used' : 'lives only in the logo'}: no IdeaMark in sections.` });
   else if (c.mark !== 'over-heading' && c.mark !== 'opening-large' && firsts) out.push({ regex: String.raw`<IdeaMark\b`, files: `src/sections/(?:${firsts})\\.tsx`, why: `On this site the drawn mark doesn't open a page (${MARKS[c.mark]}): take IdeaMark out of this first section.` });
+  if (c.form) out.push({ regex: String.raw`<SiteForm\b(?:(?!\blook=["']${c.form}["'])(?!/>)[^])*/>`, files: 'src/sections/', why: `This site's forms are the kit's SiteForm with look="${c.form}" (${FORM_LOOKS[c.form]}): add look="${c.form}".` });
   if (!c.reveal) out.push({ regex: String.raw`<(?:Reveal|Stagger|StaggerItem)\b`, files: 'src/sections/', why: 'This site\'s sections don\'t fade in as they scroll: no Reveal or Stagger. Let the content simply be there; use the site\'s lead move where motion helps.' });
   return out;
 }

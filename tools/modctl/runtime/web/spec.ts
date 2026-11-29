@@ -155,5 +155,9 @@ export function pageForPath(pathname: string): { page?: PageSpec; flow?: FlowSpe
   return hit.flow ? { flow: SPEC.flows[hit.id] } : { page: SPEC.pages[hit.id] };
 }
 
-/** A footer note, unless it only repeats the copyright line the footer already prints ("© Brand"). */
-export const footerNote = (note: string | undefined): string | undefined => (note && !/^\s*(©|\(c\)|copyright\b)/i.test(note) ? note : undefined);
+/** The footer's note, or nothing when it is a copyright line or only the brand's name (both already follow "©"). */
+export const footerNote = (note: string | undefined): string | undefined => {
+  if (!note || /^\s*(©|\(c\)|copyright\b)/i.test(note)) return undefined;
+  const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return bare(note) === bare(SPEC.brand.name) ? undefined : note;
+};

@@ -186,7 +186,7 @@ function formRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
   // each drawn form is its own structure (runtime/web/forms.tsx FormLayout), not the same card in another place
   const form = (layout: string) => block({ type: 'form', entity: p.entity, mode: id ? 'edit' : 'create', ...(id ? { record: 'r' } : {}), ...(fields.length ? { fields } : {}), layout, ...done });
   const head = { el: 'pageHeader', ...back, ...(p.lead ? { lead: p.lead } : {}) };
-  if (axis === 'beside') return { ...base(p), layout: 'wide', ...load, view: [head, { el: 'div', class: 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]', children: [{ el: 'p', class: 'text-sm text-muted-foreground', text: p.lead ?? `The details of this ${c.noun}.` }, { el: 'div', class: 'min-w-0', children: [form('columns')] }] }] };
+  if (axis === 'beside') return { ...base(p), layout: 'wide', ...load, view: [head, { el: 'div', class: 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]', children: [{ el: 'p', class: 'text-sm text-muted-foreground', text: process.env.STUDIO_VARIETY2 === 'off' ? (p.lead ?? `The details of this ${c.noun}.`) : (c.list ? `Once saved it is in ${c.list.title}, and can be changed there at any time.` : `Saved as soon as you send it; it can be changed at any time.`) }, { el: 'div', class: 'min-w-0', children: [form('columns')] }] }] };
   if (axis === 'sections') return { ...base(p), layout: 'wide', ...load, view: [head, form('sections')] };
   if (axis === 'card') return { ...base(p), layout: 'narrow', ...load, view: [{ el: 'band', tone: 'surface', pad: 'sm', width: 'narrow', class: 'rounded-xl', children: [head, form('columns')] }] };
   if (axis === 'inline') return { ...base(p), layout: 'wide', ...load, view: [head, form('inline')] };

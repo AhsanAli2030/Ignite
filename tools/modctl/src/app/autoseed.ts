@@ -82,6 +82,26 @@ function stream(seed: string) {
 }
 type Rand = ReturnType<typeof stream>;
 
+/**
+ * This app's own share of a wide pool of demo lines (autoseed-lists.ts NOTES …): a quarter of it, at least six, dealt by
+ * the app's name, so two apps for different businesses rarely show the same sentences. STUDIO_VARIETY2=off: the old list.
+ */
+const shares = new Map<string, readonly string[]>();
+function own(list: readonly string[], app: string): readonly string[] {
+  const old = L.OLD_POOL.get(list);
+  if (process.env.STUDIO_VARIETY2 === 'off') return old ? list.slice(0, old) : list;
+  const key = `${app}:${list[0]}`;
+  let got = shares.get(key);
+  if (!got) {
+    const r = stream(`share:${key}`);
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    got = a.slice(0, Math.max(6, Math.ceil(a.length / 4)));
+    shares.set(key, got);
+  }
+  return got;
+}
+
 const ascii = (s: string) => s.normalize('NFKD').replace(/[^\w\s-]/g, '');
 const slugify = (s: string) => ascii(s).toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
 const words = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
@@ -897,7 +917,10 @@ function prose(f: FieldModel, c: Ctx): string {
   const { r, who } = c;
   const n = f.name.toLowerCase();
   const e = words(c.e.name);
-  const two = (list: readonly string[]) => {
+  const NOTES = own(L.NOTES, c.model.name);
+  const DESCRIPTIONS = own(L.DESCRIPTIONS, c.model.name);
+  const two = (whole: readonly string[]) => {
+    const list = own(whole, c.model.name);
     const a = r.pick(list);
     if (f.type !== 'text') return a;
     const b = r.pick(list.filter((x) => x !== a));
@@ -909,11 +932,11 @@ function prose(f: FieldModel, c: Ctx): string {
   if (has(n, 'reason', 'why')) return has(e, 'appointment', 'booking', 'visit', 'session', 'consult', 'referral', 'admission') ? r.pick(L.VISIT_REASONS) : r.pick(L.REASONS);
   if (has(n, 'instruction', 'direction', 'access')) return r.pick(L.INSTRUCTIONS);
   if (has(n, 'quote', 'testimonial', 'saying') || has(e, 'quote', 'testimonial')) return r.pick(L.QUOTES);
-  if (has(e, 'review', 'feedback', 'rating') && !has(n, 'reply', 'response')) return r.pick(L.REVIEWS);
+  if (has(e, 'review', 'feedback', 'rating') && !has(n, 'reply', 'response')) return r.pick(own(L.REVIEWS, c.model.name));
   if (has(n, 'comment', 'message', 'reply', 'response', 'body', 'content') || has(e, 'comment', 'message', 'reply', 'thread', 'post', 'chat')) return two(L.MESSAGES);
-  if (has(n, 'bio', 'about') && c.person) return `${who.first} joined in ${r.int(2015, 2024)}. ${r.pick(L.NOTES.slice(5, 7))}`;
-  if (has(n, 'bio', 'about')) return `${c.thing}, since ${r.int(2005, 2023)}. ${r.pick(L.DESCRIPTIONS)}`;
-  if (has(n, 'description', 'summary', 'details', 'blurb', 'overview')) return `${c.thing}. ${r.pick(L.DESCRIPTIONS)}`;
+  if (has(n, 'bio', 'about') && c.person) return `${who.first} joined in ${r.int(2015, 2024)}. ${r.pick(process.env.STUDIO_VARIETY2 === "off" ? L.NOTES.slice(5, 7) : NOTES)}`;
+  if (has(n, 'bio', 'about')) return `${c.thing}, since ${r.int(2005, 2023)}. ${r.pick(DESCRIPTIONS)}`;
+  if (has(n, 'description', 'summary', 'details', 'blurb', 'overview')) return `${c.thing}. ${r.pick(DESCRIPTIONS)}`;
   return two(L.NOTES);
 }
 
@@ -942,7 +965,7 @@ function value(f: FieldModel, c: Ctx): unknown {
       // a real article: a heading, paragraphs, a list, and in an app about code a code block, so the reader shows what it formats
       const coding = /code|coding|program|develop|software|tech|tutorial|dev\b/i.test(`${c.model.name} ${c.model.title} ${c.e.name}`);
       const snippet = coding ? `<pre><code>${r.pick(L.CODE_SNIPPETS).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>` : '';
-      return `<h2>${c.thing}</h2><p>${r.pick(L.DESCRIPTIONS)}</p><ul><li>${r.pick(L.NOTES)}</li><li>${r.pick(L.DESCRIPTIONS)}</li></ul>${snippet}<p>${r.pick(L.NOTES)}</p>`;
+      return `<h2>${c.thing}</h2><p>${r.pick(own(L.DESCRIPTIONS, c.model.name))}</p><ul><li>${r.pick(own(L.NOTES, c.model.name))}</li><li>${r.pick(own(L.DESCRIPTIONS, c.model.name))}</li></ul>${snippet}<p>${r.pick(own(L.NOTES, c.model.name))}</p>`;
     }
     // media the app makes itself (web/src/app/demo): plays, shows and opens offline
     case 'signature':
@@ -1103,9 +1126,14 @@ function value(f: FieldModel, c: Ctx): unknown {
       // task-like rows get a to-do title; anything else is titled like a thing ("Riverside Listing")
       if (has(n, 'title', 'subject', 'headline')) return has(words(c.e.name), 'task', 'ticket', 'job', 'issue', 'request', 'todo', 'action', 'assignment', 'enquiry', 'inquiry') ? r.pick(L.TITLES) : c.thing;
       if (n === 'name' || n.endsWith('name') || n === 'label') return c.thing;
+      // what someone is allergic to, takes or can't eat: an answer of that kind, never a note about the record
+      if (has(n, 'allerg', 'medication', 'medicine', 'condition', 'dietary', 'intoleran')) return r.pick(L.HEALTH);
       if (f.type === 'text' || has(n, 'description', 'notes', 'note', 'summary', 'bio', 'details', 'comment', 'message', 'body', 'content', 'reason', 'instructions', 'remarks', 'blurb', 'about')) {
         return prose(f, c);
       }
+      // a field the lists know nothing about ("breed", "finish"): "Animal 5" in it reads as a placeholder on every screen
+      // (2026-11-29 similarity check), so an optional one stays empty and shows as such; a required one keeps a label
+      if (f.optional) return undefined;
       return `${c.Label} ${i + 1}`;
     }
     default:

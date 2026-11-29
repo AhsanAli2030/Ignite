@@ -10,10 +10,21 @@ import { fieldError, HONEYPOT } from './form-rules';
 import { EASE, feel, useReducedMotion } from './internal/motion';
 import type { SiteFormDef, SiteFormField } from './types';
 
+/**
+ * How the form is drawn (2026-11-29: every site's form was the same two columns of boxed fields with "Optional" tags and a
+ * big button, so the site's variety card picks one):
+ *   boxed      two columns of boxed fields (the default)
+ *   underline  two columns of fields drawn as a single rule under the words, the button small
+ *   ledger     one field a row: its label in a column on the left, ruled rows like a filled-in sheet
+ *   single     one wide column of large fields, the button the full width
+ */
+export type FormLook = 'boxed' | 'underline' | 'ledger' | 'single';
+
 export interface SiteFormProps {
   /** A key of src/site/forms.ts. */
   id: string;
   submitLabel?: string;
+  look?: FormLook;
   className?: string;
 }
 
@@ -21,14 +32,14 @@ export interface SiteFormProps {
  * A form from src/site/forms.ts: fields, checks, spam protection and sending are all handled. An unknown id draws
  * nothing and warns in the console.
  */
-export function SiteForm({ id, submitLabel = 'Send', className }: SiteFormProps) {
+export function SiteForm({ id, submitLabel = 'Send', look = 'boxed', className }: SiteFormProps) {
   const def = Object.hasOwn(forms, id) ? forms[id] : undefined;
 
   useEffect(() => {
     if (!def) console.warn(`SiteForm: there is no form "${id}" in src/site/forms.ts.`);
   }, [def, id]);
 
-  return def ? <FormBody key={id} def={def} submitLabel={submitLabel} className={className} /> : null;
+  return def ? <FormBody key={id} def={def} submitLabel={submitLabel} look={look} className={className} /> : null;
 }
 
 type Values = Record<string, string | boolean>;
@@ -36,7 +47,7 @@ type Status = 'idle' | 'sending' | 'sent';
 
 const SEND_FAILED = 'The message could not be sent. Check your connection and try again.';
 
-function FormBody({ def, submitLabel, className }: { def: SiteFormDef; submitLabel: string; className?: string }) {
+function FormBody({ def, submitLabel, look, className }: { def: SiteFormDef; submitLabel: string; look: FormLook; className?: string }) {
   const baseId = useId();
   const reduced = useReducedMotion();
   const formRef = useRef<HTMLFormElement>(null);
@@ -116,10 +127,10 @@ function FormBody({ def, submitLabel, className }: { def: SiteFormDef; submitLab
           onSubmit={submit}
           exit={{ opacity: 0 }}
           transition={reduced ? { duration: 0 } : { duration: 0.2 }}
-          className={cn('relative grid gap-x-6 gap-y-5 sm:grid-cols-2', className)}
+          className={cn('relative grid', look === 'boxed' && 'gap-x-6 gap-y-5 sm:grid-cols-2', look === 'underline' && 'gap-x-10 gap-y-7 sm:grid-cols-2', look === 'ledger' && 'gap-0 border-t border-rule', look === 'single' && 'max-w-xl gap-y-6', className)}
         >
           {def.fields.map((field) => (
-            <Field key={field.key} field={field} id={`${baseId}-${field.key}`} value={values[field.key]} error={errors[field.key]} onChange={(v) => set(field, v)} />
+            <Field key={field.key} field={field} look={look} id={`${baseId}-${field.key}`} value={values[field.key]} error={errors[field.key]} onChange={(v) => set(field, v)} />
           ))}
 
           {/* Off-screen and out of the tab order: only a bot fills this in. */}
@@ -128,14 +139,14 @@ function FormBody({ def, submitLabel, className }: { def: SiteFormDef; submitLab
             <input id={`${baseId}-${HONEYPOT}`} type="text" name={HONEYPOT} tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
           </div>
 
-          <div className="flex flex-col items-start gap-4 sm:col-span-2">
+          <div className={cn('flex flex-col gap-4 sm:col-span-2', look === 'single' ? 'items-stretch' : 'items-start', look === 'ledger' && 'items-end pt-6')}>
             {failure && (
               <p role="alert" className="flex items-start gap-2 font-medium">
                 <CircleAlert aria-hidden="true" className="mt-[0.15em] size-[1.1em] shrink-0 text-accent" />
                 {failure}
               </p>
             )}
-            <Button type="submit" size="lg" disabled={status === 'sending'} aria-busy={status === 'sending'}>
+            <Button type="submit" size={look === 'underline' ? 'md' : 'lg'} className={cn(look === 'single' && 'w-full justify-center')} disabled={status === 'sending'} aria-busy={status === 'sending'}>
               {status === 'sending' ? 'Sending…' : submitLabel}
             </Button>
           </div>
@@ -153,6 +164,10 @@ function withoutKey(from: Record<string, string>, key: string) {
 
 const INPUT =
   'block min-h-12 w-full min-w-0 rounded-site border border-rule bg-transparent px-4 py-2.5 text-base text-ink transition-colors duration-200 placeholder:text-muted hover:border-muted focus-visible:border-accent aria-invalid:border-accent';
+/** A field drawn as one rule under the words (underline, ledger). */
+const LINE =
+  'block min-h-11 w-full min-w-0 rounded-none border-0 border-b border-rule bg-transparent px-0 py-2 text-base text-ink transition-colors duration-200 placeholder:text-muted hover:border-muted focus-visible:border-accent focus-visible:outline-none aria-invalid:border-accent';
+const inputFor = (look: FormLook) => (look === 'underline' || look === 'ledger' ? LINE : look === 'single' ? cn(INPUT, 'min-h-14 text-lg') : INPUT);
 
 function autoCompleteFor(field: SiteFormField): string | undefined {
   if (field.type === 'email') return 'email';
@@ -162,13 +177,15 @@ function autoCompleteFor(field: SiteFormField): string | undefined {
 
 interface FieldProps {
   field: SiteFormField;
+  look: FormLook;
   id: string;
   value: string | boolean;
   error?: string;
   onChange: (value: string | boolean) => void;
 }
 
-function Field({ field, id, value, error, onChange }: FieldProps) {
+function Field({ field, look, id, value, error, onChange }: FieldProps) {
+  const INPUT = inputFor(look);
   const described = error ? `${id}-error` : undefined;
   const common = {
     id,
@@ -199,12 +216,27 @@ function Field({ field, id, value, error, onChange }: FieldProps) {
     );
   }
 
-  return (
-    <div className={cn('min-w-0', wide && 'sm:col-span-2')}>
+  const label =
+    look === 'boxed' ? (
       <label htmlFor={id} className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-medium">
         {field.label}
         {!field.required && <span className="font-normal text-muted">Optional</span>}
       </label>
+    ) : look === 'ledger' ? (
+      <label htmlFor={id} className="flex flex-col pt-3 text-sm font-medium sm:pt-4">
+        {field.label}
+        {!field.required && <span className="text-xs font-normal text-muted">if you like</span>}
+      </label>
+    ) : (
+      <label htmlFor={id} className={cn('block', look === 'single' ? 'mb-2 text-base font-medium' : 'mb-1 text-sm text-muted')}>
+        {field.label}
+        {!field.required && <span className="font-normal text-muted"> (optional)</span>}
+      </label>
+    );
+
+  return (
+    <div className={cn('min-w-0', wide && 'sm:col-span-2', look === 'ledger' && 'grid gap-x-8 border-b border-rule pb-3 sm:col-span-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]')}>
+      {label}
       {field.type === 'longText' ? (
         <textarea {...common} rows={5} value={String(value)} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, 'resize-y')} />
       ) : field.type === 'select' ? (

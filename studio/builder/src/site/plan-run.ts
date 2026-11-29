@@ -56,6 +56,7 @@ import { recentCinemaLooks } from './depth-worlds.ts';
 import { dropPicture, preparePictureFor, readPictures } from './picture-source.ts';
 import { recentDepthWorlds } from './depth-worlds.ts';
 import { shapeText, structureFor, type Structure } from './structure.ts';
+import { dealPages, recentHeadings, variety2 } from './page-variety.ts';
 import { cardLookProblems, cardText, cardWorldProblems, drawCard, MARKS, neutralMark, readCard, saveCard, type VarietyCard } from './variety.ts';
 
 const MAX_PIECES = 4;
@@ -1739,7 +1740,7 @@ function prepareSpecRoot(slug: string, fromPrep?: string) {
 /* ---------- the one run: the design, the shell, a writer per page, each page handed to the Build ---------- */
 
 const MAX_PAGE_WRITERS = 10;
-const WAIT_DESIGN_MS = 8 * 60_000;
+const WAIT_DESIGN_MS = 15 * 60_000; // the background design takes 10+ min on a busy machine (build-run.ts waits as long)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
 /** At most one page is checked and saved at a time: "once a site" moments and photos are checked against the others. */
@@ -1967,8 +1968,24 @@ function pageWriterTask(ctx: Ctx, key: string, forms: string[]): string {
     ctx.reference ? '' : home ? homeShape(ctx)
       : forms.length || isActionPage(p, ctx) ? 'The main action is this page\'s job: it may end by asking for it, the way the design family ends a page.'
       : 'Its last section isn\'t a call to action: the main action lives in the navigation\'s button. End it on its own last word.',
+    ...(home || ctx.reference ? [] : innerDeal(ctx, key)),
     'Look at the photographs you might use, then put_page with this page, then done.',
   ].filter(Boolean).join('\n');
+}
+
+/** This inner page's own opening and arrangement (page-variety.ts), and the headings recent sites used: so inner pages, here and across sites, don't come out the same. */
+function innerDeal(ctx: Ctx, key: string): string[] {
+  if (!variety2()) return [];
+  const inner = ctx.plan.pages.filter((x) => x.path !== '/').map((x) => x.key);
+  const deal = dealPages(ctx.slug, inner, ctx.direction?.ids?.inner, (ctx.family?.photos ?? '') !== 'none').get(key);
+  const used = recentHeadings(ctx.slug);
+  return [
+    ...(deal ? [
+      `This page's opening, drawn for it (other pages of this site open differently): ${deal.opening}. Put it in the first section's intent so its writer builds exactly that.`,
+      `Arrange the rest of this page mostly as ${deal.arrangement}; say so in the sections' intents.`,
+    ] : []),
+    ...(used.length ? [`Section headings other sites used lately; write this business's own, never these or the same pattern ("What your first … is like", "What happens after you …"): ${used.slice(0, 40).map((h) => `"${h}"`).join('; ')}.`] : []),
+  ];
 }
 
 /** The page writers, at most MAX_PAGE_WRITERS at once: home first, the rest as soon as its prompt is cached. */

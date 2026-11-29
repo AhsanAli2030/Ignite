@@ -10,6 +10,7 @@
  *
  *   bun studio/builder/src/distinct.ts [slugs…]     # every Studio app (or these), their features and every flagged pair
  */
+import { hiddenFromHistory } from './site/common.ts';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -181,7 +182,7 @@ function readApps(root: string, exceptSlug?: string): AppLook[] {
   if (!existsSync(dir)) return [];
   const out: AppLook[] = [];
   for (const slug of readdirSync(dir)) {
-    if (slug === exceptSlug) continue;
+    if (slug === exceptSlug || hiddenFromHistory(slug)) continue;
     const mf = path.join(dir, slug, `${slug}.manifest.json`);
     const lf = path.join(dir, slug, 'look.json');
     const hasLook = existsSync(lf);
@@ -832,7 +833,7 @@ function v1OtherLooks(root: string, slug: string): V1Look[] {
   const dir = path.join(root, 'specs');
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
-    .filter((app) => app !== slug)
+    .filter((app) => app !== slug && !hiddenFromHistory(app))
     .map((app) => v1LookOf(app, json(path.join(dir, app, `${app}.manifest.json`))))
     .filter((l): l is V1Look => !!l);
 }

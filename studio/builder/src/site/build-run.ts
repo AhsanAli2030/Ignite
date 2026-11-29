@@ -857,7 +857,8 @@ async function finishFast(ctx: Ctx, parts: Part[], system: string, saved: (t: Pa
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
-const WAIT_DESIGN_MS = 8 * 60_000;
+// the design (look + plan agents) can take 10+ minutes on a busy machine; giving up earlier failed whole builds
+const WAIT_DESIGN_MS = 15 * 60_000;
 /** A section whose clip, model or depth picture is still being prepared waits this long at most, then is written anyway. */
 const MEDIA_WAIT_MS = 4 * 60_000;
 /** One that waits only for 3D models waits this long: a library's model is ready in seconds, and the kit shows the site's surface until it is in. */
