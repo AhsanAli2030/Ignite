@@ -602,6 +602,19 @@ export function ElPlan(props: PlanProps) {
       const f = e.fields[groupF];
       body[f?.type === 'relation' ? f.fk! : groupF] = only;
     }
+    // the record's other required fields (no default) get a first value the person then renames or changes: a new
+    // table can't be refused for a name nobody was asked for ("label: expected string, received undefined")
+    const word = shapeWord(s.shape);
+    const names = new Set(items.map((it) => String(it.name ?? '')));
+    let n = items.length + 1;
+    while (names.has(`${word} ${n}`)) n++;
+    for (const [k, f] of Object.entries(e.fields)) {
+      if (f.optional || f.system || k in body || (f.fk && f.fk in body)) continue;
+      if (f.type === 'string' || f.type === 'text') body[k] = `${word} ${n}`;
+      else if (f.type === 'int' || f.type === 'decimal' || f.type === 'money') body[k] = k === capF ? 2 : 1;
+      else if (f.type === 'boolean') body[k] = false;
+      else if (f.type === 'enum' && f.values?.length) body[k] = f.values[0];
+    }
     setAdding(true);
     try {
       const made = (await api.create(source.entity, { ...whereDefaults(source), ...body })) as ViewRow | undefined;
@@ -1039,7 +1052,7 @@ export function ElPlan(props: PlanProps) {
           pz.setTouched(true);
           pz.setView((v0) => ({ ...v0, x: pz.size.w / 2 - wx * v0.k, y: pz.size.h / 2 - wy * v0.k }));
         }}
-        {...part(EL, 'minimap', parts, 'absolute bottom-3 end-3 z-20 hidden cursor-pointer rounded-md border border-border bg-card/95 shadow-sm sm:block')}
+        {...part(EL, 'minimap', parts, cn('absolute bottom-3 z-20 hidden cursor-pointer rounded-md border border-border bg-card/95 shadow-sm sm:block', look === 'filled' ? 'start-3' : 'end-3'))}
       >
         {shown.map((it) => (
           <rect key={it.id} x={it.x} y={it.y} width={it.w} height={it.h} className={chosen.includes(it.id) ? 'fill-primary' : 'fill-muted-foreground/40'} />

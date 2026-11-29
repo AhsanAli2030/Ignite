@@ -1114,7 +1114,7 @@ export function ElMap({
           {(() => {
             const inner = (
               <>
-                {image?.(chosen.row) ? <img src={imageUrl(String(image(chosen.row)), 640)} alt="" className="aspect-[16/10] w-full object-cover" /> : null}
+                {image?.(chosen.row) ? <img src={imageUrl(image(chosen.row), 640)} alt="" className="aspect-[16/10] w-full object-cover" /> : null}
                 <div className="grid gap-0.5 p-3">
                   {title ? <p className="truncate text-sm font-semibold text-foreground">{title(chosen.row)}</p> : null}
                   {subtitle ? <p className="truncate text-sm text-muted-foreground">{subtitle(chosen.row)}</p> : null}
@@ -1308,7 +1308,7 @@ export function ElMap({
     const body = (
       <>
         {pic ? (
-          <img src={imageUrl(String(pic), card ? 480 : 160)} alt="" className={cn('shrink-0 bg-muted object-cover', card ? 'aspect-[16/10] w-full rounded-t-xl' : 'size-16 rounded-lg')} />
+          <img src={imageUrl(pic, card ? 480 : 160)} alt="" className={cn('shrink-0 bg-muted object-cover', card ? 'aspect-[16/10] w-full rounded-t-xl' : 'size-16 rounded-lg')} />
         ) : !card ? (
           <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
             <MapPinIcon className="size-4" />

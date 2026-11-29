@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { money, numOf, part, toDay, type ElBase } from './el-kit';
 import { api, type StayQuote } from './api';
 import { t, tn } from './text';
+import { SPEC } from './spec';
 import type { ViewRow } from './view-hooks';
 
 interface Line {
@@ -22,7 +23,38 @@ interface Line {
   discount?: boolean;
 }
 
+/**
+ * Any record with a money `total` (an order, a booking with a pre-order): its money parts in order, then the total.
+ * The receipt only knew a stay's quote (`totalCents`, `nightlyCents` …), so a booking's slip read "Total £0.00" under a
+ * £198.20 pre-order (QA 2026-11-29).
+ */
+const PARTS: [RegExp, boolean][] = [
+  [/^(subtotal|itemsTotal|lineTotal|goods|amount)$/i, false],
+  [/discount|voucher|coupon|credit/i, true],
+  [/service(Charge|Fee)?$|fee$|surcharge/i, false],
+  [/delivery|shipping|postage/i, false],
+  [/tip|gratuity/i, false],
+  [/tax|vat|gst/i, false],
+  [/deposit(Paid)?$|paid$/i, true],
+];
+function recordLines(q: Record<string, unknown>): { lines: Line[]; total: number; totalLabel: string } | null {
+  if (q.totalCents !== undefined || q.nights !== undefined || q.total === undefined || q.total === null || Number.isNaN(Number(q.total))) return null;
+  const lines: Line[] = [];
+  const label = (k: string) => Object.values(SPEC.entities).map((e) => e.fields[k]?.label).find(Boolean) ?? k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+  for (const [re, minus] of PARTS) {
+    for (const k of Object.keys(q)) {
+      if (k === 'total' || !re.test(k) || lines.some((l) => l.key === k)) continue;
+      const v = Number(q[k]);
+      if (!v || Number.isNaN(v)) continue;
+      lines.push({ key: k, label: label(k), amount: minus ? -Math.abs(v) : v, discount: minus });
+    }
+  }
+  return { lines, total: Number(q.total), totalLabel: t('el.price.total') };
+}
+
 function linesOf(q: Partial<StayQuote> & Record<string, unknown>, payout: boolean): { lines: Line[]; total: number; totalLabel: string } {
+  const own = recordLines(q);
+  if (own) return own;
   const nights = numOf(q.nights);
   const nightly = numOf(q.nightlyCents) || (nights ? Math.round(numOf(q.subtotalCents) / nights) : 0);
   const lines: Line[] = [];

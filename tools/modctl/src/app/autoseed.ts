@@ -701,6 +701,7 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       rows.push(row);
     }
     separateOverlaps(e, rows, catalog, model);
+    layOutOnPlans(e, rows, model);
     catalog[e.name] = rows;
     const wordy = e.fields.filter((f) => wordsField(f, person) && !copies.some(([x]) => x === f) && rows.some((x) => typeof x[f.name] === 'string')).map((f) => f.name);
     const long = wordy.filter((n) => e.field.get(n)?.type === 'text');
@@ -1111,4 +1112,34 @@ function value(f: FieldModel, c: Ctx): unknown {
     default:
       return undefined;
   }
+}
+
+/**
+ * Rows a floor plan (`plan` element) draws get places on it: a tidy grid with room between them, never a coordinate left
+ * to its default (0) or two rows on the same spot. Random small numbers piled a restaurant's tables on top of each other
+ * with their names cut off (QA 2026-11-29, bistro).
+ */
+function layOutOnPlans(e: AppModel['entities'][number], rows: Row[], model: AppModel) {
+  const fe = model.frontend as { pages?: { view?: unknown }[]; views?: Record<string, unknown> } | undefined;
+  const plans: { x: string; y: string; w?: string; h?: string; capacity?: string }[] = [];
+  const visit = (n: unknown): void => {
+    if (Array.isArray(n)) return n.forEach(visit);
+    if (!n || typeof n !== 'object') return;
+    const o = n as Record<string, unknown>;
+    const src = o.source as { entity?: string } | undefined;
+    if (o.el === 'plan' && src?.entity === e.name) plans.push({ x: typeof o.x === 'string' ? o.x : 'x', y: typeof o.y === 'string' ? o.y : 'y', w: o.w as string | undefined, h: o.h as string | undefined, capacity: o.capacity as string | undefined });
+    Object.values(o).forEach(visit);
+  };
+  for (const p of fe?.pages ?? []) visit(p.view);
+  visit(fe?.views);
+  const plan = plans[0];
+  if (!plan || !e.field.has(plan.x) || !e.field.has(plan.y)) return;
+  const cols = Math.max(3, Math.ceil(Math.sqrt(rows.length * 1.6)));
+  // the plan draws an item up to 96 units across (el-plan SIZE): 140 apart leaves a clear aisle between neighbours
+  const step = 140;
+  rows.forEach((row, i) => {
+    row[plan.x] = 40 + (i % cols) * step;
+    row[plan.y] = 40 + Math.floor(i / cols) * step;
+    if (plan.capacity && e.field.has(plan.capacity) && row[plan.capacity] == null) row[plan.capacity] = [2, 4, 4, 6, 2, 8][i % 6];
+  });
 }

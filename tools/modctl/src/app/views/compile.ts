@@ -671,7 +671,12 @@ class Compiler {
     this.pageHeaders(view, `${where}/view`);
     let body = this.children(f, view, scope, `${where}/view`);
     // `layout: wide | narrow`: the design's page container (design.page), with the page's own `class`
-    const shell = p.layout === 'wide' || p.layout === 'narrow' ? this.styleClass(fe.design?.page?.[p.layout] ?? PAGE_SHELL[p.layout], `${this.W}#/frontend/design/page/${p.layout}`) : undefined;
+    // the container is always centred and full width (a design's page class that names only its size, 'max-w-6xl
+    // px-4', left a page's content stuck to the left of its centred header: QA 2026-11-29); a design that places it
+    // itself (ms-*, mx-*) keeps its own
+    const design = fe.design?.page?.[p.layout as 'wide' | 'narrow'];
+    const centred = (c: string) => (/(^|\s)(m[sxe]?-|ml-|mr-)/.test(c) ? c : `mx-auto w-full ${c}`);
+    const shell = p.layout === 'wide' || p.layout === 'narrow' ? this.styleClass(design !== undefined ? centred(design) : PAGE_SHELL[p.layout], `${this.W}#/frontend/design/page/${p.layout}`) : undefined;
     const box = twJoin(shell, p.class !== undefined ? this.styleClass(p.class, `${where}/class`) : undefined);
     if (box) body = wrap('div', [`className=${q(box)}`], body);
     for (const k of ['usePage', 'PageLoading', 'PageProblem']) f.kit.add(k);
@@ -851,7 +856,15 @@ class Compiler {
   /** `at`: where each of `kids` sits in the manifest's list, when the list was filtered before (a chrome header without its side bar). */
   children(f: ViewFile, kids: ViewChild[], scope: Scope, where: string, at?: number[]): string[] {
     const out: string[] = [];
-    kids.forEach((k, i) => out.push(...(typeof k === 'string' ? [this.text(f, k, scope, `${where}/${at?.[i] ?? i}`)] : this.node(f, k, scope, `${where}/${at?.[i] ?? i}`))));
+    // two words side by side ({strong: name}{span: specialty}) are two words: JSX joins elements on separate lines with
+    // no space, so "Jonas Khan" and "Neurological" read "Jonas KhanNeurological" (QA 2026-11-29). A space between two
+    // inline word elements is what HTML would give; in a flex or grid parent a lone space is ignored, so gaps don't change
+    const INLINE = new Set(['span', 'strong', 'em', 'b', 'i', 'small', 'mark', 'code', 'time', 'abbr']);
+    const inline = (k: ViewChild | undefined) => !!k && typeof k === 'object' && INLINE.has((k as { el?: string }).el ?? '');
+    kids.forEach((k, i) => {
+      if (i > 0 && inline(kids[i - 1]) && inline(k)) out.push(`{' '}`);
+      out.push(...(typeof k === 'string' ? [this.text(f, k, scope, `${where}/${at?.[i] ?? i}`)] : this.node(f, k, scope, `${where}/${at?.[i] ?? i}`)));
+    });
     return out;
   }
 
@@ -1223,7 +1236,11 @@ class Compiler {
   img(f: ViewFile, n: Extract<ViewNode, { el: 'img' }>, scope: Scope, where: string): string[] {
     if (!n.src.includes('{') && !/^(https:\/\/|\/|unsplash:[A-Za-z0-9_-]+$)/.test(n.src)) this.d.error(`${where}/src`, 'an image src is unsplash:<photo id>, an https:// URL, a /path, or a template');
     // every src goes through the kit's resolver: a short reference becomes a URL, a resizable photo gets its width
-    const src = this.attrText(f, n.src, scope, `${where}/src`);
+    // a src that is one value ("{$p.photo}") goes to the resolver as it is: an uploaded file or a list of photos is an
+    // object, and text of it is "[object Object]" (QA 2026-11-29: a league's post photos and a cabin's map cards 404'd)
+    const whole = /^\{\s*(?:raw:)?(\$[\w.]+)\s*\}$/.exec(n.src);
+    const raw = whole ? this.path(f, whole[1], scope, `${where}/src`) : undefined;
+    const src = raw ? raw.js : this.attrText(f, n.src, scope, `${where}/src`);
     f.kit.add('imageUrl');
     // a src from a record can be empty (a row with no picture): no `src=""` (the browser fetches the page again and React says so in the
     // console), no broken-picture box; the frame keeps its size, filled with the muted colour, and says nothing to a screen reader
@@ -2379,6 +2396,10 @@ class Compiler {
             } else if (sec.kind === 'choice') {
               need(sec.param, `${w}/param`);
               if (!sec.param) this.d.error(w, 'a choice section has a param (an enum query param)');
+              // its options come from the param's enum: a plain "string" param gives none, and the page crashed looking up an
+              // entity with no name (QA 2026-11-29: a brand-guides page never rendered)
+              const pd = typeof sec.param === 'string' ? decl[sec.param] : undefined;
+              if (pd !== undefined && (typeof pd !== 'object' || !(pd as { of?: string }).of)) this.d.error(`${w}/param`, `"${String(sec.param)}" is a ${typeof pd === 'string' ? pd : 'plain'} param: a choice section lists an enum's values, so declare it { "of": "Entity.enumField" } in the page's query`);
             } else {
               const ps = sec.params as { param?: string }[] | undefined;
               if (!ps?.length) this.d.error(w, `a ${String(sec.kind)} section lists its params`);
@@ -3558,7 +3579,25 @@ class Compiler {
     return id;
   }
 
+  /**
+   * A choice, with its own field error under it (QA 2026-11-29: a wizard's "Choose your therapist" step refused
+   * Continue with nothing picked and said nothing, because a choice drew no error and had no id to take the focus).
+   */
   choice(f: ViewFile, n: Extract<ViewNode, { el: 'choice' }>, scope: Scope, where: string): string[] {
+    const body = this.choiceBody(f, n, scope, where);
+    const form = scope.form;
+    if (!form || !body.length || !form.inputs.get(n.name)) return body;
+    const h = form.handle;
+    const name = q(n.name);
+    return [
+      `<div id={${h}.id(${name})} tabIndex={-1} aria-invalid={${h}.errors?.[${name}] ? true : undefined} className="outline-none">`,
+      ...indent(body),
+      `  {${h}.errors?.[${name}] ? <p role="alert" className="mt-2 text-sm text-destructive">{${h}.errors[${name}]}</p> : null}`,
+      '</div>',
+    ];
+  }
+
+  choiceBody(f: ViewFile, n: Extract<ViewNode, { el: 'choice' }>, scope: Scope, where: string): string[] {
     const form = scope.form;
     if (!form) {
       this.d.error(where, 'a choice sits in a form or wizard');

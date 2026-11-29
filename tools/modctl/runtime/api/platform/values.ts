@@ -632,6 +632,12 @@ export class Values implements OnApplicationBootstrap {
             await this.db(this.prisma, pm).update({ where: { id: row.id }, data: patch });
             recounted++;
           }
+          // a value worked out from these sums (a balance: owed − paid) is stored too, and seeded rows hold the column's
+          // default (0, not null, so the pass above skips them): work it out again from the row as it is now (QA 2026-11-29)
+          if (pm.computed && pm.stamps) {
+            const full: Row | null = await this.db(this.prisma, pm).findUnique({ where: { id: row.id } });
+            if (full) await this.prisma.$transaction(async (tx) => { if ((await this.stamp(tx as Tx, pm, full, null)) !== full) stamped++; });
+          }
         }
       }
     }

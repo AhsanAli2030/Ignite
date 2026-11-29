@@ -1302,7 +1302,8 @@ async function loadData(a: Args): Promise<Issue[]> {
  * a quiz that can't take answers. They are repaired here where a mechanical fix exists, then sent to the fix rounds,
  * and an app that still has one is not built.
  */
-const BLOCKING_RULES = new Set(['unlocked-record', 'create-bypass', 'customer-writes-money', 'typed-author', 'money-literal', 'chat-no-staff', 'draft-visible', 'scope-leak', 'scope-hides-claim', 'quiz-not-scored', 'staff-picks-user']);
+// unscoped-party-records (QA 2026-11-29): a client reading and approving another client's project
+const BLOCKING_RULES = new Set(['unlocked-record', 'create-bypass', 'customer-writes-money', 'typed-author', 'money-literal', 'chat-no-staff', 'draft-visible', 'scope-leak', 'scope-hides-claim', 'quiz-not-scored', 'staff-picks-user', 'unscoped-party-records']);
 /** Who fixes an issue: the workflow files are the workflows agent's; everything else the schema agent's. */
 /** A problem that shouldn't stop the app being built: it can't be proven, or it's a shape that looks wrong. Listed for the person. */
 /** A money figure or a quantity nothing writes: an order's lines with no price, a total that stays 0 (QA 2026-11-27, 2026-11-28). */

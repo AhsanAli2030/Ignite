@@ -19,7 +19,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadApp, rolesOf, type AppModel } from '../../src/app/model';
 import { CHROME, PLAYWRIGHT } from '../edge/lib/env';
-import { BAD_TEXT, CONSOLE_NOISE } from './page-text';
+import { BAD_TEXT, CONSOLE_NOISE, watchAssets } from './page-text';
 
 type Level = 'error' | 'warn';
 interface Issue {
@@ -206,6 +206,7 @@ async function visit(ctx: any, who: string, id: string, url: string) {
     add('error', `console: ${text.slice(0, 300)}`);
   });
   p.on('pageerror', (e: Error) => add('error', `exception: ${e.message.slice(0, 300)}`));
+  watchAssets(p, WEB, API, (what) => add('error', `asset: ${what}`));
   p.on('response', (r: any) => {
     const u: string = r.url();
     if (!u.startsWith(API)) return;

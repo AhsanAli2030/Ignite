@@ -282,6 +282,13 @@ export const PUBLIC_SITE = ['none', 'pages', 'site'] as const;
 export type PublicSite = (typeof PUBLIC_SITE)[number];
 export const RULE_KINDS = ['validation', 'permission', 'computation', 'automation'] as const;
 
+/** `"America/Denver"` (quoted), ` Europe/London ` → the bare zone; a zone Intl doesn't know → UTC. */
+export function cleanTimezone(v: string): string {
+  const z = String(v ?? '').trim().replace(/^["'`\\]+|["'`\\]+$/g, '').trim();
+  if (!z) return 'UTC';
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: z }); return z; } catch { return 'UTC'; }
+}
+
 export const briefSchema = z.object({
   app: z.object({
     name: z.string().default(''),
@@ -296,7 +303,9 @@ export const briefSchema = z.object({
     publicSite: z.enum(PUBLIC_SITE).optional(),
     locale: z.string().default('en-GB'),
     currency: z.string().default('USD'),
-    timezone: z.string().default('UTC'),
+    /** An IANA zone ("Europe/London"). A value an agent wrote JSON-quoted ('"America/Denver"') or a zone the runtime
+     * doesn't know would crash every date the app computes (the demo data first): cleaned here, else UTC. */
+    timezone: z.string().default('UTC').transform(cleanTimezone),
   }),
   context: contextSchema.default({ persona: 'unknown', industry: '', scale: '', today: '', goals: '', depth: 'standard', depthLocked: false }),
   /** The parts of the app (`moduleSchema`), in the order the film tells them. None on an older Brief. */

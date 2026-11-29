@@ -9,6 +9,7 @@ import { FileIcon, Loader2Icon, UploadCloudIcon, XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { api } from './api';
 import { part, type ElBase, type ElForm } from './el-kit';
+import { imageUrl, srcOf } from './image';
 import { t } from './text';
 
 export function ElUpload({
@@ -27,7 +28,8 @@ export function ElUpload({
   const [problem, setProblem] = React.useState<string | null>(null);
   const [over, setOver] = React.useState(false);
   const [fileName, setFileName] = React.useState<string | null>(null);
-  const value = form?.values[name] ? String(form.values[name]) : '';
+  // an edit form starts from the record's own file, which is an object: its text is "[object Object]" (QA 2026-11-29)
+  const value = srcOf(form?.values[name]);
   const isImage = accept === 'image' || /\.(png|jpe?g|gif|webp)$/i.test(fileName ?? '');
   const types = accept === 'image' ? 'image/*' : accept === 'document' ? 'application/pdf,image/*' : undefined;
 
@@ -60,7 +62,7 @@ export function ElUpload({
       ) : null}
       {value ? (
         <div {...part('upload', 'preview', parts, 'flex items-center gap-3 rounded-xl border border-border bg-card p-2.5')}>
-          {isImage ? <img src={value} alt="" className="size-14 rounded-lg object-cover" /> : <FileIcon aria-hidden className="size-8 text-muted-foreground" />}
+          {isImage ? <img src={imageUrl(value, 160)} alt="" className="size-14 rounded-lg object-cover" /> : <FileIcon aria-hidden className="size-8 text-muted-foreground" />}
           <span className="min-w-0 flex-1 truncate text-sm text-foreground">{fileName ?? t('el.upload.saved')}</span>
           <button
             type="button"

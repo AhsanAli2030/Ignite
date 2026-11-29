@@ -56,7 +56,8 @@ export function ShutterReveal({ src, alt = '', kind = 'blinds', aspect = '4/3', 
   }
   const n = phone ? 6 : 9;
   return (
-    <div ref={ref} data-depth="" className={cn('relative rounded-site', className)} style={{ ...box, perspective: '1200px' }} role="img" aria-label={alt || undefined}>
+    // overflow-x clip: a curtain swinging open would otherwise reach past a phone's edge and scroll the page sideways
+    <div ref={ref} data-depth="" className={cn('relative rounded-site', className)} style={{ ...box, perspective: '1200px', overflowX: 'clip' }} role="img" aria-label={alt || undefined}>
       {(kind === 'blinds' || kind === 'shutter') && (
         <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d' }}>
           {Array.from({ length: n }, (_, i) => <Slat key={i} src={src} i={i} n={n} vertical={kind === 'blinds'} progress={raw} sizes={sizes} />)}

@@ -206,7 +206,7 @@ async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, o
     // that knew only the first ones refused them all as "There is no clip" and the site lost its film (2026-11-28)
     knowMedia(ctx.slug, ctx.files.checkCtx());
     // with the running site's looks, the file's types are read there, after this call (a part that fails them goes back to a writer once)
-    const r = await relaxed(last, () => (ctx.looks || FAST ? ctx.files.putQuick(t.file, code) : ctx.files.putChecked(t.file, code)));
+    const r = await relaxed(last, () => (ctx.looks ? ctx.files.putQuick(t.file, code) : ctx.files.putChecked(t.file, code)));
     if (!r.ok) return refused(`Not written. ${r.reasons.slice(0, 6).join(' ')}`);
     saved();
     // the file as it was written (its imports repaired), not as it was sent
@@ -734,7 +734,9 @@ async function main() {
   // a fixer that rewrites a route has to keep every section's wrapper too
   const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief), ...cardRules(slug, () => plan)], sectionIds: sectionIdsOf(() => plan) };
   const siteRoot = siteDir(slug);
-  const types = FAST ? undefined : new LiveTypesClient(siteRoot);
+  // the warm compiler runs in every mode (no model): a section that doesn't type-check is refused in the writer's own call,
+  // so a site that would fail its production build never reaches Ready
+  const types = new LiveTypesClient(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
   const ctx: Ctx = { slug, plan, look, brief, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [], ...(types ? { types } : {}) };
 
@@ -841,13 +843,26 @@ async function finishFast(ctx: Ctx, parts: Part[], system: string, saved: (t: Pa
     log(`${again.length} part${again.length === 1 ? '' : 's'} not written: one more writer each`);
     await writeAll(ctx, again, system, saved);
   }
+  // the whole site's types once (the warm compiler, seconds): what only shows across files goes back to its writer, once
+  const typeWrong = async () => {
+    const all = ctx.types ? await ctx.types.checkAll().catch(() => null) : null;
+    if (!all) return [] as Part[];
+    const files = new Set(all.map((e) => relOf(ctx.files.dir, e.file)));
+    return parts.filter((t) => files.has(t.file));
+  };
+  const wrong = await typeWrong();
+  if (wrong.length && !costStopped()) {
+    log(`types: ${wrong.length} part${wrong.length === 1 ? '' : 's'} don't type-check: one more writer each`);
+    await writeAll(ctx, wrong, system, saved);
+  }
+  const stillWrong = await typeWrong();
   const left = skeletons();
   const where = (t: Part) => (t.page === 'chrome' ? 'The header and footer' : ctx.plan.pages.find((p) => p.path === t.page)?.title ?? t.page);
   for (const p of ctx.plan.pages) {
     const mine = left.filter((t) => t.page === p.path);
     if (mine.length) pageEvent(p, 'failed', { error: `${mine.map((t) => t.title).join(', ')} ${mine.length === 1 ? "wasn't" : "weren't"} written`.slice(0, 140) });
   }
-  const gaps = left.map((t) => `${where(t)}: "${t.title}" wasn't written`.slice(0, 160)).slice(0, 8);
+  const gaps = [...left.map((t) => `${where(t)}: "${t.title}" wasn't written`.slice(0, 160)), ...stillWrong.map((t) => `${where(t)}: "${t.title}" doesn't type-check`.slice(0, 160))].slice(0, 8);
   writeFileSync(path.join(ctx.dir, 'result.json'), JSON.stringify({ gaps, fixRounds: 0, checks: 'none', blocks: { drawn } }, null, 2));
   log('no checks after the writers (STUDIO_SITE_CHECKS=none): ready');
   process.exit(0);
@@ -857,7 +872,9 @@ async function finishFast(ctx: Ctx, parts: Part[], system: string, saved: (t: Pa
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
+/** Give up on the design when the Plan has written nothing for this long, or when this much time has passed in all. */
 const WAIT_DESIGN_MS = 8 * 60_000;
+const WAIT_DESIGN_MAX_MS = 30 * 60_000;
 /** A section whose clip, model or depth picture is still being prepared waits this long at most, then is written anyway. */
 const MEDIA_WAIT_MS = 4 * 60_000;
 /** One that waits only for 3D models waits this long: a library's model is ready in seconds, and the kit shows the site's surface until it is in. */
@@ -975,11 +992,19 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   const failedPlan = (e: { ok: boolean; reason?: string }) => new Stop(`The plan stopped${e.reason ? `: ${e.reason}` : ''}, so the build stops too.`);
   emit({ type: 'phase', phase: 'scaffold', label: 'Waiting for the design' });
   const t0 = Date.now();
+  // the design is made by the Plan (or the job that prepared it before Approve) and takes longer on a busy machine: wait
+  // as long as the Plan is alive and still writing (its log grows, or its heartbeat `design.wait` while the design is on its way), never past WAIT_DESIGN_MAX_MS; give up only when it went quiet
+  const grew = () => Math.max(...['plan.log', 'design.wait'].map((f) => { try { return statSync(path.join(specJob, f)).mtimeMs; } catch { return 0; } }));
+  let lastGrowth = Date.now();
+  let lastSize = grew();
   while (!(has('design.ready') && has('shell.ready'))) {
     const e = ended();
     if (e && !e.ok) throw failedPlan(e);
     if (e?.ok) break;
-    if (Date.now() - t0 > WAIT_DESIGN_MS) throw new Stop('The design didn’t arrive in time.');
+    const m = grew();
+    if (m !== lastSize) { lastSize = m; lastGrowth = Date.now(); }
+    const quiet = Date.now() - lastGrowth > WAIT_DESIGN_MS;
+    if (quiet || Date.now() - t0 > WAIT_DESIGN_MAX_MS) throw new Stop('The design didn’t arrive in time.');
     await sleep(250);
   }
   const shell = readPlan(slug);
@@ -995,7 +1020,9 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   // a writer or fixer that rewrites a route has to keep every section's wrapper too; the plan grows as pages are handed over
   const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief), ...cardRules(slug, () => ctx.plan)], sectionIds: sectionIdsOf(() => ctx.plan) };
   const siteRoot = siteDir(slug);
-  const types = FAST ? undefined : new LiveTypesClient(siteRoot);
+  // the warm compiler runs in every mode (no model): a section that doesn't type-check is refused in the writer's own call,
+  // so a site that would fail its production build never reaches Ready
+  const types = new LiveTypesClient(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
   const ctx: Ctx = { slug, plan: shell, look, brief, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [], ...(types ? { types } : {}) };
   const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/')).map((f) => ctx.files.read(f));
@@ -1124,6 +1151,11 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   };
 
   let endedAt = 0;
+  // waiting for the Plan's next page says nothing: while the Plan is visibly working (its log or heartbeat changed in the
+  // last 3 minutes) a line says so, or Studio stops this Build after 12 quiet minutes and the Plan with it (QA 2026-11-29)
+  const planAlive = () => Math.max(...['plan.log', 'design.wait'].map((f) => { try { return statSync(path.join(specJob, f)).mtimeMs; } catch { return 0; } }));
+  const waitBeat = setInterval(() => { if (Date.now() - planAlive() < 3 * 60_000) log('waiting for the plan to hand over its next page'); }, 60_000);
+  waitBeat.unref();
   for (;;) {
     take();
     refreshMedia();
@@ -1140,6 +1172,7 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
     if (costStopped()) throw new Stop('The cost limit was reached while writing.');
     await sleep(250);
   }
+  clearInterval(waitBeat);
   pool.close();
   await pool.done();
   if (costStopped()) throw new Stop('The cost limit was reached while writing.');

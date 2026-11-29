@@ -2,13 +2,13 @@
 
 import { cn } from './cn';
 import { ClipPoster, ClipVideo, useClipsAllowed } from './cinema/clip';
-import { resolveVideo, type VideoOverlay } from './internal/video';
+import { resolveVideo, scrimOf, type VideoOverlayInput } from './internal/video';
 
 export interface BackgroundVideoProps {
   /** `video:<key>`: a clip the plan chose. */
   src: string;
   /** The veil over it, so words on it read: soft (default), strong, bottom (dark towards the foot), none (no words on it). */
-  overlay?: VideoOverlay;
+  overlay?: VideoOverlayInput;
   /** CSS object-position, e.g. 'center 30%'. By default the clip's own subject. */
   position?: string;
   /** The hero's clip: its poster loads first. */
@@ -29,7 +29,7 @@ export function BackgroundVideo({ src, overlay = 'soft', position, priority, cla
     <div data-video="" aria-hidden="true" className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}>
       {clip ? <ClipPoster clip={clip} position={position} priority={priority} /> : <span className="absolute inset-0 bg-surface" />}
       {allowed && clip && <ClipVideo clip={clip} position={position} loop />}
-      {overlay !== 'none' && <span className="kit-video-scrim" data-strength={overlay} />}
+      {scrimOf(overlay) !== 'none' && <span className="kit-video-scrim" data-strength={scrimOf(overlay)} />}
     </div>
   );
 }

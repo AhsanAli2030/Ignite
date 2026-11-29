@@ -460,13 +460,16 @@ export function ElColorPicker({
   }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   const v = variant === 'popover' || variant === 'inline' ? variant : 'swatches';
+  // saves run one after another: two picks a second apart never race, so the last colour picked is the one kept
+  const chain = React.useRef<Promise<void>>(Promise.resolve());
   if (!bound && !(form && input)) return null;
   const heading = label ?? info?.label ?? '';
   if (!bound) {
     // a form's input: the form keeps it
     return <Chooser value={normalHex(form!.values[input!])} onPick={(hex) => form!.set(input!, hex)} label={heading} hint={hint} variant={v} presets={presets} readOnly={readOnly} clearable controlId={form!.id(input!)} invalid={!!form!.errors?.[input!]} studio={studio} parts={parts} className={className} />;
   }
-  const keep = async (hex: string | null) => {
+  const keep = (hex: string | null) => { chain.current = chain.current.then(() => keepNow(hex)); return chain.current; };
+  const keepNow = async (hex: string | null) => {
     if (!record?.id) return;
     setStatus('saving');
     setError(null);

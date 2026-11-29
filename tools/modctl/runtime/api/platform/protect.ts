@@ -1,6 +1,6 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
-import { ACCESS_COOKIE } from '../auth/auth.cookies';
+import { ACCESS_COOKIE, REFRESH_COOKIE } from '../auth/auth.cookies';
 
 /**
  * A10: the basic protections every generated API has, with no extra package:
@@ -62,7 +62,11 @@ export class ProtectMiddleware implements NestMiddleware {
     this.sweep(now);
     const path = req.originalUrl.split('?')[0];
     const ip = (String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 64);
-    const isAuth = req.method === 'POST' && /\/(auth\/(login|refresh|forgot|reset|magic|two-factor|verify|invites\/accept)|workspaces\/sign-up|account\/(register|password|magic|login)[^/]*)(\/|$)/.test(path);
+    // a refresh with no refresh cookie is every signed-out page asking "am I signed in?": it costs nothing and must not
+    // spend the sign-in budget, or ~30 signed-out page views from one address (an office, a phone network) lock sign-in
+    const cookies = String(req.headers.cookie ?? '');
+    const idleRefresh = /\/auth\/refresh$/.test(path) && !cookies.includes(`${REFRESH_COOKIE}=`);
+    const isAuth = req.method === 'POST' && !idleRefresh && /\/(auth\/(login|refresh|forgot|reset|magic|two-factor|verify|invites\/accept)|workspaces\/sign-up|account\/(register|password|magic|login)[^/]*)(\/|$)/.test(path);
     const signedIn = !!(req.headers.cookie && String(req.headers.cookie).includes(`${ACCESS_COOKIE}=`)) || /^Bearer /i.test(String(req.headers.authorization ?? ''));
 
     if (process.env.APP_RATE !== 'off') {

@@ -817,3 +817,7 @@ html:not([data-hydrated]) [data-reveal] {
 @media (max-width: 767px) {
   body:has([data-kit-bottom-bar]) { padding-bottom: 4.75rem; }
 }
+
+/* An email address or a web address has no place to break: on a phone it pushed the page 4 px sideways (QA 2026-11-29).
+   Such links may break anywhere, as long words in narrow places may. */
+a[href^="mailto:"], a[href^="tel:"], a[href^="http"] { overflow-wrap: anywhere; }

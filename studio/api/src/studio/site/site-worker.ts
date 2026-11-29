@@ -445,9 +445,15 @@ export class SiteWorker {
 
   /** The real site, up while it is written: the Build page shows it filling in. It not starting ends the build. */
   private async startLive(run: SiteRun) {
-    const started = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled, snap: false });
+    // the live view is a window onto the writing, not part of it: on a busy machine its first compile can take minutes,
+    // and a late preview must never stop writers that are working (QA 2026-11-29: three sites failed with 'The site
+    // didn’t start. ○ Compiling / ...'). It is started again before Ready (ensureRunning), where it has to run.
+    const started = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled, snap: false, timeoutMs: 10 * 60_000 });
     if (run.cancelled) return;
-    if (!started.ok) return this.stop(run, `The site didn’t start. ${started.logTail.split('\n').filter(Boolean).slice(-2).join(' ')}`.slice(0, 900), 'start');
+    if (!started.ok) {
+      this.log.warn(`${run.slug}: the live preview didn't start while writing (${started.logTail.split('\n').filter(Boolean).slice(-1).join(' ').slice(0, 200)}); the build goes on`);
+      return;
+    }
     // by the name Studio is opened by: the Build page shows it in a frame
     await this.emit(run, { type: 'site.live', url: `http://${previewHost()}:${run.webPort}` });
   }
@@ -486,7 +492,7 @@ export class SiteWorker {
 
   private async ensureRunning(run: SiteRun) {
     if (await listening(run.webPort)) return;
-    const r = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled });
+    const r = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled, timeoutMs: 10 * 60_000 });
     if (!r.ok && !run.cancelled) throw new SiteStop(`The site didn’t start. ${r.logTail.split('\n').filter(Boolean).slice(-2).join(' ')}`.slice(0, 600), undefined, 'start');
   }
 

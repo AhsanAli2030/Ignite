@@ -36,7 +36,7 @@ import { partialJson } from '../partial-json.ts';
 import { readTargetFile, targetBlock } from '../target-block.ts';
 import { KIT_DIR, ROOT, arg, briefText, dataBlock, kitDoc, need, prompt, stylePrompt, readAssets, readBrief, readIngested, readLook, readPlan, readReference, realSpecDir, recipients, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
 import { blockAsComposition, blockSectionSource, chartFactProblems } from './block-source.ts';
-import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
+import { checkFile, loadCheckContext, weekdayMismatches, type CheckCtx } from './checker.ts';
 import { NOT_TECHNICAL, industryNotes, isTechnical, shaderProblems } from './industry.ts';
 import { KIT_MAX, checkKit, kitDigest, type DigestFor } from './kit-digest.ts';
 import { AXES } from './axes.ts';
@@ -443,6 +443,8 @@ async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], fa
     ...(has('depth') ? depthProblems(p, plan, st.models, st.pictures, has('webgl')) : []),
     ...(has('webgl') && st.models ? webglProblems(p, plan, st.models, has('depth')) : []),
     ...(isPremiumStyles(st.styles) ? premiumProblems(p, st.styles) : []),
+    // a weekday beside a date is that date's weekday, in the page's own words before any section is written
+    ...weekdayMismatches(JSON.stringify(p.sections ?? [])).map((w) => `${p.title} → ${w}`),
   ];
   const keys = new Set(assets.map((a) => a.key));
   const forms = new Set(plan.forms.map((f) => f.key));
@@ -689,7 +691,7 @@ async function findVideos(ctx: Ctx, query: string, orientation?: 'landscape' | '
   const shown = await Promise.all(list.map(async (c) => {
     cinema.seen.set(c.id, c);
     try {
-      const { sheet, text } = c.id.startsWith('upload:') ? await ownSheet(c) : await clipSheet(c);
+      const { sheet, text } = c.id.startsWith('upload:') ? await tracked(ownSheet(c)) : await tracked(clipSheet(c));
       const whose = c.id.startsWith('upload:') ? ` — THE PERSON'S OWN FOOTAGE ("${c.alt}"): use it where it fits` : c.alt ? ` (tagged: ${c.alt})` : '';
       return [{ type: 'text' as const, text: `${c.id}: ${text}${whose}` }, { type: 'image' as const, data: sheet.toString('base64'), mimeType: 'image/webp' }];
     } catch {
@@ -744,7 +746,7 @@ async function makeReelTool(ctx: Ctx, key: string, clips: string[], transition: 
   if (owned) return reply(owned, true);
   cinema.clips.chosen.add(key);
   cinema.failed.delete(key);
-  const job = encodes(() => prepareReel(ctx.slug, key, keys, transition, alt.trim() || 'A reel'))
+  const job = tracked(encodes(() => prepareReel(ctx.slug, key, keys, transition, alt.trim() || 'A reel')))
     .then((v) => emit({ type: 'note', text: `Made the reel video:${key} (${v.duration} s)` }))
     .catch((e) => { cinema.failed.set(key, (e as Error).message); cinema.clips.chosen.delete(key); log(`reel ${key}: ${(e as Error).message}`); });
   cinema.preparing.set(key, job);
@@ -773,7 +775,7 @@ function chooseVideo(ctx: Ctx, key: string, clip: string, alt: string, scroll = 
   const palette = pal ? (luma(pal.ink) < luma(pal.canvas) ? { dark: pal.ink, light: pal.canvas } : { dark: pal.canvas, light: pal.ink }) : undefined;
   const from = found.id.startsWith('upload:') ? { file: found.file, alt: found.alt, source: found.id } : { stock: found };
   const grade = ctx.plan.cinema.grade;
-  const job = encodes(() => prepareVideo(ctx.slug, key, from, { scrub: scroll, alt: alt.trim(), grade, palette, window }))
+  const job = tracked(encodes(() => prepareVideo(ctx.slug, key, from, { scrub: scroll, alt: alt.trim(), grade, palette, window })))
     .then((v) => emit({ type: 'note', text: `Prepared the clip video:${key} (${v.duration} s)` }))
     .catch((e) => {
       cinema.failed.set(key, (e as Error).message);
@@ -862,7 +864,7 @@ function chooseModel(ctx: Ctx, key: string, id: string, alt: string, who?: strin
   if (owned) return reply(owned, true);
   gl.models.chosen.add(key);
   gl.failed.delete(key);
-  const job = renders(() => prepareModel(ctx.slug, key, found, { alt: alt.trim() }))
+  const job = tracked(renders(() => prepareModel(ctx.slug, key, found, { alt: alt.trim() })))
     .then((m) => emit({ type: 'note', text: `Prepared the 3D model model:${key} (${Math.round(m.bytes / 1024)} KB)` }))
     .catch((e) => {
       gl.failed.set(key, (e as Error).message);
@@ -874,9 +876,38 @@ function chooseModel(ctx: Ctx, key: string, id: string, alt: string, who?: strin
   return reply({ ok: true, use: `model:${key}`, chosen: [...gl.models.chosen] });
 }
 
+/**
+ * Media work in flight (a clip downloaded and encoded, a 3D model fetched, a clip's contact sheet drawn): local work,
+ * not Claude, that can take minutes on a busy machine and says nothing meanwhile. Studio stops a plan that is silent
+ * for 12 minutes as "Claude stopped answering", which killed two sites waiting on their videos (QA 2026-11-29), so a
+ * line goes out every minute while media are being worked on (only then: a Claude that really stops is still caught).
+ */
+let mediaBusy = 0;
+/** The longest a plan waits for its clips and models to be prepared before it counts the rest as failed. */
+const MEDIA_PREP_MAX_MS = 10 * 60_000;
+function tracked<T>(p: Promise<T>): Promise<T> {
+  mediaBusy++;
+  return p.finally(() => { mediaBusy--; });
+}
+setInterval(() => { if (mediaBusy > 0) log(`media: ${mediaBusy} still being prepared`); }, 60_000).unref();
+
 /** Waits for the clips and models being prepared: what failed is said, so another can be chosen. */
 async function clipsReady(ctx: Ctx): Promise<string[]> {
-  await Promise.all([...(ctx.cinema?.preparing.values() ?? []), ...(ctx.gl?.preparing.values() ?? [])]);
+  // a clip or model that never finishes (a stuck download or encode) must not hold the site for ever: after the wait,
+  // what is still being prepared counts as failed, so the writer chooses another or takes it out (QA 2026-11-29: a gym
+  // site's plan waited silently on one clip until Studio stopped it, three times)
+  const pending: { k: string; j: Promise<unknown>; kind: 'clip' | 'model' }[] = [
+    ...[...(ctx.cinema?.preparing.entries() ?? [])].map(([k, j]) => ({ k, j: Promise.resolve(j) as Promise<unknown>, kind: 'clip' as const })),
+    ...[...(ctx.gl?.preparing.entries() ?? [])].map(([k, j]) => ({ k, j: Promise.resolve(j) as Promise<unknown>, kind: 'model' as const })),
+  ];
+  const done = new Set<string>();
+  await Promise.race([Promise.all(pending.map(({ k, j }) => Promise.resolve(j).then(() => done.add(k), () => done.add(k)))), sleep(MEDIA_PREP_MAX_MS)]);
+  for (const { k, kind } of pending) {
+    if (done.has(k)) continue;
+    log(`${kind} ${k}: not ready after ${MEDIA_PREP_MAX_MS / 60_000} minutes, counted as failed`);
+    if (kind === 'clip') { ctx.cinema?.failed.set(k, `not ready after ${MEDIA_PREP_MAX_MS / 60_000} minutes`); ctx.cinema?.clips.chosen.delete(k); ctx.cinema?.preparing.delete(k); }
+    else { ctx.gl?.failed.set(k, `not ready after ${MEDIA_PREP_MAX_MS / 60_000} minutes`); ctx.gl?.models.chosen.delete(k); ctx.gl?.preparing.delete(k); }
+  }
   return [
     ...[...(ctx.cinema?.failed ?? [])].map(([k, why]) => `the clip video:${k} couldn't be prepared (${why.slice(0, 120)}): choose another, or take it out`),
     ...[...(ctx.gl?.failed ?? [])].map(([k, why]) => `the 3D model model:${k} couldn't be prepared (${why.slice(0, 120)}): choose another, or draw it in code`),
@@ -1999,6 +2030,15 @@ async function pageWriters(ctx: Ctx, keys: string[], formPage: Record<string, st
  */
 async function oneRun(ctx: Ctx, o: { prep?: string; dir: string; designed?: boolean }) {
   ctx.handoff = { dir: o.dir, versions: {}, sent: {} };
+  // the job that prepared this site before Approve may still be making its media (a clip a page waits for): while its
+  // files keep changing, a line says so, so the silence of waiting on it is not taken for Claude stopping (QA 2026-11-29)
+  const prepBeat = o.prep ? setInterval(() => {
+    try {
+      const newest = Math.max(0, ...readdirSync(o.prep!, { recursive: true }).map((f) => { try { return statSync(path.join(o.prep!, String(f))).mtimeMs; } catch { return 0; } }));
+      if (Date.now() - newest < 3 * 60_000) log('waiting on the media prepared before Approve');
+    } catch { /* gone */ }
+  }, 60_000) : undefined;
+  prepBeat?.unref();
   mkdirSync(path.join(o.dir, 'pages'), { recursive: true });
   // the Brief's words and wishes: the design Studio keeps in it (prepared) can land mid-run and changes no page
   const briefHash = siteMapKey(ctx.brief);
@@ -2019,7 +2059,10 @@ async function oneRun(ctx: Ctx, o: { prep?: string; dir: string; designed?: bool
   // page writers start once the design family is known; composers once the look exists
   let known!: () => void;
   const directionKnown = new Promise<void>((r) => { known = r; });
-  const design = (o.designed ? Promise.resolve(known()) : throughDesign(ctx, o.prep, () => known())).then(() => {
+  // while the design is on its way (made here, or by the job that prepared it before Approve), a heartbeat tells the
+  // following Build the Plan is alive, so a slow design on a busy machine is waited for, not given up on
+  const beat = setInterval(() => { try { writeFileSync(path.join(o.dir, 'design.wait'), new Date().toISOString()); } catch { /* the folder went */ } }, 20_000);
+  const design = (o.designed ? Promise.resolve(known()) : throughDesign(ctx, o.prep, () => known())).finally(() => clearInterval(beat)).then(() => {
     writeFileSync(path.join(o.dir, 'design.ready'), new Date().toISOString());
     // pages written before the look arrived are composed now
     for (const p of ctx.plan.pages) compose(ctx, p.key);
