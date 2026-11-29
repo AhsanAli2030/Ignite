@@ -292,7 +292,41 @@ function checkClaimScope(model: AppModel, d: Diagnostics): void {
   }
 }
 
+/** Who a record can belong to on the customer side: the role's own word (CLIENT → Client, ClientCompany) or a customer word. */
+const CUSTOMER = ['customer', 'patient', 'guest', 'member', 'tenant', 'household', 'family', 'student', 'parent', 'buyer', 'client'];
+
+/**
+ * `unscoped-party-records`: an outside role (a client, a patient) lists or opens records that belong to one party —
+ * the entity points at a Client, Patient, Guest … (or its parent does: a task's project's client) — with no scope that
+ * limits them to their own. Every client then reads every client's projects and acts on them (QA 2026-11-29: a client
+ * opened and approved another client's phase).
+ */
+function checkUnscopedPartyRecords(model: AppModel, d: Diagnostics): void {
+  const out = outsiders(model);
+  const words = (role: string) => [...role.toLowerCase().split('_').filter((w) => w.length > 2), ...CUSTOMER];
+  const isParty = (name: string, role: string) => words(role).some((w) => name.toLowerCase().startsWith(w));
+  const partyOf = (e: EntityModel, role: string, depth = 0): string | undefined => {
+    for (const f of e.fields) {
+      if (f.type !== 'relation' || f.external || f.many) continue;
+      const t = model.entity.get(f.target!);
+      if (!t || t.name === e.name) continue;
+      if (isParty(t.name, role)) return `${f.name} → ${t.name}`;
+      if (depth < 1) { const up = partyOf(t, role, depth + 1); if (up) return `${f.name} → ${up}`; }
+    }
+    return undefined;
+  };
+  for (const e of model.entities) {
+    if (e.ui.public.length || e.publicWhere) continue;
+    const who = [...new Set([...e.api.list, ...e.api.detail])].filter((r) => out.has(r) && !e.scopes.has(r) && !isParty(e.name, r));
+    if (!who.length) continue;
+    const party = who.map((r) => partyOf(e, r)).find(Boolean);
+    if (!party) continue;
+    d.behaviour(`${e.where}/api/list`, 'unscoped-party-records', `${who.join(', ')} can read every ${e.name}, though each belongs to one party (${party}): every ${who.join('/')} sees and acts on everyone's. Give ${e.name} a scope for ${who.join('|')} through ${party.split(' → ')[0]} (their own ${party.split(' → ').pop()}), or leave ${who.join('|')} out of its api.list and api.detail`);
+  }
+}
+
 export function lintAccess(model: AppModel, d: Diagnostics): void {
+  checkUnscopedPartyRecords(model, d);
   checkClaimScope(model, d);
   checkQuizScore(model, d);
   checkTimeOrder(model, d);

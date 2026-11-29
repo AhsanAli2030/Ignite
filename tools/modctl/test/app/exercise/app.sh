@@ -4,7 +4,7 @@
 set -u
 CMD=$1; SLUG=$2
 ROOT=$(cd "$(dirname "$0")/../../../../.." && pwd)
-APP="$ROOT/gen-projects/$SLUG"; OUT="$ROOT/studio-data/campaign/2026-11-27-20apps/test/$SLUG"; mkdir -p "$OUT"
+APP="$ROOT/gen-projects/$SLUG"; OUT="${CAMPAIGN_OUT:-$ROOT/studio-data/campaign/2026-11-27-20apps}/test/$SLUG"; mkdir -p "$OUT"
 URL=$(sed -n 's/^DATABASE_URL=//p' "$APP/api/.env" | tr -d "\"'")
 PASS=$(echo "$URL" | sed -E 's#mysql://[^:]*:([^@]*)@.*#\1#'); DB=$(echo "$URL" | sed -E 's#.*/([^/?]+)(\?.*)?$#\1#')
 read -r WEB API < <(python3 -c "import json;d=json.load(open('$ROOT/specs/$SLUG/$SLUG.manifest.json'))['app']['dev'];print(d['webPort'],d['apiPort'])")

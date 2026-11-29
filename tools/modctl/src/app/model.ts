@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { z } from 'zod';
 import { REPO } from '../manifests';
-import { inferComputedTypes } from './derived';
+import { checkTypedComputed, inferComputedTypes } from './derived';
 import { applyDispatch } from './dispatch';
 import { Diagnostics, pointer, suggest } from './diagnostics';
 import { integrationsAsked, refusal } from './integrations';
@@ -746,6 +746,11 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
   if (!manifest || !d.ok) return { diagnostics: d };
   if (manifest.app.name !== app) {
     d.error(`${rel(manifestFile)}#/app/name`, `app.name "${manifest.app.name}" must equal the spec folder name "${app}"`);
+  }
+  // a zone the runtime can't use breaks every date the app computes, the demo data first (a quoted '"America/Denver"' is cleaned by cleanZone)
+  if (manifest.app.timezone) {
+    try { new Intl.DateTimeFormat('en-CA', { timeZone: cleanZone(manifest.app.timezone) }); }
+    catch { d.error(`${rel(manifestFile)}#/app/timezone`, `"${manifest.app.timezone}" is not a time zone: use an IANA name such as "Europe/London" or "America/Denver"`); }
   }
   const model = normalize(manifest, workflowFiles, seed, specDir, rel(manifestFile), revision, d);
   return { model, diagnostics: d };
@@ -1791,7 +1796,7 @@ function normalize(
     description: manifest.app.description,
     currency: manifest.app.currency,
     locale: manifest.app.locale ?? 'en-US',
-    timezone: manifest.app.timezone ?? 'UTC',
+    timezone: cleanZone(manifest.app.timezone),
     webPort: manifest.app.dev?.webPort ?? 3300,
     apiPort: manifest.app.dev?.apiPort ?? 3301,
     roles,
@@ -1898,6 +1903,7 @@ function normalize(
     });
   }
   inferComputedTypes(built, untyped, d);
+  checkTypedComputed(built, d);
   // S9: 64-bit money: every money field (rollups and computed money included) is kept in a BIGINT column
   if (manifest.app.money === 'int64') {
     for (const e of entities) for (const f of e.fields) if (f.type === 'money') f.big = true;
@@ -1977,4 +1983,9 @@ export function ownRecordKey(e: EntityModel): string | undefined {
 export function rolesOf(model: AppModel, expr: string | undefined): string[] {
   if (!expr || expr === 'public') return [];
   return expandRoles(expr, model.groups).filter((r) => r !== 'system');
+}
+
+/** The app's IANA zone without stray quotes ('"America/Denver"' → 'America/Denver'); unset → UTC. Validity is reported by app:check. */
+export function cleanZone(v: string | undefined): string {
+  return String(v ?? 'UTC').trim().replace(/^["'`\\]+|["'`\\]+$/g, '').trim() || 'UTC';
 }

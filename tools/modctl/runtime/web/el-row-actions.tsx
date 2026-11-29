@@ -8,6 +8,7 @@
  * buttons and the rest behind ⋯.
  */
 import * as React from 'react';
+import { recordLabel } from './format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2, Lock, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
@@ -36,8 +37,11 @@ export interface RowActionsProps extends ElBase {
 
 /** The record's open moves and actions, asked of the server only once `on`. */
 function useOpenActions(entity: string, id: string | undefined, on: boolean) {
-  const q = useQuery({ queryKey: ['available', entity, id], queryFn: () => api.available(entity, id!), enabled: !!id && on, staleTime: 15_000 });
   const machines = [workflowOf(entity), ...Object.values(SPEC.workflows).filter((w) => w.entity === entity)].filter((w): w is NonNullable<typeof w> => !!w);
+  // the server answers "what is open now" only for a record with moves or actions of its own; asking for any other
+  // record was a 404 on every menu (QA 2026-11-29: parts, reviews, reactions in three apps)
+  const asks = machines.length > 0 || Object.values(SPEC.procedures).some((p) => p.entity === entity);
+  const q = useQuery({ queryKey: ['available', entity, id], queryFn: () => api.available(entity, id!), enabled: !!id && on && asks, staleTime: 15_000 });
   const actions: UiAction[] = [];
   for (const a of q.data ?? []) {
     if (a.kind === 'transition') {
@@ -67,7 +71,8 @@ export function ElRowActions({ variant = 'menu', studio, parts, className, entit
   if (!id || !spec) return null;
   const mayEdit = !!edit && hasAny(roles, spec.access.update);
   const mayRemove = !!canRemove && hasAny(roles, spec.access.delete);
-  const label = spec.labelFields.map((f) => (record as Record<string, unknown>)[f]).filter(Boolean).join(' · ') || spec.label;
+  // the record's own name as the app shows it (a date reads as a date, not "2026-12-01T19:00:00.000Z")
+  const label = recordLabel(record, spec.labelFields) || spec.label;
   const remove = async () => {
     setRemoving(true);
     try {

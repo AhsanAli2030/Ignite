@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from 'react';
 import { BackgroundVideo } from './BackgroundVideo';
 import { cn } from './cn';
 import { useReducedMotion } from './internal/motion';
-import type { VideoOverlay } from './internal/video';
+import { scrimOf, type VideoOverlayInput } from './internal/video';
 import { placesLayer } from './internal/layers';
 import { Photo } from './Photo';
 
@@ -29,7 +29,7 @@ export interface ParallaxLayersProps {
   /** Back to front, two to four. The first is the backdrop and fills the section. */
   layers: ParallaxLayer[];
   /** The veil between the layers and the words. */
-  overlay?: VideoOverlay;
+  overlay?: VideoOverlayInput;
   /** The words drift too, slower than everything: 0 keeps them still. */
   contentDepth?: number;
   /** The page's first section: its backdrop loads first. */
@@ -79,7 +79,7 @@ export function ParallaxLayers({ layers, overlay = 'soft', contentDepth = 0.15, 
         {layers.slice(0, 4).map((layer, i) => (
           <Layer key={i} layer={layer} index={i} progress={scrollYProgress} still={reduced} priority={priority} />
         ))}
-        {overlay !== 'none' && <span className="kit-video-scrim" data-strength={overlay} />}
+        {scrimOf(overlay) !== 'none' && <span className="kit-video-scrim" data-strength={scrimOf(overlay)} />}
       </div>
       <motion.div className="relative" style={reduced || !contentDepth ? undefined : { y: words }}>
         {children}

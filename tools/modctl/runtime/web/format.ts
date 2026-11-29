@@ -17,22 +17,36 @@ export function formatMoney(cents: unknown): string {
 }
 
 /**
+ * The zone a moment is shown in: the business's own (`app.timezone`) when it has one, so a booking at 19:00 in London
+ * reads 19:00 on every page and for every viewer, as the slot picker and the server's labels already show it (QA
+ * 2026-11-29: a guest five hours ahead saw "2 Dec, 00:00" for a 1 Dec 19:00 table, and staff saw two different times
+ * for one booking). An app with no zone of its own (UTC) shows the viewer's.
+ */
+const ZONE: string | undefined = (() => {
+  const z = SPEC.app.timezone;
+  if (!z || z === 'UTC' || z === 'Etc/UTC') return undefined;
+  try { new Intl.DateTimeFormat('en', { timeZone: z }); return z; } catch { return undefined; }
+})();
+export const APP_ZONE = ZONE;
+
+/**
  * A date with no time is stored at midnight UTC and reads as that calendar day; any other moment reads as the day it
- * is where the viewer is (T7: a visit at 02:00 on the 15th is on the 15th, not the UTC 14th).
+ * is in the business's zone, or where the viewer is when the app has none (T7: a visit at 02:00 on the 15th is on the
+ * 15th, not the UTC 14th).
  */
 export function formatDate(v: unknown): string {
   if (!v) return '—';
   const d = new Date(String(v));
   if (Number.isNaN(d.getTime())) return '—';
   const dayOnly = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
-  return d.toLocaleDateString(SPEC.app.locale, dayOnly ? { dateStyle: 'medium', timeZone: 'UTC' } : { dateStyle: 'medium' });
+  return d.toLocaleDateString(SPEC.app.locale, dayOnly ? { dateStyle: 'medium', timeZone: 'UTC' } : { dateStyle: 'medium', ...(ZONE ? { timeZone: ZONE } : {}) });
 }
 
 export function formatDateTime(v: unknown): string {
   if (!v) return '—';
   const d = new Date(String(v));
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString(SPEC.app.locale, { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString(SPEC.app.locale, { dateStyle: 'medium', timeStyle: 'short', ...(ZONE ? { timeZone: ZONE } : {}) });
 }
 
 export function timeAgo(v: unknown): string {

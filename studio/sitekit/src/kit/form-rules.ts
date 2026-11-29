@@ -57,9 +57,16 @@ export function fieldError(field: SiteFormField, value: unknown): string | null 
     case 'email':
       return EMAIL.test(text) && !/[\r\n]/.test(String(value)) ? null : 'Enter a valid email address, like name@example.com.';
     case 'number':
-      return NUMBER.test(text) ? null : `${name} must be a number.`;
-    case 'date':
-      return isRealDate(text) ? null : `${name} must be a real date.`;
+      if (!NUMBER.test(text)) return `${name} must be a number.`;
+      // an enquiry's numbers are counts and amounts: -5 servings is a typo (QA 2026-11-29: a cake order for -5 was sent)
+      return Number(text) < 0 ? `${name} can't be below zero.` : null;
+    case 'date': {
+      if (!isRealDate(text)) return `${name} must be a real date.`;
+      // a date asked for in an enquiry is ahead (a booking, an order, a fitting); one about the past says so in its label
+      const past = /birth|born|since|last|previous|happened|incident|started|joined/i.test(`${field.label} ${field.key ?? ''}`);
+      const today = new Date().toISOString().slice(0, 10);
+      return !past && text.slice(0, 10) < today ? `${name} can't be in the past.` : null;
+    }
     case 'select':
       return !field.options?.length || field.options.includes(text) ? null : 'Choose one of the options in the list.';
     default:

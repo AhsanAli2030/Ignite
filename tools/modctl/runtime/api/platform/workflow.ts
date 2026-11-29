@@ -132,7 +132,7 @@ export class WorkflowEngine {
       const held = row as Record<string, unknown>;
       const empty = (v: unknown) => v === undefined || v === null || v === '';
       const missing = t.fields.filter((f) => empty(sent[f]) && empty(held[f]));
-      if (missing.length) throw new ConflictException({ message: `Fill in ${missing.map((f) => f.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()).join(', ')} first`, statusCode: 409 });
+      if (missing.length) throw new ConflictException({ message: `Fill in ${missing.map((f) => f.replace(/Id$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()).join(', ')} first`, statusCode: 409 });
       const given = Object.fromEntries(t.fields.filter((f) => !empty(sent[f])).map((f) => [f, sent[f]]));
       if (Object.keys(given).length) {
         const parsed = (t.fieldsSchema as z.ZodObject<z.ZodRawShape>).partial().safeParse(given);

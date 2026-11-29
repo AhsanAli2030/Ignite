@@ -10,11 +10,14 @@
  *   controls  every button, tab and toggle outside a form: does anything happen?
  *   forms     every form (on the page or in a dialog a button opens): empty, invalid, valid, hostile text, double submit
  *   actions   every workflow action button: confirm, fill, check the API answer and that the page changes
+ *   elements  every kit element on every page, used as itself (typed into, pressed, dragged): errors, a write that is
+ *             not kept as sent, a change lost on reload, an interactive element that does nothing (elements.ts)
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BAD_TEXT } from '../page-text';
-import { allowed, args, call, CHROME, context, finding, flag, ledger, PLAYWRIGHT, resolveUrl, settle, setup, snap, watched, type Account, type Ctx, type Req } from './core';
+import { allowed, args, call, CHROME, context, finding, flag, ledger, PLAYWRIGHT, readBack, resolveUrl, settle, setup, snap, watched, type Account, type Ctx, type Req } from './core';
+import { elements } from './elements';
 import { AUDIT, CONTROLS, DESTRUCTIVE, ERRORS_SHOWN, FIELDS, FINGERPRINT, valueFor, type Mode } from './probes';
 
 const app = args.find((a) => !a.startsWith('--'));
@@ -347,6 +350,8 @@ async function forms(browser: any, acct: Account) {
         }
         const url0 = o.p.url();
         const shown0 = await o.p.evaluate(ERRORS_SHOWN);
+        const MAINTEXT = () => ((document.querySelector('main') as HTMLElement) ?? document.body).innerText.replace(/\s+/g, ' ').trim();
+        const text0: string = await o.p.evaluate(MAINTEXT);
         // hostile and valid submit twice quickly: one write only
         await button.click({ timeout: 4000, clickCount: 1 }).catch(() => undefined);
         if (mode === 'valid') await button.click({ timeout: 300, force: true }).catch(() => undefined);
@@ -357,7 +362,9 @@ async function forms(browser: any, acct: Account) {
         // the browser's own bubble isn't in the page: it shows as focus on the field it refuses
         const bubble: boolean = await o.p.evaluate(() => !!document.activeElement?.matches('input:invalid, textarea:invalid, select:invalid')).catch(() => false);
         const said = bubble || shown.count > shown0.count || (await o.p.locator('[data-sonner-toast]').count()) > 0;
-        const moved = o.p.url() !== url0;
+        // the form replaced by an answer in place ("Check your inbox", "Saved") is an answer too
+        const text1: string = await o.p.evaluate(MAINTEXT).catch(() => text0);
+        const moved = o.p.url() !== url0 || !(await form.count().catch(() => 0)) || (text1 !== text0 && Math.abs(text1.length - text0.length) > 20);
         for (const e of o.errors) await add('major', 'console-error', e);
         for (const r of o.reqs.filter((x) => x.status >= 500)) await add('critical', 'form-server-error', say(r));
         if (mode === 'empty') {
@@ -379,7 +386,13 @@ async function forms(browser: any, acct: Account) {
           else if (ok2xx.length && !said && !moved) await add('minor', 'form-feedback', `saved (${ok2xx[0].path}) with no message and no move`);
           if (mode === 'hostile' && (await o.p.evaluate(() => (window as any).__xss))) await add('critical', 'security-xss', 'typed HTML runs as script');
         }
-        ledger(c, 'form', acct.label, t.id, `${name} (${mode})`, bad ? 'fail' : 'pass', [ok2xx.length ? `saved ${ok2xx[0].path}` : '', ...notes].filter(Boolean).join('; '));
+        let kept = '';
+        if ((mode === 'valid' || mode === 'hostile') && ok2xx.length) {
+          const rb = await readBack(c, s.helper, o.reqs);
+          for (const x of rb.wrong) await add('major', 'saved-wrong', `what was saved is not what was entered: ${x}`);
+          kept = rb.checked ? `read back ${rb.checked}${rb.wrong.length ? `, ${rb.wrong.length} wrong` : ' ok'}` : rb.unread.length ? `not readable back: ${rb.unread[0]}` : '';
+        }
+        ledger(c, 'form', acct.label, t.id, `${name} (${mode})`, bad ? 'fail' : 'pass', [ok2xx.length ? `saved ${ok2xx[0].path}` : '', kept, ...notes].filter(Boolean).join('; '));
         await o.p.close();
       }
     }
@@ -423,6 +436,8 @@ async function actions(browser: any, acct: Account) {
       const after: string = await o.p.evaluate(FINGERPRINT).catch(() => 'navigated');
       for (const e of o.errors) await add('major', 'console-error', e);
       for (const r of o.reqs.filter((x) => x.status >= 400)) await add(r.status >= 500 ? 'critical' : 'major', 'action-rejected', `the button is offered but the API answers ${say(r)}`);
+      const rb = await readBack(c, s.helper, o.reqs);
+      for (const x of rb.wrong) await add('major', 'saved-wrong', `the action's result is not what is kept: ${x}`);
       if (!w.length && o.p.url() === url0 && before === after) await add('major', 'dead-control', 'the action button does nothing');
       else if (w.some((r) => r.status < 300) && before === after) await add('major', 'stale-ui', 'the action succeeds but the page does not change');
       ledger(c, 'action', acct.label, t.id, key, bad ? 'fail' : 'pass', w.map((r) => `${r.method} ${r.path} ${r.status}`).join('; '));
@@ -432,7 +447,7 @@ async function actions(browser: any, acct: Account) {
   await s.ctx.close();
 }
 
-const RUN: Record<string, (b: any, a: Account) => Promise<unknown>> = { render, states, auth, controls, forms, actions };
+const RUN: Record<string, (b: any, a: Account) => Promise<unknown>> = { render, states, auth, controls, forms, actions, elements: (b, a) => elements(c, pages, b, a, fill) };
 const { chromium } = await import(PLAYWRIGHT);
 const browser = await chromium.launch({ executablePath: CHROME, headless: true });
 try {

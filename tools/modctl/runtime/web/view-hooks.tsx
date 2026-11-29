@@ -13,7 +13,7 @@ import { useAuthStore } from '@/lib/stores';
 import { fromProcedure, fromTransition, useActionRunner, type UiAction } from './actions';
 import { pollEvery } from './live';
 import { api, fieldErrors } from './api';
-import { enumLabel, formatDate, formatDateTime, formatMoney, recordLabel, stateLabel, timeAgo } from './format';
+import { APP_ZONE, enumLabel, formatDate, formatDateTime, formatMoney, recordLabel, stateLabel, timeAgo } from './format';
 import { formatClock, formatDecimal, formatDuration, formatPercent } from './kinds';
 import { entity, hasAny, SPEC } from './spec';
 import { t } from './text';
@@ -576,21 +576,23 @@ export const vx = {
 // ── formatting ────────────────────────────────────────────────────────────────
 
 const date = (v: unknown) => (v ? new Date(v as string) : null);
+/** moments are read in the business's zone when it has one (format.ts APP_ZONE) */
+const ZONED: Intl.DateTimeFormatOptions = APP_ZONE ? { timeZone: APP_ZONE } : {};
 
 /** The formatters compiled templates call (`{time:$s.startsAt}` → fmt.time(…)). Empty string for a missing value. */
 export const fmt = {
   text: (v: unknown): string => (v === null || v === undefined ? '' : String(v)),
   number: (v: unknown): string => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString(locale())),
   money: (v: unknown): string => (v === null || v === undefined || v === '' ? '' : formatMoney(Number(v))),
-  /** a moment's calendar date, in the viewer's time zone */
-  date: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { dateStyle: 'medium' }) ?? '',
+  /** a moment's calendar date, in the business's time zone (the viewer's when the app has none) */
+  date: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { dateStyle: 'medium', ...ZONED }) ?? '',
   /** a date-only field (stored as UTC midnight), so it never shifts a day */
   dateOnly: (v: unknown): string => (v ? formatDate(v) : ''),
   datetime: (v: unknown): string => (v ? formatDateTime(v) : ''),
-  time: (v: unknown): string => date(v)?.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) ?? '',
-  weekday: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { weekday: 'long' }) ?? '',
-  day: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { day: 'numeric' }) ?? '',
-  month: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { month: 'short' }) ?? '',
+  time: (v: unknown): string => date(v)?.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', ...ZONED }) ?? '',
+  weekday: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { weekday: 'long', ...ZONED }) ?? '',
+  day: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { day: 'numeric', ...ZONED }) ?? '',
+  month: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { month: 'short', ...ZONED }) ?? '',
   relative: (v: unknown): string => (v ? timeAgo(v as string) : ''),
   bool: (v: unknown): string => (v === null || v === undefined ? '' : v ? t('common.yes') : t('common.no')),
   /** a decimal with its places (D1), grouped for the locale */

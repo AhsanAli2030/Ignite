@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { BackgroundVideo } from './BackgroundVideo';
 import { Film, type FilmProps } from './cinema/Film';
 import { cn } from './cn';
-import type { VideoOverlay } from './internal/video';
+import { type VideoOverlayInput } from './internal/video';
 import { Container } from './Section';
 
 const HEIGHT = {
@@ -14,6 +14,14 @@ const HEIGHT = {
 } as const;
 
 const ALIGN = { start: 'justify-start', center: 'justify-center', end: 'justify-end' } as const;
+/** Where the words sit, from the words a writer reaches for ('top', 'bottom', 'left-low' …): anything else keeps the default. */
+const alignOf = (a: string | undefined): keyof typeof ALIGN => {
+  const w = String(a ?? 'end').toLowerCase();
+  if (w in ALIGN) return w as keyof typeof ALIGN;
+  if (/top|upper|high/.test(w)) return 'start';
+  if (/center|centre|middle/.test(w)) return 'center';
+  return 'end';
+};
 
 export interface VideoBandProps {
   /** `video:<key>`. */
@@ -21,8 +29,8 @@ export interface VideoBandProps {
   /** How tall: screen (a hero: the viewport under the header), tall, band (default). */
   height?: keyof typeof HEIGHT;
   /** Where the words sit, top to bottom. */
-  align?: keyof typeof ALIGN;
-  overlay?: VideoOverlay;
+  align?: keyof typeof ALIGN | 'top' | 'middle' | 'bottom' | (string & {});
+  overlay?: VideoOverlayInput;
   position?: string;
   /** The page's first section: its poster loads first. */
   priority?: boolean;
@@ -41,7 +49,7 @@ export interface VideoBandProps {
  */
 export function VideoBand({ src, height = 'band', align = 'end', overlay = 'soft', position, priority, width = 'default', id, film, className, children }: VideoBandProps) {
   return (
-    <section id={id} data-tone="cinema" className={cn('relative isolate flex flex-col overflow-hidden', HEIGHT[height], ALIGN[align], className)}>
+    <section id={id} data-tone="cinema" className={cn('relative isolate flex flex-col overflow-hidden', HEIGHT[height], ALIGN[alignOf(align)], className)}>
       <BackgroundVideo src={src} overlay={overlay} position={position} priority={priority} className="-z-10" />
       {film && <Film {...(film === true ? {} : film)} className="-z-10" />}
       <Container width={width} className="relative py-[clamp(3rem,8vw,7rem)]">

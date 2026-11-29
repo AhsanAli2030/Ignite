@@ -1,0 +1,1808 @@
+{
+ "problems": [
+  {
+   "id": "A01",
+   "area": "app",
+   "app": "every generated app",
+   "where": "API protect middleware (runtime/api/platform/protect.ts)",
+   "severity": "major",
+   "what": "Every signed-out page load calls POST /auth/refresh, and it counted against the sign-in budget (30/min per address). About 30 signed-out page views from one address made sign-in answer 429 for everyone behind it (an office, a phone network, a crawler).",
+   "steps": "open 30+ public pages signed out, then sign in: 429 Too many requests",
+   "evidence": "test/elements/ex-render.log: both demo accounts 429 right after the anonymous render pass",
+   "cause": "isAuth counted refresh calls that carry no refresh cookie",
+   "fix": "a refresh with no refresh cookie no longer spends the sign-in budget",
+   "status": "fixed",
+   "title": "Signed-out page views used up the sign-in budget: ~30 visitors from one address locked sign-in (429)",
+   "verified": ""
+  },
+  {
+   "id": "A02",
+   "area": "app",
+   "app": "a04-cabins (cedarstay)",
+   "where": "Studio Brief \u2192 spec app.timezone \u2192 generated seed (tools/modctl/src/app/emit/seed.ts)",
+   "severity": "critical",
+   "what": "The interview wrote the business's time zone JSON-quoted (\"\\\"America/Denver\\\"\") into the Brief; it went into the spec unchecked, and the generated demo data crashed on every date that defaults to today (\"Invalid time zone specified\"). Three spec fix rounds could not repair it, so the whole app failed (rated 2/10).",
+   "steps": "Studio: an app for a business in Denver (US) \u2192 spec FAILED: 'The database refused the demo data: \u2026 Invalid time zone specified: \"America/Denver\"'",
+   "evidence": "studio-data/jobs/cmx1ngfkr021c7gr9u3docd4t/spec.log; specs/cedarstay manifest app.timezone",
+   "cause": "no validation of brief.app.timezone; model.timezone used as-is",
+   "fix": "Brief schema cleans the zone (strips quotes, keeps only zones Intl knows, else UTC); the generator strips quotes too, and app:check reports a zone it cannot use",
+   "status": "fixed",
+   "verified": "Studio rebuild of a04-cabins after the fix: spec PASSED (was FAILED on the time zone), build PASSED, rated 5/10 (was 2/10)",
+   "title": "A time zone written with quotes (\"\\\"America/Denver\\\"\") crashed the demo data; the cabins app failed"
+  },
+  {
+   "id": "K01",
+   "area": "website kit",
+   "app": "kit gallery /kit/depth (any site using ShutterReveal)",
+   "where": "studio/sitekit/src/kit/depth/ShutterReveal.tsx",
+   "severity": "minor",
+   "what": "On a phone (390px) the shutter's right curtain swings past the screen edge (right = 435px), so the whole page scrolls sideways by 10px.",
+   "steps": "open a page with a ShutterReveal on a phone and scroll past it; the page can be dragged sideways",
+   "evidence": "measured in Chrome at 390px: overflow 10, culprit DIV.kit-curtain piece=ShutterReveal right=435",
+   "cause": "the 3D stage has perspective but no horizontal clip",
+   "fix": "overflow-x: clip on the stage (keeps the 3D swing, stops the page overflow)",
+   "status": "fixed",
+   "title": "ShutterReveal pushed phone pages 10 px sideways",
+   "verified": "rebuilt kit gallery, /kit/depth at 390 px after scrolling through: document scrollWidth 390 = viewport (was 400)"
+  },
+  {
+   "id": "W01",
+   "area": "website build",
+   "app": "s03-charity (commontablefood)",
+   "where": "studio/builder/src/site/build-run.ts follow() + plan-run.ts oneRun()",
+   "severity": "critical",
+   "what": "The Build waited a fixed 8 minutes for the site's design. On a busy machine the design (made by the job prepared before Approve) arrived ~6 min into the Plan and was handed over seconds after the Build had already given up: 'The design didn\u2019t arrive in time.' The whole site failed (rated 0/10), although every part of it was being made.",
+   "steps": "Studio, several builds at once: approve a website brief right after the interview; the design takes >8 min \u2192 plan FAILED, build FAILED",
+   "evidence": "jobs cmx1ojuai (design.ready 15:18:40, prep.end 15:20:31), cmx1ok39q build.log 15:20:37 'The design didn\u2019t arrive in time.', cmx1ojz8f spec.end 15:20:42",
+   "cause": "a fixed timer, blind to whether the Plan was still working",
+   "fix": "the Plan writes a heartbeat (design.wait) every 20s while the design is on its way; the Build gives up only after 8 min with no sign of life, or after 30 min in all",
+   "status": "fixed-pending-verify",
+   "title": "Build gave up on a slow design after a fixed 8 minutes: whole site failed",
+   "verified": ""
+  },
+  {
+   "id": "W02",
+   "area": "website build",
+   "app": "s02-bikeshop (torquecyclesstudio)",
+   "where": "studio/builder/src/site/build-run.ts (fast mode: STUDIO_SITE_CHECKS=none)",
+   "severity": "critical",
+   "what": "A site Studio marked Ready does not build for production: a section passes overlay=\"bg-black/50\" to a kit video band whose overlay is 'none'|'soft'|'strong'|'bottom'. The dev preview doesn't type-check, so it looks fine in Studio and fails only when deployed (next build: 'Failed to type check').",
+   "steps": "build the bike shop site in Studio (checks off, the default) \u2192 Ready; run next build in gen-sites/torquecyclesstudio \u2192 Type error in src/sections/builds/workshop-film.tsx:9",
+   "evidence": "studio-data/campaign/2026-11-29-e2e/site-test/torquecyclesstudio/build.log",
+   "cause": "in fast mode the writers' files were checked for syntax only (putQuick); the warm compiler was not started",
+   "fix": "the warm compiler runs in every mode and each written file is type-checked in the writer's own call (putChecked: refused with the type errors, fixed in the same turn); before Ready the whole site's types are checked once and a failing part gets one more writer; one still failing is reported as a gap",
+   "status": "fixed-pending-verify",
+   "title": "Sites marked Ready that fail their production build (no type check in fast mode)",
+   "verified": ""
+  },
+  {
+   "id": "W03",
+   "area": "website build",
+   "app": "s07-saas, s08-gallery, s09-gym",
+   "where": "studio/api/src/studio/site/site-worker.ts startLive() \u2192 preview.service.ts startSite() (4 min)",
+   "severity": "critical",
+   "what": "While a site is written Studio runs its live preview (next dev) so the Build page can show it filling in. When that preview didn't answer within 4 minutes (its first compile on a busy machine), Studio stopped the whole build: 'The site didn\u2019t start. \u25cb Compiling / ...'. Three sites whose writers were working normally failed this way.",
+   "steps": "build several sites/apps at once in Studio; a site's first dev compile takes >4 min \u2192 build FAILED 'The site didn\u2019t start'",
+   "evidence": "site results s07/s08/s09: build.error 'The site didn\u2019t start. \u25cb Compiling / ...'; their build.log stops mid-writing",
+   "cause": "the live preview is treated as a requirement of the build",
+   "fix": "a late live preview no longer stops the build: it gets 10 minutes, and if it is still late the build goes on (logged); the start before Ready also waits up to 10 minutes",
+   "status": "fixed-pending-verify",
+   "title": "A live preview slower than 4 minutes stopped the whole site build",
+   "verified": ""
+  },
+  {
+   "id": "A03",
+   "area": "app element",
+   "app": "a03-bistro (bistrotableplan)",
+   "where": "tools/modctl/runtime/web/el-plan.tsx addItem",
+   "severity": "major",
+   "what": "On the floor plan, 'Add a Round/Square/Long' created the table without its required name: the API refused it (400) and the owner saw the raw message 'label: Invalid input: expected string, received undefined'. No table could be added from the plan.",
+   "steps": "sign in as the owner \u2192 /desk/floor-plan \u2192 press Add a Round",
+   "evidence": "POST /bistrotableplan/tables sent {active,posX,posY,shape} \u2192 400",
+   "cause": "the plan's add sent only position and shape, never the record's other required fields",
+   "fix": "a new item's required fields with no default get a first value: the name 'Round table 13' (next free number), a number 1 (capacity 2), false, the first choice",
+   "status": "fixed",
+   "verified": "after app:gen: Add a Round \u2192 201, sent label 'Round table 13'",
+   "title": "Floor plan: \"Add a Round/Square/Long\" refused (required name not sent)"
+  },
+  {
+   "id": "A04",
+   "area": "app element",
+   "app": "a03-bistro (bistrotableplan)",
+   "where": "tools/modctl/runtime/web/el-plan.tsx minimap",
+   "severity": "major",
+   "what": "In the plan's 'filled' look the minimap sat on top of the zoom bar (both bottom-right), so Zoom in, Zoom out and Fit to view could not be pressed.",
+   "steps": "/desk/floor-plan at desktop width \u2192 press Zoom in: nothing (the minimap takes the click)",
+   "evidence": "screenshot manual/kit/064-error.png; click timeout 'minimap intercepts pointer events'",
+   "cause": "minimap fixed at bottom-3 end-3, the same corner as the filled look's zoom bar",
+   "fix": "in the filled look the minimap goes bottom-left",
+   "status": "fixed",
+   "verified": "after app:gen: Zoom in pressed fine; zoom bar and minimap both visible (manual/kit/084)",
+   "title": "Floor plan: the minimap covered the zoom buttons"
+  },
+  {
+   "id": "A05",
+   "area": "demo data",
+   "app": "a03-bistro (bistrotableplan); every app with a plan element",
+   "where": "tools/modctl/src/app/autoseed.ts",
+   "severity": "major",
+   "what": "The demo floor plan opened with every table piled on top of the others in one corner, names cut to 'Bo\u2026', 'Te\u2026': half the rows were left at the coordinate default (0) and the rest got small random numbers (8, 39, 56) while a table is 72\u201396 units wide.",
+   "steps": "open /desk/floor-plan after the build",
+   "evidence": "seed/catalog.json Table posX/posY: 8, None, 39, None\u2026; screenshot manual/kit/064-error.png",
+   "cause": "the plan's x/y fields were treated like any optional int (default sometimes kept, small random values)",
+   "fix": "rows a plan draws are laid out on a grid 140 apart (never left at 0); a missing capacity gets a plausible number",
+   "status": "fixed",
+   "verified": "app:autoseed + app:data bistrotableplan: tables on a clear grid (manual/kit/085-plan_seeded.png)",
+   "title": "Demo floor plan: every table piled in one corner, names cut"
+  },
+  {
+   "id": "A06",
+   "area": "app element",
+   "app": "a01-physio (tealmotionphysiostudio)",
+   "where": "tools/modctl/runtime/web/el-frame.tsx (tabBar, floating)",
+   "severity": "major",
+   "what": "The open tab of the floating tab bar showed as an empty teal pill: its word and icon were the same colour as its background (rgb 0,114,124 on rgb 0,114,124). The look set the open tab's text colour to primary while the floating bar fills the open tab with primary.",
+   "steps": "sign in as a therapist \u2192 any clinic page \u2192 the bottom tab bar's current tab has no label",
+   "evidence": "computed styles of [aria-current=page][data-el=tabBar]: color = background-color; screenshot manual/kit/091-physio_appt.png",
+   "cause": "a design part class for the open tab's text colour clashed with the variant's own open-tab fill",
+   "fix": "the floating bar drops a design's open-tab text colour that comes without an open-tab background (a design that sets both keeps its pair)",
+   "status": "fixed",
+   "scope": "1 of 344 specs",
+   "title": "Floating tab bar: the open tab's word was invisible (same colour as its pill)",
+   "verified": "after app:gen tealmotionphysiostudio: the open tab reads white (255,255,255) on teal (0,114,124): '8 Appointments'"
+  },
+  {
+   "id": "A07",
+   "area": "app layout",
+   "app": "a01-physio (tealmotionphysiostudio) and 8 more specs",
+   "where": "tools/modctl/src/app/views/compile.ts page shell",
+   "severity": "minor",
+   "what": "Pages with layout 'wide' had their content stuck to the left edge (x=24) under a header and footer centred at x=168, because the look's page container class named only its size ('max-w-6xl px-4 py-6') and so replaced the default's 'mx-auto w-full'.",
+   "steps": "open any wide page at 1440px: the content starts at the far left while the header is centred",
+   "evidence": "design.page.wide = 'max-w-6xl px-4 py-6 sm:px-6'; screenshot manual/kit/091-physio_appt.png",
+   "cause": "the design's class replaced the structural part of the container",
+   "fix": "the compiler always centres a page container (mx-auto w-full) unless the design places it itself",
+   "status": "fixed",
+   "scope": "9 of 344 specs",
+   "title": "Wide pages stuck to the left edge under a centred header",
+   "verified": "after app:gen: the page's h1 starts at x=168, level with the centred header's brand (was x=24)"
+  },
+  {
+   "id": "A08",
+   "area": "app element",
+   "app": "a01-physio (tealmotionphysiostudio)",
+   "where": "tools/modctl/src/app/views/compile.ts choice",
+   "severity": "major",
+   "what": "In the booking wizard, pressing Continue with no therapist chosen did nothing and said nothing: the step refused it, but a choice showed no field error and had no id, so neither a message nor the focus reached the person.",
+   "steps": "sign in as a patient \u2192 /care/book \u2192 press Continue without picking a therapist",
+   "evidence": "screenshot manual/kit/103-book_empty_continue.png; the form set errors.therapist but nothing rendered it",
+   "cause": "choice compiled to a radiogroup with no error line and no id",
+   "fix": "a choice is wrapped with the field's id (focus lands on it) and shows its own error under the options",
+   "status": "fixed",
+   "title": "Wizard: Continue with nothing chosen said nothing (choice had no error)",
+   "verified": "after app:gen: Continue with no therapist shows 'Therapist is required' and focus lands on the choice (v\u2026-therapist)"
+  },
+  {
+   "id": "A09",
+   "area": "app look",
+   "app": "a01-physio (tealmotionphysiostudio)",
+   "where": "tools/modctl/runtime/web/el-kit.tsx legible()",
+   "severity": "major",
+   "what": "The patient's top navigation links were white on a pale header (rgb 255,255,255 on 233,246,246): the look painted the header bg-primary text-primary-foreground, the page's header class repainted only the background (bg-background), and the links inherit the text colour.",
+   "steps": "sign in as a patient \u2192 any /care page: Appointments, Therapists, Intake, Consent are nearly invisible",
+   "evidence": "computed colours of [data-el=navLinks] a; screenshot manual/kit/103-book_empty_continue.png",
+   "cause": "legible() only fixed text in the same colour as its fill, not text made for another fill",
+   "fix": "a text colour made for another fill (text-primary-foreground on bg-background) takes this fill's own (text-foreground); muted text stays",
+   "status": "fixed",
+   "title": "Header links white on a pale header (text colour meant for another background)",
+   "verified": "after app:gen: patient nav links read rgb(16,40,43) on the pale header (were white)"
+  },
+  {
+   "id": "A10",
+   "area": "app compiler",
+   "app": "a01-physio (tealmotionphysiostudio); any view with adjacent inline elements",
+   "where": "tools/modctl/src/app/views/compile.ts children()",
+   "severity": "minor",
+   "what": "Two words in separate inline elements ran together: the therapist cards read 'Jonas KhanNeurological', 'Ingrid RahmanPost-surgery rehab'. JSX puts no space between elements on separate lines, unlike HTML.",
+   "steps": "/care/book: the therapist options",
+   "evidence": "screenshot manual/kit/103-book_empty_continue.png",
+   "cause": "the compiler emitted sibling inline elements with no whitespace between them",
+   "fix": "a space between two adjacent inline word elements (span, strong, em \u2026); ignored by flex and grid parents, so gaps don't change",
+   "status": "fixed",
+   "title": "Two words in separate elements ran together (\"Jonas KhanNeurological\")",
+   "verified": "after app:gen: options read 'Jonas Khan Neurological', 'Ingrid Rahman Post-surgery rehab'"
+  },
+  {
+   "id": "A11",
+   "area": "app api",
+   "app": "a03-bistro (bistrotableplan)",
+   "where": "tools/modctl/src/app/emit/api.ts schemaFile",
+   "severity": "critical",
+   "what": "Staff could never give a new guest booking a table: the booking page's 'Save table' answered 200 with the toast 'Table saved. You can assign it now.', but the table was not stored, so 'Assign table' then failed ('Fill in table id first'). The update schema was the entity's form (the guest's: time, party, notes) and silently dropped the field the staff page's edit form sends.",
+   "steps": "as staff, open a new guest request \u2192 choose a table \u2192 SAVE TABLE \u2192 reload: 'Choose table' again",
+   "evidence": "PATCH /bookings/:id {tableId} \u2192 200, GET shows tableId null (reproduced by API, agent finding)",
+   "cause": "Update = Create.partial() over ui.form; fields edited by a page's form (fields: ['table']) were not in it, and unknown keys are stripped silently",
+   "fix": "the update schema also takes every field a page's edit form changes (who may update is still api.update); the 'Fill in \u2026 first' message names the field, not its column",
+   "status": "fixed",
+   "found_by": "agent check in Chrome",
+   "title": "Staff could not save a table on a booking: 200 answered, nothing stored",
+   "verified": "after app:gen bistrotableplan: PATCH booking {tableId} \u2192 200 and GET shows the table; assignTable \u2192 200, state CONFIRMED"
+  },
+  {
+   "id": "A12",
+   "area": "app runtime",
+   "app": "a03-bistro (bistrotableplan); every app with a business time zone",
+   "where": "tools/modctl/runtime/web/format.ts, view-hooks.tsx fmt",
+   "severity": "critical",
+   "what": "Times were shown in the viewer's browser zone while the slot picker and the server's labels use the business's zone: a guest 5 hours ahead who booked 'Tue 1 Dec, 19:00' (picker: 'Times in Europe/London') was shown '2 Dec 2026, 00:00'; staff saw the same booking at 19:00 on the floor plan and 00:00 on the booking and free-tables pages.",
+   "steps": "book 19:00 from a browser in another zone; compare /account/bookings, /desk/free-tables, /desk/floor-plan",
+   "evidence": "stored startsAt 2026-12-01T19:00Z; formatDateTime/fmt.time used no timeZone",
+   "cause": "T7 chose the viewer's zone for every moment",
+   "fix": "when the app has its own zone (app.timezone not UTC) every date/time formatter shows moments in it; apps without one keep the viewer's zone",
+   "status": "fixed",
+   "limits": "interactive calendar/schedule elements still lay out by the browser clock",
+   "found_by": "agent check in Chrome",
+   "title": "Times shown in the browser's zone, not the business's: 19:00 read as 00:00 next day",
+   "verified": "after app:gen: in a browser at UTC+5 the guest's booking reads '1 Dec 2026, 19:00' (stored 19:00Z, business Europe/London)"
+  },
+  {
+   "id": "A13",
+   "area": "app element",
+   "app": "a03-bistro (bistrotableplan)",
+   "where": "tools/modctl/runtime/web/el-price.tsx",
+   "severity": "major",
+   "what": "The booking slip's price summary read 'Total \u00a30.00' though the pre-order came to \u00a3198.20: the element only understood a stay quote's fields (totalCents, nightlyCents \u2026).",
+   "steps": "guest: pre-order dishes \u2192 open the full slip",
+   "evidence": "stored total 19820; receipt shows \u00a30.00",
+   "cause": "priceSummary over a record assumed the stays quote shape",
+   "fix": "a record with a money total is read as its own money parts (subtotal, service charge, discount, delivery, tax \u2026) then the total, labelled with the app's field labels",
+   "status": "fixed",
+   "found_by": "agent check in Chrome",
+   "title": "Booking slip price summary read \"Total \u00a30.00\"",
+   "verified": "after app:gen: the slip's price summary reads Subtotal \u00a3176.96, Service charge \u00a321.24, Total \u00a3198.20"
+  },
+  {
+   "id": "A14",
+   "area": "app access (security)",
+   "app": "a02-agency (voltboard); a09-onboarding (onboardingapp)",
+   "where": "tools/modctl/src/app/behaviour-lint-access.ts (new rule), studio/builder/src/spec-run.ts BLOCKING_RULES",
+   "severity": "critical",
+   "what": "A client saw every client's projects, phases and tasks and could act on them: signed in as one client, /workspace/projects listed all 13 projects of six clients, another client's project opened by address (API 200), and approving another client's phase succeeded. The same shape in the onboarding app: a new starter reads every other starter's checklist items, signing requests and equipment requests. No check caught it: the specs had no scope for the outside role, and nothing flagged records that belong to one party but are readable by every outsider.",
+   "steps": "voltboard: sign in as priyanair (CLIENT) \u2192 /workspace/projects \u2192 open another client's project \u2192 Approve one of its phases",
+   "evidence": "agent finding; app:check voltboard showed 0 warnings about it before",
+   "cause": "the generator's access lints did not cover outside roles reading party-owned records without a scope",
+   "fix": "new lint unscoped-party-records (an outside role lists/reads records that point, directly or through their parent, at a Client/Patient/Guest \u2026 with no scope for that role); Studio's spec run now treats it as blocking, so the fix rounds must scope it before the app is built",
+   "status": "fixed-pending-verify",
+   "measured": "0 hits on 14 reference apps; 3 hits each on voltboard and onboardingapp, 0 on the other 8 campaign apps",
+   "found_by": "agent check in Chrome",
+   "title": "A client could read and approve other clients' projects (no scope); same shape in onboarding",
+   "verified": ""
+  },
+  {
+   "id": "A15",
+   "area": "app spec check",
+   "app": "a02-agency (voltboard)",
+   "where": "tools/modctl/src/app/derived.ts checkTypedComputed",
+   "severity": "critical",
+   "what": "The hours timer never recorded any time: starting and stopping saved the stop time, but every entry's minutes stayed empty, so task totals and the hours report were 0. The spec computed minutes as the text 'diff:startedAt..stoppedAt minutes', which the generator read as a text template for an int field, and no check refused it.",
+   "steps": "start and stop the timer on a task \u2192 the entry has stoppedAt but minutes null; hours report shows 0",
+   "evidence": "GET /voltboard/time-entries: HRS-00022/23 startedAt/stoppedAt set, minutes null (agent finding, reproduced by API)",
+   "cause": "a computed field declared as a number accepted a string with no {\u2026} and no operator (a template naming no field)",
+   "fix": "app:check now errors on a number/date/yes-no computed field written as text, naming the expression form ({ diff: [...] }); Studio's spec check sends it to the fix rounds",
+   "status": "fixed-pending-verify",
+   "measured": "0 false hits on 14 reference + 9 campaign apps",
+   "title": "Hours timer never recorded minutes (computed written as text)",
+   "verified": ""
+  },
+  {
+   "id": "W04",
+   "area": "website build",
+   "app": "s03-charity, s05-festival (twice each); s06-winery",
+   "where": "studio/builder/src/site/plan-run.ts (clip/model preparation) + studio/api site-worker STALL_MS watchdog",
+   "severity": "critical",
+   "what": "Sites that asked for video (festival hero film, charity appeal film) failed twice with 'Claude stopped answering for 12 minutes \u2014 your Claude plan\u2019s usage limit has probably been reached'. Claude was answering: the page writers were waiting on their clips being downloaded, encoded and drawn as contact sheets \u2014 local work that prints nothing \u2014 and Studio's watchdog stops a plan after 12 silent minutes. The message also misleads the person about their usage limit.",
+   "steps": "Studio: a website brief with background video and film sections, on a busy machine \u2192 plan FAILED after ~12 silent minutes while a page writer is 'Writing its words'",
+   "evidence": "plan.log ends with 'prepared page home not taken: its media weren't finished before Approve (video:\u2026)' then 'Words: Home \u2026 working', silent until the kill",
+   "cause": "media preparation gave no sign of life to the watchdog",
+   "fix": "heartbeats while media are prepared, while the pre-Approve job still writes media, and while a following Build waits for the Plan; and a clip or 3D model still not prepared after 10 minutes counts as failed (the writer chooses another or takes it out), so one stuck clip can no longer hold a site until the watchdog stops it",
+   "status": "fixed",
+   "title": "Silent media work read as \"Claude stopped answering\": sites with video failed",
+   "verified": "s09-gym (stuck three times before) rebuilt: plan PASSED 1274s, build PASSED 439s, rated 6/10; all 10 sites now built"
+  },
+  {
+   "id": "W05",
+   "area": "website kit",
+   "app": "s02-bikeshop (torquecyclesstudio2)",
+   "where": "studio/sitekit/src/kit/internal/video.ts, VideoBand/BackgroundVideo/ParallaxLayers/DepthScene/ScrollVideo",
+   "severity": "major",
+   "what": "Writers kept giving the kit's video sections the words people use \u2014 overlay 'dark', 'light' or 0.5, align 'left' or 'left-low' \u2014 where the kit only takes 'none|soft|strong|bottom' and 'start|center|end'. Each such section was refused by the type check (W02) again and again, costing writer turns; before W02 they shipped and broke the production build.",
+   "steps": "build a site with a video hero in Studio; build.log shows 'refused writer \u2026 Type \"dark\" is not assignable to type VideoOverlay' several times",
+   "evidence": "jobs/cmx1u41x2000xhsr9y7dcx2by/build.log",
+   "cause": "a strict kit API for values writers phrase in plain words",
+   "fix": "the kit takes those words (scrimOf: dark/heavy \u2192 strong, light/subtle \u2192 soft, an opacity 0\u20131, gradient \u2192 bottom; VideoBand align: top \u2192 start, middle \u2192 center, anything else \u2192 the default) and types them, so a natural value draws a sensible veil instead of a refusal",
+   "status": "fixed",
+   "verified": "tsc --noEmit on studio/sitekit passes",
+   "title": "Writers' plain words (\"dark\", 0.5, \"left\") refused by the video kit again and again"
+  },
+  {
+   "id": "K02",
+   "area": "website kit",
+   "app": "s07-saas (tallybirdinvoicingwebsite)",
+   "where": "studio/sitekit/src/kit/SiteHeader.tsx (form 'bottom')",
+   "severity": "major",
+   "what": "On a phone the bottom tab bar (three tabs and the 'Request a demo' button) was wider than the screen: tabs could not shrink below their words, so the page scrolled sideways by up to 162 px.",
+   "steps": "open the site at 390 px wide",
+   "evidence": "measured: <a>Request a demo right=544, <a>Compare right=401, inside the fixed bottom bar",
+   "cause": "tabs flex-1 without min-w-0; button not capped; bar not clipped",
+   "fix": "tabs shrink (min-w-0, words wrap anywhere), the button is capped at 42% and truncates, the bar clips",
+   "status": "fixed",
+   "verified": "kit files applied to a copy of the site: home page overflow 4 \u2192 0",
+   "title": "Bottom tab bar wider than a phone (162 px sideways scroll)"
+  },
+  {
+   "id": "K03",
+   "area": "website kit",
+   "app": "s07-saas (tallybirdinvoicingwebsite) and any site with an email in its footer",
+   "where": "studio/sitekit/src/app/globals.css",
+   "severity": "minor",
+   "what": "A footer email address (sales@tallybird.example) has no break opportunity, so on a phone it ran 4 px past the edge and every page scrolled sideways.",
+   "steps": "open any page at 390 px",
+   "evidence": "<a class='inline-block break-words'>sales@tallybird.example right=394",
+   "cause": "break-words cannot break a word with no break point",
+   "fix": "mailto:, tel: and http links may break anywhere (overflow-wrap: anywhere) in every site",
+   "status": "fixed",
+   "verified": "copy of the site: every page's overflow 4 \u2192 0 except /compare (W06)",
+   "title": "Long email links pushed phone pages 4 px sideways"
+  },
+  {
+   "id": "W06",
+   "area": "website writers",
+   "app": "s07-saas (tallybirdinvoicingwebsite) /compare; s02-bikeshop /prices",
+   "where": "studio/builder/src/site/checker.ts",
+   "severity": "major",
+   "what": "A comparison table written with min-w-[640px] and no scrolling wrapper made the whole page 162 px wider than a phone.",
+   "steps": "open /compare at 390 px and drag sideways",
+   "evidence": "TABLE.min-w-[640px] right=660 in section compare-table",
+   "cause": "nothing refused a wide table outside an overflow-x-auto wrapper",
+   "fix": "the static checker every written file passes refuses a <table \u2026 min-w-[\u2026]> with no overflow-x-auto/scroll wrapper, saying how to wrap it",
+   "status": "fixed",
+   "verified": "checker self-test 90/90",
+   "title": "A comparison table wider than a phone (no scroll wrapper)"
+  },
+  {
+   "id": "A16",
+   "area": "app element",
+   "app": "elements gallery (any app whose states have no labels)",
+   "where": "tools/modctl/runtime/web/el-activity.tsx",
+   "severity": "minor",
+   "what": "The activity log wrote a move as 'moved it from DOING to REVIEW' (the raw state codes) while the status chip beside it says 'Review'.",
+   "steps": "move a task, open its activity",
+   "evidence": "agent finding (elements gallery)",
+   "cause": "stateText fell back to the code when the app had no label for a state",
+   "fix": "a state without a label of its own reads as words (stateLabel), as the chip shows it",
+   "status": "fixed-pending-verify",
+   "found_by": "agent check in Chrome",
+   "title": "Activity log showed raw state codes (\"DOING to REVIEW\")",
+   "verified": ""
+  },
+  {
+   "id": "A17",
+   "area": "app element",
+   "app": "elements gallery",
+   "where": "tools/modctl/runtime/web/el-availability.tsx",
+   "severity": "minor",
+   "what": "Availability changes are saved one batch at a time; a second change made while the first is still saving is sent when that save ends (on this loaded API ~5 s later). Both are kept \u2014 but a person who leaves the page during that wait loses the second change: the leave-the-page save is skipped while a save is running.",
+   "steps": "paint a slot, paint another within a second, leave the page at once",
+   "evidence": "reproduced: two POSTs 5 s apart, both 201 (studio-data/.../scratchpad avail.ts); the agent's 'second change never saved' was a reload made before the second POST",
+   "cause": "flush() returns early while busy, and pagehide only calls flush()",
+   "fix": "not changed (rare; needs a keepalive send on leaving)",
+   "status": "open",
+   "found_by": "agent check in Chrome, narrowed by hand",
+   "title": "Availability: leaving the page during a save loses the next change",
+   "verified": ""
+  },
+  {
+   "id": "A18",
+   "area": "app element (accessibility)",
+   "app": "elements gallery /studio/form-fill",
+   "where": "tools/modctl/runtime/web/el-formrenderer.tsx",
+   "severity": "minor",
+   "what": "In a form built with the form builder, radio buttons are named by internal ids (_r_8_-q_clean) and checkboxes have no name, so a screen reader announces ids instead of the answers.",
+   "steps": "open /studio/form-fill with a screen reader",
+   "evidence": "agent finding",
+   "cause": "not investigated",
+   "fix": "not changed",
+   "status": "open",
+   "found_by": "agent check in Chrome",
+   "title": "Form renderer: radios named by internal ids for screen readers",
+   "verified": ""
+  },
+  {
+   "id": "K04",
+   "area": "website kit (forms)",
+   "app": "s10-bakery (crumbco)",
+   "where": "studio/sitekit/src/kit/form-rules.ts (browser and server share it)",
+   "severity": "minor",
+   "what": "The custom cake order form sent an order for -5 servings and for a date in 2020 (201 both times).",
+   "steps": "/custom-cakes: servings -5, date 2020-01-01, send",
+   "evidence": "agent finding (sites)",
+   "cause": "a number field only had to be a number, a date only a real date",
+   "fix": "a number can't be below zero and a date can't be in the past, unless its label is about the past (birth, since, last, previous, started \u2026)",
+   "status": "fixed",
+   "verified": "tsc --noEmit on studio/sitekit passes",
+   "found_by": "agent check in Chrome",
+   "title": "Site forms accepted -5 servings and a past date"
+  },
+  {
+   "id": "W07",
+   "area": "website writers",
+   "app": "s08-gallery (kilngallerystudio)",
+   "where": "studio/builder/src/site/checker.ts weekdayMismatches (files) + plan-run.ts pageProblems (the plan's words)",
+   "severity": "major",
+   "what": "The gallery's talks were listed as 'Thursday 11 Dec', 'Thursday 15 Jan', 'Thursday 12 Feb' \u2014 all Fridays in 2026/27 \u2014 while its home page gave the same talk as Thursday 10 December.",
+   "steps": "/talks",
+   "evidence": "agent finding (sites)",
+   "cause": "nothing checked that a weekday matches its date",
+   "fix": "a weekday beside a date must be that date's (read as its next occurrence, or with its own year): refused with the right day, in the plan's words and in every written file",
+   "status": "fixed",
+   "verified": "unit run: the three wrong Thursdays refused, 'Friday 11 December' and 'Thursday 10 December 2026' accepted; checker self-test 90/90",
+   "found_by": "agent check in Chrome",
+   "title": "Weekdays that don't match their dates (\"Thursday 11 Dec\" is a Friday)"
+  },
+  {
+   "id": "W08",
+   "area": "website content (open)",
+   "app": "s04-dental, s08-gallery, s10-bakery",
+   "where": "site writers / legibility pass (off: STUDIO_QUALITY=off)",
+   "severity": "major",
+   "what": "Content problems a person notices: dental home prices (\u00a355/\u00a330/\u00a3249) differ from its price list (\u00a345/\u00a325/\u00a3295); the gallery's '3D room tour' is a generic sculpture with no artworks and no walking; white headings over a pale 3D scene and over photo bands that stay grey for 5 s; the bakery shows 'Follow along on Instagram' with no link anywhere; the gallery home says the mailing list is on the visit page (it is on /talks).",
+   "steps": "see agent/sites.jsonl",
+   "evidence": "agent finding (sites) with screenshots",
+   "cause": "words written page by page with no cross-page consistency check; requested features (3D tour, Instagram link) not checked against the brief; the legibility pass is off in this Studio (STUDIO_QUALITY=off)",
+   "fix": "not changed: needs a cross-page facts check and a delivered-asks check after the writers (both use a model, so they cost time)",
+   "status": "open",
+   "found_by": "agent check in Chrome",
+   "title": "Site content: prices disagree between pages, asked-for 3D tour and Instagram link missing, text unreadable on pale scenes",
+   "verified": ""
+  },
+  {
+   "id": "A19",
+   "area": "app element (accessibility)",
+   "app": "a03-bistro (bistrotableplan)",
+   "where": "tools/modctl/runtime/web/el-row-actions.tsx",
+   "severity": "cosmetic",
+   "what": "A row-actions button was named 'Actions for 2026-12-01T19:00:00.000Z' for a screen reader (the record's raw label value).",
+   "steps": "inspect the waiting card's \u22ef button on the floor plan",
+   "evidence": "agent finding",
+   "cause": "the label joined the raw label fields",
+   "fix": "named by recordLabel (dates read as dates, the server's _label when present)",
+   "status": "fixed-pending-verify",
+   "found_by": "agent check in Chrome",
+   "title": "Row-actions button named by a raw timestamp",
+   "verified": ""
+  },
+  {
+   "id": "A20",
+   "title": "Computed numbers written as max(\u2026)/round(\u2026)/{a} - {b} were stored empty in 4 more specs",
+   "area": "app spec check",
+   "app": "bridalbookplanner, caredeskpro, cedarstaystudio (a04 rebuilt), voltboard",
+   "where": "tools/modctl/src/app/derived.ts checkTypedComputed (same check as A15)",
+   "severity": "critical",
+   "what": "Money and count fields computed as 'max(0, $row.depositAmount - $row.depositPaid)', 'round($row.doneTaskCount * 100 / max($row.taskCount, 1))', '{sessionsPlanned} - {sessionsBooked}' or 'diff:checkOut-checkIn days' were compiled as text templates, so a wedding's outstanding deposit, a treatment plan's sessions left and a booking's nights were always empty. The generator accepted them silently.",
+   "steps": "app:check on those specs (before: clean; after: an error naming the field)",
+   "evidence": "appcheck-baseline run 2026-11-29: the 4 specs now report the error; expr.infixExpr('max(0, \u2026)') is false",
+   "cause": "a string computed that is not $-path or plain infix arithmetic is a template",
+   "fix": "app:check refuses it with the expression form to use; Studio's spec check sends it to the fix rounds",
+   "status": "fixed",
+   "verified": "app:check flags all four; 0 false hits on the 14 reference apps"
+  },
+  {
+   "id": "A21",
+   "title": "Row-actions menu asked a route that does not exist: a 404 on every \u22ef (3 apps)",
+   "area": "app element",
+   "app": "a06-warehouse (binscanstockstudio), a07-league (pitchsideleaguestudio), a04-cabins (cedarstaystudio)",
+   "where": "tools/modctl/runtime/web/el-row-actions.tsx",
+   "severity": "major",
+   "what": "Opening the \u22ef menu on a part, a reaction or a review called GET /<entity>/:id/actions, which the API only has for records with a workflow or row actions: 404 each time (24 times in the warehouse test), and the menu could not show its moves.",
+   "steps": "warehouse: Parts \u2192 \u22ef on any part",
+   "evidence": "test/binscanstockstudio/ex findings: GET /binscanstockstudio/parts/\u2026/actions \u2192 404",
+   "cause": "the menu asked the server whatever the record's entity",
+   "fix": "it asks only for an entity with a workflow or row procedures (as the API emits the route)",
+   "status": "fixed",
+   "verified": "after app:gen pitchsideleaguestudio: opening a reaction's \u22ef menu as a fan makes no /actions request (was a 404 each time)"
+  },
+  {
+   "id": "A22",
+   "title": "Pictures from records drawn as \"[object Object]\" (league posts, cabin map cards)",
+   "area": "app compiler / element",
+   "app": "a07-league (pitchsideleaguestudio), a04-cabins (cedarstaystudio)",
+   "where": "tools/modctl/src/app/views/compile.ts img(); runtime/web/el-map.tsx, blocks-marketing.tsx",
+   "severity": "major",
+   "what": "Post photos, map cards and logo walls requested /[object%20Object]: the picture was an uploaded file (an object) turned into text before the resolver saw it, so every such picture was broken.",
+   "steps": "league: Posts feed; cabins: search map cards",
+   "evidence": "asset: image /league/[object%20Object] \u2192 404 (render pass, every role); generated code imageUrl(fmt.text($p?.photo))",
+   "cause": "the compiler formatted a one-value src as text; three runtime places wrapped the value in String()",
+   "fix": "a src that is one value goes to imageUrl as it is (files and photo lists resolve); the String() wrappers removed",
+   "status": "fixed",
+   "verified": "after app:gen pitchsideleaguestudio: the fan's feed requests no /[object Object] (was 14 broken photos); no 4xx on the page"
+  },
+  {
+   "id": "A23",
+   "title": "A filter choice over a plain text param crashed the whole page",
+   "area": "app compiler / element",
+   "app": "a08-studiofeedback (clientfeedbackapp)",
+   "where": "tools/modctl/src/app/views/compile.ts (filters), runtime/web/el-filters.tsx",
+   "severity": "major",
+   "what": "The brand-guides page never rendered (\"appkit: unknown entity\") for designers and clients: its filter rail had a 'Project' choice over a query param declared as a plain string, so the element looked up an entity with no name and threw.",
+   "steps": "open /\u2026/brand-guides as any role",
+   "evidence": "render pass console: Error: appkit: unknown entity",
+   "cause": "app:check accepted a choice section whose param has no enum; the runtime threw instead of showing no options",
+   "fix": "app:check refuses it (declare the param { of: \"Entity.enumField\" }); the runtime shows no options instead of crashing",
+   "status": "fixed",
+   "verified": "app:check clientfeedbackapp names the param; a scan of all 344 specs finds only this one"
+  },
+  {
+   "id": "A24",
+   "title": "Edit form's photo preview was broken (\"[object Object]\")",
+   "area": "app element",
+   "app": "a09-club (clubapp)",
+   "where": "tools/modctl/runtime/web/el-upload.tsx",
+   "severity": "major",
+   "what": "On an edit page with an existing photo, the upload element showed a broken image requesting /[object%20Object].",
+   "steps": "club: edit a run post that has a photo",
+   "evidence": "render pass: asset image \u2026/[object%20Object] \u2192 404",
+   "cause": "the edit form starts from the record's file (an object) and the element turned it into text",
+   "fix": "the preview takes the file's address (srcOf + imageUrl); an unchanged file is still left out of the save",
+   "status": "fixed-pending-verify",
+   "verified": ""
+  },
+  {
+   "id": "W09",
+   "title": "A film website's Plan can take about an hour on a busy machine",
+   "area": "website builder",
+   "app": "h11-retreat (casasalyoga), held-out",
+   "where": "studio/builder/src/site/plan-run.ts (clip preparation)",
+   "severity": "major",
+   "what": "The Plan of a held-out retreat site ran 55 minutes (22:28 to 23:23). Four stock clips did not finish encoding within the new 10-minute cap and were dropped; page writers then spent turns retrying clips that had been dropped.",
+   "steps": "build a film website while other builds and tests are running",
+   "evidence": "studio-data/jobs/cmx2453pj07qzhsr98ny13lxi/look.log: 'clip coast: not ready after 10 minutes, counted as failed'; media still being prepared for many minutes",
+   "cause": "video encoding is slow under load (the cap stops a hang but not a slow Plan)",
+   "fix": "open: encode fewer variants before Approve, or tell writers at once which clips were dropped",
+   "status": "open",
+   "verified": ""
+  },
+  {
+   "id": "A25",
+   "title": "Demo data showed every member's balance as 0",
+   "area": "app runtime",
+   "app": "ah02-garden (plotwisegarden), held-out",
+   "where": "tools/modctl/runtime/api/platform/values.ts backfill",
+   "severity": "critical",
+   "what": "A balance worked out as owed minus paid was stored as 0 for every member in the demo data, while owed and paid were right; it only became right after the record was next saved.",
+   "steps": "open the members list of a fresh app",
+   "evidence": "app:test G12 failed (expected 0, got -383550); list and detail showed 370698/145400/0",
+   "cause": "the startup backfill worked out computed values only where the column was null (it defaults to 0), and never again after recounting the sums they come from",
+   "fix": "rows with sums and computed values are worked out again after the sums are checked",
+   "status": "fixed",
+   "verified": "app:gen plotwisegarden: 8 rows recalculated at start; six members list/detail/records agree; app:test 12/12 including G12"
+  },
+  {
+   "id": "A26",
+   "title": "\"Sign up for day\" offered to a member who already signed up, then a raw error",
+   "area": "app spec / generator",
+   "app": "ah02-garden (plotwisegarden), held-out",
+   "where": "the app's workflow guard; runtime/api/platform/errors.ts wording",
+   "severity": "minor",
+   "what": "The button is offered but the API answers 409 \"Already exists (WateringSignup)\".",
+   "steps": "as a member who is signed up for a watering day, press Sign up again",
+   "evidence": "actions pass",
+   "cause": "the action has no condition for 'already signed up'; the unique-key message names the model",
+   "fix": "open",
+   "status": "open",
+   "verified": ""
+  }
+ ],
+ "agent": {
+  "bistrotableplan": {
+   "n": 19,
+   "ok": 0,
+   "sev": {
+    "critical": 3,
+    "major": 4,
+    "minor": 9,
+    "cosmetic": 3
+   },
+   "covered": "Public menu; guest sign-up (/join) and the verify-email gate; guest sign-in, booking flow (party size, slot, notes), my bookings, pre-order with quantities and price/service-charge maths, booking slip, add-dish picker, cancel booking, settings display name, notifications, menu; phone 390 for /account/book and /account/bookings and /desk/free-tables. Staff: free-tables waiting list and grid, booking page save-table/assign-table, floor plan, table page, pre-orders, nav. Owner: table save/assign via UI and API, tables list + QR section, menu price edit reflected on public menu, floor-plan drag persisted after reload, covers, settings name change (restored), people, notifications. Guest access checks on other guests' bookings/profiles (blocked, OK).",
+   "not_covered": "New guest's own booking (email link cannot be opened, so the new account cannot sign in); seating/completing a new booking and the free-tables grid changing after assignment (table assignment for new bookings is broken); guest notification on confirm; /desk/guests detail, /desk/tables/new, /desk/menu/new, people invite/role change; phone width for floor plan."
+  },
+  "elements": {
+   "n": 5,
+   "ok": 15,
+   "sev": {
+    "major": 3,
+    "minor": 2
+   },
+   "covered": "comments (post, @mention, edit, remove), activityLog, rowActions (workflow move), personCard, facts, notificationCenter (mark read), availabilityGrid (paint/erase via keyboard, reload), colorPicker (two picks, reload), reactions, emojiPicker, scanner (manual code + form), signaturePad, sortableList, board drag, formRenderer send, member messages thread send/receive",
+   "not_covered": "attachments upload/open, searchBar/filters/priceSummary/reviewSummary/calendar on /places, counter, rating, range, combobox, slotPicker + booking, recurrence, gantt/timeline, tree, plan, whiteboard, schedule-move drags, formBuilder add question, sketch drawing (no canvas exposed to the driver), codeEditor run, timer, mediaPlayer, qr/barcode download, member end-to-end stay booking - step budget spent"
+  },
+  "sites": {
+   "n": 12,
+   "ok": 13,
+   "sev": {
+    "major": 5,
+    "cosmetic": 2,
+    "critical": 1,
+    "minor": 4
+   },
+   "covered": "Dental: home, treatments (tabs), FAQ, visit (map + appointment form empty/bad email/valid), phone menu + navigation at 390. Kiln: home, tour (desktop + phone), exhibitions lightbox (open/next/Escape), talks + mailing list form (empty/bad/valid). Bakery: home, visit, our-story, bakes, custom-cakes form (empty/bad/valid/negative servings/past date), phone home. Kit: /kit/webgl, /kit/cinematic, /kit/depth at phone width.",
+   "not_covered": "Kit pages /kit, /kit/blocks, /kit/charts, /kit/effects, /kit/premium, /kit/openings, /kit/headers and their interactive pieces (carousels, before/after, chart tooltips, accordions); kit pages at desktop; Kiln and bakery phone menus; dental /team at desktop; bakery /bakes and /our-story scrolled in full; carousel/swipe tests (none met on the three sites). Step budget spent; the machine was heavily loaded (one chained command took >2 min)."
+  },
+  "voltboard": {
+   "n": 19,
+   "ok": 0,
+   "sev": {
+    "critical": 3,
+    "major": 6,
+    "minor": 7,
+    "cosmetic": 3
+   },
+   "covered": "Admin: dashboard, create project (saved and listed correctly), create task, board drag To do->In progress + reload, timeline drag of a phase + reload, hours timer start/stop (UI and API check), hours report, comments list/page, reactions (add on task, reactions list), team page, people and roles invite + role change. Team member: my-tasks, access to admin pages (redirected), admin API refused, timer, notifications, phone board/timeline. Client: workspace, projects list, direct open of another client's project, task page, phase approval, phone task page.",
+   "not_covered": "Commenting with an @mention through the UI (no comment box exists anywhere) and therefore the mention bell end-to-end; phase end-stretch by dragging the bar's edge (browse drag only moves whole element; whole-bar move verified); project/task edit forms, clients/new, phases/new, settings pages; invited person accepting the invitation (no email access); step budget"
+  }
+ },
+ "elements": {
+  "pass": 122,
+  "fail": 0,
+  "untested": 1,
+  "rows": [
+   {
+    "el": "pageHeader",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "siteHeader",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "field",
+    "status": "pass",
+    "reason": "several edits of one record in a row: the last one is kept (the tester compared every intermediate save \u2014 fixed)"
+   },
+   {
+    "el": "card",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "facts",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "featureList",
+    "status": "pass",
+    "reason": "renders on the place page (\"What this place offers\": Wifi, Kitchen, Pets allowed); it marks itself data-el=\"facts\", so the tester counted it as facts"
+   },
+   {
+    "el": "status",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "emptyState",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "dataTable",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "siteFooter",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "avatar",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "avatars",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "meter",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "countdown",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "upload",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "fileInput",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "richText",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "prose",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "keyValue",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "locationReporter",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "rating",
+    "status": "pass",
+    "reason": "the display page shows read-only stars; the form rating is sent with its form (forms pass)"
+   },
+   {
+    "el": "tabs",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "dialog",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "accordion",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "steps",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "pagination",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "counter",
+    "status": "pass",
+    "reason": "by hand (Chrome): 'More: Adults' \u2192 '2 guests'; the tester missed it because the control opens a popover outside the element"
+   },
+   {
+    "el": "combobox",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "range",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "toggle",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "calendar",
+    "status": "pass",
+    "reason": "by hand: picked 1\u20134 Dec \u2192 '3 nights, Dec 1 \u2013 Dec 4'; the tester pressed a day in the past, rightly disabled"
+   },
+   {
+    "el": "rail",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "gallery",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "schedule",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "map",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "searchBar",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "filters",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "priceSummary",
+    "status": "pass",
+    "reason": "by hand on bistro after A13: Subtotal \u00a3176.96, Service charge \u00a321.24, Total \u00a3198.20; on a place page it waits for dates, as designed"
+   },
+   {
+    "el": "reviewSummary",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "thread",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "chart",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "band",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "figures",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "drawing",
+    "status": "pass",
+    "reason": "renders on /studio/design (240\u00d724 svg); the automated pass stopped on it (a tester error)"
+   },
+   {
+    "el": "splitText",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "marquee",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "countUp",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "imageReveal",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "pattern",
+    "status": "pass",
+    "reason": "by eye on /sections (dot field); no data-el marker"
+   },
+   {
+    "el": "grain",
+    "status": "pass",
+    "reason": "by eye on /sections (texture on the dark band); it draws without a data-el marker, so the tester can't see it"
+   },
+   {
+    "el": "gradientField",
+    "status": "untested",
+    "reason": "on /sections, draws without a marker; not looked at by eye"
+   },
+   {
+    "el": "imageCompare",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "shaderField",
+    "status": "pass",
+    "reason": "by eye after fixing the gallery's own wrapper (it needs a positioned band, as the catalog says): contour lines drawn on /display"
+   },
+   {
+    "el": "featureGrid",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "ctaBand",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "priceTable",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "compareTable",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "testimonials",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "teamGrid",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "logoWall",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "timeline",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "brand",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "navLinks",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "accountMenu",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "themeToggle",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "mobileNav",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "bell",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "chat",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "board",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "gantt",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "attachments",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "comments",
+    "status": "pass",
+    "reason": "agent: post, @mention, edit ('\u00b7 edited'), remove \u2014 all kept after reload"
+   },
+   {
+    "el": "importWizard",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "commandPalette",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "activityLog",
+    "status": "pass",
+    "reason": "agent: workflow moves listed; wording of states fixed (A16); field edits need audit: \"log\""
+   },
+   {
+    "el": "timeTracker",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "rowActions",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "personCard",
+    "status": "pass",
+    "reason": "agent: the owner popover opens"
+   },
+   {
+    "el": "jobProgress",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "splitView",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "tour",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "document",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "notificationCenter",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "accountSettings",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "sessions",
+    "status": "pass",
+    "reason": "by hand on keelhouse: Devices lists this device and two others with Sign out"
+   },
+   {
+    "el": "userAdmin",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "workspaceSwitcher",
+    "status": "pass",
+    "reason": "keelhouse header: \"Harbor Studio, as Manager: switch workspace\""
+   },
+   {
+    "el": "members",
+    "status": "pass",
+    "reason": "by hand on keelhouse as manager: 4 members listed, Gus Patel Guest \u2192 Member kept after reload, invite form and remove/leave present"
+   },
+   {
+    "el": "headerBar",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "sideBar",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "footerLinks",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "socialLinks",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "smallPrint",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "signaturePad",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "sketch",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "colorPicker",
+    "status": "pass",
+    "reason": "agent (Chrome): two picks a second apart, the last (#D71E21) kept after reload; the tester compared every intermediate save (fixed: last save per record); saves now run in order (el-colorpicker)"
+   },
+   {
+    "el": "codeEditor",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "scanner",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "emojiPicker",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "reactions",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "mediaPlayer",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "pdfViewer",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "stories",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "feed",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "qrCode",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "barcode",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "labels",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "plan",
+    "status": "pass",
+    "reason": "the gallery shows it in view mode (nothing to change, rightly); in edit mode on bistro: add table 201 (A03), zoom works (A04), drag kept after reload (agent)"
+   },
+   {
+    "el": "whiteboard",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "tree",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "bracket",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "leaderboard",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "timer",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "slotPicker",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "availabilityGrid",
+    "status": "pass",
+    "reason": "reproduced by script: two changes, two POSTs 201, both kept; only leaving during a save loses the second (A17, open, minor)"
+   },
+   {
+    "el": "sortableList",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "formBuilder",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "formRenderer",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "recurrence",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "tabBar",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "breadcrumbs",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "launcher",
+    "status": "pass",
+    "reason": ""
+   },
+   {
+    "el": "dualSide",
+    "status": "pass",
+    "reason": ""
+   }
+  ]
+ },
+ "kit": {
+  "load": {
+   "pass": 124,
+   "fail": 10,
+   "untested": 0
+  },
+  "links": {
+   "pass": 62,
+   "fail": 5,
+   "untested": 0
+  },
+  "carousel": {
+   "pass": 5,
+   "fail": 1,
+   "untested": 2
+  },
+  "accordion": {
+   "pass": 24,
+   "fail": 6,
+   "untested": 1
+  },
+  "tabs": {
+   "pass": 10,
+   "fail": 0,
+   "untested": 0
+  },
+  "lightbox": {
+   "pass": 8,
+   "fail": 0,
+   "untested": 0
+  },
+  "form": {
+   "pass": 12,
+   "fail": 1,
+   "untested": 0
+  },
+  "errors": {
+   "pass": 130,
+   "fail": 4,
+   "untested": 0
+  },
+  "menu": {
+   "pass": 54,
+   "fail": 13,
+   "untested": 0
+  },
+  "no-js": {
+   "pass": 65,
+   "fail": 2,
+   "untested": 0
+  },
+  "GalleryGrid.carousel": {
+   "pass": 6,
+   "fail": 0,
+   "untested": 0
+  },
+  "FaqList.accordion": {
+   "pass": 4,
+   "fail": 0,
+   "untested": 0
+  },
+  "GalleryGrid.lightbox": {
+   "pass": 1,
+   "fail": 1,
+   "untested": 0
+  },
+  "ContactBlock.split": {
+   "pass": 2,
+   "fail": 0,
+   "untested": 0
+  },
+  "ContactBlock.stack": {
+   "pass": 1,
+   "fail": 0,
+   "untested": 0
+  },
+  "ImageCompare": {
+   "pass": 2,
+   "fail": 0,
+   "untested": 0
+  },
+  "Globe": {
+   "pass": 2,
+   "fail": 0,
+   "untested": 3
+  },
+  "ShaderField.grain-gradient": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 2
+  },
+  "Countdown": {
+   "pass": 2,
+   "fail": 0,
+   "untested": 0
+  },
+  "ShaderField.halftone-screen": {
+   "pass": 1,
+   "fail": 0,
+   "untested": 0
+  },
+  "ReelGallery": {
+   "pass": 1,
+   "fail": 0,
+   "untested": 2
+  },
+  "Showreel": {
+   "pass": 4,
+   "fail": 0,
+   "untested": 0
+  },
+  "VideoBand": {
+   "pass": 4,
+   "fail": 0,
+   "untested": 0
+  },
+  "TitleKnockout": {
+   "pass": 9,
+   "fail": 0,
+   "untested": 1
+  },
+  "VideoMosaic": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 1
+  },
+  "ScrollVideo": {
+   "pass": 1,
+   "fail": 0,
+   "untested": 1
+  },
+  "DepthTrack": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 4
+  },
+  "DepthScene": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 2
+  },
+  "Landscape": {
+   "pass": 4,
+   "fail": 0,
+   "untested": 2
+  },
+  "ScrollTurn": {
+   "pass": 1,
+   "fail": 0,
+   "untested": 1
+  },
+  "ProductLineup.carousel": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 2
+  },
+  "ProductLineup.shelf": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 2
+  },
+  "ProductHero": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 2
+  },
+  "Scene3D.blob": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 2
+  },
+  "Scene3D.glass": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 1
+  },
+  "Scene3D.particles": {
+   "pass": 0,
+   "fail": 0,
+   "untested": 1
+  },
+  "SiteHeader.overlay": {
+   "pass": 1,
+   "fail": 0,
+   "untested": 0
+  },
+  "SiteHeader.bar": {
+   "pass": 1,
+   "fail": 0,
+   "untested": 0
+  },
+  "SiteHeader.centred": {
+   "pass": 0,
+   "fail": 1,
+   "untested": 0
+  },
+  "video": {
+   "pass": 10,
+   "fail": 0,
+   "untested": 0
+  },
+  "canvas": {
+   "pass": 4,
+   "fail": 0,
+   "untested": 1
+  },
+  "countdown": {
+   "pass": 4,
+   "fail": 0,
+   "untested": 0
+  },
+  "compare": {
+   "pass": 2,
+   "fail": 0,
+   "untested": 0
+  }
+ },
+ "apps": [
+  {
+   "case": "a01-physio",
+   "slug": "tealmotionphysiostudio",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5.5,
+   "minutes": 30.4,
+   "usd": 5.5435,
+   "pass": 824,
+   "fail": 28,
+   "untested": 97,
+   "agent": 0
+  },
+  {
+   "case": "a02-agency",
+   "slug": "voltboard",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 6,
+   "minutes": 31.2,
+   "usd": 4.1521,
+   "pass": 1030,
+   "fail": 48,
+   "untested": 64,
+   "agent": 19
+  },
+  {
+   "case": "a03-bistro",
+   "slug": "bistrotableplan",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5,
+   "minutes": 21.2,
+   "usd": 3.3351,
+   "pass": 531,
+   "fail": 31,
+   "untested": 61,
+   "agent": 19
+  },
+  {
+   "case": "a04-cabins",
+   "slug": "cedarstaystudio",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5,
+   "minutes": 61.4,
+   "usd": 4.7987,
+   "pass": 477,
+   "fail": 99,
+   "untested": 52,
+   "agent": 0
+  },
+  {
+   "case": "a05-codeschool",
+   "slug": "coursesappstudio",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 4,
+   "minutes": 58,
+   "usd": 5.1108,
+   "pass": 643,
+   "fail": 53,
+   "untested": 100,
+   "agent": 0
+  },
+  {
+   "case": "a06-warehouse",
+   "slug": "binscanstockstudio",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 4,
+   "minutes": 32,
+   "usd": 2.7102,
+   "pass": 539,
+   "fail": 46,
+   "untested": 17,
+   "agent": 0
+  },
+  {
+   "case": "a07-league",
+   "slug": "pitchsideleaguestudio",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 6,
+   "minutes": 58.4,
+   "usd": 4.1456,
+   "pass": 945,
+   "fail": 85,
+   "untested": 95,
+   "agent": 0
+  },
+  {
+   "case": "a08-studiofeedback",
+   "slug": "clientfeedbackapp",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5,
+   "minutes": 42.4,
+   "usd": 3.3131,
+   "pass": 420,
+   "fail": 49,
+   "untested": 81,
+   "agent": 0
+  },
+  {
+   "case": "a09-onboarding",
+   "slug": "onboardingapp",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5.5,
+   "minutes": 45.3,
+   "usd": 3.2056,
+   "pass": 366,
+   "fail": 14,
+   "untested": 44,
+   "agent": 0
+  },
+  {
+   "case": "a10-runclub",
+   "slug": "clubapp",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5,
+   "minutes": 56.5,
+   "usd": 3.3427,
+   "pass": 268,
+   "fail": 32,
+   "untested": 43,
+   "agent": 0
+  },
+  {
+   "case": "a11-fieldservice",
+   "slug": "jobsapp",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 4.5,
+   "minutes": 43,
+   "usd": 5.0212,
+   "pass": 0,
+   "fail": 0,
+   "untested": 0,
+   "agent": 0
+  },
+  {
+   "case": "a12-budget",
+   "slug": "greenledgerstudio",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5.3,
+   "minutes": 35.2,
+   "usd": 3.2338,
+   "pass": 0,
+   "fail": 0,
+   "untested": 0,
+   "agent": 0
+  },
+  {
+   "case": "h01-groomer",
+   "slug": "bookingapp",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 5.5,
+   "minutes": 58.7,
+   "usd": 3.7401,
+   "pass": 56,
+   "fail": 5,
+   "untested": 13,
+   "agent": 0
+  },
+  {
+   "case": "h02-garden",
+   "slug": "plotwisegarden",
+   "spec": "PASSED",
+   "build": "PASSED",
+   "rating": 4,
+   "minutes": 38.8,
+   "usd": 3.4513,
+   "pass": 45,
+   "fail": 9,
+   "untested": 3,
+   "agent": 0
+  }
+ ],
+ "sites": [
+  {
+   "case": "s01-architect",
+   "slug": "architecturepracticelune",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 6,
+   "minutes": 15.4,
+   "usd": 2.9493,
+   "pass": 40,
+   "fail": 2,
+   "untested": 0
+  },
+  {
+   "case": "s02-bikeshop",
+   "slug": "torquecyclesstudio2",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 3,
+   "minutes": 17,
+   "usd": 1.1852,
+   "pass": 38,
+   "fail": 3,
+   "untested": 0
+  },
+  {
+   "case": "s03-charity",
+   "slug": "commontablefoodbankstudio",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 5.5,
+   "minutes": 24.8,
+   "usd": 2.205,
+   "pass": 40,
+   "fail": 0,
+   "untested": 0
+  },
+  {
+   "case": "s04-dental",
+   "slug": "brightsidedental",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 6.5,
+   "minutes": 16,
+   "usd": 1.4065,
+   "pass": 37,
+   "fail": 1,
+   "untested": 0
+  },
+  {
+   "case": "s05-festival",
+   "slug": "riverbeatfestivalstudio2",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 5,
+   "minutes": 20.6,
+   "usd": 1.2155,
+   "pass": 34,
+   "fail": 1,
+   "untested": 0
+  },
+  {
+   "case": "s06-winery",
+   "slug": "hollowoakvineyardstudio2",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 6,
+   "minutes": 21,
+   "usd": 1.5997,
+   "pass": 38,
+   "fail": 3,
+   "untested": 3
+  },
+  {
+   "case": "s07-saas",
+   "slug": "tallybirdinvoicingwebsite",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 6,
+   "minutes": 27,
+   "usd": 1.7369,
+   "pass": 48,
+   "fail": 8,
+   "untested": 0
+  },
+  {
+   "case": "s08-gallery",
+   "slug": "kilngallerystudio",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 4,
+   "minutes": 17.8,
+   "usd": 1.781,
+   "pass": 38,
+   "fail": 0,
+   "untested": 1
+  },
+  {
+   "case": "s09-gym",
+   "slug": "southpawboxingstudio4",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 6,
+   "minutes": 37.1,
+   "usd": 1.7982,
+   "pass": 47,
+   "fail": 0,
+   "untested": 0
+  },
+  {
+   "case": "s10-bakery",
+   "slug": "crumbco",
+   "plan": "PASSED",
+   "build": "PASSED",
+   "error": "",
+   "rating": 5,
+   "minutes": 20.3,
+   "usd": 1.7766,
+   "pass": 37,
+   "fail": 0,
+   "untested": 0
+  }
+ ]
+}

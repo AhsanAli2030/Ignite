@@ -50,3 +50,20 @@ export function inferComputedTypes(model: AppModel, untyped: { entity: string; f
     if (t === 'decimal') Object.assign(field, { precision: 14, scale: 4 });
   }
 }
+
+/**
+ * A computed field typed as a number, date or yes/no whose expression is text: a string with no `{…}` and no operator
+ * is a template that never names a field ("diff:startedAt..stoppedAt minutes"), so the number is that text and is
+ * stored empty. A timer's minutes stayed blank for every entry (QA 2026-11-29).
+ */
+export function checkTypedComputed(model: AppModel, d: Diagnostics): void {
+  for (const e of model.entities) {
+    for (const f of e.fields) {
+      if (f.derived?.kind !== 'computed' || f.type === 'string' || f.type === 'text' || f.type === 'enum') continue;
+      const expr = f.derived.expr;
+      if (typeof expr !== 'string' || expr.startsWith('$') || infixExpr(expr)) continue;
+      const where = `${e.where}/fields/${f.name}/computed`;
+      d.error(where, `${e.name}.${f.name} is a ${f.type}, but "${expr}" is text (a template)${/\{/.test(expr) ? '' : ' that names no field'}: write it as an expression, e.g. { "diff": ["$row.startedAt", "$row.stoppedAt", "minutes"] } or "$row.a + $row.b"`);
+    }
+  }
+}

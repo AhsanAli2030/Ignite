@@ -179,15 +179,46 @@ function writable(e: EntityModel): FieldModel[] {
   return e.ui.form.map((n) => e.field.get(n)).filter((f): f is FieldModel => !!f && !f.system);
 }
 
+/**
+ * Fields a page's edit form changes (`{ el: "form", edit: "$page.b", fields: ["table"] }`) beyond the entity's own form.
+ * The update schema takes them too: a staff page's "Save table" on a guest's booking answered 200 and stored nothing,
+ * because the schema (the guest's form) dropped the field it did not know (QA 2026-11-29). Who may update is the
+ * entity's own `api.update`, as before.
+ */
+function editedByPages(model: AppModel): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const fe = model.frontend as { pages?: { load?: Record<string, { entity?: string }>; view?: unknown }[] } | undefined;
+  for (const page of fe?.pages ?? []) {
+    const visit = (n: unknown): void => {
+      if (Array.isArray(n)) return n.forEach(visit);
+      if (!n || typeof n !== 'object') return;
+      const o = n as Record<string, unknown>;
+      if (o.el === 'form' && typeof o.edit === 'string' && Array.isArray(o.fields)) {
+        const m = /^\$page\.(\w+)$/.exec(o.edit);
+        const entity = m ? page.load?.[m[1]]?.entity : undefined;
+        if (entity) for (const f of o.fields) if (typeof f === 'string') (out.get(entity) ?? out.set(entity, new Set()).get(entity)!).add(f);
+      }
+      Object.values(o).forEach(visit);
+    };
+    visit(page.view);
+  }
+  return out;
+}
+
 function schemaFile(model: AppModel): string {
   const blocks: string[] = [];
+  const edited = editedByPages(model);
   for (const e of model.entities) {
     if (!e.api.create.length && !e.api.update.length) continue;
     const fields = writable(e);
     const create = fields.map((f) => `  ${col(f)}: ${dtoField(f)},`);
-    blocks.push(
-      `export const ${e.name}Create = z.object({\n${create.join('\n')}\n});\nexport const ${e.name}Update = ${e.name}Create.partial();`,
-    );
+    const extra = [...(edited.get(e.name) ?? [])]
+      .map((n) => e.field.get(n))
+      .filter((f): f is FieldModel => !!f && !f.system && !f.derived && !fields.includes(f));
+    const update = extra.length
+      ? `${e.name}Create.partial().extend({\n${extra.map((f) => `  ${col(f)}: ${dtoField(f)}.optional(),`).join('\n')}\n})`
+      : `${e.name}Create.partial()`;
+    blocks.push(`export const ${e.name}Create = z.object({\n${create.join('\n')}\n});\nexport const ${e.name}Update = ${update};`);
   }
   // L15: a child row as its parent's save sends it (its own fields, not the parent it belongs to; an id to change one)
   const nested = new Map<string, string>();

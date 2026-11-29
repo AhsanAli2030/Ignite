@@ -107,13 +107,14 @@ export function SiteHeader(p: SiteHeaderProps) {
             {button ?? <span />}
           </Container>
         </ScrollHeader>
-        <nav data-kit-bottom-bar="" aria-label="Main" className={cn('fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around gap-1 border-t border-rule bg-canvas/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md md:hidden', className)}>
+        <nav data-kit-bottom-bar="" aria-label="Main" className={cn('fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around gap-1 overflow-hidden border-t border-rule bg-canvas/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md md:hidden', className)}>
           {tabs.map((l) => (
-            <ActiveLink key={l.href} href={l.href} className={cn('flex min-h-11 flex-1 items-center justify-center rounded-button px-2 text-center text-xs leading-tight', linkClassName ?? 'text-muted')} activeClassName={activeClassName ?? 'text-ink'}>
+            <ActiveLink key={l.href} href={l.href} className={cn('flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-button px-1.5 text-center text-xs leading-tight [overflow-wrap:anywhere]', linkClassName ?? 'text-muted')} activeClassName={activeClassName ?? 'text-ink'}>
               {l.label}
             </ActiveLink>
           ))}
-          {cta ? <LinkButton href={cta.href} size="sm" className="my-auto shrink-0">{cta.label}</LinkButton> : <MobileMenu links={links} />}
+          {/* the bar never runs past a phone's edge: three tabs share what the button leaves (QA 2026-11-29: 162 px of sideways scroll) */}
+          {cta ? <LinkButton href={cta.href} size="sm" className="my-auto max-w-[42%] shrink-0 truncate">{cta.label}</LinkButton> : <MobileMenu links={links} />}
         </nav>
       </>
     );

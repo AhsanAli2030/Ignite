@@ -87,8 +87,20 @@ const TAB: Record<string, string> = {
   side: 'relative flex min-h-14 min-w-14 flex-1 flex-col items-center justify-center gap-1 px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-[var(--sel,var(--primary))] md:flex-none md:rounded-xl md:py-2.5 md:hover:bg-muted md:aria-[current=page]:bg-muted',
 };
 
-function TabLink({ e, roles, variant, parts, onNavigate }: { e: Entry; roles: string[]; variant: string; parts: Parts; onNavigate?: () => void }) {
+/**
+ * The floating tab bar fills the open tab with a colour of its own: a design that sets only the open tab's text colour
+ * (`aria-[current=page]:text-primary`) would put that colour on itself and hide the word (QA 2026-11-29: a physio app's
+ * open tab read as an empty teal pill). Such a text colour is dropped; a design that sets the background too keeps both.
+ */
+function tabParts(parts: Parts, variant: string): Parts {
+  const tab = parts?.tab;
+  if (variant !== 'floating' || !tab || !/aria-\[current=page\]:text-/.test(tab) || /aria-\[current=page\]:bg-/.test(tab)) return parts;
+  return { ...parts, tab: tab.split(/\s+/).filter((c) => !c.startsWith('aria-[current=page]:text-')).join(' ') };
+}
+
+function TabLink({ e, roles, variant, parts: given, onNavigate }: { e: Entry; roles: string[]; variant: string; parts: Parts; onNavigate?: () => void }) {
   const n = useMenuBadge(e.badge, roles);
+  const parts = tabParts(given, variant);
   return (
     <li className="flex flex-1 md:flex-none">
       <Link href={e.href} onClick={onNavigate} aria-current={e.active ? 'page' : undefined} {...part('tabBar', 'tab', parts, cn(TAB[variant] ?? TAB.bottom, 'w-full', RING), e.active && 'active')}>

@@ -3,7 +3,7 @@
 import { motion, useTransform } from 'motion/react';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '../cn';
-import type { VideoOverlay } from '../internal/video';
+import { scrimOf, type VideoOverlayInput } from '../internal/video';
 import { placesLayer } from '../internal/layers';
 import { Photo } from '../Photo';
 import { Atmosphere, type AtmosphereKind } from './Atmosphere';
@@ -35,7 +35,7 @@ export interface DepthSceneProps {
   /** front: the words over everything; between: behind the nearest plane (a subject stands in front of the heading). */
   words?: 'front' | 'between';
   /** The veil between the scene and the words. */
-  overlay?: VideoOverlay;
+  overlay?: VideoOverlayInput;
   priority?: boolean;
   /** For the section: its height (min-h-[100svh] for a hero), padding. */
   className?: string;
@@ -103,7 +103,7 @@ export function DepthScene({ layers, scene, camera = 'tilt', atmosphere, words =
       <div className="absolute inset-0 -z-10">
         {/* without JavaScript a prepared photo is simply the photo: its planes are for when it moves */}
         {pic && !on ? <Photo src={pic.photo} alt="" fill sizes="100vw" priority={priority} position={`${Math.round(pic.focal[0] * 100)}% ${Math.round(pic.focal[1] * 100)}%`} /> : stage(behind, 0)}
-        {overlay !== 'none' && <span className="kit-video-scrim" data-strength={overlay} />}
+        {scrimOf(overlay) !== 'none' && <span className="kit-video-scrim" data-strength={scrimOf(overlay)} />}
         {atmosphere && <Atmosphere kind={atmosphere} />}
       </div>
       <motion.div className="relative" style={on ? { y: wordsY } : undefined}>

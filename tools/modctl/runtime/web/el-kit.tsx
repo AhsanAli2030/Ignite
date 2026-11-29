@@ -78,7 +78,8 @@ const TEXT = /^((?:[a-z0-9-]+:)*)text-([a-z-]+)(\/\d+)?$/;
 /**
  * Classes whose text or icon would vanish into its own background: the same theme colour for both, as when a look's
  * preset gives the brand mark `text-primary` while its box is `bg-primary`. The text then takes the colour that reads
- * on that background (`text-primary-foreground`). Per variant (`hover:`, `dark:`, which fall back to the plain
+ * on that background (`text-primary-foreground`); so does text made for another fill (`text-primary-foreground` on
+ * `bg-background`). Per variant (`hover:`, `dark:`, which fall back to the plain
  * background); a light tint (`bg-primary/10`, under half opaque) is left alone.
  */
 export function legible(className: string): string {
@@ -99,7 +100,13 @@ export function legible(className: string): string {
       if (!m) return c;
       // a variant's text sits on that variant's own background, else on the plain one
       const fill = fills.get(m[1]) ?? (m[1] && !ownBg.has(m[1]) ? fills.get('') : undefined);
-      return fill && fill === m[2] ? `${m[1]}text-${ON[fill]}${m[3] ?? ''}` : c;
+      if (!fill) return c;
+      if (fill === m[2]) return `${m[1]}text-${ON[fill]}${m[3] ?? ''}`;
+      // the text colour made for another fill (a look's header is bg-primary text-primary-foreground and a page's
+      // header class repaints it bg-background: white words on a pale bar, QA 2026-11-29) takes this fill's own;
+      // muted words are meant for any plain background and stay
+      if (m[2] !== ON[fill] && m[2] !== 'muted-foreground' && Object.entries(ON).some(([f, on]) => on === m[2] && f !== fill)) return `${m[1]}text-${ON[fill]}${m[3] ?? ''}`;
+      return c;
     })
     .join(' ');
 }

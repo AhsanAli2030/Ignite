@@ -213,6 +213,10 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   // comments may mention anything
   const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
   for (const [re, why] of BANS) if (re.test(live)) reasons.push(why);
+  // a weekday beside a date must be that date's weekday (QA 2026-11-29: a gallery's talks on "Thursday 11 Dec" — a Friday)
+  for (const w of weekdayMismatches(live)) reasons.push(w);
+  // a table wider than a phone (min-w-[640px]) with nothing scrolling it pushes the whole page sideways (QA 2026-11-29)
+  if (/<table\b[^>]*min-w-\[/.test(live) && !/overflow-x-(auto|scroll)/.test(live)) reasons.push('A table with a min-w-[…] is wider than a phone: put it in <div className="overflow-x-auto"> so it scrolls on its own, not the page');
   const styles = ctx.styles ?? [];
   reasons.push(...codeProblems(code, rel, styles.includes('cinematic')));
   const pal = PALETTE.exec(live);
@@ -437,3 +441,31 @@ function selfTest() {
 }
 
 if (import.meta.main && process.argv.includes('--self-test')) selfTest();
+
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/**
+ * "Thursday 11 Dec", "Thu, 11 December", "Thursday, December 11": the date read as its next occurrence (this year or the
+ * next, the way an upcoming event is written), with an explicit year when one follows; a weekday that isn't that date's
+ * is refused with the right one.
+ */
+export function weekdayMismatches(text: string, today = new Date()): string[] {
+  const out: string[] = [];
+  const day = '(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*';
+  const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*';
+  const patterns = [new RegExp(`\\b${day},?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s+${mon}\\.?(?:,?\\s+(\\d{4}))?`, 'gi'), new RegExp(`\\b${day},?\\s+${mon}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`, 'gi')];
+  for (const [n, re] of patterns.entries()) {
+    for (const m of text.matchAll(re)) {
+      const wd = DAYS.findIndex((d) => d.startsWith(m[1].toLowerCase().slice(0, 3)));
+      const dd = Number(n === 0 ? m[2] : m[3]);
+      const mm = MONTHS.indexOf((n === 0 ? m[3] : m[2]).toLowerCase().slice(0, 3));
+      if (wd < 0 || mm < 0 || dd < 1 || dd > 31) continue;
+      let year = m[4] ? Number(m[4]) : today.getUTCFullYear();
+      if (!m[4] && Date.UTC(year, mm, dd) < Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()) - 86_400_000) year++;
+      const d = new Date(Date.UTC(year, mm, dd));
+      if (d.getUTCMonth() !== mm) continue;
+      if (d.getUTCDay() !== wd) out.push(`"${m[0]}": ${dd} ${MONTHS[mm]} ${year} is a ${DAYS[d.getUTCDay()][0].toUpperCase()}${DAYS[d.getUTCDay()].slice(1)}, not a ${DAYS[wd][0].toUpperCase()}${DAYS[wd].slice(1)}: fix the day or the date`);
+    }
+  }
+  return [...new Set(out)];
+}

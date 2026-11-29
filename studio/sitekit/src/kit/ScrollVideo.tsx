@@ -7,7 +7,7 @@ import { ClipPoster, useClipsAllowed } from './cinema/clip';
 import { Film } from './cinema/Film';
 import { timecode, useDrawFrames, useScrub } from './cinema/scrub';
 import { useLiveProgress } from './depth/camera';
-import { resolveVideo, type VideoOverlay } from './internal/video';
+import { resolveVideo, scrimOf, type VideoOverlayInput } from './internal/video';
 
 export interface ScrollVideoStep {
   title: string;
@@ -19,7 +19,7 @@ export interface ScrollVideoProps {
   src: string;
   /** Two to five captions, shown in turn as the clip plays. */
   steps: ScrollVideoStep[];
-  overlay?: VideoOverlay;
+  overlay?: VideoOverlayInput;
   /** Where the captions sit. */
   align?: 'left' | 'center';
   /** cards: a title and a line (default); subtitles: a film's lower-third subtitles, small and centred. */
@@ -85,7 +85,7 @@ export function ScrollVideo({ src, steps, overlay = 'bottom', align = 'left', ca
               <source src={clip.scrub ?? clip.mp4} type="video/mp4" />
             </video>
           )}
-          {overlay !== 'none' && <span className="kit-video-scrim" data-strength={subs ? 'bottom' : overlay} />}
+          {scrimOf(overlay) !== 'none' && <span className="kit-video-scrim" data-strength={subs ? 'bottom' : scrimOf(overlay)} />}
         </div>
         {(letterbox || subs) && <Film grain={false} vignette={subs} letterbox={letterbox ? 'still' : false} />}
         {tc && <span ref={clock} aria-hidden="true" className="absolute right-[var(--gutter)] top-[calc(var(--header-height,0px)+1rem)] font-mono text-xs tracking-widest text-muted tabular-nums">00:00:00:00</span>}

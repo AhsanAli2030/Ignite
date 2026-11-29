@@ -17,7 +17,7 @@ import { CounterRows, type CountStore } from './el-counter';
 import { number, numOf, part, type ElBase, type IconComp } from './el-kit';
 import { RangeSlider, useHistogram } from './el-range';
 import { enumLabel } from './format';
-import { entity, pathFor } from './spec';
+import { SPEC, entity, pathFor } from './spec';
 import { t, tn } from './text';
 import { useViewList, type ViewQuery } from './view-hooks';
 
@@ -67,7 +67,8 @@ function RangeSection({ s, values, set, parts }: { s: Section; values: Values; s
 
 function ChoiceSection({ s, values, set }: { s: Section; values: Values; set(k: string, v?: string): void }) {
   const [en, fn] = (s.of ?? '.').split('.');
-  const options = entity(en)?.fields[fn]?.values ?? [];
+  // a section with no enum behind it shows no options rather than stopping the page
+  const options = (en ? SPEC.entities[en]?.fields[fn]?.values : undefined) ?? [];
   const cur = (values[s.param!] ?? '').split(',').filter(Boolean);
   const pick = (v: string | undefined) => {
     if (!v) return set(s.param!, undefined);

@@ -12,7 +12,7 @@ import { ArrowRight, GitCommitHorizontal, MessageSquare, Pencil, Plus, Trash2 } 
 import { cn } from '@/lib/utils';
 import { api, audit, comments as commentsApi, type AuditEntry } from './api';
 import { initials, part, type ElBase } from './el-kit';
-import { enumLabel, formatDate, formatDateTime, formatMoney, timeAgo } from './format';
+import { stateLabel, enumLabel, formatDate, formatDateTime, formatMoney, timeAgo } from './format';
 import { useLive } from './live';
 import { entity as entitySpec, SPEC } from './spec';
 import { t } from './text';
@@ -77,7 +77,8 @@ export function ElActivityLog({ variant = 'feed', studio, parts, className, enti
   }
   items.sort((a, b) => b.at.localeCompare(a.at));
   const loading = changes.isLoading || moves.isLoading;
-  const stateText = (wf: string, s: string | null) => (s ? (SPEC.labels.states?.[wf]?.[s]?.text ?? s) : '—');
+  // a state with no label of its own reads as words ("Review"), never its code ("REVIEW"), as the status chip shows it
+  const stateText = (wf: string, s: string | null) => (s ? (SPEC.labels.states?.[wf]?.[s]?.text ?? stateLabel(wf, s).text) : '—');
   const fieldLabel = (k: string) => spec.fields[k]?.label ?? k;
   const what = (i: Item) => {
     if (i.kind === 'create') return t('el.activity.created', { thing: spec.label.toLowerCase() });
