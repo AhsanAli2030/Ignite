@@ -1,0 +1,1047 @@
+{
+  "version": 2,
+  "app": {"name": "parcelostudio", "title": "Parcelo", "description": "A polished website where customers book luggage and parcel shipments and track their locations, while staff move each item along.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5608, "apiPort": 5609}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Submits luggage and parcels and tracks where they are."},
+      {"name": "STAFF", "label": "Staff", "staff": true, "description": "Handles shipments and updates their location along the way."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Shipment", "via": "customer"},
+        {"entity": "Checkpoint", "through": "shipment"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?", "address": "address?"},
+        "api": {"list": "STAFF|CUSTOMER", "detail": "STAFF|CUSTOMER", "create": "STAFF", "update": "STAFF|CUSTOMER", "delete": "STAFF"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone", "address"], "search": ["fullName", "email"]},
+        "detail": {"include": {"shipments": ["reference", "description", "state", "price"]}}
+      },
+      {"model": "ShipmentType", "label": ["name"], "fields": {"name": "string!unique", "description": "text?", "ratePerKg": "money", "maxWeightGrams": "int=30000"}, "api": {"list": "CUSTOMER|STAFF", "detail": "CUSTOMER|STAFF", "create": "STAFF", "update": "STAFF"}, "ui": {
+        "list": ["name", "ratePerKg", "maxWeightGrams"],
+        "form": ["name", "description", "ratePerKg", "maxWeightGrams"],
+        "search": ["name"],
+        "public": ["name", "description", "ratePerKg", "maxWeightGrams"]
+      }},
+      {
+        "model": "Shipment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "shipments"}, "type": {"relation": "ShipmentType", "onDelete": "Restrict", "inverse": "shipments"}, "description": "string", "weightGrams": "int", "pickupAddress": "string", "deliveryAddress": "string", "recipientName": "string", "recipientPhone": "phone?", "price": "money?", "lastLocation": "string?", "lastLatitude": "decimal?", "lastLongitude": "decimal?", "pickedUpAt": "datetime?", "inTransitAt": "datetime?", "outForDeliveryAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "price", "lastLocation", "lastLatitude", "lastLongitude", "pickedUpAt", "inTransitAt", "outForDeliveryAt", "deliveredAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "PRC-", "pad": 5, "start": 1},
+        "api": {"list": "CUSTOMER|STAFF", "detail": "CUSTOMER|STAFF", "create": "STAFF", "update": "STAFF"},
+        "attachments": true,
+        "invariants": [{"test": {"$row.weightGrams": {"gte": 1}}, "message": "Weight must be more than zero."}],
+        "ui": {
+          "list": ["reference", "type", "description", "state", "price", "lastLocation"],
+          "form": ["customer", "type", "description", "weightGrams", "pickupAddress", "deliveryAddress", "recipientName", "recipientPhone"],
+          "search": ["reference", "description", "recipientName"]
+        },
+        "detail": {"include": {"checkpoints": ["location", "note", "recordedAt"]}}
+      },
+      {
+        "model": "Checkpoint",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "shipment": {"relation": "Shipment", "onDelete": "Cascade", "inverse": "checkpoints"}, "location": "string", "latitude": "decimal?", "note": "text?", "recordedAt": "datetime=now", "longitude": "decimal?"},
+        "system": ["reference", "recordedAt"],
+        "numbering": {"field": "reference", "prefix": "CHK-", "pad": 5, "start": 1},
+        "api": {"list": "CUSTOMER|STAFF", "detail": "CUSTOMER|STAFF"},
+        "ui": {"list": ["reference", "shipment", "location", "recordedAt"], "search": ["location", "note"]}
+      }
+    ],
+    "chat": {"records": [{"entity": "Shipment", "members": ["$row.customer.user"], "staff": "STAFF"}]},
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "STAFF", "roles": "STAFF"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "STAFF"}
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "geist", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Parcelo", "tagline": "Book it, send it, watch it arrive", "logoIcon": "PackageCheck"},
+    "design": {
+      "colors": {"background": "#FBFEFD", "foreground": "#0E2A30", "primary": "#0B6A6F", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E8F5F6", "mutedForeground": "#476168", "accent": "#0E8C8A", "border": "#D3E8EB", "dark": {
+        "background": "#0C1A1F",
+        "foreground": "#E8F3F5",
+        "primary": "#5CC8DE",
+        "primaryForeground": "#07191E",
+        "card": "#13262C",
+        "muted": "#1B3239",
+        "mutedForeground": "#A5BEC5",
+        "accent": "#4DB9D1",
+        "border": "#28434B"
+      }},
+      "typography": {"heading": "fjalla-one", "body": "geist", "headingWeight": 500, "headingCase": "upper", "headingTracking": "wide", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft", "radius": "xl"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"waybillButton": "inline-flex items-center rounded-full border border-border bg-muted text-foreground px-6 py-2.5 font-medium", "waybillButtonSolid": "inline-flex items-center rounded-full bg-primary text-primary-foreground px-6 py-2.5 font-medium shadow-sm", "waybillButtonOutline": "inline-flex items-center rounded-full border border-border bg-background text-foreground px-6 py-2.5 font-medium", "manifestChip": "inline-flex items-center rounded-full bg-primary/10 text-primary px-3 py-1 text-sm font-medium", "consignmentBox": "rounded-2xl border border-border bg-card p-6 shadow-md", "scanCodeBlock": "rounded-xl border border-border bg-background p-4 font-mono text-sm text-foreground", "checkpointRow": "flex items-center justify-between gap-4 py-4 border-b border-dashed border-border", "dockNote": "text-sm text-muted-foreground", "journeyStatement": "font-heading uppercase tracking-wide text-display text-foreground max-w-3xl", "kiloFigure": "text-primary font-semibold tabular-nums", "trackingSearch": "w-full rounded-full border border-border bg-card px-5 py-2.5 shadow-sm"},
+      "elements": {
+        "pageHeader": {
+          "variant": "centered",
+          "parts": {"title": "font-heading uppercase tracking-wide text-foreground", "lead": "text-muted-foreground"},
+          "size": "md"
+        },
+        "field": {"parts": {
+          "control": "rounded-full border border-border bg-background px-5",
+          "label": "font-medium text-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "rounded-2xl shadow-md",
+          "title": "font-heading uppercase tracking-wide"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-muted text-foreground font-normal"}},
+        "dataTable": {"variant": "lined", "parts": {"row": "border-b border-border", "head": "text-muted-foreground font-normal"}},
+        "tabs": {"variant": "segmented", "parts": {
+          "tab": "rounded-full px-4 py-2 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+        }},
+        "calendar": {"variant": "year", "parts": {"day": "rounded-md", "header": "font-heading uppercase text-primary"}},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "rounded-full bg-primary/15 text-primary",
+          "laneHead": "font-heading uppercase"
+        }},
+        "map": {"variant": "stacked", "parts": {"pin": "text-primary", "item": "rounded-2xl bg-card shadow-md"}},
+        "filters": {"variant": "bar", "parts": {"pill": "rounded-full"}},
+        "chart": {"variant": "split", "parts": {"title": "font-heading uppercase", "bar": "fill-primary"}},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-heading uppercase tracking-wide text-primary"}},
+        "navLinks": {"variant": "list", "parts": {"link": "text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"},
+        "chat": {"variant": "rail", "parts": {"bubble": "rounded-2xl", "rail": "bg-muted/50"}},
+        "board": {"variant": "lanes", "parts": {"column": "rounded-2xl bg-primary/5", "card": "rounded-xl bg-card shadow-md"}},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "rounded-full bg-primary/15 text-primary",
+          "lane": "border-b border-border"
+        }},
+        "attachments": {"variant": "grid", "parts": {"tile": "rounded-xl shadow-sm", "name": "text-sm"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "rounded-2xl bg-card shadow-md",
+          "groupLabel": "font-heading uppercase text-primary"
+        }},
+        "sideBar": {"variant": "toggle"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint",
+      "house": {"tabMore": "account", "brandMark": "circle", "formActions": "split", "back": "link", "smallPrint": "plain"}
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"CUSTOMER": "my-shipments", "STAFF": "shipment-board"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "my-shipments", "menu": "account", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-2 sm:px-8", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right"},
+                {"el": "mobileNav", "menu": "account", "theme": true}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-6xl border-t border-dashed border-border px-5 sm:px-8", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "account", "phone": "scroll", "label": "Your shipping"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto max-w-6xl px-5 py-6 sm:px-8 border-t border-dashed border-border", "children": [
+            {"el": "smallPrint", "variant": "inline", "class": "text-sm text-muted-foreground"}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "STAFF", "basePath": "/desk", "home": "shipment-board", "menu": "desk", "chrome": {
+        "frame": "sidebar",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Parcelo desk", "class": "border-r border-border bg-card", "children": [
+            {"el": "brand", "variant": "inline", "label": "Desk", "class": "px-4 py-5"},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk menu", "class": "flex-1 px-2"},
+            {"el": "div", "class": "flex items-center justify-between gap-2 border-t border-dashed border-border p-3", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-2 border-b border-border bg-background px-4 py-2", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "mobileNav", "menu": "desk", "theme": true}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center justify-between border-b border-dashed border-border bg-background px-8 py-2", "children": [
+            {"el": "span", "class": "text-xs uppercase tracking-widest text-muted-foreground", "text": "Parcelo depot desk"},
+            {"el": "span", "class": "text-xs text-muted-foreground tabular-nums", "text": "Staff area"}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t border-dashed border-border px-6 py-3 text-xs text-muted-foreground", "children": [{"el": "smallPrint", "variant": "inline"}]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"CUSTOMER": [{"label": "Account settings", "page": "customer-settings", "icon": "Settings"}], "STAFF": [
+        {"label": "Account settings", "page": "staff-settings", "icon": "Settings"},
+        {"label": "People", "page": "staff-people", "icon": "Users"}
+      ]}
+    }},
+    "footer": {"about": "Luggage and parcels, booked in minutes and tracked to the door.", "columns": [
+      {"title": "Parcelo", "links": [
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Create account", "page": "sign-up"}
+      ]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "Shipping", "items": [
+          {"label": "My shipments", "page": "my-shipments", "icon": "Package"},
+          {"label": "Book a shipment", "page": "book-shipment", "icon": "PackagePlus"},
+          {"label": "Types and prices", "page": "customer-prices", "icon": "Tags"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Messages", "page": "customer-messages", "icon": "MessagesSquare"},
+          {"label": "Updates", "page": "customer-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "my-details", "icon": "IdCard"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Handling", "items": [
+          {"label": "Shipment board", "page": "shipment-board", "icon": "Columns3", "badge": {"entity": "Shipment", "states": ["BOOKED"]}},
+          {"label": "Today", "page": "staff-today", "icon": "Sun"},
+          {"label": "All shipments", "page": "staff-shipments", "icon": "Boxes"},
+          {"label": "New shipment", "page": "shipment-new", "icon": "PackagePlus"},
+          {"label": "Checkpoint log", "page": "checkpoint-log", "icon": "MapPin"}
+        ]},
+        {"label": "Business", "items": [
+          {"label": "Customers", "page": "staff-customers", "icon": "Contact"},
+          {"label": "Types and prices", "page": "staff-types", "icon": "Tags"},
+          {"label": "Shipments by stage", "page": "staff-reports", "icon": "ChartColumn"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Messages", "page": "staff-messages", "icon": "MessagesSquare"},
+          {"label": "Alerts", "page": "staff-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Contact"}, "ShipmentType": {"name": "Shipment type", "plural": "Shipment types", "icon": "Tags"}, "Shipment": {"name": "Shipment", "plural": "Shipments", "icon": "Package"}, "Checkpoint": {"name": "Checkpoint", "plural": "Checkpoints", "icon": "MapPin"}},
+      "states": {"shipmentFlow": {
+        "BOOKED": {"text": "Booked", "tone": "info", "customerText": "Booked", "icon": "ClipboardCheck"},
+        "PICKED_UP": {"text": "Picked up", "tone": "primary", "customerText": "Picked up", "icon": "PackageCheck"},
+        "IN_TRANSIT": {"text": "In transit", "tone": "primary", "customerText": "On its way", "icon": "Truck"},
+        "OUT_FOR_DELIVERY": {"text": "Out for delivery", "tone": "warning", "customerText": "Out for delivery", "icon": "Navigation"},
+        "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "CircleCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "CircleX"}
+      }},
+      "fields": {"Shipment.weightGrams": "Weight (g)", "ShipmentType.ratePerKg": "Price per kg"}
+    },
+    "pages": [
+      {"id": "home", "surface": "entry", "path": "/", "title": "Parcelo", "layout": "full", "view": [
+        {"el": "section", "class": "max-w-6xl mx-auto px-5 sm:px-8 pt-16 pb-20 grid gap-12 lg:grid-cols-[1.3fr_1fr] items-center", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "h1", "class": "@journeyStatement", "text": "Send luggage and parcels, and follow them all the way"},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-xl", "text": "Tell us what you are sending and how heavy it is. You see the price before you book, then watch each checkpoint appear on the route."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+              {"el": "a", "to": "book-shipment", "class": "@waybillButtonSolid", "text": "Book a shipment"},
+              {"el": "a", "to": "my-shipments", "class": "@waybillButtonOutline", "text": "Track a shipment"}
+            ]},
+            {"el": "p", "class": "@dockNote", "children": [
+              "Already have an account? ",
+              {"el": "a", "to": "sign-in", "class": "underline text-primary", "text": "Sign in"},
+              ", or ",
+              {"el": "a", "to": "sign-up", "class": "underline text-primary", "text": "create one"},
+              "."
+            ]}
+          ]},
+          {"el": "div", "class": "@consignmentBox space-y-5", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "span", "class": "font-mono uppercase tracking-widest text-sm text-foreground", "text": "PRC-0042"},
+              {"el": "span", "class": "@manifestChip", "text": "In transit"}
+            ]},
+            {"el": "div", "class": "@checkpointRow", "children": [
+              {"el": "span", "text": "Picked up · Leeds"},
+              {"el": "span", "class": "@dockNote", "text": "Mon 09:10"}
+            ]},
+            {"el": "div", "class": "@checkpointRow", "children": [
+              {"el": "span", "text": "Sorting depot · Birmingham"},
+              {"el": "span", "class": "@dockNote", "text": "Mon 17:45"}
+            ]},
+            {"el": "div", "class": "flex items-center justify-between pt-1", "children": [
+              {"el": "span", "class": "@dockNote", "text": "Next stop: London"},
+              {"el": "span", "class": "@kiloFigure", "text": "18.5 kg"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "default", "children": [
+          {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-center mb-2", "text": "How it works"},
+          {"el": "timeline", "variant": "steps", "items": [
+            {"title": "Book", "text": "Pick a type, enter the weight and see the price before you confirm."},
+            {"title": "Picked up", "text": "Our staff collect from your address and the route begins."},
+            {"title": "In transit", "text": "Every checkpoint is logged with its place and time, and pinned on the map."},
+            {"title": "Out for delivery", "text": "The last leg to your recipient, with an update to you."},
+            {"title": "Delivered", "text": "Done. The full journey stays in your account."}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-5xl mx-auto px-5 sm:px-8 py-20", "children": [
+          {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-center", "text": "Prices per kilo and weight limits"},
+          {"el": "p", "class": "@dockNote text-center mt-2 mb-8", "text": "Prices are per kilo. The final price is worked out from the weight you enter."},
+          {"el": "each", "as": "p", "tag": "ul", "class": "divide-y divide-dashed divide-border", "source": {"entity": "ShipmentType", "public": true, "sort": "name:asc", "limit": 100}, "children": [
+            {"el": "li", "class": "@checkpointRow", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-medium text-foreground", "text": "{$p.name}"},
+                {"el": "p", "class": "@dockNote", "text": "{$p.description} Up to {number:$p.maxWeightGrams} g."}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "span", "class": "@kiloFigure", "text": "{money:$p.ratePerKg} per kg"},
+                {"el": "a", "to": "book-shipment", "class": "@waybillButtonOutline", "text": "Book this"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex justify-center mt-8", "children": [
+            {"el": "a", "to": "sign-up", "class": "@waybillButton", "text": "Create an account to book"}
+          ]}
+        ]},
+        {"el": "ctaBand", "variant": "split", "tone": "ink", "heading": "Ready to send something?", "body": "Book in a few minutes and follow it from the first pickup to the door.", "cta": {"label": "Book a shipment", "to": "book-shipment"}},
+        {"el": "p", "class": "@dockNote text-center py-8", "children": [
+          "Back again? ",
+          {"el": "a", "to": "sign-in", "class": "underline text-primary", "text": "Sign in"},
+          " · New here? ",
+          {"el": "a", "to": "sign-up", "class": "underline text-primary", "text": "Create an account"}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "section", "class": "relative flex flex-col justify-between overflow-hidden bg-primary text-primary-foreground p-8 md:p-14", "children": [
+            {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 font-heading uppercase tracking-wide", "children": [{"el": "icon", "icon": "PackageCheck"}, "Parcelo"]},
+            {"el": "div", "class": "py-12", "children": [
+              {"el": "p", "class": "font-mono text-sm uppercase tracking-[0.3em] opacity-80", "text": "PRC-0042 · Kilos in, route out"},
+              {"el": "h1", "class": "font-heading uppercase tracking-wide text-display leading-none mt-4", "text": "Your bags are already moving"},
+              {"el": "p", "class": "mt-6 max-w-md text-lede opacity-90", "text": "Sign in to follow every checkpoint from pickup to the door."}
+            ]},
+            {"el": "p", "class": "border-t border-dashed border-primary-foreground/40 pt-4 text-sm opacity-80", "text": "Customers land on their shipments. Staff land on the board."}
+          ]},
+          {"el": "section", "class": "flex flex-col justify-center gap-5 bg-muted/40 p-6 md:p-14", "children": [
+            {"el": "div", "class": "mx-auto w-full max-w-md space-y-5", "children": [
+              {"el": "div", "class": "@consignmentBox space-y-5", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Sign in to Parcelo"},
+                  {"el": "p", "class": "@dockNote mt-1", "text": "Use the email and password you registered with."}
+                ]},
+                {"el": "form", "action": {"auth": "signIn"}, "children": [
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@waybillButtonSolid mt-2 w-full justify-center", "text": "Sign in", "pendingText": "Signing in…"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center justify-between gap-4 rounded-2xl border border-dashed border-border bg-card px-5 py-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium", "text": "New to Parcelo?"},
+                  {"el": "p", "class": "@dockNote", "text": "Make an account to book and track luggage and parcels."}
+                ]},
+                {"el": "a", "to": "sign-up", "class": "@waybillButtonOutline shrink-0", "text": "Create account"}
+              ]},
+              {"el": "a", "to": "home", "class": "@dockNote inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to prices and tracking"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "section", "class": "flex flex-col justify-center gap-5 bg-muted/40 p-6 md:p-14 order-2 md:order-1", "children": [
+            {"el": "div", "class": "mx-auto w-full max-w-md space-y-5", "children": [
+              {"el": "div", "class": "@consignmentBox space-y-5", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Create your customer account"},
+                  {"el": "p", "class": "@dockNote mt-1", "text": "Your usual pickup address is saved so booking takes less typing. We email a link to confirm your address before you sign in."}
+                ]},
+                {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "sign-in"}},
+                {"el": "p", "class": "border-t border-dashed border-border pt-3 @dockNote", "text": "Next: open the link in your email, then sign in and book."}
+              ]},
+              {"el": "div", "class": "flex items-center justify-between gap-4 rounded-2xl border border-dashed border-border bg-card px-5 py-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium", "text": "Already registered?"},
+                  {"el": "p", "class": "@dockNote", "text": "Pick up where your shipments left off."}
+                ]},
+                {"el": "a", "to": "sign-in", "class": "@waybillButtonOutline shrink-0", "text": "Sign in"}
+              ]},
+              {"el": "a", "to": "home", "class": "@dockNote inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to prices and tracking"]}
+            ]}
+          ]},
+          {"el": "section", "class": "relative flex flex-col justify-between overflow-hidden bg-primary text-primary-foreground p-8 md:p-14 order-1 md:order-2", "children": [
+            {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 font-heading uppercase tracking-wide", "children": [{"el": "icon", "icon": "PackageCheck"}, "Parcelo"]},
+            {"el": "div", "class": "py-12", "children": [
+              {"el": "p", "class": "font-mono text-sm uppercase tracking-[0.3em] opacity-80", "text": "Tag · Route · Door"},
+              {"el": "h1", "class": "font-heading uppercase tracking-wide text-display leading-none mt-4", "text": "Send it once. Watch it all the way"},
+              {"el": "p", "class": "mt-6 max-w-md text-lede opacity-90", "text": "See the price before you book, then follow each checkpoint on a map."}
+            ]},
+            {"el": "p", "class": "border-t border-dashed border-primary-foreground/40 pt-4 text-sm opacity-80", "text": "Priced per kilo, shown up front."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-shipments", "surface": "account", "path": "/account", "title": "My shipments", "roles": "CUSTOMER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Where is my parcel?", "lead": "Search by tag number or contents, or open a shipment to follow its route.", "actions": [{"label": "Book a shipment", "to": "book-shipment", "icon": "PackagePlus"}]},
+        {"el": "form", "action": {"query": "my-shipments"}, "class": "max-w-2xl mx-auto mb-8 flex gap-3", "children": [
+          {"el": "input", "name": "q", "type": "text", "placeholder": "PRC-0042, winter clothes…", "class": "@trackingSearch"},
+          {"el": "button", "action": "submit", "text": "Search", "class": "@waybillButtonSolid"}
+        ]},
+        {"el": "tabs", "variant": "segmented", "param": "stage", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Shipment", "sort": "createdAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "PackagePlus", "title": "Nothing sent yet", "text": "Book your first luggage or parcel and its route will appear here.", "action": {"label": "Book a shipment", "to": "book-shipment"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@checkpointRow", "children": [
+                  {"el": "a", "to": {"page": "shipment-detail", "params": {"id": "$s.id"}}, "class": "flex flex-1 min-w-0 items-center gap-4", "children": [
+                    {"el": "span", "class": "font-mono uppercase tracking-widest text-sm w-28", "text": "{$s.reference}"},
+                    {"el": "span", "class": "flex-1 min-w-0", "children": [
+                      {"el": "strong", "text": "{$s.description}"},
+                      {"el": "small", "class": "@dockNote block", "text": "{$s.type.name} · {$s.lastLocation}"}
+                    ]},
+                    {"el": "span", "class": "@kiloFigure hidden sm:block", "text": "{money:$s.price}"}
+                  ]},
+                  {"el": "status", "value": "$s.state", "audience": "customer"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "booked", "label": "Booked", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Shipment", "filter": {"state": ["BOOKED"]}, "sort": "createdAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+              "as": "s",
+              "columns": [
+                {"label": "Tag", "value": "{$s.reference}"},
+                {"label": "Type", "value": "{$s.type.name}", "hide": "sm"},
+                {"label": "Contents", "value": "{$s.description}"},
+                {"label": "Price", "value": "{money:$s.price}", "align": "end"},
+                {"label": "Stage", "status": "$s.state"}
+              ],
+              "to": {"page": "shipment-detail", "params": {"id": "$s.id"}},
+              "empty": "No booked shipments waiting for pickup."
+            }
+          ]},
+          {"id": "moving", "label": "On the way", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Shipment", "filter": {"state": ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"]}, "sort": "createdAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+              "as": "s",
+              "columns": [
+                {"label": "Tag", "value": "{$s.reference}"},
+                {"label": "Contents", "value": "{$s.description}"},
+                {"label": "Last known place", "value": "{$s.lastLocation}", "hide": "sm"},
+                {"label": "Price", "value": "{money:$s.price}", "align": "end"},
+                {"label": "Stage", "status": "$s.state"}
+              ],
+              "to": {"page": "shipment-detail", "params": {"id": "$s.id"}},
+              "empty": "Nothing is on the road right now."
+            }
+          ]},
+          {"id": "done", "label": "Delivered", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Shipment", "filter": {"state": ["DELIVERED", "CANCELLED"]}, "sort": "createdAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+              "as": "s",
+              "columns": [
+                {"label": "Tag", "value": "{$s.reference}"},
+                {"label": "Contents", "value": "{$s.description}"},
+                {"label": "Price", "value": "{money:$s.price}", "align": "end"},
+                {"label": "Stage", "status": "$s.state"}
+              ],
+              "to": {"page": "shipment-detail", "params": {"id": "$s.id"}},
+              "empty": "No delivered shipments yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "book-shipment", "surface": "account", "path": "/account/book", "title": "Book a shipment", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Book a shipment", "lead": "Four short steps. You see the price before you confirm.", "back": {"to": "my-shipments", "label": "My shipments"}},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@consignmentBox", "children": [
+            {"el": "use", "view": "tagStub"},
+            {"el": "wizard", "onDone": {"to": "my-shipments", "toast": "Booked. Staff have been told."}, "header": [{"el": "steps", "variant": "bar"}], "steps": [
+              {"id": "type", "title": "What you send", "children": [
+                {"el": "h2", "class": "text-title mb-1", "text": "Choose what you are sending"},
+                {"el": "p", "class": "@dockNote mb-4", "children": [
+                  "Compare price per kilo and weight limit, or ",
+                  {"el": "a", "to": "customer-prices", "class": "underline", "text": "see all types"},
+                  "."
+                ]},
+                {"el": "choice", "name": "type", "as": "t", "source": {"entity": "ShipmentType", "sort": "name:asc"}, "option": {
+                  "class": "rounded-2xl border border-border bg-card p-4 mb-3 aria-checked:bg-primary/10 aria-checked:border-primary",
+                  "children": [
+                    {"el": "strong", "text": "{$t.name}"},
+                    {"el": "p", "class": "@dockNote", "text": "{$t.description}"},
+                    {"el": "p", "class": "@kiloFigure", "text": "{money:$t.ratePerKg} per kg · up to {$t.maxWeightGrams} g"}
+                  ]
+                }},
+                {"el": "button", "action": "submit", "class": "@waybillButtonSolid", "text": "Continue"}
+              ]},
+              {"id": "contents", "title": "Contents", "children": [
+                {"el": "h2", "class": "text-title mb-3", "text": "Contents and weight"},
+                {"el": "field", "name": "description", "label": "What is inside"},
+                {"el": "field", "name": "weightGrams", "label": "Weight in grams", "hint": "Must stay within the limit of the type you chose."},
+                {"el": "div", "class": "flex justify-between mt-4", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Continue"}
+                ]}
+              ]},
+              {"id": "addresses", "title": "Addresses", "children": [
+                {"el": "h2", "class": "text-title mb-3", "text": "Pickup, delivery and recipient"},
+                {"el": "field", "name": "pickupAddress", "label": "Pickup address"},
+                {"el": "field", "name": "deliveryAddress", "label": "Delivery address"},
+                {"el": "field", "name": "recipientName", "label": "Recipient"},
+                {"el": "field", "name": "recipientPhone", "label": "Recipient phone"},
+                {"el": "div", "class": "flex justify-between mt-4", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Continue"}
+                ]}
+              ]},
+              {"id": "confirm", "title": "Confirm", "run": {"procedure": "bookShipment"}, "children": [
+                {"el": "h2", "class": "text-title mb-3", "text": "Review and confirm"},
+                {"el": "each", "tag": "div", "source": {"entity": "ShipmentType", "limit": 100}, "as": "t", "children": [
+                  {"el": "div", "when": {"$t.id": "$form.type"}, "let": {"total": {"mulDiv": ["$t.ratePerKg", "$form.weightGrams", 1000], "round": "halfUp"}}, "class": "space-y-2", "children": [
+                    {"el": "p", "text": "{$t.name}: {money:$t.ratePerKg} per kg × {$form.weightGrams} g"},
+                    {"el": "p", "class": "@dockNote", "text": "Weight limit for this type: {$t.maxWeightGrams} g"},
+                    {"el": "p", "class": "text-title @kiloFigure", "text": "Price {money:$total}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "@dockNote mt-4 space-y-1", "children": [
+                  {"el": "p", "text": "{$form.description} — {$form.weightGrams} g"},
+                  {"el": "p", "text": "From {$form.pickupAddress}"},
+                  {"el": "p", "text": "To {$form.deliveryAddress}, for {$form.recipientName}"}
+                ]},
+                {"el": "error"},
+                {"el": "p", "class": "@dockNote mt-4", "text": "Confirming books the shipment; you can cancel until it is picked up."},
+                {"el": "div", "class": "flex justify-between mt-4", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "pendingText": "Booking…", "class": "@waybillButtonSolid", "text": "Confirm booking"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shipment-detail", "surface": "account", "path": "/account/shipments/[id]", "title": "Track shipment", "roles": "CUSTOMER", "layout": "wide", "load": {"s": {"entity": "Shipment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-shipments", "label": "My shipments"}, "title": "{$page.s.reference}", "lead": "{$page.s.description} · {$page.s.weightGrams} g to {$page.s.recipientName}", "class": "tracking-widest"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3 mt-6", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-10", "children": [
+            {"el": "section", "class": "@consignmentBox space-y-6", "children": [
+              {"el": "use", "view": "tagStub"},
+              {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Tracking history"},
+              {
+                "el": "each",
+                "source": {"entity": "Checkpoint", "filter": {"where": {"shipment": "$page.s"}}, "sort": "recordedAt:desc", "limit": 50},
+                "as": "c",
+                "tag": "div",
+                "children": [
+                  {"el": "div", "class": "@checkpointRow", "children": [
+                    {"el": "strong", "text": "{$c.location}"},
+                    {"el": "span", "class": "@dockNote", "text": "{datetime:$c.recordedAt} {$c.note}"}
+                  ]}
+                ]
+              },
+              {"el": "p", "class": "@dockNote", "when": {"$page.s.state": "BOOKED"}, "text": "Nothing logged yet. The first checkpoint appears here once staff collect your shipment."},
+              {"el": "use", "view": "routeDots"}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Last known place"},
+              {"el": "p", "class": "@dockNote", "text": "{$page.s.lastLocation}"},
+              {"el": "p", "class": "@dockNote", "when": {"$page.s.lastLocation": {"isNull": false}}, "text": "{$page.s.lastLatitude}, {$page.s.lastLongitude}"}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Files"},
+              {"el": "attachments", "record": "$page.s", "title": "Files for this shipment"}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Chat with staff"},
+              {"el": "chat", "record": "$page.s", "title": "Messages about {$page.s.reference}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6 lg:sticky lg:top-6 self-start", "children": [
+            {"el": "div", "class": "@consignmentBox space-y-5", "children": [
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.s.state", "audience": "customer", "size": "lg"}
+              ]},
+              {"el": "p", "class": "text-title @kiloFigure", "text": "{money:$page.s.price}"},
+              {"el": "facts", "record": "$page.s", "fields": [
+                "type",
+                "description",
+                "weightGrams",
+                "pickupAddress",
+                "deliveryAddress",
+                "recipientName",
+                "recipientPhone",
+                "pickedUpAt"
+              ]},
+              {"el": "button", "class": "@waybillButtonOutline", "action": {"transition": "shipmentFlow.cancel", "record": "$page.s"}, "when": {"$page.s.state": "BOOKED"}, "text": "Cancel booking", "pendingText": "Cancelling…", "onDone": {"to": "my-shipments", "toast": "Booking cancelled."}}
+            ]},
+            {"el": "div", "class": "@dockNote", "children": [
+              {"el": "a", "to": "customer-messages", "text": "All your conversations with staff"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-prices", "surface": "account", "path": "/account/prices", "title": "Types and prices", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Types and prices", "lead": "Compare each type's price per kilo and weight limit before you book."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "Luggage and parcel types"},
+          {"el": "p", "class": "@dockNote mt-1 mb-4", "text": "Price is the rate per kilo times the weight, shown before you confirm."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "ShipmentType", "sort": "name:asc", "limit": 100},
+            "as": "t",
+            "caption": "Shipment types",
+            "search": true,
+            "columns": [
+              {"label": "Type", "value": "{$t.name}", "sort": "name"},
+              {"label": "What it covers", "value": "{$t.description}", "hide": "md"},
+              {"label": "Price per kg", "value": "{money:$t.ratePerKg}", "align": "end", "sort": "ratePerKg"},
+              {"label": "Weight limit", "value": "{number:$t.maxWeightGrams} g", "align": "end", "hide": "sm"}
+            ],
+            "empty": "No shipment types have been set up yet. Check back soon."
+          },
+          {"el": "use", "view": "routeDots", "when": "signedIn"}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-10 rounded-2xl", "children": [
+          {"el": "div", "class": "text-center space-y-4", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "Ready to send?"},
+            {"el": "p", "class": "@dockNote", "text": "Pick a type, enter the weight and see your price before you confirm."},
+            {"el": "div", "class": "flex flex-wrap justify-center gap-3", "children": [
+              {"el": "a", "class": "@waybillButtonSolid", "to": "book-shipment", "text": "Book a shipment"},
+              {"el": "a", "class": "@waybillButtonOutline", "to": "my-shipments", "text": "See my shipments"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-details", "surface": "account", "path": "/account/details", "title": "My details", "roles": "CUSTOMER", "layout": "wide", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Tag holder", "title": "My details", "lead": "The name, number and pickup address we put on every tag. Change any of them here."},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 mt-6", "children": [
+          {"el": "section", "class": "@consignmentBox md:col-span-2", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "{$page.me.fullName}"},
+            {"el": "p", "class": "@dockNote mb-4", "text": "Select a value to edit it. Changes are saved as you go."},
+            {"el": "facts", "record": "$page.me", "fields": ["fullName", "email", "phone", "address"], "edit": true}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@consignmentBox", "children": [
+              {"el": "h2", "class": "font-heading uppercase tracking-wide text-foreground", "text": "Account and shipments"},
+              {"el": "p", "class": "@dockNote mt-1 mb-4", "text": "Check where your parcels are, or change your password and sign-in."},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "a", "class": "@waybillButtonSolid justify-center", "to": "my-shipments", "children": [
+                  {"el": "icon", "icon": "Package"},
+                  {"el": "span", "class": "ml-2", "text": "My shipments"}
+                ]},
+                {"el": "a", "class": "@waybillButtonOutline justify-center", "to": "customer-settings", "children": [
+                  {"el": "icon", "icon": "Settings"},
+                  {"el": "span", "class": "ml-2", "text": "Password and sign-in"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-notifications", "surface": "account", "path": "/account/notifications", "title": "Updates", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "customer-settings", "surface": "account", "path": "/account/settings", "title": "Account settings", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your details, your sign-in and your devices."},
+        {"el": "section", "class": "mt-8 space-y-4", "children": [
+          {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "Your account"},
+          {"el": "p", "class": "@dockNote", "text": "Change your name, email and password, and turn two-step sign-in on or off."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "mt-12 space-y-4 border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "Where you're signed in"},
+          {"el": "p", "class": "@dockNote", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions"}
+        ]},
+        {"el": "section", "class": "mt-12 space-y-4 border-t border-dashed border-border pt-8", "children": [
+          {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "Close your account"},
+          {"el": "p", "class": "@dockNote", "text": "Shipments already booked stay with Parcelo staff."},
+          {"el": "dialog", "variant": "modal", "title": "Close your account", "description": "You will be asked to confirm before anything is closed.", "trigger": [{"el": "span", "text": "Close my account"}], "children": [{"el": "accountSettings", "variant": "stacked", "sections": ["data"]}]}
+        ]}
+      ]},
+      {"id": "shipment-board", "surface": "desk", "path": "/desk", "title": "Shipment board", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "label": "Find a shipment", "children": [
+          {"el": "h1", "class": "@journeyStatement text-center mx-auto", "text": "Which tag are you after?"},
+          {"el": "p", "class": "@dockNote text-center mt-2 mb-6", "text": "Type a tag number like PRC-0042 or a recipient's name."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Shipment", "sort": "createdAt:desc", "limit": 5},
+            "as": "s",
+            "search": true,
+            "variant": "rows",
+            "caption": "Recent tags",
+            "empty": "No shipments yet. Book the first one for a customer.",
+            "columns": [
+              {"label": "Tag", "value": "{$s.reference}"},
+              {"label": "Recipient", "value": "{$s.recipientName}", "hide": "sm"},
+              {"label": "Stage", "status": "$s.state"}
+            ],
+            "to": {"page": "staff-shipment", "params": {"id": "$s.id"}}
+          }
+        ]},
+        {"el": "section", "class": "mt-10 max-w-3xl mx-auto", "children": [
+          {"el": "h2", "class": "text-title font-heading uppercase tracking-wide", "text": "Waiting on you"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Shipment", "filter": {"state": ["BOOKED", "OUT_FOR_DELIVERY"]}, "sort": "createdAt:asc", "limit": 10},
+            "as": "n",
+            "empty": [
+              {"el": "p", "class": "@dockNote py-4", "text": "Nothing is waiting on you. New bookings land here first."}
+            ],
+            "children": [
+              {"el": "div", "class": "@checkpointRow", "children": [
+                {"el": "a", "to": {"page": "staff-shipment", "params": {"id": "$n.id"}}, "class": "font-mono uppercase tracking-widest", "text": "{$n.reference}"},
+                {"el": "span", "class": "@dockNote", "text": "{$n.recipientName}"},
+                {"el": "status", "value": "$n.state"},
+                {"el": "button", "class": "@waybillButtonSolid", "action": {"transition": "shipmentFlow.pickUp", "record": "$n"}, "text": "Mark picked up", "pendingText": "Saving…"},
+                {"el": "button", "class": "@waybillButtonSolid", "action": {"transition": "shipmentFlow.deliver", "record": "$n"}, "text": "Mark delivered", "pendingText": "Saving…"},
+                {"el": "rowActions", "record": "$n"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-heading uppercase tracking-wide mb-4", "text": "Shipments by stage"},
+          {"el": "board", "source": {"entity": "Shipment"}, "as": "t", "columns": ["BOOKED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"], "title": "{$t.reference}", "subtitle": "{$t.type.name}", "meta": "{$t.recipientName} · {$t.lastLocation}", "to": {"page": "staff-shipment", "params": {"id": "$t.id"}}, "add": "shipment-new", "live": 30}
+        ]}
+      ]},
+      {"id": "staff-today", "surface": "desk", "path": "/desk/today", "title": "Today", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Depot floor", "title": "What the depot owes today", "lead": "Tags to collect, parcels on the road and drops still out with the courier."},
+        {"el": "figures", "items": [
+          {"label": "Waiting for pickup", "entity": "Shipment", "state": ["BOOKED"], "to": "staff-shipments"},
+          {"label": "In transit", "entity": "Shipment", "state": ["IN_TRANSIT", "PICKED_UP"], "to": "staff-shipments"},
+          {"label": "Out for delivery", "entity": "Shipment", "state": ["OUT_FOR_DELIVERY"], "to": "staff-shipments"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 border-b border-dashed border-border pb-3", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Waiting for pickup"},
+            {"el": "a", "to": "staff-shipments", "class": "dockNote underline", "text": "All shipments"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Shipment", "filter": {"state": ["BOOKED"]}, "sort": "createdAt:asc", "limit": 5},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing waiting to be collected", "text": "New bookings land here, oldest first.", "action": {"label": "See all shipments", "to": "staff-shipments"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@checkpointRow", "children": [
+                {"el": "a", "to": {"page": "staff-shipment", "params": {"id": "$s.id"}}, "class": "flex-1 min-w-0 grid gap-1", "children": [
+                  {"el": "span", "class": "font-mono uppercase tracking-widest text-sm text-primary", "text": "{$s.reference}"},
+                  {"el": "span", "class": "truncate", "text": "{$s.customer.fullName} · {$s.type.name}"},
+                  {"el": "span", "class": "dockNote truncate", "text": "{$s.pickupAddress}"}
+                ]},
+                {"el": "button", "action": {"transition": "shipmentFlow.pickUp", "record": "$s"}, "class": "@waybillButtonSolid", "text": "Mark picked up", "pendingText": "Saving…"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-2", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title border-b border-dashed border-border pb-3", "text": "In transit"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Shipment", "filter": {"state": ["IN_TRANSIT"]}, "sort": "inTransitAt:asc", "limit": 4},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "icon": "Truck", "title": "No parcels on the road", "text": "Mark a picked-up shipment in transit from its page.", "action": {"label": "Find a shipment", "to": "staff-shipments"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@checkpointRow", "children": [
+                  {"el": "a", "to": {"page": "staff-shipment", "params": {"id": "$s.id"}}, "class": "flex-1 min-w-0 grid gap-1", "children": [
+                    {"el": "span", "class": "font-mono uppercase tracking-widest text-sm text-primary", "text": "{$s.reference}"},
+                    {"el": "span", "class": "truncate", "text": "{$s.recipientName} · {$s.lastLocation}"},
+                    {"el": "span", "class": "dockNote", "text": "Left {relative:$s.inTransitAt}"}
+                  ]},
+                  {"el": "button", "action": {"transition": "shipmentFlow.outForDelivery", "record": "$s"}, "class": "@waybillButton", "text": "Out for delivery", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title border-b border-dashed border-border pb-3", "text": "Out for delivery"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Shipment", "filter": {"state": ["OUT_FOR_DELIVERY"]}, "sort": "outForDeliveryAt:asc", "limit": 4},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "icon": "Navigation", "title": "No one is out with a parcel", "text": "Shipments sent out with the courier show here.", "action": {"label": "Find a shipment", "to": "staff-shipments"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@checkpointRow", "children": [
+                  {"el": "a", "to": {"page": "staff-shipment", "params": {"id": "$s.id"}}, "class": "flex-1 min-w-0 grid gap-1", "children": [
+                    {"el": "span", "class": "font-mono uppercase tracking-widest text-sm text-primary", "text": "{$s.reference}"},
+                    {"el": "span", "class": "truncate", "text": "{$s.recipientName} · {$s.deliveryAddress}"},
+                    {"el": "span", "class": "dockNote", "text": "Out since {relative:$s.outForDeliveryAt}"}
+                  ]},
+                  {"el": "button", "action": {"transition": "shipmentFlow.deliver", "record": "$s"}, "class": "@waybillButtonSolid", "text": "Mark delivered", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 pb-3", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title", "text": "Delivered per week"},
+            {"el": "a", "to": "staff-reports", "class": "dockNote underline", "text": "Full report"}
+          ]},
+          {"el": "chart", "source": {"entity": "Shipment", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "field": "count", "date": "deliveredAt", "by": "week", "periods": 12, "title": "Shipments delivered each week", "compare": true}
+        ]}
+      ]},
+      {"id": "staff-shipments", "surface": "desk", "path": "/desk/shipments", "title": "All shipments", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every booking, searchable by number, customer or recipient", "actions": [{"label": "New shipment", "to": "shipment-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Shipment",
+          "search": true,
+          "rowLink": {"page": "staff-shipment"},
+          "empty": "No shipments have been booked yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Booked", "state": ["BOOKED"]},
+            {"label": "Picked up", "state": ["PICKED_UP"]},
+            {"label": "In transit", "state": ["IN_TRANSIT"]},
+            {"label": "Out for delivery", "state": ["OUT_FOR_DELIVERY"]},
+            {"label": "Delivered", "state": ["DELIVERED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "staff-shipment", "surface": "desk", "path": "/desk/shipments/[id]", "title": "Shipment {$page.s.reference}", "roles": "STAFF", "layout": "wide", "load": {"s": {"entity": "Shipment", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "staff-shipments", "label": "All shipments"}, "eyebrow": "{$page.s.reference}", "title": "{$page.s.description}", "lead": "{$page.s.type.name} · {$page.s.weightGrams} g · for {$page.s.recipientName}"},
+        {"el": "use", "view": "tagStub"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-heading uppercase tracking-wide", "text": "Checkpoints"},
+              {"el": "activityLog", "record": "$page.s", "variant": "feed", "title": "Journey so far"},
+              {"el": "use", "view": "routeDots"},
+              {
+                "el": "each",
+                "source": {"entity": "Checkpoint", "filter": {"where": {"shipment": "$page.s"}}, "sort": "recordedAt:desc", "limit": 50},
+                "as": "c",
+                "tag": "div",
+                "empty": [
+                  {"el": "emptyState", "icon": "MapPin", "title": "No checkpoints yet", "text": "Log the first place once the shipment is picked up."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@checkpointRow", "to": {"page": "checkpoint-detail", "params": {"id": "$c.id"}}, "children": [
+                    {"el": "span", "text": "{$c.location}"},
+                    {"el": "span", "class": "@dockNote", "text": "{datetime:$c.recordedAt}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-heading uppercase tracking-wide", "text": "Last known place"},
+              {"el": "facts", "variant": "tiles", "items": [
+                {"label": "Place", "value": "{$page.s.lastLocation}", "icon": "MapPin"},
+                {"label": "Latitude", "value": "{decimal:$page.s.lastLatitude}", "icon": "Navigation"},
+                {"label": "Longitude", "value": "{decimal:$page.s.lastLongitude}", "icon": "Navigation"}
+              ]}
+            ]},
+            {"el": "section", "class": "space-y-6", "children": [
+              {"el": "h2", "class": "text-title font-heading uppercase tracking-wide", "text": "Files and chat with the customer"},
+              {"el": "attachments", "record": "$page.s"},
+              {"el": "chat", "record": "$page.s", "title": "Chat with {$page.s.customer.fullName}"},
+              {"el": "a", "class": "@dockNote", "to": "staff-messages", "text": "Open all messages"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "@consignmentBox space-y-4", "children": [
+              {"el": "status", "value": "$page.s.state"},
+              {"el": "p", "class": "@kiloFigure text-2xl", "text": "{money:$page.s.price}"},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "button", "class": "@waybillButtonSolid", "action": {"transition": "shipmentFlow.pickUp", "record": "$page.s"}, "text": "Mark picked up"},
+                {"el": "button", "class": "@waybillButtonSolid", "action": {"transition": "shipmentFlow.dispatch", "record": "$page.s"}, "text": "Mark in transit"},
+                {"el": "button", "class": "@waybillButtonSolid", "action": {"transition": "shipmentFlow.outForDelivery", "record": "$page.s"}, "text": "Out for delivery"},
+                {"el": "button", "class": "@waybillButtonSolid", "action": {"transition": "shipmentFlow.deliver", "record": "$page.s"}, "text": "Mark delivered"},
+                {"el": "button", "class": "@waybillButtonOutline", "action": {"transition": "shipmentFlow.cancel", "record": "$page.s"}, "text": "Cancel booking"}
+              ]},
+              {"el": "facts", "items": [
+                {"label": "Customer", "value": "{$page.s.customer.fullName}", "icon": "Contact"},
+                {"label": "Recipient", "value": "{$page.s.recipientName}", "icon": "User"},
+                {"label": "Recipient phone", "value": "{$page.s.recipientPhone}", "icon": "Phone"},
+                {"label": "Pickup", "value": "{$page.s.pickupAddress}", "icon": "MapPin"},
+                {"label": "Delivery", "value": "{$page.s.deliveryAddress}", "icon": "Navigation"},
+                {"label": "Weight", "value": "{$page.s.weightGrams} g", "icon": "Scale"},
+                {"label": "Last place", "value": "{$page.s.lastLocation}", "icon": "MapPin"}
+              ]},
+              {"el": "a", "class": "@dockNote", "to": "staff-customers", "text": "All customers"}
+            ]},
+            {"el": "div", "class": "@consignmentBox space-y-3", "children": [
+              {"el": "h2", "class": "font-heading uppercase tracking-wide", "text": "Stage and times"},
+              {"el": "steps", "variant": "vertical", "items": [
+                {"label": "Picked up · {datetime:$page.s.pickedUpAt}", "done": "$page.s.pickedUpAt"},
+                {"label": "In transit · {datetime:$page.s.inTransitAt}", "done": "$page.s.inTransitAt"},
+                {"label": "Out for delivery · {datetime:$page.s.outForDeliveryAt}", "done": "$page.s.outForDeliveryAt"},
+                {"label": "Delivered · {datetime:$page.s.deliveredAt}", "done": "$page.s.deliveredAt"}
+              ]},
+              {"el": "p", "class": "@dockNote", "when": {"$page.s.cancelledAt": {"isNull": false}}, "text": "Cancelled {datetime:$page.s.cancelledAt}"}
+            ]},
+            {"el": "div", "class": "@consignmentBox space-y-3", "children": [
+              {"el": "h2", "class": "font-heading uppercase tracking-wide", "text": "Log a checkpoint"},
+              {"el": "form", "action": {"procedure": "logCheckpoint", "record": "$page.s"}, "fields": ["location", "latitude", "longitude", "note"], "submit": "Log checkpoint"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shipment-new", "surface": "desk", "path": "/desk/shipments/new", "title": "New shipment", "roles": "STAFF", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "staff-shipments", "label": "All shipments"}, "lead": "Book a shipment on behalf of a customer"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Shipment",
+            "mode": "create",
+            "fields": ["customer", "type", "description", "weightGrams", "pickupAddress", "deliveryAddress", "recipientName", "recipientPhone"],
+            "layout": "columns",
+            "onSuccess": {"page": "staff-shipments"}
+          }}
+        ]}
+      ]},
+      {"id": "checkpoint-log", "surface": "desk", "path": "/desk/checkpoints", "title": "Checkpoint log", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every place and time logged along a journey, newest first"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Checkpoint",
+          "search": true,
+          "rowLink": {"page": "checkpoint-detail"},
+          "empty": "No checkpoints logged yet. Log one from a shipment once it is picked up."
+        }}
+      ]},
+      {"id": "checkpoint-detail", "surface": "desk", "path": "/desk/checkpoints/[id]", "title": "Checkpoint", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "Checkpoint", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "checkpoint-log", "label": "Checkpoint log"}, "title": "{$page.r.reference}", "lead": "One logged stop on a shipment's journey"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "staff-types", "surface": "desk", "path": "/desk/types", "title": "Shipment types and prices", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Kinds of luggage and parcel, price per kilo and weight limit"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ShipmentType",
+          "search": true,
+          "empty": "No types yet. Add the first kind of luggage or parcel you carry."
+        }}
+      ]},
+      {"id": "shipment-type-form", "surface": "desk", "path": "/desk/types/[id]", "title": "Shipment type", "roles": "STAFF", "layout": "narrow", "load": {"t": {"entity": "ShipmentType", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Types and prices", "title": "Shipment type", "lead": "Name the kind of luggage or parcel, then set its price per kilo and the heaviest shipment it takes.", "back": {"to": "staff-types", "label": "All types"}},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "children": [
+          {"el": "div", "class": "@consignmentBox space-y-6", "children": [
+            {"el": "use", "view": "tagStub"},
+            {"el": "form", "edit": "$page.t", "when": {"$params.id": {"ne": "new"}}, "fields": ["name", "description", "ratePerKg", "maxWeightGrams"], "columns": 1, "submit": "Save type", "onDone": {"to": "staff-types", "toast": "Shipment type saved"}},
+            {"el": "form", "create": "ShipmentType", "when": {"$params.id": "new"}, "fields": ["name", "description", "ratePerKg", "maxWeightGrams"], "columns": 1, "submit": "Add type", "onDone": {"to": "staff-types", "toast": "Shipment type added"}},
+            {"el": "p", "class": "@dockNote", "text": "Saving returns you to the list of types. The weight limit is checked whenever a shipment of this type is booked."}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who has sent with Parcelo"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "staff-customer"},
+          "empty": "No customers have signed up yet."
+        }}
+      ]},
+      {"id": "staff-customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "Customer", "roles": "STAFF", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "staff-customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "Contact details and their shipments"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "shipments",
+              "columns": ["reference", "description", "state", "price"],
+              "title": "Shipments"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "staff-reports", "surface": "desk", "path": "/desk/reports", "title": "Shipments by stage", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Report", "title": "Shipments by stage", "lead": "Where every tag sits right now, and how many reached their door each week."},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "booked and waiting for pickup", "entity": "Shipment", "state": ["BOOKED"], "to": {"page": "staff-shipments"}},
+            {"label": "in transit", "entity": "Shipment", "state": ["IN_TRANSIT"]},
+            {"label": "out for delivery", "entity": "Shipment", "state": ["OUT_FOR_DELIVERY"]},
+            {"label": "delivered", "entity": "Shipment", "state": ["DELIVERED"]}
+          ]}
+        ]},
+        {"el": "hr", "class": "border-t border-dashed border-border"},
+        {"el": "section", "class": "py-8 grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "Shipments in each stage"},
+            {"el": "p", "class": "@dockNote mt-2", "text": "Booked through delivered, with cancelled ones counted apart."},
+            {"el": "a", "class": "@dockNote underline mt-3 inline-block", "to": "staff-shipments", "text": "Open all shipments"}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "chart", "source": {"entity": "Shipment", "limit": 100}, "type": "bars", "group": "state", "field": "count", "title": "Shipments by stage"}
+          ]}
+        ]},
+        {"el": "hr", "class": "border-t border-dashed border-border"},
+        {"el": "section", "class": "py-8 grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-heading uppercase tracking-wide text-title text-foreground", "text": "Delivered per week"},
+            {"el": "p", "class": "@dockNote mt-2", "text": "Busy and quiet weeks, by the day each shipment was delivered."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "chart", "source": {"entity": "Shipment", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "field": "count", "date": "deliveredAt", "by": "week", "periods": 12, "mark": "column", "title": "Delivered per week", "compare": true}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Desk access", "title": "People", "lead": "Who can sign in to the desk, and who has been invited."},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "staff-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Alerts", "roles": "STAFF", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "staff-settings", "surface": "desk", "path": "/desk/settings", "title": "Account settings", "roles": "STAFF", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Desk", "lead": "Your name, sign-in and the devices that can open the desk."},
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-heading", "text": "Your account"},
+          {"el": "p", "class": "dockNote text-sm text-muted-foreground", "text": "Change your name, email and password, and set up two-step sign-in."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "hr", "class": "my-8 border-dashed border-border"},
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-heading", "text": "Signed-in devices"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "See where you are signed in and sign out devices you don't recognise."},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "customer-messages", "surface": "account", "path": "/account/messages", "title": "Messages", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "staff-messages", "surface": "desk", "path": "/desk/messages", "title": "Messages", "roles": "STAFF", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]}
+    ],
+    "views": {
+      "tagStub": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 22, "width": 68, "height": 52, "rx": 10, "fill": "none", "stroke": "primary", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 28, "cy": 36, "r": 5, "fill": "none", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 56, "y1": 22, "x2": 56, "y2": 74, "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "3 4"},
+          {"kind": "line", "x1": 28, "y1": 58, "x2": 46, "y2": 58, "stroke": "muted", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "routeDots": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M10 64 C30 20 60 80 86 32", "fill": "none", "stroke": "mark", "strokeWidth": 2, "strokeDasharray": "2 6", "round": true},
+          {"kind": "circle", "cx": 10, "cy": 64, "r": 4, "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 86, "cy": 32, "r": 4, "fill": "none", "stroke": "primary", "strokeWidth": 2}
+        ]}
+      ]
+    }
+  }
+}

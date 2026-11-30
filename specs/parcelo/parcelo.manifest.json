@@ -1,0 +1,1573 @@
+{
+  "version": 2,
+  "app": {"name": "parcelo", "title": "Parcelo", "description": "Customers book parcels, branches and couriers move them, and everyone tracks each parcel from booking to delivery across Pakistan.", "currency": "PKR", "locale": "en-GB", "timezone": "Asia/Karachi", "dev": {"webPort": 5434, "apiPort": 5435}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Books parcels and tracks them."},
+      {"name": "BRANCH_STAFF", "label": "Branch staff", "staff": true, "description": "Receives parcels at the branch and dispatches them."},
+      {"name": "COURIER", "label": "Courier", "staff": true, "description": "Delivers parcels to receivers and records the result."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Parcel", "via": "sender"},
+        {"entity": "DeliveryAttempt", "through": "parcel"},
+        {"entity": "Payment", "through": "parcel"},
+        {"entity": "TrackingEvent", "through": "parcel", "reads": "all"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone", "city": "string?", "address": "string?"},
+        "api": {"list": "BRANCH_STAFF|ADMIN|CUSTOMER", "detail": "BRANCH_STAFF|COURIER|ADMIN|CUSTOMER", "create": "BRANCH_STAFF|COURIER|ADMIN", "update": "ADMIN|CUSTOMER", "delete": "BRANCH_STAFF|COURIER|ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone", "city"], "form": ["fullName", "phone", "city", "address", "email"], "search": ["fullName", "email", "phone"]},
+        "detail": {"include": {"parcels": ["reference", "receiverCity", "state", "price"]}}
+      },
+      {
+        "model": "Branch",
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "city": "string", "address": "string?", "phone": "phone?"},
+        "api": {"list": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN", "detail": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN", "create": "ADMIN", "update": "ADMIN"},
+        "ui": {"list": ["code", "name", "city", "phone"], "form": ["code", "name", "city", "address", "phone"], "search": ["code", "name", "city"]},
+        "detail": {"include": {
+          "outgoing": ["reference", "receiverCity", "state"],
+          "incoming": ["reference", "receiverCity", "state"]
+        }}
+      },
+      {
+        "model": "Parcel",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "sender": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "parcels"},
+          "receiverName": "string",
+          "receiverPhone": "phone",
+          "receiverAddress": "string",
+          "receiverCity": "string",
+          "originBranch": {"relation": "Branch", "onDelete": "Restrict", "inverse": "outgoing"},
+          "destinationBranch": {"relation": "Branch", "onDelete": "Restrict", "inverse": "incoming"},
+          "description": "string",
+          "weightGrams": "int",
+          "paymentMode": {"values": ["SENDER_PAYS", "COD"], "default": "SENDER_PAYS"},
+          "codAmount": "money?",
+          "price": {"computed": {"add": [{"mulDiv": ["$row.weightGrams", 3, 2], "round": "floor"}, 20000]}, "type": "money"},
+          "courierName": "string?",
+          "attemptCount": {"count": "attempts"},
+          "deliveredAt": "datetime?",
+          "atOriginBranchAt": "datetime?",
+          "inTransitAt": "datetime?",
+          "atDestinationBranchAt": "datetime?",
+          "outForDeliveryAt": "datetime?",
+          "attemptFailedAt": "datetime?",
+          "returningAt": "datetime?",
+          "returnedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "codAmount", "courierName", "deliveredAt", "atOriginBranchAt", "inTransitAt", "atDestinationBranchAt", "outForDeliveryAt", "attemptFailedAt", "returningAt", "returnedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "PK-", "pad": 5, "start": 1},
+        "api": {"list": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN", "detail": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN", "create": "CUSTOMER", "update": "CUSTOMER|ADMIN", "delete": "ADMIN"},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.weightGrams": {"gte": 1, "lte": 30000}}, "message": "Parcels weigh between 1 g and 30 kg."},
+          {"test": {"$row.originBranch": {"ne": "$row.destinationBranch"}}, "message": "Drop-off branch and Destination branch can't be the same."},
+          {"on": ["edit"], "test": {"$old.state": "BOOKED"}, "message": "This can no longer be changed: it is being handled."}
+        ],
+        "hooks": {"onCreate": [{"if": {"$row.paymentMode": "COD"}, "then": [{"set": {"codAmount": "$row.price"}}]}]},
+        "ui": {
+          "list": ["reference", "receiverName", "receiverCity", "state", "paymentMode", "price"],
+          "form": ["receiverName", "receiverPhone", "receiverAddress", "receiverCity", "originBranch", "destinationBranch", "description", "weightGrams", "paymentMode"],
+          "search": ["reference", "receiverName", "receiverCity"],
+          "public": ["reference", "receiverCity", "originBranch", "destinationBranch", "state", "deliveredAt"],
+          "publicKey": "reference"
+        },
+        "publicWhere": {"state": [
+          "BOOKED",
+          "AT_ORIGIN_BRANCH",
+          "IN_TRANSIT",
+          "AT_DESTINATION_BRANCH",
+          "OUT_FOR_DELIVERY",
+          "ATTEMPT_FAILED",
+          "RETURNING",
+          "DELIVERED",
+          "RETURNED"
+        ]},
+        "detail": {"include": {
+          "events": ["label", "note", "happenedAt"],
+          "attempts": ["outcome", "reason", "attemptedAt"],
+          "payments": ["reference", "kind", "amount", "recordedAt"]
+        }}
+      },
+      {
+        "model": "DeliveryAttempt",
+        "fields": {"parcel": {"relation": "Parcel", "onDelete": "Cascade", "inverse": "attempts"}, "outcome": {"values": ["FAILED", "DELIVERED"]}, "reason": "string?", "attemptedAt": "datetime=now"},
+        "system": ["attemptedAt"],
+        "api": {"list": "BRANCH_STAFF|COURIER|ADMIN", "detail": "BRANCH_STAFF|COURIER|ADMIN"},
+        "ui": {"list": ["parcel", "outcome", "reason", "attemptedAt"], "search": ["reason"]}
+      },
+      {
+        "model": "Payment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "parcel": {"relation": "Parcel", "onDelete": "Cascade", "inverse": "payments"}, "kind": {"values": ["SENDER_FEE", "COD"]}, "amount": "money=0", "recordedAt": "datetime=now"},
+        "system": ["reference", "amount", "recordedAt"],
+        "numbering": {"field": "reference", "prefix": "PAY-", "pad": 5, "start": 1},
+        "api": {"list": "BRANCH_STAFF|ADMIN", "detail": "BRANCH_STAFF|ADMIN"},
+        "ui": {"list": ["reference", "parcel", "kind", "amount", "recordedAt"], "search": ["reference"]}
+      },
+      {
+        "model": "TrackingEvent",
+        "fields": {"parcel": {"relation": "Parcel", "onDelete": "Cascade", "inverse": "events"}, "label": "string", "note": "string?", "happenedAt": "datetime=now"},
+        "system": ["happenedAt"],
+        "api": {"list": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN", "detail": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN"},
+        "ui": {"list": ["parcel", "label", "note", "happenedAt"], "search": ["label", "note"], "public": ["parcel", "label", "note", "happenedAt"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "ADMIN", "roles": "BRANCH_STAFF|COURIER|ADMIN"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "karla", "mode": "dark", "radius": "sm"},
+    "brand": {"name": "Parcelo", "tagline": "Every parcel, booking to doorstep", "logoIcon": "PackageCheck"},
+    "design": {
+      "colors": {"background": "#C8DBEA", "foreground": "#0A1824", "primary": "#004A5C", "primaryForeground": "#FFFFFF", "card": "#E3EEF6", "muted": "#B3CADB", "mutedForeground": "#2F4A5A", "accent": "#00796B", "border": "#8FABBF", "dark": {
+        "background": "#0E1B26",
+        "foreground": "#E8F1F0",
+        "primary": "#2ECFA6",
+        "primaryForeground": "#05231C",
+        "card": "#142636",
+        "muted": "#1C3144",
+        "mutedForeground": "#9FB5BF",
+        "accent": "#3FD9B4",
+        "border": "#2A4358"
+      }},
+      "typography": {"heading": "instrument-sans", "body": "karla", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "standard"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "crisp"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "mark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"waybillBar": "grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-border bg-background px-4 md:px-8 h-14", "waybillBarRight": "flex items-center justify-end gap-3", "counterBar": "flex items-center justify-between gap-4 border-b border-border bg-background px-4 md:px-6 h-12", "counterTabs": "flex items-center gap-6 overflow-x-auto border-b border-border bg-card px-4 md:px-6 h-10", "scanStrip": "flex items-center justify-between gap-4 border-t border-border px-4 md:px-6 py-1.5 text-xs text-muted-foreground tabular-nums", "consignmentTitle": "font-heading text-display leading-[1.02] tracking-tight text-foreground max-w-[18ch]", "trackLink": "inline-flex items-center gap-2 border-b border-accent pb-0.5 text-lg text-accent hover:text-foreground", "manifestSection": "grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-8 gap-y-3 border-t border-border py-8", "manifestMargin": "self-start text-xs uppercase tracking-[0.14em] text-muted-foreground md:sticky md:top-20", "scanRow": "grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border py-2 text-sm hover:bg-muted", "trackingNumber": "font-heading text-lg leading-none tabular-nums text-foreground", "stageHead": "flex items-baseline justify-between border-b border-foreground pb-1 pt-5 text-xs uppercase tracking-[0.14em] text-muted-foreground", "stageCount": "font-medium tabular-nums text-accent", "stampGlyph": "stamp-glyph", "waybillSheet": "mx-auto w-full max-w-xl border border-border bg-card", "waybillHead": "flex items-end justify-between gap-4 border-b border-border px-5 pt-5 pb-3", "waybillNumber": "font-heading text-display leading-none tabular-nums text-foreground", "waybillBody": "divide-y divide-border px-5 text-sm", "waybillActions": "mx-auto mt-3 flex w-full max-w-xl flex-wrap gap-2", "dispatchSplit": "grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-6", "routeColumn": "border-t lg:border-t-0 lg:border-l border-border lg:pl-5", "sortingBoard": "grid grid-flow-col auto-cols-[minmax(11rem,1fr)] overflow-x-auto divide-x divide-border border border-border", "binHead": "sticky top-0 border-b border-border bg-card px-2 py-1.5 font-heading text-base text-foreground", "binParcel": "border-b border-l-2 border-b-border border-l-accent bg-card px-2 py-1 text-xs tabular-nums", "binParcelQuiet": "border-b border-b-border px-2 py-1 text-xs text-muted-foreground tabular-nums", "bookingColumn": "mx-auto w-full max-w-md space-y-5 py-4", "handoverNote": "text-sm text-muted-foreground", "depotIndex": "grid grid-cols-2 md:grid-cols-5 gap-x-6 gap-y-4 border-t border-border px-4 md:px-8 py-6 text-xs", "depotHead": "border-b border-border pb-1 text-xs font-medium uppercase tracking-[0.14em] text-foreground", "gateColumn": "mx-auto w-full max-w-sm space-y-6 px-4 py-16"},
+      "elements": {
+        "pageHeader": {
+          "variant": "split",
+          "parts": {"root": "border-b border-border pb-3", "title": "font-heading text-title tracking-tight text-foreground", "eyebrow": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "lead": "text-sm text-muted-foreground"},
+          "size": "md"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-xs uppercase tracking-[0.12em] text-muted-foreground",
+          "control": "border-border bg-background text-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "submit": "w-full"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "border border-border bg-card",
+          "title": "font-heading text-lg tracking-tight text-foreground",
+          "subtitle": "text-xs text-muted-foreground",
+          "meta": "text-xs text-muted-foreground tabular-nums",
+          "price": "text-sm tabular-nums text-foreground"
+        }},
+        "facts": {"variant": "list", "parts": {
+          "item": "border-b border-border py-1.5",
+          "label": "text-xs uppercase tracking-[0.12em] text-muted-foreground",
+          "value": "text-sm tabular-nums text-foreground"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "text-xs font-medium"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "root": "border-t border-border",
+          "title": "font-heading text-xl text-foreground",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-[0.12em] text-muted-foreground",
+          "row": "border-border hover:bg-muted",
+          "cell": "py-1.5 text-sm tabular-nums",
+          "empty": "text-sm text-muted-foreground"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "list": "border-b border-border",
+          "tab": "text-xs uppercase tracking-[0.12em] text-muted-foreground",
+          "count": "text-accent tabular-nums"
+        }},
+        "dialog": {"variant": "sheet", "parts": {
+          "content": "border-l border-border bg-card",
+          "title": "font-heading text-xl text-foreground",
+          "description": "text-sm text-muted-foreground"
+        }},
+        "steps": {"variant": "numbered", "parts": {
+          "label": "text-xs uppercase tracking-[0.12em] text-muted-foreground",
+          "marker": "font-heading tabular-nums"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "month": "font-heading text-lg text-foreground",
+          "weekday": "text-xs uppercase text-muted-foreground",
+          "day": "tabular-nums text-sm font-heading",
+          "header": "font-heading text-lg text-foreground",
+          "chip": "border border-border bg-card"
+        }},
+        "map": {"variant": "full", "parts": {
+          "pin": "text-primary",
+          "item": "border-b border-border text-sm hover:bg-muted",
+          "card": "border border-border bg-card text-foreground",
+          "panel": "border border-border bg-card"
+        }},
+        "priceSummary": {"variant": "receipt", "parts": {
+          "row": "border-b border-border text-sm tabular-nums",
+          "total": "font-heading text-lg tabular-nums text-foreground"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "title": "font-heading text-xl text-foreground",
+          "total": "font-heading tabular-nums text-foreground",
+          "axis": "text-xs text-muted-foreground tabular-nums"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "label": "text-xs uppercase tracking-[0.12em] text-muted-foreground",
+          "value": "font-heading tabular-nums text-foreground",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "wordmark": "font-heading text-xl tracking-tight text-foreground",
+          "tagline": "text-xs text-muted-foreground"
+        }},
+        "navLinks": {"variant": "tabs", "parts": {
+          "link": "text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground",
+          "badge": "text-accent tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"trigger": "bg-primary text-primary-foreground", "label": "text-xs font-medium text-foreground", "who": "font-heading text-lg text-foreground", "item": "text-sm text-foreground", "signOut": "text-sm text-muted-foreground hover:text-foreground"},
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "themeToggle": {"variant": "icon", "parts": {"icon": "text-muted-foreground"}},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "font-heading text-xl text-foreground",
+          "note": "text-xs text-muted-foreground",
+          "badge": "text-accent tabular-nums"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "border border-border bg-muted/40",
+          "columnHeader": "font-heading text-sm text-foreground border-b border-border",
+          "count": "text-accent tabular-nums",
+          "card": "border border-border bg-card text-sm",
+          "title": "font-heading tabular-nums text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "row": "border-b border-border text-sm",
+          "bar": "bg-primary",
+          "barName": "text-xs tabular-nums",
+          "today": "border-accent"
+        }},
+        "attachments": {"variant": "list", "parts": {
+          "root": "border border-border bg-card",
+          "file": "border-b border-border text-sm",
+          "name": "text-foreground",
+          "meta": "text-xs text-muted-foreground tabular-nums"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border hover:bg-muted",
+          "itemTitle": "text-sm font-medium text-foreground",
+          "time": "text-xs text-muted-foreground tabular-nums",
+          "unreadDot": "bg-accent"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-border bg-background text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "border-border bg-card text-foreground"}},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "text-xs font-medium uppercase tracking-[0.14em] text-foreground",
+          "line": "text-xs text-muted-foreground hover:text-foreground"
+        }},
+        "smallPrint": {"variant": "inline", "parts": {
+          "copyright": "text-xs text-muted-foreground tabular-nums",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "qrCode": {"variant": "ticket", "parts": {
+          "root": "border border-border bg-card",
+          "title": "font-heading tabular-nums text-foreground",
+          "caption": "text-xs text-muted-foreground"
+        }},
+        "breadcrumbs": {"variant": "slash", "parts": {
+          "link": "text-xs uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground",
+          "current": "text-xs uppercase tracking-[0.12em] text-foreground"
+        }},
+        "launcher": {"variant": "tiles", "parts": {
+          "tile": "border border-border bg-card hover:border-accent",
+          "label": "font-heading text-base text-foreground",
+          "count": "text-accent tabular-nums"
+        }},
+        "schedule": {"variant": "grid"}
+      },
+      "page": {"wide": "max-w-[96rem] mx-auto px-4 md:px-6 py-4", "narrow": "max-w-2xl mx-auto px-4 py-6"},
+      "customCss": "@layer components { .stamp-glyph { display: inline-block; width: 0.75rem; height: 0.75rem; background: var(--ds-accent); clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%); } }",
+      "density": "compact",
+      "emphasis": "ink",
+      "house": {"tabMore": "more", "brandMark": "none", "formActions": "full", "back": "button", "smallPrint": "split"}
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"CUSTOMER": "my-parcels", "BRANCH_STAFF": "branch-queue", "COURIER": "courier-run", "ADMIN": "overview"},
+      "registerPage": "sign-up"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "track-parcel", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@waybillBar", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "hidden md:flex justify-center", "children": [
+                {"el": "navLinks", "variant": "tabs", "phone": "show", "label": "Parcelo", "links": [
+                  {"label": "Track a parcel", "to": "track-parcel", "icon": "PackageSearch", "exact": true},
+                  {"label": "Create account", "to": "sign-up", "icon": "UserPlus", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "div", "class": "@waybillBarRight col-start-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]},
+            {"el": "div", "class": "md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-2 py-1", "children": [
+              {"el": "navLinks", "variant": "tabs", "phone": "show", "label": "Quick links", "class": "justify-around", "links": [
+                {"label": "Track", "to": "track-parcel", "icon": "PackageSearch", "exact": true},
+                {"label": "Join", "to": "sign-up", "icon": "UserPlus", "when": "signedOut"},
+                {"label": "Sign in", "to": "sign-in", "icon": "KeyRound", "when": "signedOut"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-background pb-20 md:pb-0", "children": [
+            {"el": "div", "class": "px-4 md:px-8 pt-8", "children": [{"el": "use", "view": "routeLine"}]},
+            {"el": "div", "class": "grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-6 px-4 md:px-8 py-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "text": "Head office"},
+                {"el": "p", "class": "font-heading text-title leading-tight text-foreground", "text": "Parcelo House, Shahrah-e-Faisal, Karachi"},
+                {"el": "p", "class": "text-lg text-muted-foreground tabular-nums", "text": "Mon–Sat, 9am–9pm · 021 111 727 235"},
+                {"el": "p", "class": "text-muted-foreground", "text": "help@parcelo.pk"}
+              ]},
+              {"el": "div", "class": "flex md:items-end", "children": [
+                {"el": "a", "class": "@trackLink", "href": "https://maps.google.com/?q=Shahrah-e-Faisal+Karachi", "newTab": true, "children": ["Directions to head office", {"el": "icon", "icon": "ArrowUpRight"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "px-4 md:px-8 pb-6", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Every parcel, booking to doorstep"}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@counterBar", "children": [
+              {"el": "div", "class": "flex items-center gap-6 min-w-0", "children": [
+                {"el": "brand", "variant": "name", "home": "account-home"},
+                {"el": "navLinks", "menu": "account", "variant": "tabs", "label": "Your parcels", "class": "hidden md:flex"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "show": "phone", "menu": "account", "label": "Menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@scanStrip", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Every parcel, booking to doorstep"}
+          ]}
+        ]
+      }},
+      "branch": {"layout": "console", "access": "BRANCH_STAFF", "basePath": "/branch", "home": "branch-home", "menu": "branch", "chrome": {
+        "frame": "launcher",
+        "class": "bg-background",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@counterBar", "children": [
+              {"el": "div", "class": "flex items-center gap-4 min-w-0", "children": [
+                {"el": "brand", "variant": "name", "label": "Branch desk", "home": "branch-home"},
+                {"el": "breadcrumbs", "variant": "slash", "home": "branch-home", "label": "Where you are in the branch desk"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@scanStrip", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Scans are stamped as they happen, Pakistan time"}
+          ]}
+        ]
+      }},
+      "courier": {"layout": "console", "access": "COURIER", "basePath": "/courier", "home": "courier-home", "menu": "courier", "chrome": {
+        "frame": "topbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@counterBar", "children": [
+              {"el": "div", "class": "flex items-center gap-4 min-w-0", "children": [
+                {"el": "mobileNav", "menu": "courier"},
+                {"el": "brand", "variant": "name", "home": "courier-home"},
+                {"el": "navLinks", "variant": "tabs", "menu": "courier", "label": "Courier desk"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@scanStrip", "children": [
+            {"el": "span", "text": "Courier desk · scan each handover as you go"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "office": {"layout": "console", "access": "ADMIN", "basePath": "/office", "home": "office-home", "menu": "office", "chrome": {
+        "frame": "launcher",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@counterBar", "children": [
+              {"el": "div", "class": "flex items-center gap-4 min-w-0", "children": [
+                {"el": "brand", "variant": "name", "label": "Head office", "home": "office-home"},
+                {"el": "breadcrumbs", "variant": "slash", "home": "office-home", "label": "Head office location"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "themeToggle"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@scanStrip", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Head office · all times Asia/Karachi"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"CUSTOMER": [{"label": "Your details", "page": "customer-profile", "icon": "ContactRound"}], "BRANCH_STAFF": [{"label": "Your settings", "page": "branch-profile", "icon": "ShieldCheck"}], "COURIER": [{"label": "Your settings", "page": "courier-profile", "icon": "ShieldCheck"}], "ADMIN": [{"label": "Your settings", "page": "office-profile", "icon": "ShieldCheck"}]}
+    }},
+    "footer": {"about": "Parcelo: book, move and track parcels across Pakistan.", "columns": [
+      {"title": "Parcelo", "links": [
+        {"label": "Track a parcel", "page": "track-parcel"},
+        {"label": "Sign in", "page": "sign-in"}
+      ]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "Parcels", "items": [
+          {"label": "Parcels desk", "page": "account-home", "icon": "PackageOpen"},
+          {"label": "My parcels", "page": "my-parcels", "icon": "Package"},
+          {"label": "Book a parcel", "page": "book-parcel", "icon": "PackagePlus"},
+          {"label": "Branches", "page": "customer-branches", "icon": "Store"},
+          {"label": "Parcel updates", "page": "customer-notifications", "icon": "BellRing", "badge": "unread"}
+        ]}
+      ],
+      "branch": [
+        {"label": "Work", "items": [
+          {"label": "Branch desk", "page": "branch-home", "icon": "Warehouse"},
+          {"label": "Branch parcels", "page": "branch-queue", "icon": "Columns3", "badge": {
+            "entity": "Parcel",
+            "states": ["BOOKED", "AT_DESTINATION_BRANCH", "ATTEMPT_FAILED"]
+          }},
+          {"label": "All parcels", "page": "branch-parcels", "icon": "Package"}
+        ]},
+        {"label": "Records", "items": [
+          {"label": "Payments", "page": "branch-payments", "icon": "Banknote"},
+          {"label": "Delivery attempts", "page": "branch-attempts", "icon": "PackageX"},
+          {"label": "Tracking log", "page": "branch-tracking-log", "icon": "Route"},
+          {"label": "Branches", "page": "branch-branches", "icon": "Store"},
+          {"label": "Notifications", "page": "branch-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "courier": [
+        {"label": "Deliveries", "items": [
+          {"label": "Courier desk", "page": "courier-home", "icon": "Bike"},
+          {"label": "My deliveries", "page": "courier-run", "icon": "MapPinned", "badge": {"entity": "Parcel", "states": ["OUT_FOR_DELIVERY"]}},
+          {"label": "Delivery history", "page": "courier-history", "icon": "History"}
+        ]}
+      ],
+      "office": [
+        {"label": "Oversight", "items": [
+          {"label": "Head office", "page": "office-home", "icon": "Building2"},
+          {"label": "Network overview", "page": "overview", "icon": "Activity"},
+          {"label": "Parcels", "page": "office-parcels", "icon": "Package"},
+          {"label": "Customers", "page": "office-customers", "icon": "Users"},
+          {"label": "Branches", "page": "office-branches", "icon": "Store"}
+        ]},
+        {"label": "Records", "items": [
+          {"label": "Payments", "page": "office-payments", "icon": "Banknote"},
+          {"label": "Delivery attempts", "page": "office-attempts", "icon": "PackageX"},
+          {"label": "Tracking log", "page": "office-tracking", "icon": "Route"},
+          {"label": "People", "page": "office-people", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Contact"}, "Branch": {"name": "Branch", "plural": "Branches", "icon": "Store"}, "Parcel": {"name": "Parcel", "plural": "Parcels", "icon": "Package"}, "DeliveryAttempt": {"name": "Delivery attempt", "plural": "Delivery attempts", "icon": "PackageX"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Banknote"}, "TrackingEvent": {"name": "Tracking step", "plural": "Tracking steps", "icon": "Route"}},
+      "states": {"parcelFlow": {
+        "BOOKED": {"text": "Booked", "tone": "info", "icon": "ClipboardCheck"},
+        "AT_ORIGIN_BRANCH": {"text": "At drop-off branch", "tone": "primary", "icon": "Store"},
+        "IN_TRANSIT": {"text": "In transit", "tone": "primary", "icon": "Truck"},
+        "AT_DESTINATION_BRANCH": {"text": "At destination branch", "tone": "warning", "icon": "Warehouse"},
+        "OUT_FOR_DELIVERY": {"text": "Out for delivery", "tone": "warning", "icon": "Bike"},
+        "ATTEMPT_FAILED": {"text": "Delivery failed", "tone": "danger", "icon": "PackageX"},
+        "RETURNING": {"text": "Returning to sender", "tone": "danger", "icon": "Undo2"},
+        "DELIVERED": {"text": "Delivered", "tone": "success", "icon": "PackageCheck"},
+        "RETURNED": {"text": "Returned", "tone": "muted", "icon": "PackageMinus"},
+        "CANCELLED": {"text": "Cancelled", "tone": "neutral", "icon": "Ban"}
+      }},
+      "enums": {
+        "Parcel.paymentMode": {"SENDER_PAYS": {"text": "Sender pays", "icon": "Wallet"}, "COD": {"text": "Cash on delivery", "icon": "Banknote"}},
+        "Payment.kind": {"SENDER_FEE": {"text": "Sender fee"}, "COD": {"text": "Cash on delivery"}},
+        "DeliveryAttempt.outcome": {"FAILED": {"text": "Failed"}, "DELIVERED": {"text": "Delivered"}}
+      },
+      "fields": {"Parcel.weightGrams": "Weight (grams)", "Parcel.price": "Delivery fee", "Parcel.codAmount": "Cash to collect"}
+    },
+    "pages": [
+      {"id": "track-parcel", "surface": "entry", "path": "/", "title": "Track a parcel", "layout": "wide", "query": {"ref": "string"}, "load": {"parcel": {"entity": "Parcel", "by": {"reference": "$query.ref"}, "source": "public"}}, "view": [
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Track a parcel"},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "use", "view": "waybillStub"},
+            {"el": "h1", "class": "@consignmentTitle", "text": "Where is your parcel right now?"},
+            {"el": "searchBar", "page": "track-parcel", "variant": "compact", "where": {"param": "ref", "label": "Tracking number", "placeholder": "PK-100001"}, "button": "Track"},
+            {"el": "a", "to": "sign-in", "class": "@trackLink", "text": "Have an account? Sign in to book or manage parcels"}
+          ]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "when": {"$page.parcel": {"isNull": false}}, "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Where it is now"},
+          {"el": "div", "class": "@waybillSheet", "children": [
+            {"el": "div", "class": "@waybillHead", "children": [
+              {"el": "p", "class": "@waybillNumber", "text": "{$page.parcel.reference}"},
+              {"el": "status", "value": "$page.parcel.state"}
+            ]},
+            {"el": "div", "class": "@waybillBody", "children": [
+              {"el": "div", "class": "flex justify-between py-2", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "From"},
+                {"el": "span", "text": "{$page.parcel.originBranch.name}"}
+              ]},
+              {"el": "div", "class": "flex justify-between py-2", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "To"},
+                {"el": "span", "text": "{$page.parcel.destinationBranch.name}"}
+              ]},
+              {"el": "div", "class": "flex justify-between py-2", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "Delivery city"},
+                {"el": "span", "text": "{$page.parcel.receiverCity}"}
+              ]},
+              {"el": "div", "class": "flex justify-between py-2", "when": {"$page.parcel.deliveredAt": {"isNull": false}}, "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "Delivered"},
+                {"el": "span", "class": "tabular-nums", "text": "{datetime:$page.parcel.deliveredAt}"}
+              ]}
+            ]},
+            {"el": "div", "class": "p-5", "children": [{"el": "use", "view": "routeLine"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "when": {"$page.parcel": {"isNull": false}}, "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Every step so far"},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "divide-y divide-border border-y border-border",
+            "as": "e",
+            "source": {"entity": "TrackingEvent", "public": true, "filter": {"where": {"parcel": "$page.parcel.id"}}, "sort": "happenedAt:desc", "limit": 50},
+            "children": [
+              {"el": "li", "class": "py-2 text-sm", "children": [
+                {"el": "p", "class": "font-medium text-foreground", "text": "{$e.label}"},
+                {"el": "p", "class": "text-muted-foreground tabular-nums", "text": "{datetime:$e.happenedAt} {$e.note}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@manifestSection", "when": {"$page.parcel": {"isNull": true}}, "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Have an account?"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@handoverNote", "text": "Customers book and follow every parcel from their desk. Branch staff, couriers and head office work from theirs."},
+            {"el": "a", "to": "sign-in", "class": "@trackLink", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "@gateColumn", "children": [
+          {"el": "use", "view": "waybillStub"},
+          {"el": "h1", "class": "@consignmentTitle", "text": "Sign in to Parcelo"},
+          {"el": "p", "class": "@handoverNote", "text": "Customers, branch staff, couriers and head office use the same door. You land on your own desk."},
+          {"el": "nav", "label": "Sign in or join", "class": "flex gap-6 border-b border-border text-sm", "children": [
+            {"el": "a", "to": "sign-in", "exact": true, "class": "border-b-2 border-transparent pb-2 aria-[current=page]:border-accent aria-[current=page]:text-foreground text-muted-foreground", "text": "Sign in"},
+            {"el": "a", "to": "sign-up", "exact": true, "class": "border-b-2 border-transparent pb-2 aria-[current=page]:border-accent aria-[current=page]:text-foreground text-muted-foreground", "text": "Send a parcel"}
+          ]},
+          {"el": "form", "action": {"auth": "signIn"}},
+          {"el": "section", "class": "space-y-2 border-t border-border pt-4", "children": [
+            {"el": "h2", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "text": "Where each role lands"},
+            {"el": "ul", "class": "divide-y divide-border text-sm", "children": [
+              {"el": "li", "class": "flex justify-between py-2", "children": [
+                {"el": "strong", "text": "Customer"},
+                {"el": "span", "class": "text-muted-foreground", "text": "My parcels"}
+              ]},
+              {"el": "li", "class": "flex justify-between py-2", "children": [
+                {"el": "strong", "text": "Branch staff"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Branch parcels board"}
+              ]},
+              {"el": "li", "class": "flex justify-between py-2", "children": [
+                {"el": "strong", "text": "Courier"},
+                {"el": "span", "class": "text-muted-foreground", "text": "My deliveries"}
+              ]},
+              {"el": "li", "class": "flex justify-between py-2", "children": [
+                {"el": "strong", "text": "Head office"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Network overview"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "space-y-2 border-t border-border pt-4", "children": [
+            {"el": "h2", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "text": "Only have a tracking number?"},
+            {"el": "a", "to": "track-parcel", "class": "@trackLink", "text": "Track a parcel without signing in"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "main", "class": "@gateColumn", "children": [
+          {"el": "use", "view": "waybillStub"},
+          {"el": "nav", "label": "Sign in or join", "class": "flex gap-6 border-b border-border text-sm", "children": [
+            {"el": "a", "to": "sign-in", "class": "pb-2 text-muted-foreground hover:text-foreground", "text": "Sign in"},
+            {"el": "a", "to": "sign-up", "class": "pb-2 border-b-2 border-accent text-foreground font-medium", "text": "Open an account"}
+          ]},
+          {"el": "h1", "class": "font-heading text-title leading-tight tracking-tight text-foreground", "text": "Book your first parcel with a number of your own."},
+          {"el": "form", "action": {"auth": "register"}, "fields": ["fullName", "phone", "email", "password"], "submit": "Create my account", "onDone": {
+            "to": "sign-in",
+            "toast": "Almost there. We have emailed you a link to confirm your address; open it, then sign in."
+          }},
+          {"el": "p", "class": "@handoverNote", "text": "We email a confirmation link first. Once you open it, you can sign in and book."}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "Your parcels desk", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Customer desk", "title": "Your parcels desk", "lead": "What is moving, and where to book the next one."},
+        {"el": "figures", "variant": "lead", "items": [
+          {
+            "label": "Parcels on the way",
+            "entity": "Parcel",
+            "state": ["BOOKED", "AT_ORIGIN_BRANCH", "IN_TRANSIT", "AT_DESTINATION_BRANCH", "OUT_FOR_DELIVERY", "ATTEMPT_FAILED", "RETURNING"],
+            "to": {"page": "my-parcels"}
+          },
+          {"label": "Out for delivery today", "entity": "Parcel", "state": ["OUT_FOR_DELIVERY"], "to": {"page": "my-parcels"}},
+          {"label": "Delivery failed, needs a new try", "entity": "Parcel", "state": ["ATTEMPT_FAILED"], "to": {"page": "my-parcels"}}
+        ]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "div", "class": "@stageHead", "children": [
+            {"el": "span", "text": "On the way"},
+            {"el": "a", "class": "text-accent", "to": "my-parcels", "text": "All my parcels"}
+          ]},
+          {
+            "el": "each",
+            "source": {
+              "entity": "Parcel",
+              "filter": {"state": [
+                "BOOKED",
+                "AT_ORIGIN_BRANCH",
+                "IN_TRANSIT",
+                "AT_DESTINATION_BRANCH",
+                "OUT_FOR_DELIVERY",
+                "ATTEMPT_FAILED",
+                "RETURNING"
+              ]},
+              "sort": "createdAt:desc",
+              "limit": 6
+            },
+            "as": "p",
+            "live": 30,
+            "children": [
+              {"el": "div", "class": "@scanRow", "children": [
+                {"el": "a", "class": "@trackingNumber", "to": {"page": "customer-parcel", "params": {"id": "$p.id"}}, "text": "{$p.reference}"},
+                {"el": "a", "to": {"page": "customer-parcel", "params": {"id": "$p.id"}}, "text": "{$p.receiverName} · {$p.receiverCity}"},
+                {"el": "status", "value": "$p.state"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "PackageOpen", "title": "Nothing on the way", "text": "Book a parcel and it shows up here with every scan.", "action": {"label": "Book a parcel", "to": "book-parcel"}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "div", "class": "@stageHead", "children": [{"el": "span", "text": "Your account"}]},
+          {"el": "launcher", "menu": "account", "variant": "tiles", "label": "Your account"}
+        ]}
+      ]},
+      {"id": "my-parcels", "surface": "account", "path": "/account/parcels", "title": "My parcels", "layout": "wide", "roles": "CUSTOMER", "query": {"q": "string", "paymentMode": {"of": "Parcel.paymentMode", "multiple": true}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Your consignments", "title": "Where your parcels are", "lead": "Search by tracking number or receiver, or narrow by payment mode.", "actions": [{"label": "Book a parcel", "to": "book-parcel", "icon": "PackagePlus"}]},
+        {"el": "div", "class": "flex flex-wrap items-center gap-3 border-y border-border py-3", "children": [
+          {
+            "el": "searchBar",
+            "page": "my-parcels",
+            "where": {"param": "q", "placeholder": "PK-… or receiver name", "source": {"entity": "Parcel", "limit": 100}, "field": "receiverName", "hint": "receiverCity"},
+            "button": "Find"
+          },
+          {"el": "filters", "page": "my-parcels", "variant": "bar", "count": {"entity": "Parcel"}, "sections": [
+            {"kind": "choice", "title": "Payment", "param": "paymentMode", "of": "Parcel.paymentMode", "multiple": true}
+          ]}
+        ]},
+        {"el": "div", "class": "@dispatchSplit mt-4", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "@stageHead", "children": [{"el": "span", "text": "My bookings, newest first"}]},
+            {
+              "el": "each",
+              "source": {"entity": "Parcel", "sort": "createdAt:desc", "limit": 50, "query": {"q": "$query.q", "paymentMode": "$query.paymentMode"}},
+              "as": "p",
+              "empty": [
+                {"el": "div", "class": "py-10 flex flex-col items-start gap-4", "children": [
+                  {"el": "use", "view": "waybillStub"},
+                  {"el": "emptyState", "icon": "PackagePlus", "title": "No parcels here yet", "text": "Nothing matches. Book a parcel and it will show up with its tracking number.", "action": {"label": "Book a parcel", "to": "book-parcel"}}
+                ]}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "customer-parcel", "params": {"id": "$p.id"}}, "class": "grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border py-2 text-sm hover:bg-muted", "children": [
+                  {"el": "span", "class": "@trackingNumber", "text": "{$p.reference}"},
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block truncate font-medium", "text": "{$p.receiverName}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$p.receiverCity} · {$p.paymentMode}"}
+                  ]},
+                  {"el": "span", "class": "flex flex-col items-end gap-0.5 tabular-nums", "children": [
+                    {"el": "span", "class": "text-xs font-medium", "text": "{$p.state}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "when": {"$p.state": "DELIVERED"}, "text": "{datetime:$p.deliveredAt}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "when": {"$p.state": "OUT_FOR_DELIVERY"}, "text": "{datetime:$p.outForDeliveryAt}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "when": {"$p.state": ["AT_ORIGIN_BRANCH"]}, "text": "{datetime:$p.atOriginBranchAt}"},
+                    {"el": "span", "class": "text-xs", "text": "{money:$p.price}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@routeColumn", "children": [
+            {"el": "div", "class": "@stageHead", "children": [{"el": "span", "text": "Needs a hand now"}]},
+            {
+              "el": "each",
+              "source": {"entity": "Parcel", "filter": {"state": ["ATTEMPT_FAILED", "OUT_FOR_DELIVERY", "RETURNING"]}, "sort": "createdAt:desc", "limit": 10},
+              "as": "a",
+              "empty": [
+                {"el": "p", "class": "@handoverNote py-4", "text": "Nothing is stuck. Parcels on the move will show here."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "customer-parcel", "params": {"id": "$a.id"}}, "class": "@scanRow", "children": [
+                  {"el": "span", "class": "@trackingNumber col-span-2 text-sm", "text": "{$a.reference} · {$a.receiverCity}"},
+                  {"el": "span", "class": "text-xs font-medium", "text": "{$a.state}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-6", "children": [{"el": "use", "view": "routeLine"}]}
+          ]}
+        ]}
+      ]},
+      {"id": "book-parcel", "surface": "account", "path": "/account/parcels/new", "title": "Book a parcel", "layout": "narrow", "roles": "CUSTOMER", "view": [
+        {"el": "pageHeader", "eyebrow": "New consignment", "title": "Book a parcel", "lead": "Four short steps. We work out the fee after booking.", "back": {"to": "my-parcels", "label": "My parcels"}},
+        {"el": "div", "class": "@bookingColumn", "children": [
+          {
+            "el": "wizard",
+            "create": "Parcel",
+            "onDone": {"to": {"page": "customer-parcel", "params": {"id": "$result.id"}}, "toast": "Parcel booked. Take it to your drop-off branch."},
+            "header": [{"el": "steps", "variant": "bar"}],
+            "steps": [
+              {"id": "receiver", "title": "Who is it going to", "fields": ["receiverName", "receiverPhone", "receiverAddress", "receiverCity"]},
+              {"id": "branches", "title": "Drop-off and destination", "fields": ["originBranch", "destinationBranch"]},
+              {"id": "contents", "title": "What is inside", "fields": ["description", "weightGrams"]},
+              {"id": "payment", "title": "Payment", "fields": ["paymentMode"]}
+            ]
+          },
+          {"el": "p", "class": "@handoverNote", "text": "Take the parcel to your drop-off branch; staff receive it and it starts moving. You can cancel until then."}
+        ]}
+      ]},
+      {"id": "customer-parcel", "surface": "account", "path": "/account/parcels/[id]", "title": "Parcel {$page.p.reference}", "layout": "wide", "roles": "CUSTOMER", "load": {"p": {"entity": "Parcel", "by": {"id": "$params.id"}, "live": 10}}, "view": [
+        {"el": "div", "class": "@waybillSheet", "children": [
+          {"el": "use", "view": "waybillStub"},
+          {"el": "div", "class": "@waybillHead", "children": [
+            {"el": "div", "children": [
+              {"el": "a", "to": "my-parcels", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " My parcels"]},
+              {"el": "h1", "class": "@waybillNumber", "text": "{$page.p.reference}"}
+            ]},
+            {"el": "div", "class": "flex flex-col items-end gap-1 text-xs text-muted-foreground tabular-nums", "children": [
+              {"el": "status", "value": "$page.p.state"},
+              {
+                "el": "each",
+                "source": {"entity": "TrackingEvent", "filter": {"where": {"parcel": "$page.p"}}, "sort": "happenedAt:desc", "limit": 1},
+                "as": "last",
+                "children": [{"el": "span", "text": "{datetime:$last.happenedAt}"}]
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "px-5 py-4", "children": [
+            {"el": "facts", "items": [
+              {"label": "Route", "value": "{$page.p.originBranch.name} → {$page.p.destinationBranch.name}", "icon": "Route"},
+              {"label": "Contents", "value": "{$page.p.description}", "icon": "Package"},
+              {"label": "Weight", "value": "{number:$page.p.weightGrams} g", "icon": "Scale"},
+              {"label": "Delivery fee", "value": "{money:$page.p.price}", "icon": "Banknote"},
+              {"label": "Payment", "value": "{$page.p.paymentMode}", "icon": "Wallet"},
+              {"label": "Cash to collect", "value": "{money:$page.p.codAmount}", "icon": "HandCoins", "hint": "Collected from the receiver on delivery"}
+            ]}
+          ]},
+          {"el": "div", "class": "@manifestSection mx-5", "children": [
+            {"el": "h2", "class": "@manifestMargin", "text": "Receiver"},
+            {"el": "facts", "record": "$page.p", "fields": ["receiverName", "receiverPhone", "receiverAddress", "receiverCity"]}
+          ]},
+          {"el": "div", "class": "@manifestSection mx-5", "children": [
+            {"el": "h2", "class": "@manifestMargin", "text": "Tracking code"},
+            {"el": "qrCode", "value": "$page.p.reference", "label": "{$page.p.reference}", "caption": "Show this code at the drop-off branch.", "size": "md"}
+          ]}
+        ]},
+        {"el": "div", "class": "@waybillActions", "children": [
+          {"el": "button", "action": {"transition": "parcelFlow.cancel", "record": "$page.p"}, "when": {"$page.p.state": "BOOKED"}, "text": "Cancel booking", "pendingText": "Cancelling…", "onDone": {"to": "my-parcels", "toast": "Booking cancelled."}},
+          {"el": "a", "to": "my-parcels", "class": "text-sm text-muted-foreground underline self-center", "text": "Back to my parcels"}
+        ]},
+        {"el": "div", "class": "mx-auto mt-8 w-full max-w-xl", "children": [
+          {"el": "use", "view": "routeLine"},
+          {"el": "activityLog", "record": "$page.p", "title": "Every step so far", "comments": false}
+        ]}
+      ]},
+      {"id": "customer-branches", "surface": "account", "path": "/account/branches", "title": "Branches", "layout": "wide", "query": {"city": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Drop-off and collection", "title": "Branches", "lead": "Find the branch nearest you to hand over a parcel."},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Find a branch"},
+          {
+            "el": "searchBar",
+            "page": "customer-branches",
+            "where": {"param": "city", "label": "City", "placeholder": "Karachi, Lahore, Islamabad…", "source": {"entity": "Branch", "limit": 100}, "field": "city"},
+            "button": "Search"
+          }
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Branches and drop-off centres"},
+          {"el": "div", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Branch", "sort": "city:asc", "limit": 100, "query": {"q": "$query.city"}},
+              "as": "b",
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "grid grid-cols-1 md:grid-cols-[9rem_minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-1 border-b border-border py-3 text-sm", "children": [
+                  {"el": "p", "class": "font-heading text-base text-foreground", "text": "{$b.city}"},
+                  {"el": "div", "children": [
+                    {"el": "strong", "text": "{$b.name}"},
+                    {"el": "p", "class": "@handoverNote", "text": "{$b.address}"},
+                    {"el": "p", "class": "text-muted-foreground tabular-nums", "text": "{$b.phone}"}
+                  ]},
+                  {"el": "a", "class": "@trackLink text-sm", "to": "book-parcel", "children": ["Book a parcel"]}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "space-y-3 py-6", "children": [
+                  {"el": "use", "view": "waybillStub"},
+                  {"el": "h3", "class": "font-heading text-lg", "text": "No branch in that city"},
+                  {"el": "p", "class": "@handoverNote", "text": "Nothing matches “{$query.city}”. Clear the search to see every branch."},
+                  {"el": "a", "class": "@trackLink", "to": "customer-branches", "children": ["Show all branches"]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "customer-notifications", "surface": "account", "path": "/account/notifications", "title": "Parcel updates", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "customer-profile", "surface": "account", "path": "/account/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and sign-in security"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CustomerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone", "city", "address", "email"]
+        }}
+      ]},
+      {"id": "branch-home", "surface": "branch", "path": "/branch", "title": "Branch desk", "roles": "BRANCH_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your branch", "title": "Parcels waiting on this branch", "lead": "Pick a section of branch work. Counts show what is waiting for a hand."},
+        {"el": "launcher", "menu": "branch", "label": "Branch sections"},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Needs a hand"},
+          {"el": "div", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Parcel", "filter": {"state": ["BOOKED", "AT_DESTINATION_BRANCH", "ATTEMPT_FAILED"]}, "sort": "createdAt:asc", "limit": 12},
+              "as": "p",
+              "live": 15,
+              "empty": [
+                {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing waiting", "text": "Every parcel here has moved on. New bookings will appear as they arrive.", "action": {"label": "Open all parcels", "to": "branch-parcels"}}
+              ],
+              "children": [
+                {"el": "a", "class": "@scanRow", "to": {"page": "branch-parcel", "params": {"id": "$p.id"}}, "children": [
+                  {"el": "span", "class": "@trackingNumber", "text": "{$p.reference}"},
+                  {"el": "span", "text": "{$p.receiverCity}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$p.state}"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@trackLink mt-4", "to": "branch-queue", "text": "Open the branch parcels board"}
+          ]}
+        ]}
+      ]},
+      {"id": "branch-queue", "surface": "branch", "path": "/branch/queue", "title": "Branch parcels", "roles": "BRANCH_STAFF", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4 border-b border-foreground pb-2", "children": [
+          {"el": "h1", "class": "font-heading text-title tracking-tight text-foreground", "text": "Parcels on the floor, by stop"},
+          {"el": "p", "class": "@handoverNote tabular-nums", "text": "Oldest first in every column. Drag a card on, or use its Move to menu."}
+        ]},
+        {
+          "el": "board",
+          "source": {
+            "entity": "Parcel",
+            "filter": {"state": [
+              "BOOKED",
+              "AT_ORIGIN_BRANCH",
+              "IN_TRANSIT",
+              "AT_DESTINATION_BRANCH",
+              "ATTEMPT_FAILED",
+              "RETURNING"
+            ]},
+            "sort": "createdAt:asc"
+          },
+          "as": "p",
+          "columns": ["ATTEMPT_FAILED", "BOOKED", "AT_DESTINATION_BRANCH", "AT_ORIGIN_BRANCH", "IN_TRANSIT", "RETURNING"],
+          "title": "{$p.reference}",
+          "subtitle": "{$p.receiverName} · {$p.receiverCity}",
+          "meta": "To {$p.destinationBranch.name} · {$p.paymentMode}",
+          "tag": "paymentMode",
+          "to": {"page": "branch-parcel", "params": {"id": "$p.id"}},
+          "limit": 30,
+          "live": 20,
+          "density": "compact"
+        },
+        {"el": "figures", "variant": "inline", "class": "pt-2", "items": [
+          {"label": "waiting to be received", "entity": "Parcel", "state": ["BOOKED"]},
+          {"label": "ready to send out", "entity": "Parcel", "state": ["AT_DESTINATION_BRANCH"]},
+          {"label": "failed, need a decision", "entity": "Parcel", "state": ["ATTEMPT_FAILED"]},
+          {"label": "on their way back", "entity": "Parcel", "state": ["RETURNING"]}
+        ]}
+      ]},
+      {"id": "branch-parcels", "surface": "branch", "path": "/branch/parcels", "title": "All parcels", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every parcel in the network, searchable by number"},
+        {"el": "board", "variant": "columns", "source": {"entity": "Parcel"}, "as": "b", "subtitle": "{$b.reference}", "to": {"page": "branch-parcel", "params": {"id": "$b.id"}}}
+      ]},
+      {"id": "branch-parcel", "surface": "branch", "path": "/branch/parcels/[id]", "title": "Parcel {$page.parcel.reference}", "roles": "BRANCH_STAFF", "layout": "wide", "load": {"parcel": {"entity": "Parcel", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "breadcrumbs"},
+        {"el": "div", "class": "@dispatchSplit mt-4", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "use", "view": "waybillStub"},
+            {"el": "div", "class": "@waybillSheet", "children": [
+              {"el": "div", "class": "@waybillHead", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "text": "Waybill"},
+                  {"el": "h1", "class": "@waybillNumber", "text": "{$page.parcel.reference}"}
+                ]},
+                {"el": "status", "value": "$page.parcel.state"}
+              ]},
+              {"el": "div", "class": "px-5 py-4", "children": [
+                {"el": "facts", "record": "$page.parcel", "fields": [
+                  "sender",
+                  "receiverName",
+                  "receiverPhone",
+                  "receiverAddress",
+                  "originBranch",
+                  "destinationBranch",
+                  "description",
+                  "weightGrams",
+                  "paymentMode",
+                  "codAmount",
+                  "price",
+                  "courierName",
+                  "stateNote"
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-6 border-t border-dashed border-border px-5 py-4", "children": [
+                {"el": "qrCode", "value": "{$page.parcel.reference}", "label": "Tracking number", "caption": "Scan to read this parcel at any branch", "size": "sm"},
+                {"el": "barcode", "value": "$page.parcel.reference", "format": "CODE128", "size": "sm"}
+              ]}
+            ]},
+            {"el": "div", "class": "@waybillActions", "children": [
+              {"el": "button", "class": "bg-accent text-primary-foreground", "action": {"transition": "parcelFlow.receiveAtBranch", "record": "$page.parcel"}, "text": "Receive at branch", "pendingText": "Receiving…"},
+              {"el": "button", "class": "bg-accent text-primary-foreground", "action": {"transition": "parcelFlow.dispatch", "record": "$page.parcel"}, "text": "Dispatch", "pendingText": "Dispatching…"},
+              {"el": "button", "class": "bg-accent text-primary-foreground", "action": {"transition": "parcelFlow.arrive", "record": "$page.parcel"}, "text": "Arrived at destination", "pendingText": "Saving…"},
+              {"el": "button", "class": "border border-border bg-background text-foreground", "action": {"transition": "parcelFlow.returnToSender", "record": "$page.parcel"}, "text": "Return to sender", "pendingText": "Saving…"},
+              {"el": "button", "class": "bg-accent text-primary-foreground", "action": {"transition": "parcelFlow.confirmReturn", "record": "$page.parcel"}, "text": "Returned to sender", "pendingText": "Saving…"},
+              {"el": "button", "class": "border border-border bg-background text-foreground", "action": {"transition": "parcelFlow.cancel", "record": "$page.parcel"}, "text": "Cancel booking", "pendingText": "Cancelling…"}
+            ]},
+            {"el": "div", "class": "@waybillSheet p-5", "when": {"$page.parcel.state": ["AT_DESTINATION_BRANCH", "ATTEMPT_FAILED"]}, "children": [
+              {"el": "p", "class": "@stageHead", "text": "Send out for delivery"},
+              {"el": "form", "action": {"transition": "parcelFlow.assignCourier", "record": "$page.parcel"}, "submit": "Send out with this courier"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@routeColumn space-y-6", "children": [
+            {"el": "section", "children": [
+              {"el": "p", "class": "@stageHead", "text": "Timeline"},
+              {"el": "use", "view": "routeLine"},
+              {"el": "activityLog", "record": "$page.parcel", "variant": "feed", "comments": false, "title": "Every step"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "p", "class": "@stageHead", "children": ["Fee and payments"]},
+              {
+                "el": "each",
+                "source": {"entity": "Payment", "filter": {"where": {"parcel": "$page.parcel"}}, "sort": "recordedAt:desc", "limit": 20},
+                "as": "p",
+                "children": [
+                  {"el": "div", "class": "@scanRow", "children": [
+                    {"el": "span", "class": "@trackingNumber", "text": "{$p.reference}"},
+                    {"el": "span", "text": "{$p.kind} · {money:$p.amount}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "{datetime:$p.recordedAt}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@handoverNote py-2", "text": "Nothing paid yet. The sender's fee is recorded when the branch receives the parcel."}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "p", "class": "@stageHead", "text": "Delivery attempts"},
+              {
+                "el": "each",
+                "source": {"entity": "DeliveryAttempt", "filter": {"where": {"parcel": "$page.parcel"}}, "sort": "attemptedAt:desc", "limit": 20},
+                "as": "a",
+                "children": [
+                  {"el": "div", "class": "@scanRow", "children": [
+                    {"el": "span", "class": "text-xs uppercase tracking-[0.14em]", "text": "{$a.outcome}"},
+                    {"el": "span", "text": "{$a.reason}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "{datetime:$a.attemptedAt}"}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "@handoverNote py-2", "text": "No delivery tries yet."}]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "branch-payments", "surface": "branch", "path": "/branch/payments", "title": "Payments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Fees and cash on delivery collected"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Payment",
+          "search": true,
+          "empty": "No money recorded yet.",
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "branch-attempts", "surface": "branch", "path": "/branch/attempts", "title": "Delivery attempts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every try at handing a parcel over"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DeliveryAttempt",
+          "search": true,
+          "empty": "No delivery attempts yet.",
+          "facets": ["outcome"]
+        }}
+      ]},
+      {"id": "branch-tracking-log", "surface": "branch", "path": "/branch/tracking", "title": "Tracking log", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every step recorded, newest first"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TrackingEvent",
+          "search": true,
+          "empty": "No steps recorded yet."
+        }}
+      ]},
+      {"id": "branch-branches", "surface": "branch", "path": "/branch/branches", "title": "Branches", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Branches and drop-off centres by city"},
+        {"el": "block", "block": {"type": "table", "entity": "Branch", "search": true, "empty": "No branches yet."}}
+      ]},
+      {"id": "branch-notifications", "surface": "branch", "path": "/branch/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "branch-profile", "surface": "branch", "path": "/branch/profile", "title": "Your settings", "roles": "BRANCH_STAFF", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Branch desk", "lead": "Your name, password and sign-in for the branch."},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Your account"},
+          {"el": "div", "children": [
+            {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Signed-in devices"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@handoverNote mb-3", "text": "Sign out any device you don't recognise."},
+            {"el": "sessions"}
+          ]}
+        ]}
+      ]},
+      {"id": "courier-home", "surface": "courier", "path": "/courier", "title": "Courier desk", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your round today", "lead": "What is in your bag, and where to go next."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Out for delivery", "entity": "Parcel", "state": ["OUT_FOR_DELIVERY"], "to": {"page": "courier-run"}}
+        ]},
+        {"el": "div", "class": "@stageHead", "children": [
+          {"el": "span", "text": "In your bag"},
+          {"el": "a", "to": "courier-run", "class": "text-accent normal-case tracking-normal", "text": "Open my deliveries"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Parcel", "filter": {"state": ["OUT_FOR_DELIVERY"]}, "sort": "outForDeliveryAt:asc", "limit": 8},
+          "as": "p",
+          "live": 20,
+          "children": [
+            {"el": "a", "to": {"page": "courier-parcel", "params": {"id": "$p.id"}}, "class": "@scanRow", "children": [
+              {"el": "span", "class": "@trackingNumber text-sm", "text": "{$p.reference}"},
+              {"el": "span", "class": "truncate", "text": "{$p.receiverName} · {$p.receiverCity}"},
+              {"el": "icon", "icon": "ArrowRight"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing out with you right now", "text": "Branch staff send parcels out; they will appear here."}
+          ]
+        },
+        {"el": "p", "class": "mt-8 text-sm text-muted-foreground", "children": [
+          {"el": "a", "to": "courier-history", "class": "underline", "text": "Delivery history"},
+          " · ",
+          {"el": "a", "to": "courier-profile", "class": "underline", "text": "Your settings"}
+        ]}
+      ]},
+      {"id": "courier-run", "surface": "courier", "path": "/courier/run", "title": "My deliveries", "roles": "COURIER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Courier desk", "lead": "Call the receiver, hand over the parcel, and record the result on the spot."},
+        {"el": "div", "class": "@stageHead", "children": [
+          {"el": "span", "text": "Out for delivery"},
+          {"el": "span", "class": "@stageCount", "children": [
+            {"el": "stat", "source": {"entity": "Parcel", "filter": {"state": ["OUT_FOR_DELIVERY"]}}}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "Parcel", "filter": {"state": ["OUT_FOR_DELIVERY"]}, "sort": "outForDeliveryAt:asc", "limit": 50},
+          "as": "p",
+          "live": 15,
+          "empty": [
+            {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing out for delivery", "text": "Your run is clear. Past handovers and failed tries are in your history.", "action": {"label": "Open delivery history", "to": "courier-history"}}
+          ],
+          "children": [
+            {"el": "article", "class": "space-y-3 border-b border-border py-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-3", "children": [
+                {"el": "a", "class": "@trackingNumber", "to": {"page": "courier-parcel", "params": {"id": "$p.id"}}, "text": "{$p.reference}"},
+                {"el": "span", "class": "text-xs text-muted-foreground tabular-nums", "text": "Out since {datetime:$p.outForDeliveryAt}"}
+              ]},
+              {"el": "div", "class": "space-y-1", "children": [
+                {"el": "strong", "class": "text-base", "text": "{$p.receiverName}"},
+                {"el": "p", "class": "text-sm", "text": "{$p.receiverAddress}, {$p.receiverCity}"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3", "children": [
+                {"el": "a", "class": "@trackLink", "href": "tel:{$p.receiverPhone}", "children": [{"el": "icon", "icon": "Phone"}, "{$p.receiverPhone}"]},
+                {"el": "p", "class": "text-sm tabular-nums", "when": {"$p.paymentMode": "COD"}, "text": "Collect {money:$p.codAmount}"},
+                {"el": "p", "class": "@handoverNote", "when": {"$p.paymentMode": "SENDER_PAYS"}, "text": "Paid by sender"}
+              ]},
+              {"el": "rowActions", "variant": "inline", "record": "$p", "shown": 2}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "courier-parcel", "surface": "courier", "path": "/courier/run/[id]", "title": "Parcel {$page.parcel.reference}", "roles": "COURIER", "layout": "narrow", "load": {"parcel": {"entity": "Parcel", "by": {"id": "$params.id"}, "live": 10}}, "view": [
+        {"el": "a", "to": "courier-run", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My deliveries"]},
+        {"el": "div", "class": "@waybillSheet mt-3", "children": [
+          {"el": "use", "view": "waybillStub"},
+          {"el": "div", "class": "@waybillHead", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "text": "Deliver to {$page.parcel.receiverCity}"},
+              {"el": "h1", "class": "@waybillNumber", "text": "{$page.parcel.reference}"}
+            ]},
+            {"el": "div", "class": "text-right text-xs text-muted-foreground tabular-nums", "children": [
+              {"el": "status", "value": "$page.parcel.state"},
+              {"el": "p", "when": {"$page.parcel.outForDeliveryAt": {"isNull": false}}, "text": "Out since {datetime:$page.parcel.outForDeliveryAt}"}
+            ]}
+          ]},
+          {"el": "div", "class": "@waybillBody", "children": [
+            {"el": "div", "class": "py-4 space-y-1", "children": [
+              {"el": "p", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "text": "Receiver"},
+              {"el": "p", "class": "text-lg font-medium", "text": "{$page.parcel.receiverName}"},
+              {"el": "p", "text": "{$page.parcel.receiverAddress}, {$page.parcel.receiverCity}"},
+              {"el": "a", "href": "tel:{$page.parcel.receiverPhone}", "class": "@trackLink mt-2", "children": [{"el": "icon", "icon": "Phone"}, "Call {$page.parcel.receiverPhone}"]}
+            ]},
+            {"el": "div", "class": "py-4", "when": {"$page.parcel.paymentMode": "COD"}, "children": [
+              {"el": "p", "class": "text-xs uppercase tracking-[0.14em] text-muted-foreground", "text": "Cash to collect"},
+              {"el": "p", "class": "font-heading text-display tabular-nums text-accent", "text": "{money:$page.parcel.codAmount}"}
+            ]},
+            {"el": "facts", "record": "$page.parcel", "fields": ["description", "paymentMode", "attemptCount"]}
+          ]},
+          {"el": "div", "class": "flex justify-center px-5 pb-5 pt-4 border-t border-dashed border-border", "children": [
+            {"el": "qrCode", "value": "{$page.parcel.reference}", "label": "{$page.parcel.reference}", "size": "sm", "download": false, "copy": false, "variant": "badge"}
+          ]}
+        ]},
+        {"el": "div", "class": "@waybillActions", "when": {"$page.parcel.state": "OUT_FOR_DELIVERY"}, "children": [
+          {"el": "button", "action": {"transition": "parcelFlow.deliver", "record": "$page.parcel"}, "text": "Delivered", "pendingText": "Saving…", "onDone": {"to": "courier-run", "toast": "Marked delivered."}, "class": "flex-1 min-h-12 bg-primary text-primary-foreground px-4 font-medium"},
+          {"el": "button", "action": {"transition": "parcelFlow.failDelivery", "record": "$page.parcel"}, "text": "Receiver unavailable", "pendingText": "Saving…", "onDone": {"to": "courier-run", "toast": "Failed attempt recorded."}, "class": "flex-1 min-h-12 border border-border px-4 font-medium"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@stageHead", "text": "Steps so far"},
+          {"el": "use", "view": "routeLine"},
+          {"el": "activityLog", "record": "$page.parcel", "comments": false, "variant": "feed", "title": "Every step, newest first"}
+        ]}
+      ]},
+      {"id": "courier-history", "surface": "courier", "path": "/courier/history", "title": "Delivery history", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your past tries, delivered and failed"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DeliveryAttempt",
+          "search": true,
+          "empty": "No deliveries recorded yet.",
+          "facets": ["outcome"]
+        }}
+      ]},
+      {"id": "courier-profile", "surface": "courier", "path": "/courier/profile", "title": "Your settings", "roles": "COURIER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Courier", "title": "Your settings", "lead": "Your sign-in, on this phone and any other."},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Your account"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Signed-in devices"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@handoverNote", "text": "Sign out any phone you have lost or don't recognise."},
+            {"el": "sessions", "variant": "list"}
+          ]}
+        ]}
+      ]},
+      {"id": "office-home", "surface": "office", "path": "/office", "title": "Head office", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "title": "Run the network from here", "lead": "Open a part of the network, or pick up a parcel that needs a hand."},
+        {"el": "div", "class": "@dispatchSplit", "children": [
+          {"el": "section", "class": "space-y-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@stageHead", "text": "Head office"},
+              {"el": "launcher", "menu": "office", "variant": "list", "label": "Head office sections"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@stageHead", "text": "Your profile"},
+              {"el": "a", "to": "office-profile", "class": "@trackLink mt-3", "children": [
+                {"el": "icon", "icon": "ShieldCheck"},
+                "Your sign-in settings, password and two-step"
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@routeColumn", "children": [
+            {"el": "h2", "class": "@stageHead", "children": [
+              "Delivery failed",
+              {"el": "span", "class": "@stageCount", "children": [
+                {"el": "stat", "source": {"entity": "Parcel", "filter": {"state": ["ATTEMPT_FAILED"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Parcel", "filter": {"state": ["ATTEMPT_FAILED", "RETURNING"]}, "sort": "attemptFailedAt:desc", "limit": 8},
+              "as": "p",
+              "live": 20,
+              "children": [
+                {"el": "div", "class": "@scanRow", "children": [
+                  {"el": "a", "to": {"page": "office-parcel", "params": {"id": "$p.id"}}, "class": "@trackingNumber", "text": "{$p.reference}"},
+                  {"el": "span", "text": "{$p.receiverCity}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$p.state"}]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing failed or returning", "text": "Every parcel is moving."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "overview", "surface": "office", "path": "/office/overview", "title": "Network overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Head office", "title": "Where the network is stuck", "lead": "Parcels by stage, what has sat too long, and the money taken each week."},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Network today"},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "figures", "variant": "lead", "items": [
+              {"label": "Failed or being returned", "entity": "Parcel", "state": ["ATTEMPT_FAILED", "RETURNING"], "to": {"page": "office-parcels"}, "hint": "Need a hand now"},
+              {"label": "At drop-off branch", "entity": "Parcel", "state": ["AT_ORIGIN_BRANCH"]},
+              {"label": "In transit", "entity": "Parcel", "state": ["IN_TRANSIT"]},
+              {"label": "At destination branch", "entity": "Parcel", "state": ["AT_DESTINATION_BRANCH"]},
+              {"label": "Out for delivery", "entity": "Parcel", "state": ["OUT_FOR_DELIVERY"]}
+            ]},
+            {"el": "chart", "type": "bars", "source": {"entity": "Parcel", "limit": 100}, "group": "state", "title": "Parcels in each stage"}
+          ]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Stuck over three days"},
+          {"el": "div", "children": [
+            {"el": "div", "class": "@stageHead", "children": [
+              {"el": "span", "text": "Not yet delivered, oldest booking first"},
+              {"el": "a", "class": "text-accent", "to": "office-parcels", "text": "All parcels"}
+            ]},
+            {
+              "el": "each",
+              "source": {
+                "entity": "Parcel",
+                "filter": {"state": [
+                  "ATTEMPT_FAILED",
+                  "RETURNING",
+                  "AT_DESTINATION_BRANCH",
+                  "IN_TRANSIT",
+                  "AT_ORIGIN_BRANCH",
+                  "BOOKED",
+                  "OUT_FOR_DELIVERY"
+                ]},
+                "sort": "createdAt:asc",
+                "limit": 12
+              },
+              "as": "p",
+              "children": [
+                {"el": "div", "class": "@scanRow", "children": [
+                  {"el": "a", "class": "@trackingNumber", "to": {"page": "office-parcel", "params": {"id": "$p.id"}}, "text": "{$p.reference}"},
+                  {"el": "a", "to": {"page": "office-parcel", "params": {"id": "$p.id"}}, "children": [
+                    {"el": "strong", "text": "{$p.receiverCity}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": " · {$p.originBranch.name} to {$p.destinationBranch.name} · booked {relative:$p.createdAt}"}
+                  ]},
+                  {"el": "status", "value": "$p.state"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing is stuck", "text": "Every parcel has moved within three days.", "action": {"label": "Open all parcels", "to": "office-parcels"}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Delivered, failed and returned per week"},
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "div", "class": "grid grid-cols-1 md:grid-cols-3 gap-4", "children": [
+              {"el": "chart", "source": {"entity": "Parcel", "limit": 100}, "field": "count", "date": "deliveredAt", "by": "week", "periods": 8, "mark": "column", "title": "Delivered"},
+              {"el": "chart", "source": {"entity": "Parcel", "limit": 100}, "field": "count", "date": "attemptFailedAt", "by": "week", "periods": 8, "mark": "column", "title": "Failed"},
+              {"el": "chart", "source": {"entity": "Parcel", "limit": 100}, "field": "count", "date": "returnedAt", "by": "week", "periods": 8, "mark": "column", "title": "Returned"}
+            ]},
+            {"el": "a", "class": "@trackLink", "to": "office-attempts", "text": "See every delivery attempt"}
+          ]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "div", "class": "@manifestMargin", "text": "Sender fees and COD collected"},
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "figures", "variant": "inline", "items": [
+              {"label": "Collected in 30 days", "entity": "Payment", "metric": "sum.amount", "period": "30d", "format": "money", "compare": true, "to": {"page": "office-payments"}}
+            ]},
+            {"el": "div", "class": "grid grid-cols-1 md:grid-cols-2 gap-4", "children": [
+              {"el": "chart", "source": {"entity": "Payment", "filter": {"where": {"kind": "SENDER_FEE"}}, "limit": 100}, "field": "amount", "date": "recordedAt", "by": "week", "periods": 8, "format": "money", "mark": "column", "title": "Sender fees"},
+              {"el": "chart", "source": {"entity": "Payment", "filter": {"where": {"kind": "COD"}}, "limit": 100}, "field": "amount", "date": "recordedAt", "by": "week", "periods": 8, "format": "money", "mark": "column", "title": "Cash on delivery"}
+            ]},
+            {"el": "a", "class": "@trackLink", "to": "office-payments", "text": "Open payments"}
+          ]}
+        ]}
+      ]},
+      {"id": "office-parcels", "surface": "office", "path": "/office/parcels", "title": "Parcels", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every parcel in the network"},
+        {"el": "board", "variant": "columns", "source": {"entity": "Parcel"}, "as": "b", "subtitle": "{$b.reference}", "to": {"page": "office-parcel", "params": {"id": "$b.id"}}}
+      ]},
+      {"id": "office-parcel", "surface": "office", "path": "/office/parcels/[id]", "title": "Parcel {$page.parcel.reference}", "roles": "ADMIN", "layout": "wide", "load": {"parcel": {"entity": "Parcel", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "pageHeader", "back": {"to": "office-parcels", "label": "All parcels"}, "eyebrow": "Parcel", "title": "{$page.parcel.reference}", "lead": "Sent by {$page.parcel.sender} to {$page.parcel.receiverName}, {$page.parcel.receiverCity}"},
+        {"el": "div", "class": "@dispatchSplit", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "section", "class": "@waybillSheet", "children": [
+              {"el": "use", "view": "waybillStub"},
+              {"el": "div", "class": "@waybillHead", "children": [
+                {"el": "p", "class": "@waybillNumber", "text": "{$page.parcel.reference}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.parcel.state"}]}
+              ]},
+              {"el": "div", "class": "px-5 py-3", "children": [
+                {"el": "facts", "record": "$page.parcel", "fields": [
+                  "sender",
+                  "receiverName",
+                  "receiverPhone",
+                  "receiverAddress",
+                  "receiverCity",
+                  "originBranch",
+                  "destinationBranch",
+                  "description",
+                  "weightGrams",
+                  "paymentMode",
+                  "codAmount",
+                  "price",
+                  "courierName"
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-4 border-t border-border px-5 py-3 text-sm", "children": [
+                {"el": "a", "class": "@trackLink", "to": {"page": "office-customer", "params": {"id": "$page.parcel.sender.id"}}, "text": "Sender record"},
+                {"el": "a", "class": "@trackLink", "to": {"page": "office-branch", "params": {"id": "$page.parcel.originBranch.id"}}, "text": "Drop-off branch"},
+                {"el": "a", "class": "@trackLink", "to": {"page": "office-branch", "params": {"id": "$page.parcel.destinationBranch.id"}}, "text": "Destination branch"}
+              ]}
+            ]},
+            {"el": "section", "class": "@manifestSection", "children": [
+              {"el": "h2", "class": "@manifestMargin", "text": "Payments"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Payment", "filter": {"where": {"parcel": "$page.parcel.id"}}, "sort": "recordedAt:asc", "limit": 20},
+                "as": "p",
+                "columns": [
+                  {"label": "Reference", "value": "{$p.reference}"},
+                  {"label": "Kind", "value": "{$p.kind}"},
+                  {"label": "Amount", "value": "{money:$p.amount}", "align": "end"},
+                  {"label": "Recorded", "value": "{datetime:$p.recordedAt}", "hide": "sm"}
+                ],
+                "to": {"page": "office-payment", "params": {"id": "$p.id"}},
+                "empty": "No money recorded yet. The sender fee appears when the branch receives the parcel."
+              }
+            ]},
+            {"el": "section", "class": "@manifestSection", "children": [
+              {"el": "h2", "class": "@manifestMargin", "text": "Delivery attempts"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "DeliveryAttempt", "filter": {"where": {"parcel": "$page.parcel.id"}}, "sort": "attemptedAt:desc", "limit": 20},
+                "as": "a",
+                "columns": [
+                  {"label": "When", "value": "{datetime:$a.attemptedAt}"},
+                  {"label": "Outcome", "value": "{$a.outcome}"},
+                  {"label": "Reason", "value": "{$a.reason}", "hide": "sm"}
+                ],
+                "empty": "No delivery tries yet."
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "@routeColumn", "children": [
+            {"el": "h2", "class": "@stageHead", "text": "Timeline"},
+            {"el": "div", "class": "py-3", "children": [{"el": "use", "view": "routeLine"}]},
+            {"el": "activityLog", "record": "$page.parcel", "comments": false, "title": "Steps with their times"}
+          ]}
+        ]}
+      ]},
+      {"id": "office-customers", "surface": "office", "path": "/office/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Registered customers and their contact details"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "office-customer"},
+          "empty": "No customers have registered yet."
+        }}
+      ]},
+      {"id": "office-customer", "surface": "office", "path": "/office/customers/[id]", "title": "Customer", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "office-customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "One customer and the parcels they booked"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "parcels",
+            "columns": ["reference", "receiverCity", "state", "price"],
+            "title": "Parcels"
+          }}
+        ]}
+      ]},
+      {"id": "office-branches", "surface": "office", "path": "/office/branches", "title": "Branches", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Branches and drop-off centres by city", "actions": [{"label": "New branch", "to": "office-branch-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Branch",
+          "search": true,
+          "rowLink": {"page": "office-branch"},
+          "empty": "No branches yet. Add the first one."
+        }}
+      ]},
+      {"id": "office-branch", "surface": "office", "path": "/office/branches/[id]", "title": "Branch", "layout": "wide", "load": {"r": {"entity": "Branch", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "office-branches", "label": "Branches"}, "title": "{$page.r.name}", "lead": "One branch with parcels leaving and arriving"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "outgoing",
+            "columns": ["reference", "receiverCity", "state"],
+            "title": "Outgoing"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "incoming",
+            "columns": ["reference", "receiverCity", "state"],
+            "title": "Incoming"
+          }}
+        ]}
+      ]},
+      {"id": "office-branch-new", "surface": "office", "path": "/office/branches/new", "title": "Add a branch", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "office-branches", "label": "Branches"}, "lead": "A new branch or drop-off centre"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Branch",
+          "mode": "create",
+          "fields": ["code", "name", "city", "address", "phone"],
+          "layout": "steps",
+          "onSuccess": {"page": "office-branches"}
+        }}
+      ]},
+      {"id": "office-payments", "surface": "office", "path": "/office/payments", "title": "Payments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Sender fees and cash on delivery collected"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Payment",
+          "search": true,
+          "rowLink": {"page": "office-payment"},
+          "empty": "No money recorded yet.",
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "office-payment", "surface": "office", "path": "/office/payments/[id]", "title": "Payment", "layout": "wide", "load": {"r": {"entity": "Payment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "office-payments", "label": "Payments"}, "title": "{$page.r.reference}", "lead": "One payment and its parcel"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "office-attempts", "surface": "office", "path": "/office/attempts", "title": "Delivery attempts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every try at handing a parcel over"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DeliveryAttempt",
+          "search": true,
+          "empty": "No delivery attempts yet.",
+          "facets": ["outcome"]
+        }}
+      ]},
+      {"id": "office-tracking", "surface": "office", "path": "/office/tracking", "title": "Tracking log", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every step recorded, newest first"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TrackingEvent",
+          "search": true,
+          "empty": "No steps recorded yet."
+        }}
+      ]},
+      {"id": "office-people", "surface": "office", "path": "/office/people", "title": "People", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Head office", "title": "Branch staff and couriers", "lead": "Search the accounts of the people who move parcels, invite new ones by email, and pause or reset those who need it."},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Accounts"},
+          {"el": "userAdmin", "variant": "table"}
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Invite someone"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@handoverNote", "text": "Invite a branch staff member or a courier by email. They receive a link to choose a password, and their role decides which desk they land on."},
+            {"el": "dialog", "variant": "sheet", "title": "Invite someone", "description": "Choose their role: branch staff work the branch desk, couriers carry parcels out for delivery.", "trigger": [{"el": "icon", "icon": "UserPlus"}, "Invite branch staff or courier"], "children": [{"el": "userAdmin", "variant": "cards"}]}
+          ]}
+        ]}
+      ]},
+      {"id": "office-profile", "surface": "office", "path": "/office/profile", "title": "Your settings", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Head office", "lead": "Your name, password and sign-in safety."},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Your account"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "@manifestSection", "children": [
+          {"el": "h2", "class": "@manifestMargin", "text": "Signed-in devices"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@handoverNote", "text": "If you don't recognise a device, sign it out."},
+            {"el": "sessions", "variant": "list"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "waybillStub": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 12, "y": 18, "width": 72, "height": 60, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 32, "y1": 18, "x2": 32, "y2": 78, "stroke": "foreground", "strokeWidth": 1.5, "strokeDasharray": "3 4"},
+          {"kind": "rect", "x": 40, "y": 28, "width": 34, "height": 6, "fill": "primary"},
+          {"kind": "line", "x1": 40, "y1": 46, "x2": 74, "y2": 46, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 40, "y1": 58, "x2": 64, "y2": 58, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 22, "cy": 48, "r": 4, "fill": "primary"}
+        ]}
+      ],
+      "routeLine": [
+        {"el": "drawing", "viewBox": "0 0 184 40", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 20, "x2": 174, "y2": 20, "stroke": "border", "strokeWidth": 1.5, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 10, "y1": 20, "x2": 92, "y2": 20, "stroke": "primary", "strokeWidth": 2.5},
+          {"kind": "circle", "cx": 10, "cy": 20, "r": 6, "fill": "primary"},
+          {"kind": "circle", "cx": 51, "cy": 20, "r": 6, "fill": "primary"},
+          {"kind": "circle", "cx": 92, "cy": 20, "r": 6, "fill": "primary"},
+          {"kind": "circle", "cx": 133, "cy": 20, "r": 6, "fill": "background", "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 174, "cy": 20, "r": 6, "fill": "background", "stroke": "border", "strokeWidth": 1.5}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "@gateColumn", "children": [
+        {"el": "use", "view": "waybillStub"},
+        {"el": "h1", "class": "@consignmentTitle", "text": "No parcel at this address"},
+        {"el": "p", "class": "@handoverNote", "text": "The page you asked for was not scanned in. Check the link, or track a parcel by its PK number."},
+        {"el": "a", "class": "@trackLink", "to": "track-parcel", "children": ["Track a parcel", {"el": "icon", "icon": "ArrowRight"}]}
+      ]}
+    ]
+  }
+}

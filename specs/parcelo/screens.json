@@ -1,0 +1,2010 @@
+{
+  "pages": [
+    {
+      "id": "track-parcel",
+      "surface": "entry",
+      "path": "/",
+      "title": "Track a parcel",
+      "kind": "home",
+      "entity": "Parcel",
+      "about": "Anyone types a tracking number (PK-…) and sees where the parcel is now, from which branch to which, and every step so far with its time; no sign-in; links to sign in",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-parcel",
+            "title": "Track a parcel",
+            "intent": "Anyone types a tracking number (PK-…) and looks up where the parcel is.",
+            "links": [
+              "sign-in"
+            ],
+            "uses": [
+              "searchBar"
+            ]
+          },
+          {
+            "id": "parcel-now",
+            "title": "Where it is now",
+            "intent": "Shows the parcel's current stage with its time, and the route from origin branch to destination branch.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "originBranch.name",
+                "originBranch.city",
+                "destinationBranch.name",
+                "destinationBranch.city",
+                "receiverCity",
+                "deliveredAt"
+              ],
+              "filter": "the one parcel matching the typed tracking number"
+            }
+          },
+          {
+            "id": "parcel-steps",
+            "title": "Every step so far",
+            "intent": "Lists every step of the parcel's journey with the time beside each, newest first.",
+            "shows": {
+              "entity": "TrackingEvent",
+              "fields": [
+                "label",
+                "note",
+                "happenedAt"
+              ],
+              "filter": "events of the found parcel, newest first"
+            },
+            "uses": [
+              "timeline"
+            ]
+          },
+          {
+            "id": "sign-in-prompt",
+            "title": "Have an account?",
+            "intent": "Invites customers and staff to sign in to book or manage parcels.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for customers, branch staff, couriers and head office, with a link to create a customer account and demo role cards",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Parcelo",
+            "intent": "Customers, branch staff, couriers and head office enter email and password to sign in and land on their own home.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "demo-roles",
+            "title": "Try a demo role",
+            "intent": "Role cards for Customer, Branch staff, Courier and Head office let a visitor sign in as that role in one tap.",
+            "links": [
+              "account-home",
+              "branch-queue",
+              "courier-run",
+              "overview"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New to Parcelo?",
+            "intent": "Points senders to create a customer account.",
+            "links": [
+              "sign-up",
+              "track-parcel"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register themselves with name, mobile, email, city and address",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Create your customer account",
+            "intent": "A new customer fills in name, mobile, email, city and address and registers.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "phone",
+                "email",
+                "city",
+                "address"
+              ]
+            }
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Sends returning people to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your parcels desk",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Launcher of section tiles for the customer: My parcels, Book a parcel, Branches, Notifications, Profile, with a count of parcels on the way",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "on-the-way",
+            "title": "Parcels on the way",
+            "intent": "Shows how many of the customer's parcels are on the way and leads to them.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "receiverName",
+                "receiverCity",
+                "inTransitAt",
+                "outForDeliveryAt"
+              ],
+              "filter": "this customer's parcels not yet delivered, returned or cancelled"
+            },
+            "links": [
+              "my-parcels"
+            ],
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "tiles",
+            "title": "Your account",
+            "intent": "Launcher tiles to the customer's sections.",
+            "links": [
+              "my-parcels",
+              "book-parcel",
+              "customer-branches",
+              "customer-notifications",
+              "customer-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-parcels",
+      "surface": "account",
+      "path": "/account/parcels",
+      "title": "My parcels",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Parcel",
+      "about": "The customer's bookings newest first with tracking number, receiver, status with time, fee and a Book a parcel button; search by number or receiver, filter by stage",
+      "lead": "Every parcel you have booked and where it is now",
+      "empty": "You have not booked a parcel yet. Book your first one to get a tracking number.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-filter",
+            "title": "Find a booking",
+            "intent": "Search by tracking number or receiver and filter by stage.",
+            "links": [
+              "book-parcel"
+            ],
+            "uses": [
+              "searchBar",
+              "filters"
+            ]
+          },
+          {
+            "id": "bookings",
+            "title": "My bookings",
+            "intent": "The customer's bookings, newest first, each with its current stage and the time it reached it; open one to see its timeline.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "receiverName",
+                "receiverCity",
+                "atOriginBranchAt",
+                "outForDeliveryAt",
+                "deliveredAt",
+                "price",
+                "paymentMode"
+              ],
+              "filter": "this customer's parcels, newest first, narrowed by search and stage"
+            },
+            "links": [
+              "customer-parcel"
+            ]
+          },
+          {
+            "id": "empty",
+            "title": "No parcels yet",
+            "intent": "When there are no bookings or no matches, invites the customer to book a parcel.",
+            "links": [
+              "book-parcel"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-parcel",
+      "surface": "account",
+      "path": "/account/parcels/new",
+      "title": "Book a parcel",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Parcel",
+      "about": "Step-by-step booking wizard: receiver details, drop-off and destination branch, contents and weight, payment mode with cash to collect for COD; the delivery fee is worked out by the server and shown on the parcel after booking",
+      "lead": "Tell us who gets it, where it drops off and what it weighs",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "booking-steps",
+            "title": "Book a parcel",
+            "intent": "Customer moves through the booking steps and sees where they are.",
+            "links": [
+              "my-parcels"
+            ],
+            "uses": [
+              "wizard",
+              "steps"
+            ]
+          },
+          {
+            "id": "receiver",
+            "title": "Who is it going to",
+            "intent": "Customer enters the receiver's name, mobile, address and city.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "receiverName",
+                "receiverPhone",
+                "receiverAddress",
+                "receiverCity"
+              ]
+            }
+          },
+          {
+            "id": "branches",
+            "title": "Drop-off and destination branch",
+            "intent": "Customer picks the branch where they will drop the parcel and the branch it goes to.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "originBranch.name",
+                "destinationBranch.name"
+              ]
+            },
+            "links": [
+              "customer-branches"
+            ],
+            "uses": [
+              "combobox"
+            ]
+          },
+          {
+            "id": "contents",
+            "title": "What is inside",
+            "intent": "Customer describes the contents and enters the weight (1 g to 30 kg); the fee is not typed.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "description",
+                "weightGrams"
+              ]
+            }
+          },
+          {
+            "id": "payment",
+            "title": "Payment",
+            "intent": "Customer chooses who pays; for cash on delivery they enter the cash to collect, then confirms the booking. The server works out the fee, shown on the parcel after booking.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "paymentMode",
+                "codAmount"
+              ]
+            },
+            "links": [
+              "customer-parcel"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-parcel",
+      "surface": "account",
+      "path": "/account/parcels/[id]",
+      "title": "Parcel",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Parcel",
+      "about": "One parcel: timeline of every step with its time beside it, QR code of the tracking number, fee, payment mode, receiver, and a Cancel booking button while still booked",
+      "custom": true,
+      "components": [
+        "timeline",
+        "qrGenerate"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "parcel-summary",
+            "title": "Your parcel",
+            "intent": "See the tracking number, current stage with its time, route, fee and payment mode; cancel while still booked.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "price",
+                "paymentMode",
+                "codAmount",
+                "originBranch.name",
+                "destinationBranch.name",
+                "description",
+                "weightGrams"
+              ],
+              "filter": "this parcel"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-parcels"
+            ]
+          },
+          {
+            "id": "tracking-qr",
+            "title": "Tracking code",
+            "intent": "Show the tracking number as a QR code to hand over at the branch.",
+            "uses": [
+              "qrCode"
+            ]
+          },
+          {
+            "id": "timeline",
+            "title": "Every step so far",
+            "intent": "Read each step of the parcel's journey with its time beside it.",
+            "shows": {
+              "entity": "TrackingEvent",
+              "fields": [
+                "label",
+                "note",
+                "happenedAt"
+              ],
+              "filter": "this parcel, newest first"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "receiver",
+            "title": "Receiver",
+            "intent": "Check who the parcel is going to.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "receiverName",
+                "receiverPhone",
+                "receiverAddress",
+                "receiverCity"
+              ],
+              "filter": "this parcel"
+            },
+            "uses": [
+              "keyValue"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-branches",
+      "surface": "account",
+      "path": "/account/branches",
+      "title": "Branches",
+      "kind": "list",
+      "entity": "Branch",
+      "about": "Branches and drop-off centres by city with address and phone; search by city",
+      "lead": "Where to drop off your parcels, by city",
+      "empty": "No branches listed yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-branch",
+            "title": "Find a branch",
+            "intent": "The customer searches branches and drop-off centres by city.",
+            "uses": [
+              "searchBar"
+            ]
+          },
+          {
+            "id": "branch-list",
+            "title": "Branches and drop-off centres",
+            "intent": "Branches grouped by city with address and phone, so the customer knows where to drop off a parcel or collect from.",
+            "shows": {
+              "entity": "Branch",
+              "fields": [
+                "name",
+                "city",
+                "address",
+                "phone"
+              ],
+              "filter": "all branches grouped by city, narrowed by the city searched"
+            },
+            "links": [
+              "book-parcel"
+            ]
+          },
+          {
+            "id": "no-branches",
+            "title": "No branch in that city",
+            "intent": "Tells the customer nothing matches the city searched and lets them clear the search to see all branches."
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Parcel updates",
+      "kind": "inbox",
+      "about": "Notifications when a parcel is received, dispatched, out for delivery, delivered, failed or returning"
+    },
+    {
+      "id": "customer-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit name, mobile, city and address; accountSettings (password, email, two-step, close account) and sessions",
+      "lead": "Your contact details and sign-in security"
+    },
+    {
+      "id": "branch-home",
+      "surface": "branch",
+      "path": "/branch",
+      "title": "Branch desk",
+      "roles": "BRANCH_STAFF",
+      "kind": "dashboard",
+      "about": "Launcher of section tiles for branch staff: Branch parcels board, All parcels, Payments, Delivery attempts, Tracking log, Branches, Notifications, Profile, with counts waiting",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "branch-tiles",
+            "title": "Your branch",
+            "intent": "Pick a section of branch work; tiles show how many parcels are waiting.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "receiverCity"
+              ],
+              "filter": "counts of parcels booked, at branch, at destination and failed, waiting for branch staff"
+            },
+            "links": [
+              "branch-queue",
+              "branch-parcels",
+              "branch-payments",
+              "branch-attempts",
+              "branch-tracking-log",
+              "branch-branches",
+              "branch-notifications",
+              "branch-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "branch-queue",
+      "surface": "branch",
+      "path": "/branch/queue",
+      "title": "Branch parcels",
+      "roles": "BRANCH_STAFF",
+      "kind": "dashboard",
+      "entity": "Parcel",
+      "about": "Board element: parcels in columns by stage (booked, at branch, in transit, at destination, failed, returning) with the next move on each card: receive, dispatch, arrived, send out with courier name, return",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "parcel-board",
+            "title": "Branch parcels board",
+            "intent": "Branch staff see parcels in columns by stage and make the next move on each card.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "receiverName",
+                "receiverCity",
+                "destinationBranch.name",
+                "paymentMode",
+                "atOriginBranchAt",
+                "inTransitAt",
+                "atDestinationBranchAt",
+                "attemptFailedAt",
+                "returningAt",
+                "courierName"
+              ],
+              "filter": "open parcels in columns: booked, at origin, in transit, at destination, attempt failed, returning; oldest first"
+            },
+            "actions": [
+              "parcelFlow.receiveAtBranch",
+              "parcelFlow.dispatch",
+              "parcelFlow.arrive",
+              "parcelFlow.assignCourier",
+              "parcelFlow.returnToSender",
+              "parcelFlow.confirmReturn",
+              "parcelFlow.cancel"
+            ],
+            "links": [
+              "branch-parcel"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "branch-parcels",
+      "surface": "branch",
+      "path": "/branch/parcels",
+      "title": "All parcels",
+      "kind": "list",
+      "entity": "Parcel",
+      "about": "All parcels with number, receiver city, stage and time, payment mode; search by number or receiver, filter by stage",
+      "lead": "Every parcel in the network, searchable by number",
+      "empty": "No parcels yet."
+    },
+    {
+      "id": "branch-parcel",
+      "surface": "branch",
+      "path": "/branch/parcels/[id]",
+      "title": "Parcel",
+      "roles": "BRANCH_STAFF",
+      "kind": "record",
+      "entity": "Parcel",
+      "about": "One parcel with timeline of steps and times, QR code of tracking number, fee, payment, attempts and the buttons for its next move",
+      "custom": true,
+      "components": [
+        "timeline",
+        "qrGenerate"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "parcel-summary",
+            "title": "Parcel",
+            "intent": "Staff read the parcel's tracking number, route, receiver, weight, and current stage, and scan or print its code.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "sender.fullName",
+                "receiverName",
+                "receiverPhone",
+                "receiverAddress",
+                "originBranch.name",
+                "destinationBranch.name",
+                "description",
+                "weightGrams",
+                "paymentMode",
+                "codAmount",
+                "price",
+                "courierName",
+                "stateNote"
+              ]
+            },
+            "uses": [
+              "keyValue",
+              "qrCode",
+              "barcode"
+            ]
+          },
+          {
+            "id": "next-move",
+            "title": "Next move",
+            "intent": "Staff make the parcel's next move, such as receive, dispatch, mark arrived, send out with a courier name, return or cancel.",
+            "actions": [
+              "parcelFlow.receiveAtBranch",
+              "parcelFlow.dispatch",
+              "parcelFlow.arrive",
+              "parcelFlow.assignCourier",
+              "parcelFlow.returnToSender",
+              "parcelFlow.confirmReturn",
+              "parcelFlow.cancel"
+            ]
+          },
+          {
+            "id": "parcel-timeline",
+            "title": "Timeline",
+            "intent": "Every step so far with its time beside it.",
+            "shows": {
+              "entity": "TrackingEvent",
+              "fields": [
+                "label",
+                "note",
+                "happenedAt"
+              ],
+              "filter": "this parcel's events, newest first"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "parcel-payments",
+            "title": "Fee and payments",
+            "intent": "Staff check the delivery fee and what has been paid or collected.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "kind",
+                "amount",
+                "recordedAt"
+              ],
+              "filter": "this parcel's payments, newest first"
+            },
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "parcel-attempts",
+            "title": "Delivery attempts",
+            "intent": "Staff see each delivery try, its outcome and reason, before deciding to resend or return.",
+            "shows": {
+              "entity": "DeliveryAttempt",
+              "fields": [
+                "outcome",
+                "reason",
+                "attemptedAt"
+              ],
+              "filter": "this parcel's attempts, newest first"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "branch-payments",
+      "surface": "branch",
+      "path": "/branch/payments",
+      "title": "Payments",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Sender fees and COD amounts by parcel and time; filter by kind",
+      "lead": "Fees and cash on delivery collected",
+      "empty": "No money recorded yet."
+    },
+    {
+      "id": "branch-attempts",
+      "surface": "branch",
+      "path": "/branch/attempts",
+      "title": "Delivery attempts",
+      "kind": "list",
+      "entity": "DeliveryAttempt",
+      "about": "Failed and successful tries with reason and time; filter by outcome",
+      "lead": "Every try at handing a parcel over",
+      "empty": "No delivery attempts yet."
+    },
+    {
+      "id": "branch-tracking-log",
+      "surface": "branch",
+      "path": "/branch/tracking",
+      "title": "Tracking log",
+      "kind": "list",
+      "entity": "TrackingEvent",
+      "about": "Steps across all parcels with note and time, newest first; search by step",
+      "lead": "Every step recorded, newest first",
+      "empty": "No steps recorded yet."
+    },
+    {
+      "id": "branch-branches",
+      "surface": "branch",
+      "path": "/branch/branches",
+      "title": "Branches",
+      "kind": "list",
+      "entity": "Branch",
+      "about": "Branches by city with address and phone",
+      "lead": "Branches and drop-off centres by city",
+      "empty": "No branches yet."
+    },
+    {
+      "id": "branch-notifications",
+      "surface": "branch",
+      "path": "/branch/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The staff member's notifications"
+    },
+    {
+      "id": "branch-profile",
+      "surface": "branch",
+      "path": "/branch/profile",
+      "title": "Your settings",
+      "roles": "BRANCH_STAFF",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step, close account) and sessions",
+      "lead": "Your sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Branch staff change their name, password and email, turn on two-step sign-in, or close their account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "See where this account is signed in at the branch and sign out devices they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "courier-home",
+      "surface": "courier",
+      "path": "/courier",
+      "title": "Courier desk",
+      "kind": "dashboard",
+      "about": "Phone-friendly launcher of tiles for the courier: My deliveries, Delivery history, Profile, with count out for delivery",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "courier-tiles",
+            "title": "Your day",
+            "intent": "The courier sees how many parcels are out for delivery and opens My deliveries, Delivery history or Profile.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference"
+              ],
+              "filter": "parcels out for delivery with this courier, counted"
+            },
+            "links": [
+              "courier-run",
+              "courier-history",
+              "courier-profile"
+            ],
+            "uses": [
+              "figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "courier-run",
+      "surface": "courier",
+      "path": "/courier/run",
+      "title": "My deliveries",
+      "roles": "COURIER",
+      "kind": "list",
+      "entity": "Parcel",
+      "about": "Phone-first list of parcels out for delivery with receiver name, tap-to-call phone, address, cash to collect and big Delivered (received by) and Receiver unavailable (note) buttons",
+      "lead": "Parcels out with you for delivery today",
+      "empty": "Nothing out for delivery right now.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "out-for-delivery",
+            "title": "Out for delivery",
+            "intent": "The courier works down the parcels out for delivery, calls the receiver, and records the result with one tap.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "receiverName",
+                "receiverPhone",
+                "receiverAddress",
+                "receiverCity",
+                "codAmount",
+                "outForDeliveryAt"
+              ],
+              "filter": "parcels out for delivery assigned to this courier, oldest out-time first"
+            },
+            "actions": [
+              "deliver",
+              "failDelivery"
+            ],
+            "links": [
+              "courier-parcel"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "nothing-out",
+            "title": "Nothing out for delivery",
+            "intent": "Shown when no parcels are out; tells the courier the run is clear and points to history.",
+            "links": [
+              "courier-history"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "courier-parcel",
+      "surface": "courier",
+      "path": "/courier/run/[id]",
+      "title": "Parcel",
+      "roles": "COURIER",
+      "kind": "record",
+      "entity": "Parcel",
+      "about": "One parcel for the courier: receiver address and phone, cash to collect, timeline of steps with times, Delivered and Receiver unavailable buttons",
+      "custom": true,
+      "components": [
+        "timeline"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "delivery-details",
+            "title": "Where to deliver",
+            "intent": "The courier reads the receiver, address and cash to collect, and taps to call.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "receiverName",
+                "receiverPhone",
+                "receiverAddress",
+                "receiverCity",
+                "description",
+                "paymentMode",
+                "codAmount",
+                "outForDeliveryAt",
+                "attemptCount"
+              ],
+              "filter": "this parcel"
+            },
+            "actions": [
+              "deliver",
+              "failDelivery"
+            ],
+            "links": [
+              "courier-run"
+            ]
+          },
+          {
+            "id": "parcel-timeline",
+            "title": "Steps so far",
+            "intent": "Every step of the parcel with its time beside it.",
+            "shows": {
+              "entity": "TrackingEvent",
+              "fields": [
+                "label",
+                "note",
+                "happenedAt"
+              ],
+              "filter": "this parcel, newest first"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "courier-history",
+      "surface": "courier",
+      "path": "/courier/history",
+      "title": "Delivery history",
+      "kind": "list",
+      "entity": "DeliveryAttempt",
+      "about": "Delivery attempts with outcome, reason and time",
+      "lead": "Your past tries, delivered and failed",
+      "empty": "No deliveries recorded yet."
+    },
+    {
+      "id": "courier-profile",
+      "surface": "courier",
+      "path": "/courier/profile",
+      "title": "Your settings",
+      "roles": "COURIER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step, close account) and sessions",
+      "lead": "Your sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Couriers change their name, password and email, turn on two-step sign-in, or close their account, on a phone screen.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "See which phones and devices are signed in to the courier account and sign out any that are lost or unknown.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-home",
+      "surface": "office",
+      "path": "/office",
+      "title": "Head office",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Launcher of section tiles for head office: Network overview, Parcels, Customers, Branches, Payments, Delivery attempts, Tracking log, People, Profile",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "office-sections",
+            "title": "Head office",
+            "intent": "Tiles that open each part of the network: overview, parcels, customers, branches, payments, attempts, tracking log and people.",
+            "links": [
+              "overview",
+              "office-parcels",
+              "office-customers",
+              "office-branches",
+              "office-payments",
+              "office-attempts",
+              "office-tracking",
+              "office-people"
+            ]
+          },
+          {
+            "id": "account",
+            "title": "Your profile",
+            "intent": "A tile to the head office member's own profile and sign-in settings.",
+            "links": [
+              "office-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "overview",
+      "surface": "office",
+      "path": "/office/overview",
+      "title": "Network overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Figures and charts: parcels in each stage with those stuck over three days, late and failed deliveries, delivered, failed and returned per week and branch, sender fees and COD collected per week",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "network-figures",
+            "title": "Network today",
+            "intent": "Head office sees at a glance how many parcels are in each stage and how many are stuck, late or failed.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "originBranch.name",
+                "destinationBranch.name",
+                "atOriginBranchAt",
+                "inTransitAt",
+                "atDestinationBranchAt",
+                "attemptFailedAt"
+              ],
+              "filter": "counts of parcels per stage; stuck = in the same stage for over three days; late and failed deliveries"
+            },
+            "uses": [
+              "figures",
+              "chart"
+            ]
+          },
+          {
+            "id": "stuck-parcels",
+            "title": "Stuck over three days",
+            "intent": "Head office opens the parcels that have sat in one stage for more than three days and follows up.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "receiverCity",
+                "originBranch.name",
+                "destinationBranch.name",
+                "stateNote",
+                "atOriginBranchAt",
+                "atDestinationBranchAt",
+                "attemptFailedAt"
+              ],
+              "filter": "parcels not delivered, returned or cancelled whose latest stage time is over three days ago, oldest first"
+            },
+            "links": [
+              "office-parcel",
+              "office-parcels"
+            ]
+          },
+          {
+            "id": "weekly-outcomes",
+            "title": "Delivered, failed and returned per week",
+            "intent": "Compare delivered, failed and returned parcels each week, by branch.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "deliveredAt",
+                "attemptFailedAt",
+                "returnedAt",
+                "destinationBranch.name"
+              ],
+              "filter": "per week and per destination branch, last 8 weeks"
+            },
+            "links": [
+              "office-attempts"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "weekly-money",
+            "title": "Sender fees and COD collected",
+            "intent": "Track money taken each week: sender fees against cash on delivery collected.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "kind",
+                "amount",
+                "recordedAt"
+              ],
+              "filter": "totals per week by kind, last 8 weeks"
+            },
+            "links": [
+              "office-payments"
+            ],
+            "uses": [
+              "chart",
+              "figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-parcels",
+      "surface": "office",
+      "path": "/office/parcels",
+      "title": "Parcels",
+      "kind": "list",
+      "entity": "Parcel",
+      "about": "All parcels with number, sender, route, stage and time, fee; search and filter by stage",
+      "lead": "Every parcel in the network",
+      "empty": "No parcels yet."
+    },
+    {
+      "id": "office-parcel",
+      "surface": "office",
+      "path": "/office/parcels/[id]",
+      "title": "Parcel",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Parcel",
+      "about": "One parcel with timeline of steps and times, fee, payments, attempts and its details",
+      "custom": true,
+      "components": [
+        "timeline"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "parcel-summary",
+            "title": "Parcel",
+            "intent": "Head office reads who sent what, where it is going and where it stands now.",
+            "shows": {
+              "entity": "Parcel",
+              "fields": [
+                "reference",
+                "sender.fullName",
+                "receiverName",
+                "receiverPhone",
+                "receiverAddress",
+                "receiverCity",
+                "originBranch.name",
+                "destinationBranch.name",
+                "description",
+                "weightGrams",
+                "paymentMode",
+                "codAmount",
+                "price",
+                "courierName"
+              ]
+            },
+            "links": [
+              "office-customer",
+              "office-branch",
+              "office-parcels"
+            ]
+          },
+          {
+            "id": "parcel-timeline",
+            "title": "Timeline",
+            "intent": "Every step of the parcel with its time beside it, newest last.",
+            "shows": {
+              "entity": "TrackingEvent",
+              "fields": [
+                "label",
+                "note",
+                "happenedAt"
+              ],
+              "filter": "this parcel's events by time"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "parcel-payments",
+            "title": "Payments",
+            "intent": "See the sender fee and any COD cash recorded for this parcel.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "kind",
+                "amount",
+                "recordedAt"
+              ],
+              "filter": "this parcel's payments"
+            },
+            "links": [
+              "office-payment"
+            ]
+          },
+          {
+            "id": "parcel-attempts",
+            "title": "Delivery attempts",
+            "intent": "See each delivery try with its outcome, reason and time.",
+            "shows": {
+              "entity": "DeliveryAttempt",
+              "fields": [
+                "attemptedAt",
+                "outcome",
+                "reason"
+              ],
+              "filter": "this parcel's attempts, newest first"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-customers",
+      "surface": "office",
+      "path": "/office/customers",
+      "title": "Customers",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with mobile, email and city; search by name or email",
+      "lead": "Registered customers and their contact details",
+      "empty": "No customers have registered yet."
+    },
+    {
+      "id": "office-customer",
+      "surface": "office",
+      "path": "/office/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "Contact details and the parcels this customer sent",
+      "lead": "One customer and the parcels they booked"
+    },
+    {
+      "id": "office-branches",
+      "surface": "office",
+      "path": "/office/branches",
+      "title": "Branches",
+      "kind": "list",
+      "entity": "Branch",
+      "about": "Branches by city with code, address and phone; Add branch button",
+      "lead": "Branches and drop-off centres by city",
+      "empty": "No branches yet. Add the first one."
+    },
+    {
+      "id": "office-branch",
+      "surface": "office",
+      "path": "/office/branches/[id]",
+      "title": "Branch",
+      "kind": "record",
+      "entity": "Branch",
+      "about": "Branch details with outgoing and incoming parcels; edit",
+      "lead": "One branch with parcels leaving and arriving"
+    },
+    {
+      "id": "office-branch-new",
+      "surface": "office",
+      "path": "/office/branches/new",
+      "title": "Add a branch",
+      "kind": "form",
+      "entity": "Branch",
+      "about": "Form for code, name, city, address and phone",
+      "lead": "A new branch or drop-off centre"
+    },
+    {
+      "id": "office-payments",
+      "surface": "office",
+      "path": "/office/payments",
+      "title": "Payments",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments by parcel, kind and time",
+      "lead": "Sender fees and cash on delivery collected",
+      "empty": "No money recorded yet."
+    },
+    {
+      "id": "office-payment",
+      "surface": "office",
+      "path": "/office/payments/[id]",
+      "title": "Payment",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "Payment reference, kind, amount, time and parcel",
+      "lead": "One payment and its parcel"
+    },
+    {
+      "id": "office-attempts",
+      "surface": "office",
+      "path": "/office/attempts",
+      "title": "Delivery attempts",
+      "kind": "list",
+      "entity": "DeliveryAttempt",
+      "about": "Failed and successful tries with reason and time",
+      "lead": "Every try at handing a parcel over",
+      "empty": "No delivery attempts yet."
+    },
+    {
+      "id": "office-tracking",
+      "surface": "office",
+      "path": "/office/tracking",
+      "title": "Tracking log",
+      "kind": "list",
+      "entity": "TrackingEvent",
+      "about": "Steps across all parcels with note and time",
+      "lead": "Every step recorded, newest first",
+      "empty": "No steps recorded yet."
+    },
+    {
+      "id": "office-people",
+      "surface": "office",
+      "path": "/office/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations for branch staff and couriers",
+      "lead": "Branch staff, couriers and head office accounts",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Branch staff and couriers",
+            "intent": "Head office searches the accounts of branch staff and couriers, and manages them.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite",
+            "title": "Invite someone",
+            "intent": "Head office invites a new branch staff member or courier by email and role.",
+            "uses": [
+              "userAdmin",
+              "dialog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-profile",
+      "surface": "office",
+      "path": "/office/profile",
+      "title": "Your settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step, close account) and sessions",
+      "lead": "Your sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Head office staff change their name, password and email, turn on two-step sign-in, or close their account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "See where the head office account is signed in and sign out devices they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "track-parcel"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "branch": {
+      "layout": "console",
+      "access": "BRANCH_STAFF",
+      "basePath": "/branch",
+      "home": "branch-home",
+      "menu": "branch"
+    },
+    "courier": {
+      "layout": "console",
+      "access": "COURIER",
+      "basePath": "/courier",
+      "home": "courier-home",
+      "menu": "courier"
+    },
+    "office": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/office",
+      "home": "office-home",
+      "menu": "office"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "customer-profile",
+            "icon": "ContactRound"
+          }
+        ],
+        "BRANCH_STAFF": [
+          {
+            "label": "Your settings",
+            "page": "branch-profile",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "COURIER": [
+          {
+            "label": "Your settings",
+            "page": "courier-profile",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Your settings",
+            "page": "office-profile",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "about": "Parcelo: book, move and track parcels across Pakistan.",
+    "columns": [
+      {
+        "title": "Parcelo",
+        "links": [
+          {
+            "label": "Track a parcel",
+            "page": "track-parcel"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Parcels",
+        "items": [
+          {
+            "label": "Parcels desk",
+            "page": "account-home",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "My parcels",
+            "page": "my-parcels",
+            "icon": "Package"
+          },
+          {
+            "label": "Book a parcel",
+            "page": "book-parcel",
+            "icon": "PackagePlus"
+          },
+          {
+            "label": "Branches",
+            "page": "customer-branches",
+            "icon": "Store"
+          },
+          {
+            "label": "Parcel updates",
+            "page": "customer-notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "branch": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Branch desk",
+            "page": "branch-home",
+            "icon": "Warehouse"
+          },
+          {
+            "label": "Branch parcels",
+            "page": "branch-queue",
+            "icon": "Columns3",
+            "badge": {
+              "entity": "Parcel",
+              "states": [
+                "BOOKED",
+                "AT_DESTINATION_BRANCH",
+                "ATTEMPT_FAILED"
+              ]
+            }
+          },
+          {
+            "label": "All parcels",
+            "page": "branch-parcels",
+            "icon": "Package"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Payments",
+            "page": "branch-payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Delivery attempts",
+            "page": "branch-attempts",
+            "icon": "PackageX"
+          },
+          {
+            "label": "Tracking log",
+            "page": "branch-tracking-log",
+            "icon": "Route"
+          },
+          {
+            "label": "Branches",
+            "page": "branch-branches",
+            "icon": "Store"
+          },
+          {
+            "label": "Notifications",
+            "page": "branch-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "courier": [
+      {
+        "label": "Deliveries",
+        "items": [
+          {
+            "label": "Courier desk",
+            "page": "courier-home",
+            "icon": "Bike"
+          },
+          {
+            "label": "My deliveries",
+            "page": "courier-run",
+            "icon": "MapPinned",
+            "badge": {
+              "entity": "Parcel",
+              "states": [
+                "OUT_FOR_DELIVERY"
+              ]
+            }
+          },
+          {
+            "label": "Delivery history",
+            "page": "courier-history",
+            "icon": "History"
+          }
+        ]
+      }
+    ],
+    "office": [
+      {
+        "label": "Oversight",
+        "items": [
+          {
+            "label": "Head office",
+            "page": "office-home",
+            "icon": "Building2"
+          },
+          {
+            "label": "Network overview",
+            "page": "overview",
+            "icon": "Activity"
+          },
+          {
+            "label": "Parcels",
+            "page": "office-parcels",
+            "icon": "Package"
+          },
+          {
+            "label": "Customers",
+            "page": "office-customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Branches",
+            "page": "office-branches",
+            "icon": "Store"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Payments",
+            "page": "office-payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Delivery attempts",
+            "page": "office-attempts",
+            "icon": "PackageX"
+          },
+          {
+            "label": "Tracking log",
+            "page": "office-tracking",
+            "icon": "Route"
+          },
+          {
+            "label": "People",
+            "page": "office-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Branch": {
+        "name": "Branch",
+        "plural": "Branches",
+        "icon": "Store"
+      },
+      "Parcel": {
+        "name": "Parcel",
+        "plural": "Parcels",
+        "icon": "Package"
+      },
+      "DeliveryAttempt": {
+        "name": "Delivery attempt",
+        "plural": "Delivery attempts",
+        "icon": "PackageX"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      },
+      "TrackingEvent": {
+        "name": "Tracking step",
+        "plural": "Tracking steps",
+        "icon": "Route"
+      }
+    },
+    "states": {
+      "parcelFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "ClipboardCheck"
+        },
+        "AT_ORIGIN_BRANCH": {
+          "text": "At drop-off branch",
+          "tone": "primary",
+          "icon": "Store"
+        },
+        "IN_TRANSIT": {
+          "text": "In transit",
+          "tone": "primary",
+          "icon": "Truck"
+        },
+        "AT_DESTINATION_BRANCH": {
+          "text": "At destination branch",
+          "tone": "warning",
+          "icon": "Warehouse"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "warning",
+          "icon": "Bike"
+        },
+        "ATTEMPT_FAILED": {
+          "text": "Delivery failed",
+          "tone": "danger",
+          "icon": "PackageX"
+        },
+        "RETURNING": {
+          "text": "Returning to sender",
+          "tone": "danger",
+          "icon": "Undo2"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "muted",
+          "icon": "PackageMinus"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Parcel.paymentMode": {
+        "SENDER_PAYS": {
+          "text": "Sender pays",
+          "icon": "Wallet"
+        },
+        "COD": {
+          "text": "Cash on delivery",
+          "icon": "Banknote"
+        }
+      },
+      "Payment.kind": {
+        "SENDER_FEE": {
+          "text": "Sender fee"
+        },
+        "COD": {
+          "text": "Cash on delivery"
+        }
+      },
+      "DeliveryAttempt.outcome": {
+        "FAILED": {
+          "text": "Failed"
+        },
+        "DELIVERED": {
+          "text": "Delivered"
+        }
+      }
+    },
+    "fields": {
+      "Parcel.weightGrams": "Weight (grams)",
+      "Parcel.price": "Delivery fee",
+      "Parcel.codAmount": "Cash to collect"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CUSTOMER": "my-parcels",
+      "BRANCH_STAFF": "branch-queue",
+      "COURIER": "courier-run",
+      "ADMIN": "overview"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "BRANCH_STAFF|ADMIN|CUSTOMER",
+        "detail": "BRANCH_STAFF|COURIER|ADMIN|CUSTOMER",
+        "create": "BRANCH_STAFF|COURIER|ADMIN",
+        "update": "ADMIN|CUSTOMER",
+        "delete": "BRANCH_STAFF|COURIER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "city"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "city",
+          "address",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "parcels": [
+            "reference",
+            "receiverCity",
+            "state",
+            "price"
+          ]
+        }
+      }
+    },
+    "Branch": {
+      "api": {
+        "list": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN",
+        "detail": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "name",
+          "city",
+          "phone"
+        ],
+        "form": [
+          "code",
+          "name",
+          "city",
+          "address",
+          "phone"
+        ],
+        "search": [
+          "code",
+          "name",
+          "city"
+        ]
+      },
+      "detail": {
+        "include": {
+          "outgoing": [
+            "reference",
+            "receiverCity",
+            "state"
+          ],
+          "incoming": [
+            "reference",
+            "receiverCity",
+            "state"
+          ]
+        }
+      }
+    },
+    "Parcel": {
+      "api": {
+        "list": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN",
+        "detail": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "receiverName",
+          "receiverCity",
+          "state",
+          "paymentMode",
+          "price"
+        ],
+        "form": [
+          "receiverName",
+          "receiverPhone",
+          "receiverAddress",
+          "receiverCity",
+          "originBranch",
+          "destinationBranch",
+          "description",
+          "weightGrams",
+          "paymentMode"
+        ],
+        "search": [
+          "reference",
+          "receiverName",
+          "receiverCity"
+        ],
+        "public": [
+          "reference",
+          "receiverCity",
+          "originBranch",
+          "destinationBranch",
+          "state",
+          "deliveredAt"
+        ],
+        "publicKey": "reference"
+      },
+      "publicWhere": {
+        "state": [
+          "BOOKED",
+          "AT_ORIGIN_BRANCH",
+          "IN_TRANSIT",
+          "AT_DESTINATION_BRANCH",
+          "OUT_FOR_DELIVERY",
+          "ATTEMPT_FAILED",
+          "RETURNING",
+          "DELIVERED",
+          "RETURNED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "events": [
+            "label",
+            "note",
+            "happenedAt"
+          ],
+          "attempts": [
+            "outcome",
+            "reason",
+            "attemptedAt"
+          ],
+          "payments": [
+            "reference",
+            "kind",
+            "amount",
+            "recordedAt"
+          ]
+        }
+      }
+    },
+    "DeliveryAttempt": {
+      "api": {
+        "list": "BRANCH_STAFF|COURIER|ADMIN",
+        "detail": "BRANCH_STAFF|COURIER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "parcel",
+          "outcome",
+          "reason",
+          "attemptedAt"
+        ],
+        "search": [
+          "reason"
+        ]
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "BRANCH_STAFF|ADMIN",
+        "detail": "BRANCH_STAFF|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "parcel",
+          "kind",
+          "amount",
+          "recordedAt"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "TrackingEvent": {
+      "api": {
+        "list": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN",
+        "detail": "CUSTOMER|BRANCH_STAFF|COURIER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "parcel",
+          "label",
+          "note",
+          "happenedAt"
+        ],
+        "search": [
+          "label",
+          "note"
+        ],
+        "public": [
+          "parcel",
+          "label",
+          "note",
+          "happenedAt"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "branch-queue",
+    "because": "because branch staff start every shift moving parcels by stage"
+  }
+}

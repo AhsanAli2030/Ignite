@@ -1,0 +1,19 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookShipment",
+    "label": "Book a shipment",
+    "roles": "CUSTOMER",
+    "input": {"type": {"type": "ref", "entity": "ShipmentType", "required": true, "label": "Type"}, "description": {"type": "string", "required": true, "label": "Contents"}, "weightGrams": {"type": "int", "required": true, "label": "Weight (g)"}, "pickupAddress": {"type": "string", "required": true, "label": "Pickup address"}, "deliveryAddress": {"type": "string", "required": true, "label": "Delivery address"}, "recipientName": {"type": "string", "required": true, "label": "Recipient"}, "recipientPhone": {"type": "string", "label": "Recipient phone"}},
+    "steps": [
+      {"find": "ShipmentType", "id": "$input.type", "as": "t"},
+      {"assert": {"$input.weightGrams": {"lte": "$t.maxWeightGrams"}}, "message": "This is over the weight limit for that type."},
+      {
+        "create": "Shipment",
+        "data": {"type": "$input.type", "price": {"mulDiv": ["$t.ratePerKg", "$input.weightGrams", 1000], "round": "halfUp"}, "customer": "$actor.customerProfile.id", "description": "$input.description", "weightGrams": "$input.weightGrams", "pickupAddress": "$input.pickupAddress", "recipientName": "$input.recipientName", "recipientPhone": "$input.recipientPhone", "deliveryAddress": "$input.deliveryAddress"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["STAFF"]}, "title": "New shipment booked"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

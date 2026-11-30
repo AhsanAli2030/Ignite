@@ -1,0 +1,76 @@
+{
+  "kind": "stateMachine",
+  "name": "parcelFlow",
+  "label": "Parcel lifecycle",
+  "subject": "Parcel",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "AT_ORIGIN_BRANCH", "IN_TRANSIT", "AT_DESTINATION_BRANCH", "OUT_FOR_DELIVERY", "ATTEMPT_FAILED", "RETURNING", "DELIVERED", "RETURNED", "CANCELLED"],
+  "final": ["DELIVERED", "RETURNED", "CANCELLED"],
+  "transitions": [
+    {"action": "receiveAtBranch", "label": "Receive at branch", "from": ["BOOKED"], "to": "AT_ORIGIN_BRANCH", "roles": "BRANCH_STAFF", "effects": [
+      {"set": {"atOriginBranchAt": "$now"}},
+      {"if": {"$row.paymentMode": "SENDER_PAYS"}, "then": [
+        {"create": "Payment", "data": {"kind": "SENDER_FEE", "amount": "$row.price", "parcel": "$row.id"}}
+      ]},
+      {"create": "TrackingEvent", "data": {"label": "Received at drop-off branch", "parcel": "$row.id"}, "as": "made"},
+      {"notify": {"to": "$row.sender.user", "title": "Parcel {reference} received at the branch", "kind": "parcels"}}
+    ]},
+    {"action": "dispatch", "label": "Dispatch", "from": ["AT_ORIGIN_BRANCH"], "to": "IN_TRANSIT", "roles": "BRANCH_STAFF", "effects": [
+      {"set": {"inTransitAt": "$now"}},
+      {"create": "TrackingEvent", "data": {"label": "Dispatched to destination branch", "parcel": "$row.id"}, "as": "made"},
+      {"notify": {"to": "$row.sender.user", "title": "Parcel {reference} is on its way", "kind": "parcels"}}
+    ]},
+    {"action": "arrive", "label": "Arrived at destination", "from": ["IN_TRANSIT"], "to": "AT_DESTINATION_BRANCH", "roles": "BRANCH_STAFF", "effects": [
+      {"set": {"atDestinationBranchAt": "$now"}},
+      {"create": "TrackingEvent", "data": {"label": "Arrived at destination branch", "parcel": "$row.id"}, "as": "made"}
+    ]},
+    {"action": "assignCourier", "label": "Send out for delivery", "from": ["AT_DESTINATION_BRANCH", "ATTEMPT_FAILED"], "to": "OUT_FOR_DELIVERY", "roles": "BRANCH_STAFF", "input": {"courierName": {"type": "string", "required": true, "label": "Courier"}}, "effects": [
+      {"set": {"outForDeliveryAt": "$now"}},
+      {"set": {"courierName": "$input.courierName"}},
+      {"create": "TrackingEvent", "data": {"label": "Out for delivery", "parcel": "$row.id"}, "as": "made"},
+      {"notify": {"to": "$row.sender.user", "title": "Parcel {reference} is out for delivery", "kind": "parcels"}}
+    ]},
+    {"action": "deliver", "label": "Mark delivered", "from": ["OUT_FOR_DELIVERY"], "to": "DELIVERED", "roles": "COURIER", "input": {"receivedBy": {"type": "string", "required": true, "label": "Received by"}}, "effects": [
+      {"set": {"deliveredAt": "$now"}},
+      {"if": {"$row.paymentMode": "COD"}, "then": [
+        {"create": "Payment", "data": {
+          "kind": "COD",
+          "amount": {"coalesce": ["$row.codAmount", 0]},
+          "parcel": "$row.id"
+        }}
+      ]},
+      {"create": "TrackingEvent", "data": {"note": "$input.receivedBy", "label": "Delivered", "parcel": "$row.id"}, "as": "made"},
+      {"notify": {"to": "$row.sender.user", "title": "Parcel {reference} was delivered", "kind": "parcels"}}
+    ]},
+    {"action": "failDelivery", "label": "Receiver unavailable", "from": ["OUT_FOR_DELIVERY"], "to": "ATTEMPT_FAILED", "roles": "COURIER", "pre": {"requireNote": true}, "effects": [
+      {"set": {"attemptFailedAt": "$now", "stateNote": "$note"}},
+      {"create": "DeliveryAttempt", "data": {"parcel": "$row.id", "reason": "$note", "outcome": "FAILED"}},
+      {"create": "TrackingEvent", "data": {"note": "$note", "label": "Delivery attempt failed", "parcel": "$row.id"}, "as": "made"},
+      {"notify": {"to": "$row.sender.user", "title": "Delivery attempt failed for {reference}", "kind": "parcels"}}
+    ]},
+    {"action": "returnToSender", "label": "Return to sender", "from": ["ATTEMPT_FAILED"], "to": "RETURNING", "roles": "BRANCH_STAFF", "effects": [
+      {"set": {"returningAt": "$now"}},
+      {"create": "TrackingEvent", "data": {"label": "Returning to sender", "parcel": "$row.id"}, "as": "made"},
+      {"notify": {"to": "$row.sender.user", "title": "Parcel {reference} is being returned to you", "kind": "parcels"}}
+    ]},
+    {"action": "confirmReturn", "label": "Returned to sender", "from": ["RETURNING"], "to": "RETURNED", "roles": "BRANCH_STAFF", "effects": [
+      {"set": {"returnedAt": "$now"}},
+      {"create": "TrackingEvent", "data": {"label": "Returned to sender", "parcel": "$row.id"}, "as": "made"}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|BRANCH_STAFF",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.sender.user": "$actor.id"}, {"$actor.role": {"in": ["BRANCH_STAFF"]}}]},
+          "message": "Only the sender on this parcel can do this."
+        }
+      ]},
+      "effects": [{"set": {"cancelledAt": "$now"}}],
+      "ui": {"confirm": "Cancel this booking?"}
+    }
+  ]
+}

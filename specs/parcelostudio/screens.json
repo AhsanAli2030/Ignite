@@ -1,0 +1,1499 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "entry",
+      "path": "/",
+      "title": "Parcelo",
+      "kind": "home",
+      "entity": "ShipmentType",
+      "about": "Public page for Parcelo: what the service does, the prices per kilo and weight limit for each shipment type (read from shipment types), and two clear actions: track or book. Sign in and sign up links.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "hero",
+            "title": "Send luggage and parcels, and follow them all the way",
+            "intent": "Explain what Parcelo does in a line and offer the two main actions: track a shipment or book one.",
+            "links": [
+              "sign-in",
+              "book-shipment",
+              "my-shipments"
+            ]
+          },
+          {
+            "id": "how-it-works",
+            "title": "How it works",
+            "intent": "Show the path of a shipment from booking to delivery so visitors know what to expect.",
+            "uses": [
+              "timeline"
+            ]
+          },
+          {
+            "id": "prices",
+            "title": "Prices per kilo and weight limits",
+            "intent": "Let visitors compare each shipment type's price per kilo and maximum weight before booking.",
+            "shows": {
+              "entity": "ShipmentType",
+              "fields": [
+                "name",
+                "description",
+                "ratePerKg",
+                "maxWeightGrams"
+              ],
+              "filter": "all shipment types, by name"
+            },
+            "links": [
+              "sign-up",
+              "book-shipment"
+            ],
+            "uses": [
+              "priceTable"
+            ]
+          },
+          {
+            "id": "start-now",
+            "title": "Ready to send something?",
+            "intent": "Close the page with a book action and a sign in link for returning customers.",
+            "links": [
+              "book-shipment",
+              "sign-in",
+              "sign-up"
+            ],
+            "uses": [
+              "ctaBand"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password for customers and staff, with a link to create a customer account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Parcelo",
+            "intent": "Customers and staff enter email and password to sign in; customers land on their shipments, staff on the board.",
+            "links": [
+              "sign-up",
+              "home"
+            ]
+          },
+          {
+            "id": "new-customer",
+            "title": "New to Parcelo?",
+            "intent": "Points first-time customers to create an account before booking.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register themselves with name, email, phone and usual pickup address.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-details",
+            "title": "Create your customer account",
+            "intent": "A new customer enters name, email, phone and usual pickup address, then registers.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "address"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "home"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already registered?",
+            "intent": "Sends returning customers to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-shipments",
+      "surface": "account",
+      "path": "/account",
+      "title": "My shipments",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Shipment",
+      "about": "The customer's own shipments newest first with number, type, stage, price and last known place; filter by stage, search by number or contents, open one to track, and a Book a shipment button.",
+      "lead": "Everything you have sent, where it is now and what it cost",
+      "empty": "You have not booked anything yet. Book your first luggage or parcel to see it here.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-shipments",
+            "title": "Find a shipment",
+            "intent": "Narrow the list by stage or search by number or contents.",
+            "uses": [
+              "tabs",
+              "searchBar"
+            ]
+          },
+          {
+            "id": "shipments-list",
+            "title": "My shipments",
+            "intent": "The customer's own shipments, newest first; open one to track it.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "type.name",
+                "description",
+                "price",
+                "lastLocation",
+                "createdAt"
+              ],
+              "filter": "this customer's own shipments, newest first, by stage and search"
+            },
+            "links": [
+              "shipment-detail",
+              "book-shipment"
+            ]
+          },
+          {
+            "id": "no-shipments",
+            "title": "Nothing sent yet",
+            "intent": "When the customer has no shipments, invite them to book the first one.",
+            "actions": [
+              "bookShipment"
+            ],
+            "links": [
+              "book-shipment"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-shipment",
+      "surface": "account",
+      "path": "/account/book",
+      "title": "Book a shipment",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Shipment",
+      "about": "Step-by-step booking: pick the type, enter contents and weight, pickup and delivery addresses and recipient; a priceSummary shows the price per kilo times the weight and the type's weight limit before confirming. Runs the bookShipment action.",
+      "lead": "Tell us what you are sending and see the price before you book",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "booking-steps",
+            "title": "Book a shipment",
+            "intent": "Guides the customer through the booking in steps: type, contents and weight, addresses and recipient, then confirm.",
+            "uses": [
+              "wizard",
+              "steps"
+            ]
+          },
+          {
+            "id": "choose-type",
+            "title": "Choose what you are sending",
+            "intent": "Pick a shipment type, comparing price per kilo and weight limit.",
+            "shows": {
+              "entity": "ShipmentType",
+              "fields": [
+                "name",
+                "description",
+                "ratePerKg",
+                "maxWeightGrams"
+              ],
+              "filter": "all shipment types, by name"
+            },
+            "links": [
+              "customer-prices"
+            ]
+          },
+          {
+            "id": "contents-weight",
+            "title": "Contents and weight",
+            "intent": "Describe what is being sent and enter its weight, which must stay within the type's limit.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "description",
+                "weightGrams"
+              ]
+            }
+          },
+          {
+            "id": "addresses-recipient",
+            "title": "Pickup, delivery and recipient",
+            "intent": "Enter where to collect, where to deliver and who receives it.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "pickupAddress",
+                "deliveryAddress",
+                "recipientName",
+                "recipientPhone"
+              ]
+            }
+          },
+          {
+            "id": "review-price",
+            "title": "Review and confirm",
+            "intent": "See the price per kilo times the weight and the weight limit before confirming the booking.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "type.name",
+                "type.ratePerKg",
+                "type.maxWeightGrams",
+                "weightGrams",
+                "description",
+                "pickupAddress",
+                "deliveryAddress",
+                "recipientName"
+              ]
+            },
+            "actions": [
+              "bookShipment"
+            ],
+            "links": [
+              "my-shipments"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shipment-detail",
+      "surface": "account",
+      "path": "/account/shipments/[id]",
+      "title": "Track shipment",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Shipment",
+      "about": "One shipment: stage, price, addresses and recipient; a timeline of its checkpoints with place and time, a map pin of the last known place, files and chat with staff, and Cancel booking while still booked.",
+      "lead": "Follow your parcel from pickup to your recipient's door",
+      "custom": true,
+      "components": [
+        "timeline",
+        "mapPins"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "shipment-summary",
+            "title": "Your shipment",
+            "intent": "See the shipment's stage, price, addresses and recipient, and cancel the booking while it is still booked.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "type.name",
+                "description",
+                "weightGrams",
+                "price",
+                "pickedUpAt",
+                "pickupAddress",
+                "deliveryAddress",
+                "recipientName",
+                "recipientPhone"
+              ],
+              "filter": "this shipment, own only"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-shipments"
+            ]
+          },
+          {
+            "id": "tracking-timeline",
+            "title": "Tracking history",
+            "intent": "Follow the shipment's checkpoints in order, each with place and time.",
+            "shows": {
+              "entity": "Checkpoint",
+              "fields": [
+                "location",
+                "note",
+                "recordedAt"
+              ],
+              "filter": "checkpoints of this shipment, newest first"
+            },
+            "uses": [
+              "timeline"
+            ]
+          },
+          {
+            "id": "last-known-place",
+            "title": "Last known place",
+            "intent": "See on a map where the shipment was last recorded.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "lastLocation",
+                "lastLatitude",
+                "lastLongitude",
+                "inTransitAt",
+                "outForDeliveryAt",
+                "deliveredAt"
+              ]
+            },
+            "uses": [
+              "map"
+            ]
+          },
+          {
+            "id": "shipment-files",
+            "title": "Files",
+            "intent": "View and add files for this shipment.",
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "shipment-chat",
+            "title": "Chat with staff",
+            "intent": "Message staff about this shipment.",
+            "links": [
+              "customer-messages"
+            ],
+            "uses": [
+              "chat"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-prices",
+      "surface": "account",
+      "path": "/account/prices",
+      "title": "Types and prices",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "ShipmentType",
+      "about": "Luggage and parcel types with price per kilo and weight limit, so customers can compare before booking.",
+      "lead": "What each kind of luggage or parcel costs per kilo",
+      "empty": "No shipment types are offered yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "shipment-types",
+            "title": "Luggage and parcel types",
+            "intent": "Customers compare each type's price per kilo and weight limit before booking.",
+            "shows": {
+              "entity": "ShipmentType",
+              "fields": [
+                "name",
+                "description",
+                "ratePerKg",
+                "maxWeightGrams"
+              ],
+              "filter": "all shipment types, by name"
+            },
+            "links": [
+              "book-shipment"
+            ]
+          },
+          {
+            "id": "ready-to-book",
+            "title": "Ready to send?",
+            "intent": "Lead the customer from comparing prices to booking a shipment.",
+            "links": [
+              "book-shipment",
+              "my-shipments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-details",
+      "surface": "account",
+      "path": "/account/details",
+      "title": "My details",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "The customer's own profile: name, email, phone and usual pickup address, editable in place.",
+      "lead": "Your contact details and usual pickup address",
+      "map": {
+        "sections": [
+          {
+            "id": "my-profile",
+            "title": "My details",
+            "intent": "The customer reads and edits their own name, email, phone and usual pickup address in place.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "address"
+              ],
+              "filter": "the signed-in customer's own profile"
+            }
+          },
+          {
+            "id": "my-account-links",
+            "title": "Account and shipments",
+            "intent": "Move on to the customer's shipments or to password and sign-in settings.",
+            "links": [
+              "my-shipments",
+              "customer-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Updates",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "The customer's notifications about stage changes and new checkpoints, with a notificationCenter; opening one goes to the shipment."
+    },
+    {
+      "id": "customer-settings",
+      "surface": "account",
+      "path": "/account/settings",
+      "title": "Account settings",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-security",
+            "title": "Your account",
+            "intent": "Change your name, email and password, and turn two-step sign-in on or off.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "See the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your account after confirming; shipments already booked stay with Parcelo staff.",
+            "uses": [
+              "accountSettings",
+              "dialog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shipment-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Shipment board",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "entity": "Shipment",
+      "about": "A board with columns Booked, Picked up, In transit, Out for delivery and Delivered; each card shows number, type, recipient and time in stage, and a menu to make the next move or open the shipment.",
+      "lead": "Every shipment by stage; move each one along",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "shipment-board",
+            "title": "Shipments by stage",
+            "intent": "Staff see every active shipment in its stage column and move each one along, or open it.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "type.name",
+                "recipientName",
+                "pickedUpAt",
+                "inTransitAt",
+                "outForDeliveryAt",
+                "deliveredAt",
+                "lastLocation"
+              ],
+              "filter": "all but cancelled, in columns Booked, Picked up, In transit, Out for delivery, Delivered; card shows number, type, recipient, time in stage"
+            },
+            "actions": [
+              "shipmentFlow.pickUp",
+              "shipmentFlow.dispatch",
+              "shipmentFlow.outForDelivery",
+              "shipmentFlow.deliver"
+            ],
+            "links": [
+              "staff-shipment",
+              "shipment-new"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-today",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "Today",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "about": "What is waiting for pickup, in transit and out for delivery now, as figures and short queues linking to shipments, plus delivered per week chart.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "now-in-numbers",
+            "title": "Right now",
+            "intent": "Staff see at a glance how many shipments wait for pickup, are in transit and are out for delivery.",
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "waiting-for-pickup",
+            "title": "Waiting for pickup",
+            "intent": "A short queue of booked shipments to collect, oldest first; open one.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "customer.fullName",
+                "pickupAddress",
+                "type.name"
+              ],
+              "filter": "booked shipments, oldest first, first few"
+            },
+            "actions": [
+              "shipmentFlow.pickUp"
+            ],
+            "links": [
+              "staff-shipment",
+              "staff-shipments"
+            ]
+          },
+          {
+            "id": "in-transit-queue",
+            "title": "In transit",
+            "intent": "Short queue of shipments on the move with last known place and when they left; open one.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "recipientName",
+                "lastLocation",
+                "inTransitAt"
+              ],
+              "filter": "shipments in transit, longest in transit first, first few"
+            },
+            "actions": [
+              "shipmentFlow.outForDelivery"
+            ],
+            "links": [
+              "staff-shipment",
+              "staff-shipments"
+            ]
+          },
+          {
+            "id": "out-for-delivery-queue",
+            "title": "Out for delivery",
+            "intent": "Short queue of shipments out with the courier; mark delivered or open one.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "recipientName",
+                "deliveryAddress",
+                "outForDeliveryAt"
+              ],
+              "filter": "shipments out for delivery, longest out first, first few"
+            },
+            "actions": [
+              "shipmentFlow.deliver"
+            ],
+            "links": [
+              "staff-shipment",
+              "staff-shipments"
+            ]
+          },
+          {
+            "id": "delivered-per-week",
+            "title": "Delivered per week",
+            "intent": "Staff see how many shipments were delivered each week.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "deliveredAt"
+              ],
+              "filter": "delivered shipments counted by week"
+            },
+            "links": [
+              "staff-reports"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-shipments",
+      "surface": "desk",
+      "path": "/desk/shipments",
+      "title": "All shipments",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "Shipment",
+      "about": "All shipments newest first; filter by stage and type, search by number, contents or recipient, open one.",
+      "lead": "Every booking, searchable by number, customer or recipient",
+      "empty": "No shipments have been booked yet."
+    },
+    {
+      "id": "staff-shipment",
+      "surface": "desk",
+      "path": "/desk/shipments/[id]",
+      "title": "Shipment",
+      "roles": "STAFF",
+      "kind": "record",
+      "entity": "Shipment",
+      "about": "One shipment with customer, addresses, price, stage moves (picked up, in transit, out for delivery, delivered, cancel), a Log checkpoint action with location, coordinates and note, the checkpoint timeline, a map pin of the last known place, files and chat with the customer.",
+      "lead": "Details, journey and the next move",
+      "custom": true,
+      "components": [
+        "timeline",
+        "mapPins"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "shipment-summary",
+            "title": "Shipment",
+            "intent": "See the shipment's reference, price, customer and recipient at a glance, and make the next stage move.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "type.name",
+                "description",
+                "weightGrams",
+                "price",
+                "customer.fullName",
+                "customer.phone",
+                "recipientName",
+                "recipientPhone",
+                "pickupAddress",
+                "deliveryAddress",
+                "lastLocation"
+              ],
+              "filter": "the shipment being opened"
+            },
+            "actions": [
+              "pickUp",
+              "dispatch",
+              "outForDelivery",
+              "deliver",
+              "cancel"
+            ],
+            "links": [
+              "staff-customer",
+              "staff-shipments"
+            ]
+          },
+          {
+            "id": "stage-progress",
+            "title": "Stage and times",
+            "intent": "Show where the shipment is in its lifecycle and when each stage was reached.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "pickedUpAt",
+                "inTransitAt",
+                "outForDeliveryAt",
+                "deliveredAt",
+                "cancelledAt"
+              ],
+              "filter": "the shipment being opened"
+            },
+            "uses": [
+              "steps"
+            ]
+          },
+          {
+            "id": "log-checkpoint",
+            "title": "Log a checkpoint",
+            "intent": "Record where the shipment is now with a place, coordinates and a note.",
+            "shows": {
+              "entity": "Checkpoint",
+              "fields": [
+                "location",
+                "latitude",
+                "longitude",
+                "note"
+              ],
+              "filter": "new checkpoint for this shipment"
+            },
+            "actions": [
+              "logCheckpoint"
+            ]
+          },
+          {
+            "id": "checkpoint-timeline",
+            "title": "Checkpoints",
+            "intent": "Read the shipment's journey, newest first, with place and time, and open a checkpoint.",
+            "shows": {
+              "entity": "Checkpoint",
+              "fields": [
+                "location",
+                "note",
+                "recordedAt"
+              ],
+              "filter": "checkpoints of this shipment, newest first"
+            },
+            "links": [
+              "checkpoint-detail"
+            ],
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "last-known-place",
+            "title": "Last known place",
+            "intent": "See on a map where the shipment was last recorded.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "lastLocation",
+                "lastLatitude",
+                "lastLongitude"
+              ],
+              "filter": "the shipment being opened"
+            },
+            "uses": [
+              "map"
+            ]
+          },
+          {
+            "id": "files-and-chat",
+            "title": "Files and chat with the customer",
+            "intent": "Attach photos or documents and talk with the customer about this shipment.",
+            "links": [
+              "staff-messages"
+            ],
+            "uses": [
+              "attachments",
+              "chat"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shipment-new",
+      "surface": "desk",
+      "path": "/desk/shipments/new",
+      "title": "New shipment",
+      "roles": "STAFF",
+      "kind": "form",
+      "entity": "Shipment",
+      "about": "Staff book a shipment for a customer: choose customer and type, contents, weight, addresses and recipient. The server sets the price.",
+      "lead": "Book a shipment on behalf of a customer"
+    },
+    {
+      "id": "checkpoint-log",
+      "surface": "desk",
+      "path": "/desk/checkpoints",
+      "title": "Checkpoint log",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "Checkpoint",
+      "about": "All checkpoints across shipments newest first with shipment, location and time; search by location, open one.",
+      "lead": "Every place and time logged along a journey, newest first",
+      "empty": "No checkpoints logged yet. Log one from a shipment once it is picked up."
+    },
+    {
+      "id": "checkpoint-detail",
+      "surface": "desk",
+      "path": "/desk/checkpoints/[id]",
+      "title": "Checkpoint",
+      "roles": "STAFF",
+      "kind": "record",
+      "entity": "Checkpoint",
+      "about": "A checkpoint: shipment, location, coordinates, note and time recorded, with a link to the shipment.",
+      "lead": "One logged stop on a shipment's journey"
+    },
+    {
+      "id": "staff-types",
+      "surface": "desk",
+      "path": "/desk/types",
+      "title": "Shipment types and prices",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "ShipmentType",
+      "about": "Shipment types with rate and weight limit; add and open one to edit.",
+      "lead": "Kinds of luggage and parcel, price per kilo and weight limit",
+      "empty": "No types yet. Add the first kind of luggage or parcel you carry."
+    },
+    {
+      "id": "shipment-type-form",
+      "surface": "desk",
+      "path": "/desk/types/[id]",
+      "title": "Shipment type",
+      "roles": "STAFF",
+      "kind": "form",
+      "entity": "ShipmentType",
+      "about": "Create or edit a shipment type: name, description, price per kg and maximum weight in grams.",
+      "lead": "Name, description, price per kilo and maximum weight",
+      "map": {
+        "sections": [
+          {
+            "id": "type-details",
+            "title": "Type details",
+            "intent": "Name the shipment type and describe what it covers, such as luggage or parcels.",
+            "shows": {
+              "entity": "ShipmentType",
+              "fields": [
+                "name",
+                "description"
+              ],
+              "filter": "the type being edited, or empty when creating a new one"
+            }
+          },
+          {
+            "id": "type-pricing",
+            "title": "Price and weight limit",
+            "intent": "Set the price per kilo and the heaviest shipment of this type, in grams; the limit is enforced when booking.",
+            "shows": {
+              "entity": "ShipmentType",
+              "fields": [
+                "ratePerKg",
+                "maxWeightGrams"
+              ],
+              "filter": "the type being edited, or empty when creating a new one"
+            },
+            "links": [
+              "staff-types"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "STAFF",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customer list with name, email and phone; search, open one.",
+      "lead": "Everyone who has sent with Parcelo",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "staff-customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "STAFF",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "A customer's details and usual pickup address with the list of their shipments.",
+      "lead": "Contact details and their shipments"
+    },
+    {
+      "id": "staff-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Shipments by stage",
+      "roles": "STAFF",
+      "kind": "dashboard",
+      "about": "Report: count of shipments in each stage as a chart, and delivered per week, with figures at the top.",
+      "map": {
+        "sections": [
+          {
+            "id": "report-figures",
+            "title": "At a glance",
+            "intent": "Lead with the key counts: shipments booked, in transit, out for delivery and delivered.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "type.name"
+              ],
+              "filter": "counted by stage across all shipments"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "shipments-by-stage",
+            "title": "Shipments in each stage",
+            "intent": "Compare how many shipments sit in Booked, Picked up, In transit, Out for delivery, Delivered and Cancelled.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "reference",
+                "type.name"
+              ],
+              "filter": "grouped by stage"
+            },
+            "links": [
+              "staff-shipments"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "delivered-per-week",
+            "title": "Delivered per week",
+            "intent": "See how many shipments were delivered each week to spot busy and quiet weeks.",
+            "shows": {
+              "entity": "Shipment",
+              "fields": [
+                "deliveredAt",
+                "reference"
+              ],
+              "filter": "delivered shipments grouped by week of delivery"
+            },
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "STAFF",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations for staff.",
+      "lead": "Staff and customer accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Staff accounts",
+            "intent": "Search the accounts that can sign in, and review who has access to the desk.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-staff",
+            "title": "Invite a staff member",
+            "intent": "Send an invitation so a new colleague can create their staff account.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "staff-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Alerts",
+      "roles": "STAFF",
+      "kind": "inbox",
+      "about": "Staff notifications such as new bookings and cancellations, with a notificationCenter; opening one goes to the shipment."
+    },
+    {
+      "id": "staff-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Account settings",
+      "roles": "STAFF",
+      "kind": "settings",
+      "about": "accountSettings and sessions for staff.",
+      "lead": "Password, email, two-step sign-in and your sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "my-account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, and set up two-step sign-in.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out devices you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customer-messages",
+      "surface": "account",
+      "path": "/account/messages",
+      "title": "Messages",
+      "roles": "CUSTOMER",
+      "kind": "messages",
+      "about": "Conversations with staff about the customer's shipments."
+    },
+    {
+      "id": "staff-messages",
+      "surface": "desk",
+      "path": "/desk/messages",
+      "title": "Messages",
+      "roles": "STAFF",
+      "kind": "messages",
+      "about": "Conversations with customers about their shipments."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-shipments",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "STAFF",
+      "basePath": "/desk",
+      "home": "shipment-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Account settings",
+            "page": "customer-settings",
+            "icon": "Settings"
+          }
+        ],
+        "STAFF": [
+          {
+            "label": "Account settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "People",
+            "page": "staff-people",
+            "icon": "Users"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "about": "Luggage and parcels, booked in minutes and tracked to the door.",
+    "columns": [
+      {
+        "title": "Parcelo",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Create account",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Shipping",
+        "items": [
+          {
+            "label": "My shipments",
+            "page": "my-shipments",
+            "icon": "Package"
+          },
+          {
+            "label": "Book a shipment",
+            "page": "book-shipment",
+            "icon": "PackagePlus"
+          },
+          {
+            "label": "Types and prices",
+            "page": "customer-prices",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Messages",
+            "page": "customer-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Updates",
+            "page": "customer-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "my-details",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Handling",
+        "items": [
+          {
+            "label": "Shipment board",
+            "page": "shipment-board",
+            "icon": "Columns3",
+            "badge": {
+              "entity": "Shipment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Today",
+            "page": "staff-today",
+            "icon": "Sun"
+          },
+          {
+            "label": "All shipments",
+            "page": "staff-shipments",
+            "icon": "Boxes"
+          },
+          {
+            "label": "New shipment",
+            "page": "shipment-new",
+            "icon": "PackagePlus"
+          },
+          {
+            "label": "Checkpoint log",
+            "page": "checkpoint-log",
+            "icon": "MapPin"
+          }
+        ]
+      },
+      {
+        "label": "Business",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "staff-customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Types and prices",
+            "page": "staff-types",
+            "icon": "Tags"
+          },
+          {
+            "label": "Shipments by stage",
+            "page": "staff-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Messages",
+            "page": "staff-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Alerts",
+            "page": "staff-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "ShipmentType": {
+        "name": "Shipment type",
+        "plural": "Shipment types",
+        "icon": "Tags"
+      },
+      "Shipment": {
+        "name": "Shipment",
+        "plural": "Shipments",
+        "icon": "Package"
+      },
+      "Checkpoint": {
+        "name": "Checkpoint",
+        "plural": "Checkpoints",
+        "icon": "MapPin"
+      }
+    },
+    "states": {
+      "shipmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Booked",
+          "icon": "ClipboardCheck"
+        },
+        "PICKED_UP": {
+          "text": "Picked up",
+          "tone": "primary",
+          "customerText": "Picked up",
+          "icon": "PackageCheck"
+        },
+        "IN_TRANSIT": {
+          "text": "In transit",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "warning",
+          "customerText": "Out for delivery",
+          "icon": "Navigation"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "fields": {
+      "Shipment.weightGrams": "Weight (g)",
+      "ShipmentType.ratePerKg": "Price per kg"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CUSTOMER": "my-shipments",
+      "STAFF": "shipment-board"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "STAFF|CUSTOMER",
+        "detail": "STAFF|CUSTOMER",
+        "create": "STAFF",
+        "update": "STAFF|CUSTOMER",
+        "delete": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "shipments": [
+            "reference",
+            "description",
+            "state",
+            "price"
+          ]
+        }
+      }
+    },
+    "ShipmentType": {
+      "api": {
+        "list": "CUSTOMER|STAFF",
+        "detail": "CUSTOMER|STAFF",
+        "create": "STAFF",
+        "update": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "ratePerKg",
+          "maxWeightGrams"
+        ],
+        "form": [
+          "name",
+          "description",
+          "ratePerKg",
+          "maxWeightGrams"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "ratePerKg",
+          "maxWeightGrams"
+        ]
+      }
+    },
+    "Shipment": {
+      "api": {
+        "list": "CUSTOMER|STAFF",
+        "detail": "CUSTOMER|STAFF",
+        "create": "STAFF",
+        "update": "STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "type",
+          "description",
+          "state",
+          "price",
+          "lastLocation"
+        ],
+        "form": [
+          "customer",
+          "type",
+          "description",
+          "weightGrams",
+          "pickupAddress",
+          "deliveryAddress",
+          "recipientName",
+          "recipientPhone"
+        ],
+        "search": [
+          "reference",
+          "description",
+          "recipientName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "checkpoints": [
+            "location",
+            "note",
+            "recordedAt"
+          ]
+        }
+      }
+    },
+    "Checkpoint": {
+      "api": {
+        "list": "CUSTOMER|STAFF",
+        "detail": "CUSTOMER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "shipment",
+          "location",
+          "recordedAt"
+        ],
+        "search": [
+          "location",
+          "note"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "my-shipments",
+    "because": "because customers open Parcelo to see where their parcels are"
+  }
+}
